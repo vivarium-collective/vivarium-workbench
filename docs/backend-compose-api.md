@@ -213,8 +213,15 @@ there: `GET /datasets?simulation_id=<id>&kind=results`, then `GET /datasets/{id}
 (`remote_run_compose._partial_results`), zipped in the archive's shape and landed as a completed run's is. Nothing on
 the dataset marks it as partial, so the run's status does: the card's run is recorded `cancelled` or `failed`, and its
 log says `stopped (<status>) at t=<last time landed> of <requested>; the results up to the last snapshot are landed: Runs, ⬇ Raw data`.
+compose-api reports a run stopped when SLURM does, but its event ingester lists the dataset only once the shared
+filesystem shows the job's last writes: 59 s for a run cancelled in production (simulation 12970; one observation). For
+a run that was cancelled or timed out, the runner therefore asks again every 5 s, for up to 150 s
+(`STOPPED_RESULTS_WAIT_SECONDS`, and never past the run's own deadline), while no `results` dataset is listed; a run
+cancelled while still queued wrote nothing and waits that out. A run that failed or ran out of memory is asked once.
 A run in an older environment version, or one whose node was lost, lists no such dataset, and a results directory
-(`*.zarr`, `*.fenics`) is not read here: those fail as before, naming the status.
+(`*.zarr`, `*.fenics`) is not read here: those fail as before, naming the status (after the wait, for a cancel or a
+time limit). A run that has already written periodic snapshots lists one at once, so the runner may land the last
+snapshot it can read rather than the final write: the log line names the time reached.
 
 The card shows no Results panel for a stopped run: it shows the run's status and the log line above as its error. The
 landed rows are reached through ⬇ Raw data in the Runs table, and `/api/composite-run/<id>/download` serves the run's
