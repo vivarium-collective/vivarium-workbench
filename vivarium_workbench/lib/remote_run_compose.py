@@ -747,6 +747,16 @@ STORE_RETRY_SECONDS = 600.0
 #: The first wait between those retries, doubled after each refusal up to :data:`STORE_RETRY_MAX_DELAY`.
 STORE_RETRY_FIRST_DELAY = 1.0
 STORE_RETRY_MAX_DELAY = 30.0
+#: How long a run that was cancelled or hit its time limit is waited on for its ``results`` dataset to be listed, and how
+#: often it is asked again. Its runner writes the results on SIGTERM as the job ends, and compose-api's event ingester
+#: reads a job's last writes only once the shared filesystem shows them (its own comment: "A shared filesystem shows a
+#: job's last writes late"), so the dataset can be listed after the status says the run stopped: 59 s for simulation
+#: 12970, cancelled in production on 28 Nov 2026 (results file written 17:09:16, listed 17:10:16; one observation).
+STOPPED_RESULTS_WAIT_SECONDS = 150.0
+STOPPED_RESULTS_POLL_SECONDS = 5.0
+#: The stops a runner answers by writing its results (compose-api's job passes SIGTERM on: a cancel, the time limit).
+#: A run killed outright (out of memory) or failed has no such write to wait for.
+_STOP_WRITES_RESULTS = frozenset({"cancelled", "timeout"})
 
 
 def _through_store_failures(call: "Callable[[], Any]", *, label: str, ends_at: "float | None" = None) -> Any:
@@ -790,6 +800,27 @@ def _partial_results(session: "ComposeSession", simulation_id: int, archive: Pat
                                               label=f"downloading {run_id}'s {d.path}")
             z.writestr(PurePosixPath(d.path).name, content)
     return archive
+
+
+def _stopped_results(session: "ComposeSession", simulation_id: int, archive: Path, *, status: str,
+                     ends_at: "float | None") -> "Path | None":
+    """:func:`_partial_results` for a run that has just stopped. One that was cancelled or timed out is asked again every
+    :data:`STOPPED_RESULTS_POLL_SECONDS` while it finds none, for up to :data:`STOPPED_RESULTS_WAIT_SECONDS` (and not
+    past ``ends_at``, the run's own deadline), because compose-api can list its results after it reports the run
+    stopped. Any other stop is asked once. A run cancelled while still queued wrote nothing and waits the bound out."""
+    run_id = run_id_of(simulation_id)
+    first = time.monotonic()
+    while True:
+        found = _partial_results(session, simulation_id, archive)
+        if found is not None or status not in _STOP_WRITES_RESULTS:
+            return found
+        stop_at = first + STOPPED_RESULTS_WAIT_SECONDS if ends_at is None else min(
+            first + STOPPED_RESULTS_WAIT_SECONDS, ends_at)
+        left = stop_at - time.monotonic()
+        if left <= 0:
+            return None
+        print(f"  {run_id}: no results listed yet; asking again in {STOPPED_RESULTS_POLL_SECONDS:.0f}s", flush=True)
+        time.sleep(min(STOPPED_RESULTS_POLL_SECONDS, left))
 
 
 def run_composite(ws_root: Path, composite_id: str, *, dest: Path, n_steps: float, overrides: "dict | None",
@@ -836,7 +867,8 @@ def run_composite(ws_root: Path, composite_id: str, *, dest: Path, n_steps: floa
                 detail = f": {error}" if isinstance(error, str) and error else ""
                 ended = f"compose-api run {run_id} ended {state.status}{detail}"
                 try:
-                    archive = _partial_results(session, simulation_id, Path(dest) / f"{run_id}{ARCHIVE_SUFFIX}")
+                    archive = _stopped_results(session, simulation_id, Path(dest) / f"{run_id}{ARCHIVE_SUFFIX}",
+                                               status=state.status, ends_at=ends_at)
                 except CliError as e:
                     # The run has ended: its status, not the backend's error, is the reason (and it may not finish).
                     raise RuntimeError(f"{ended}; its results so far could not be read: "

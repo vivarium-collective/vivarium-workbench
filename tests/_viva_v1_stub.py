@@ -135,6 +135,7 @@ class VivaV1Stub:
         self.calls: list[Call] = []
         self._overrides: dict[tuple[str, str], tuple[int, Any]] = {}
         self._byte_overrides: dict[tuple[str, str], tuple[int, str, bytes]] = {}
+        self._turns: dict[tuple[str, str], list[tuple[int, Any]]] = {}
         self._routes: list[tuple[str, re.Pattern, str, dict]] = []
         for tmpl, item in self.spec["paths"].items():
             rx = re.compile("^" + re.sub(r"\{[^/]+\}", r"([^/]+)", tmpl) + "$")
@@ -161,7 +162,15 @@ class VivaV1Stub:
     def respond(self, method: str, tmpl: str, status: int, body: Any) -> None:
         """Override one operation's answer. The body must satisfy the contract."""
         self.validate_response(method, tmpl, status, body)
+        self._turns.pop((method.upper(), tmpl), None)
         self._overrides[(method.upper(), tmpl)] = (status, body)
+
+    def respond_in_turn(self, method: str, tmpl: str, answers: "list[tuple[int, Any]]") -> None:
+        """Override one operation's answers, one per call in order, the last repeating: a server that changes its
+        answer with time (a listing that fills in). Every body must satisfy the contract."""
+        for status, body in answers:
+            self.validate_response(method, tmpl, status, body)
+        self._turns[(method.upper(), tmpl)] = list(answers)
 
     def respond_error(self, method: str, tmpl: str, status: int, body: Any) -> None:
         """Override one operation's answer with an error the contract does not declare, but that any server behind
@@ -169,6 +178,7 @@ class VivaV1Stub:
         contract (``respond``)."""
         assert status >= 400, "respond_error is for errors; use respond for a declared answer"
         assert tmpl in self.spec["paths"] and method.lower() in self.spec["paths"][tmpl], f"{method} {tmpl}"
+        self._turns.pop((method.upper(), tmpl), None)
         self._overrides[(method.upper(), tmpl)] = (status, body)
 
     def respond_bytes(self, method: str, tmpl: str, status: int, payload: bytes, content_type: str) -> None:
@@ -249,6 +259,10 @@ class VivaV1Stub:
         if (method, tmpl) in self._byte_overrides:
             status, ctype, payload = self._byte_overrides[(method, tmpl)]
             return done(status, payload, ctype)
+        if (method, tmpl) in self._turns:
+            turns = self._turns[(method, tmpl)]
+            status, payload = turns.pop(0) if len(turns) > 1 else turns[0]
+            return done(status, payload)
         if (method, tmpl) in self._overrides:
             status, payload = self._overrides[(method, tmpl)]
             return done(status, payload)

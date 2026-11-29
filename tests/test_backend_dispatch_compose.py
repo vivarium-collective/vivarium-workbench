@@ -272,9 +272,12 @@ def backend_env(monkeypatch):
     return monkeypatch
 
 
-def _hpcrun(status: str) -> dict:
-    return {"database_id": 1, "slurmjobid": 4286252, "correlation_id": "c-1", "job_type": "simulation",
-            "sim_id": SIM_ID, "simulator_id": 282, "status": status}
+def _hpcrun(status: str, *, start_time: "str | None" = None) -> dict:
+    run = {"database_id": 1, "slurmjobid": 4286252, "correlation_id": "c-1", "job_type": "simulation",
+           "sim_id": SIM_ID, "simulator_id": 282, "status": status}
+    if start_time is not None:
+        run["start_time"] = start_time
+    return run
 
 
 @pytest.fixture
@@ -2060,10 +2063,18 @@ def test_a_poll_that_succeeds_ends_a_streak_of_refusals(ws, stub, backend_env):
 PARTIAL = "results_12966_cancelled.pber"
 
 
+@pytest.fixture(autouse=True)
+def _short_stopped_wait(monkeypatch):
+    """The wait for a stopped run's results to be listed is minutes long; a test's stub answers at once or never."""
+    monkeypatch.setattr(rc, "STOPPED_RESULTS_WAIT_SECONDS", 0.5)
+    monkeypatch.setattr(rc, "STOPPED_RESULTS_POLL_SECONDS", 0.01)
+
+
 def _stopped(stub, status: str, *, kept: bool = True) -> None:
     """A run that ended ``status``, and the datasets compose-api lists for it: 12966's real ``results`` row (the page
-    the server answers to ``kind=results``) and its real file, or none."""
-    stub.respond("GET", "/results/simulation/status", 200, _hpcrun(status))
+    the server answers to ``kind=results``) and its real file, or none. Its record carries a start time, as every real
+    one does (compose-api stamps it when the row is made, not when the job starts)."""
+    stub.respond("GET", "/results/simulation/status", 200, _hpcrun(status, start_time="2026-11-25 18:59:32"))
     rows = [d for d in _json("datasets_12966_cancelled.json") if d["kind"] == "results"] if kept else []
     stub.respond("GET", "/datasets", 200, {"datasets": rows, "total": len(rows), "next_offset": None})
     stub.respond_bytes("GET", "/datasets/{dataset_id}/content", 200, (FIX / PARTIAL).read_bytes(),
@@ -2142,6 +2153,69 @@ def test_a_stopped_run_that_kept_nothing_fails_as_before(ws, stub, backend_env):
     assert times[2] == 0
     assert f"REMOTE RUN FAILED: RuntimeError: compose-api run {RUN_ID} ended cancelled" in log
     assert stub.calls_to("get-dataset-content") == []
+
+
+@pytest.mark.parametrize("status", ["cancelled", "timeout"])
+def test_a_stopped_runs_results_listed_a_while_after_its_status_are_still_landed(ws, stub, backend_env, status):
+    """Falsifies: the card's runner gives up on a cancelled or timed-out run whose `results` dataset compose-api lists
+    only after it reports the run stopped, records it failed ('ended cancelled') and lands nothing. Production,
+    simulation 12970 (28 Nov 2026): the results file was written 17:09:16, the status was `cancelled` from 17:09:21,
+    the dataset was listed 17:10:16."""
+    _register_fixture_workspace(stub)
+    _stopped(stub, status)
+    row = [d for d in _json("datasets_12966_cancelled.json") if d["kind"] == "results"]
+    nothing = {"datasets": [], "total": 0, "next_offset": None}
+    stub.respond_in_turn("GET", "/datasets", [(200, nothing), (200, nothing),
+                                              (200, {"datasets": row, "total": 1, "next_offset": None})])
+    _name(backend_env, stub.url)
+    code, run, times, _log = _card_run(ws, 3000)
+    assert code == 1
+    assert run == ("failed" if status == "timeout" else "cancelled", 1721)
+    assert times == (0.0, 1720.0, 1721)
+    assert len(stub.calls_to("list-datasets")) == 3
+
+
+def test_a_cancelled_runs_results_that_are_never_listed_fail_after_a_bounded_wait(ws, stub, backend_env):
+    """Falsifies: the wait for a cancelled run's results never ends (the card would run for ever), or is not made at
+    all (one listing, as before this change)."""
+    _register_fixture_workspace(stub)
+    _stopped(stub, "cancelled", kept=False)
+    _name(backend_env, stub.url)
+    code, run, _times, log = _card_run(ws, 3000)
+    assert code == 1
+    assert run == ("failed", 0)
+    assert f"compose-api run {RUN_ID} ended cancelled" in log
+    assert len(stub.calls_to("list-datasets")) > 1
+
+
+@pytest.mark.parametrize("status", ["failed", "out_of_memory"])
+def test_a_run_that_failed_or_ran_out_of_memory_is_not_waited_on_for_results(ws, stub, backend_env, status):
+    """A guard, not evidence the wait works (it passes without it): a stop with no runner write to wait for (the job
+    failed, or was killed outright) is asked once, so its error is not held back."""
+    _register_fixture_workspace(stub)
+    _stopped(stub, status, kept=False)
+    _name(backend_env, stub.url)
+    code, run, _times, _log = _card_run(ws, 3000)
+    assert code == 1
+    assert run == ("failed", 0)
+    assert len(stub.calls_to("list-datasets")) == 1
+
+
+def test_the_wait_for_a_stopped_runs_results_ends_at_the_runs_own_deadline(monkeypatch, tmp_path):
+    """Falsifies: the wait runs past the run's deadline (`ends_at`), however short that leaves it. The loop is driven
+    with a stand-in session that never lists a dataset: the loop is what is under test, not the listing."""
+    import time
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(rc, "STOPPED_RESULTS_WAIT_SECONDS", 30.0)
+    monkeypatch.setattr(rc, "STOPPED_RESULTS_POLL_SECONDS", 0.01)
+    asked = []
+    session = SimpleNamespace(datasets=lambda **kw: asked.append(kw) or SimpleNamespace(datasets=[]))
+    started = time.monotonic()
+    found = rc._stopped_results(session, 12970, tmp_path / "a.zip", status="cancelled", ends_at=started + 0.1)
+    assert found is None
+    assert time.monotonic() - started < 5
+    assert len(asked) > 1
 
 
 def test_a_stopped_run_whose_results_cannot_be_read_fails_naming_its_status(ws, stub, backend_env):
