@@ -4549,10 +4549,11 @@
   // verdict diverges from the computed one. All fields are server-enriched onto
   // the spec (study_spec.load_study_detail_spec); this renders them, never
   // recomputes. (workbench feedback: make the audit a standard status surface.)
-  function _auditChip(label, value, bg, fg) {
-    return '<span style="display:inline-flex;align-items:baseline;gap:6px;font-size:0.82em;'
+  function _auditChip(label, value, bg, fg, title) {
+    return '<span title="' + (title ? escapeHtmlForTests(title) : '') + '" '
+      + 'style="display:inline-flex;align-items:baseline;gap:6px;font-size:0.82em;'
       + 'padding:4px 11px;border-radius:9999px;background:' + bg + ';color:' + fg
-      + ';border:1px solid rgba(100,116,139,0.18)">'
+      + ';border:1px solid rgba(100,116,139,0.18)' + (title ? ';cursor:help' : '') + '">'
       + (label ? '<span style="opacity:0.72;font-weight:500">' + label + '</span>' : '')
       + '<strong>' + value + '</strong></span>';
   }
@@ -4564,39 +4565,70 @@
     var CONF = { accepted: ['#d1fae5', '#065f46'], investigating: ['#dbeafe', '#1e40af'],
       refuted: ['#fee2e2', '#991b1b'], planned: ['#f1f5f9', '#475569'] };
     var conf = String(spec.confidence || '').toLowerCase();
-    if (conf) { var cc = CONF[conf] || CONF.planned; chips.push(_auditChip('confidence', e(String(spec.confidence)), cc[0], cc[1])); }
+    if (conf) { var cc = CONF[conf] || CONF.planned; chips.push(_auditChip('confidence', e(String(spec.confidence)), cc[0], cc[1],
+      'How settled the conclusion is — Accepted: supported by the evidence · Investigating: still being checked · Refuted: disproven · Planned: not started.')); }
     var cgv = spec.computed_gate_verdict || {};
     var VRD = { passed: ['#d1fae5', '#065f46'], failed: ['#fee2e2', '#991b1b'],
-      needs_calibration: ['#fef3c7', '#92400e'], blocked: ['#fee2e2', '#991b1b'],
+      needs_calibration: ['#fef3c7', '#92400e'], blocked: ['#f1f5f9', '#475569'],
       not_started: ['#f1f5f9', '#475569'] };
+    var verd = String(cgv.result || '').toLowerCase();
     if (cgv.result) {
-      var vc = VRD[cgv.result] || VRD.not_started;
+      var vc = VRD[verd] || VRD.not_started;
       var cnt = cgv.counts || {};
       var cp = [];
       if (cnt.PASS) cp.push(cnt.PASS + ' passed');
       if (cnt.FAIL) cp.push(cnt.FAIL + ' failed');
       if (cnt.SKIP) cp.push(cnt.SKIP + ' skipped');
       chips.push(_auditChip('verdict', e(String(cgv.result).replace(/_/g, ' '))
-        + (cp.length ? ' · ' + cp.join(' · ') : ''), vc[0], vc[1]));
+        + (cp.length ? ' · ' + cp.join(' · ') : ''), vc[0], vc[1],
+        'The code-computed pass/fail over this study’s acceptance tests, read straight from the recorded run.'));
     }
     var g = spec.gate || {};
     var GT = { pass: ['#d1fae5', '#065f46'], warn: ['#fef3c7', '#92400e'], fail: ['#fee2e2', '#991b1b'] };
-    if (g.status) { var gc2 = GT[g.status] || GT.warn; chips.push(_auditChip('severity gate', e(String(g.status)), gc2[0], gc2[1])); }
+    if (g.status) { var gc2 = GT[g.status] || GT.warn; chips.push(_auditChip('severity gate', e(String(g.status)), gc2[0], gc2[1],
+      'Whether any HARD-severity test mismatched. Only hard mismatches fail; softer drifts warn.')); }
     var vcs = spec.verdict_count_split || {};
-    if (vcs.label) chips.push(_auditChip('', e(String(vcs.label)), 'var(--subtle, #f8fafc)', 'var(--text-muted, #334155)'));
+    if (vcs.label) chips.push(_auditChip('', e(String(vcs.label)), 'var(--subtle, #f8fafc)', 'var(--text-muted, #334155)',
+      'Pins = regression guards (things that should NOT change). Acceptance = the criteria that decide the scientific claim. Shown as passed / total.'));
     var ps = spec.preregistration_status || {};
-    if (ps.preregistered) chips.push(_auditChip('', 'pre-registered ✓', '#eef2ff', '#3730a3'));
-    var strip = '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' + chips.join('') + '</div>';
+    if (ps.preregistered) chips.push(_auditChip('', 'pre-registered ✓', '#eef2ff', '#3730a3',
+      'The acceptance tests were registered BEFORE the run, so a pass can’t be cherry-picked after seeing the result.'));
+    // Plain-English one-liner: what this status means and whether anything needs doing.
+    var summary;
     if (cgv.diverges_from_authored) {
-      strip += '<div style="margin-top:8px;font-size:0.82em;color:var(--warn-fg, #92400e)">'
-        + '⚠ the authored verdict diverges from the code-computed one — reconcile before relying on it.</div>';
+      summary = '⚠ The written verdict and the code-computed one disagree — reconcile them before relying on this result.';
+    } else if (verd === 'passed' && conf === 'accepted') {
+      summary = '✓ Every acceptance criterion passes and the conclusion is accepted — nothing here needs your attention.';
+    } else if (verd === 'passed' && conf === 'investigating') {
+      summary = 'The acceptance criteria pass, but the conclusion is still marked “Investigating” (not locked). Use the gaps below to settle it, or accept it on the Decide tab.';
+    } else if (verd === 'failed') {
+      summary = 'An acceptance criterion failed — the study doesn’t yet support its claim. The gaps below say what to fix.';
+    } else if (verd === 'needs_calibration') {
+      summary = 'Some criteria pass but the model needs calibration before the claim holds — see the gaps below.';
+    } else if (verd === 'blocked' || verd === 'not_started' || !cgv.result) {
+      summary = 'No acceptance criterion has a graded result yet — run the tests (Behavioral tests, below) to establish a verdict.';
+    } else {
+      summary = '';
+    }
+    var strip = '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' + chips.join('') + '</div>';
+    if (summary) {
+      strip += '<div style="margin-top:9px;font-size:0.88em;line-height:1.5;color:var(--text, #1e293b)">' + summary + '</div>';
     }
     if (!chips.length) {
       strip = '<div class="muted" style="font-size:0.88em">Not yet evaluated — run the tests to establish a verdict.</div>';
     }
+    // A small glossary so the terms are learnable in place, not guessed at.
+    var glossary = '<details style="margin-top:9px"><summary class="muted" style="cursor:pointer;font-size:0.78em">What do these mean?</summary>'
+      + '<dl style="margin:6px 0 0;font-size:0.8em;color:var(--text-muted, #475569);line-height:1.5">'
+      + '<div><strong>confidence</strong> — how settled the conclusion is (Accepted / Investigating / Refuted / Planned).</div>'
+      + '<div><strong>verdict</strong> — the code-computed pass/fail over the acceptance tests, from the recorded run.</div>'
+      + '<div><strong>acceptance</strong> — the criteria that decide the scientific claim (passed / total); <strong>pins</strong> are regression guards.</div>'
+      + '<div><strong>severity gate</strong> — fails only on a hard-severity test mismatch; softer drifts warn.</div>'
+      + '<div><strong>pre-registered</strong> — the tests were fixed before the run, so a pass isn’t cherry-picked.</div>'
+      + '</dl></details>';
     host.innerHTML = '<div style="border:1px solid var(--border, #e2e8f0);background:var(--card, #fff);border-radius:10px;padding:12px 14px">'
       + '<div style="font-size:0.72em;letter-spacing:0.04em;text-transform:uppercase;color:var(--text-muted, #64748b);margin-bottom:8px">Study status</div>'
-      + strip + '</div>';
+      + strip + glossary + '</div>';
   }
   window._renderAuditStatusStrip = _renderAuditStatusStrip;
 
