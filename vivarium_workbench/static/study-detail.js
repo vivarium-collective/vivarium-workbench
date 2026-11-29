@@ -4437,14 +4437,37 @@
       if (sev.error) counts.push(sev.error + ' error' + (sev.error === 1 ? '' : 's'));
       if (sev.warning) counts.push(sev.warning + ' warning' + (sev.warning === 1 ? '' : 's'));
       if (sev.info) counts.push(sev.info + ' note' + (sev.info === 1 ? '' : 's'));
+      // A ready-to-paste prompt so a human or an agent can act on the gaps directly.
+      var copyText = '[study ' + slug + '] Close these ' + gaps + ' report-linter readiness gap'
+        + (gaps === 1 ? '' : 's') + ':\n'
+        + findings.map(function (f, i) {
+            var fx = f.fix || f.hint || f.suggestion || '';
+            return (i + 1) + '. [' + (f.severity || 'info') + '] ' + (f.message || '')
+              + (f.field_path ? ' (' + f.field_path + ')' : '') + (fx ? '\n   fix: ' + fx : '');
+          }).join('\n');
+      // Collapsed by default when there are many gaps, so the tab reads as a summary, not a wall.
       _setAll(
         '<div style="border:1px solid var(--warn-border, #fde68a);background:var(--warn-bg, #fffbeb);border-radius:8px;padding:12px 14px">'
-        + '<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">'
+        + '<details' + (gaps <= 3 ? ' open' : '') + '>'
+        + '<summary style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;cursor:pointer">'
         + '<strong style="color:' + headColor + ';font-size:1.02em">⚠ ' + gaps + ' readiness gap'
         + (gaps === 1 ? '' : 's') + ' to close</strong>'
         + '<span class="muted" style="font-size:0.82em">' + _esc(counts.join(' · ')) + '</span>'
-        + '<span class="muted" style="font-size:0.82em;margin-left:auto">code-computed — report linter (deterministic)</span>'
-        + '</div>' + groups + '</div>');
+        + '<button type="button" class="audit-copy-gaps" title="Copy the gaps as a prompt an agent can act on" '
+        + 'style="margin-left:auto;font-size:0.8em;padding:2px 9px;border:1px solid var(--border, #cbd5e1);'
+        + 'border-radius:6px;background:var(--surface, #fff);cursor:pointer">⧉ Copy for agent</button>'
+        + '</summary>'
+        + '<div class="muted" style="margin:2px 0 0;font-size:0.78em">code-computed — report linter (deterministic)</div>'
+        + groups + '</details></div>');
+      hosts.forEach(function (h) {
+        var btn = h.querySelector('.audit-copy-gaps');
+        if (!btn) return;
+        btn.addEventListener('click', function (ev) {
+          ev.preventDefault(); ev.stopPropagation();
+          var done = function () { var o = btn.textContent; btn.textContent = '✓ Copied'; setTimeout(function () { btn.textContent = o; }, 1200); };
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(copyText).then(done).catch(done); else done();
+        });
+      });
     }).catch(function () { /* allow retry on next tab open (no host marked done) */ });
   }
   window._renderAuditReadiness = _renderAuditReadiness;
