@@ -3924,6 +3924,31 @@
       + '</div></li>';
   }
 
+  // Uniform per-section explainer for the Audit tab: one line of "what this means"
+  // and one of "what you can do about it", so every section reads the same and a
+  // reviewer never has to guess what a check is for. (workbench feedback)
+  var _AUDIT_EXPLAIN = {
+    readiness: ['Deterministic file-completeness checks a reviewer relies on.',
+      'Each gap names a field to fix — expand below, or “Copy for agent”.'],
+    sufficiency: ['Whether the test set is itself rigorous enough to discriminate — not just that it passed.',
+      'Address any gap or warning to strengthen the tests before you lock them.'],
+    quality: ['A rubric scoring scientific rigor: controls, replication, falsifiability, alternatives.',
+      'A conditional-pass or gap says what is missing — add the control, replicate, or exclude an alternative.'],
+    reproducibility: ['Whether the recorded result can be regenerated from the study’s own artifacts.',
+      'Close any level that is unavailable or failed to make the result reproducible.'],
+    gates: ['The pre-registered acceptance tests, code-graded against the recorded run.',
+      'Run the tests, or fix the model or thresholds for any that fail.'],
+    sourcing: ['Where the model came from (reuse vs build) and its provenance.',
+      'Prefer reusing an existing module; justify building a new one.']
+  };
+  function _auditExplain(key) {
+    var x = _AUDIT_EXPLAIN[key];
+    if (!x) return '';
+    return '<div class="audit-explain" style="font-size:0.84em;color:var(--text-muted, #64748b);'
+      + 'margin:3px 0 8px;line-height:1.45">' + x[0]
+      + ' <span style="opacity:0.85">→ ' + x[1] + '</span></div>';
+  }
+
   // Returns {state, html} for the #check-group-quality mount's INNER content
   // (the mount div itself keeps its id/class; only its contents are replaced).
   function _qualityCheckGroupHtml(rigor) {
@@ -3936,7 +3961,8 @@
       var reason = (rigor && rigor.reason) || 'could not be computed';
       return {
         state: 'unavailable',
-        html: header + '</div><p class="empty-message">unavailable(' + e(reason) + ')</p>'
+        html: header + '</div>' + _auditExplain('quality')
+          + '<p class="empty-message">unavailable(' + e(reason) + ')</p>'
       };
     }
     var dims = (rigor && rigor.dimensions) || [];
@@ -3958,7 +3984,7 @@
     }
     return {
       state: 'ready',
-      html: header + '<ul class="quality-check-list" style="list-style:none;padding-left:0;margin:8px 0 0 0">'
+      html: header + _auditExplain('quality') + '<ul class="quality-check-list" style="list-style:none;padding-left:0;margin:8px 0 0 0">'
         + dims.map(_renderQualityDimension).join('') + '</ul>'
     };
   }
@@ -4116,7 +4142,8 @@
       var reason = (audit && audit.reason) || 'could not be computed';
       return {
         state: 'unavailable',
-        html: header + '</div><p class="empty-message">unavailable(' + e(reason) + ')</p>'
+        html: header + '</div>' + _auditExplain('reproducibility')
+          + '<p class="empty-message">unavailable(' + e(reason) + ')</p>'
       };
     }
     var checks = audit.checks || [];
@@ -4133,7 +4160,7 @@
       : '</div>';
     return {
       state: 'ready',
-      html: header + '<ul class="audit-level-list" style="list-style:none;padding-left:0;margin:8px 0 0 0">'
+      html: header + _auditExplain('reproducibility') + '<ul class="audit-level-list" style="list-style:none;padding-left:0;margin:8px 0 0 0">'
         + groups.map(_renderAuditLevelGroup).join('') + '</ul>'
     };
   }
@@ -4232,7 +4259,8 @@
       var reason = (report && report.reason) || 'could not be computed';
       return {
         state: 'unavailable',
-        html: header + '</div><p class="empty-message">unavailable(' + e(reason) + ')</p>'
+        html: header + '</div>' + _auditExplain('sufficiency')
+          + '<p class="empty-message">unavailable(' + e(reason) + ')</p>'
       };
     }
     var gate = String(report.gate || 'pass').toLowerCase();
@@ -4253,7 +4281,7 @@
     }
     return {
       state: 'ready',
-      html: header + '<ul class="audit-axis-list" style="list-style:none;padding-left:0;margin:8px 0 0 0">'
+      html: header + _auditExplain('sufficiency') + '<ul class="audit-axis-list" style="list-style:none;padding-left:0;margin:8px 0 0 0">'
         + axes.map(_renderAuditSufficiencyAxis).join('') + '</ul>'
     };
   }
@@ -4328,7 +4356,8 @@
     var decision = sourcing.decision || '—';
     var modules = Array.isArray(sourcing.modules) ? sourcing.modules : [];
     var reqs = Array.isArray(requires) ? requires : [];
-    var summary = '<div class="sourcing-decision muted" style="font-size:0.9em;margin:6px 0 2px 0">'
+    var summary = _auditExplain('sourcing')
+      + '<div class="sourcing-decision muted" style="font-size:0.9em;margin:6px 0 2px 0">'
       + '<strong style="color:var(--text-muted, #334155)">' + e(decision) + '</strong>'
       + (modules.length ? ' &middot; ' + e(modules.join(', ')) : '')
       + (reqs.length ? ' &nbsp;<span title="required capabilities">requires: ' + e(reqs.join(', ')) + '</span>' : '')
@@ -4458,6 +4487,7 @@
         + 'border-radius:6px;background:var(--surface, #fff);cursor:pointer">⧉ Copy for agent</button>'
         + '</summary>'
         + '<div class="muted" style="margin:2px 0 0;font-size:0.78em">code-computed — report linter (deterministic)</div>'
+        + _auditExplain('readiness')
         + groups + '</details></div>');
       hosts.forEach(function (h) {
         var btn = h.querySelector('.audit-copy-gaps');
@@ -4712,7 +4742,8 @@
     }
 
     var e = escapeHtmlForTests;
-    var html = '<div style="font-weight:600">' + passed + '/' + total + ' gates passed</div>';
+    var html = '<div style="font-weight:600">' + passed + '/' + total + ' gates passed</div>'
+      + _auditExplain('gates');
 
     // Task 4.2 (fixed): tie Tests to the Decision — a short line naming the
     // pipeline_gate's proceed condition and the SAME 3-state gate status
