@@ -4132,37 +4132,64 @@
   // Returns {state, html} for the #check-group-reproducibility mount's INNER
   // content (the mount div itself keeps its id/class; only its contents are
   // replaced) — same contract as _qualityCheckGroupHtml.
+  // Compact chip. study_audit is a STATIC contract check of the study.yaml +
+  // a few disk probes (schema canonical? composite resolves? claimed runs exist
+  // and still re-grade?) — NOT a re-run. For a healthy study it is all-green, so
+  // it collapses to one chip and only expands when something is wrong. A "no
+  // block" result means the slug isn't a top-level studies/<slug> entry (folded
+  // into an arm, renamed, or nested) → "not applicable", never "not reproducible".
   function _reproducibilityCheckGroupHtml(audit) {
     var e = escapeHtmlForTests;
-    var header = '<div class="check-group-header" style="display:flex;align-items:center;'
-      + 'gap:8px;flex-wrap:wrap"><strong>Reproducibility</strong> '
-      + '<span class="muted" style="font-size:0.85em">L0&ndash;L5 audit &mdash; '
-      + '<code>discovery_engine.study_audit</code></span>';
+    var wrap = function (inner) {
+      return '<div class="check-group-header" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+        + '<strong>Reproducibility contract</strong> '
+        + '<span class="muted" style="font-size:0.82em">static check of the study’s own artifacts &mdash; <code>study_audit</code></span>'
+        + inner + '</div>';
+    };
+    var chip = function (txt, bg, fg) {
+      return ' <span style="margin-left:auto;font-size:0.78em;font-weight:600;padding:2px 10px;border-radius:9999px;'
+        + 'background:' + bg + ';color:' + fg + '">' + txt + '</span>';
+    };
     if (!audit || audit.unavailable) {
-      var reason = (audit && audit.reason) || 'could not be computed';
-      return {
-        state: 'unavailable',
-        html: header + '</div>' + _auditExplain('reproducibility')
-          + '<p class="empty-message">unavailable(' + e(reason) + ')</p>'
-      };
+      var reason = String((audit && audit.reason) || 'could not be computed');
+      if (/no block for/i.test(reason)) {
+        return { state: 'empty',
+          html: wrap(chip('not applicable', 'var(--subtle, #f1f5f9)', 'var(--text-muted, #475569)'))
+            + '<p class="muted" style="font-size:0.82em;margin:7px 0 0">This slug isn’t a top-level '
+            + '<code>studies/&lt;slug&gt;</code> entry, so there’s no contract to check — it was most '
+            + 'likely folded into an arm of another study, renamed, or is nested under an investigation.</p>' };
+      }
+      return { state: 'unavailable',
+        html: wrap(chip('unavailable', 'var(--subtle, #f1f5f9)', 'var(--text-muted, #475569)'))
+          + '<p class="muted" style="font-size:0.82em;margin:7px 0 0">' + e(reason) + '</p>' };
     }
     var checks = audit.checks || [];
     if (!checks.length) {
-      return {
-        state: 'empty',
-        html: header + '</div><p class="empty-message">No L0-L5 checks computed for this study.</p>'
-      };
+      return { state: 'empty', html: wrap(chip('no checks', 'var(--subtle, #f1f5f9)', 'var(--text-muted, #475569)')) };
     }
-    var groups = _groupAuditChecksByLevel(checks);
-    var summaryText = _summarizeAuditLevels(groups);
-    header += summaryText
-      ? ' <span class="muted" style="margin-left:auto;font-size:0.85em">' + e(summaryText) + '</span></div>'
-      : '</div>';
-    return {
-      state: 'ready',
-      html: header + _auditExplain('reproducibility') + '<ul class="audit-level-list" style="list-style:none;padding-left:0;margin:8px 0 0 0">'
-        + groups.map(_renderAuditLevelGroup).join('') + '</ul>'
-    };
+    var fails = checks.filter(function (c) { return c.status === 'fail'; });
+    var warns = checks.filter(function (c) { return c.status === 'warn'; });
+    var hardFails = fails.filter(function (c) { return c.tier === 'hard'; });
+    var worst = fails.length ? 'fail' : (warns.length ? 'warn' : 'pass');
+    if (worst === 'pass') {
+      return { state: 'ready', html: wrap(chip('✓ contract holds', '#d1fae5', '#065f46')) };
+    }
+    var statusChip = worst === 'fail'
+      ? chip('✗ ' + hardFails.length + ' hard failure' + (hardFails.length === 1 ? '' : 's'), 'var(--err-bg, #fee2e2)', 'var(--err-fg, #991b1b)')
+      : chip('⚠ ' + warns.length + ' warning' + (warns.length === 1 ? '' : 's'), 'var(--warn-bg, #fef3c7)', 'var(--warn-fg, #92400e)');
+    var flagged = fails.concat(warns);
+    var rows = flagged.map(function (c) {
+      var dot = c.status === 'fail' ? 'var(--err-fg, #dc2626)' : '#f59e0b';
+      return '<li style="margin-top:5px;line-height:1.4"><span style="color:' + dot + ';font-weight:700">●</span> '
+        + '<code style="font-size:0.8em">' + e(String(c.level || '')) + '</code> ' + e(String(c.name || ''))
+        + (c.detail ? '<div class="muted" style="margin:2px 0 0 16px;font-size:0.9em">' + e(String(c.detail)) + '</div>' : '')
+        + '</li>';
+    }).join('');
+    return { state: 'ready',
+      html: wrap(statusChip)
+        + '<details open style="margin-top:6px"><summary class="muted" style="cursor:pointer;font-size:0.82em">'
+        + flagged.length + ' check' + (flagged.length === 1 ? '' : 's') + ' to resolve</summary>'
+        + '<ul style="list-style:none;padding-left:0;margin:6px 0 0">' + rows + '</ul></details>' };
   }
 
   var _reproducibilityChecksLoaded = false;
@@ -4249,41 +4276,54 @@
   // Returns {state, html} for the #audit-sufficiency mount's INNER content —
   // same {state, html} contract as _qualityCheckGroupHtml /
   // _reproducibilityCheckGroupHtml.
+  // Compact. test_audit grades the TEST SET's pre-registration rigor from the
+  // authored study.yaml (not the runs), so it reads the same across runs of a
+  // locked suite. Show one gate verdict + ONLY the flagged axes (each with its
+  // "what to fix" detail); roll the met / not-assessable axes into one line
+  // instead of a paragraph each. (workbench feedback: too long / felt pre-rendered)
   function _sufficiencyCheckGroupHtml(report) {
     var e = escapeHtmlForTests;
-    var header = '<div class="check-group-header" style="display:flex;align-items:center;'
-      + 'gap:8px;flex-wrap:wrap"><strong>Sufficiency</strong> '
-      + '<span class="muted" style="font-size:0.85em">is the Test set itself rigorous &mdash; '
-      + '<code>viva_superpowers.test_audit</code></span>';
+    var wrap = function (gateChip) {
+      return '<div class="check-group-header" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+        + '<strong>Test-suite sufficiency</strong> '
+        + '<span class="muted" style="font-size:0.82em">is the test set itself rigorous &mdash; <code>test_audit</code></span>'
+        + gateChip + '</div>';
+    };
     if (!report || report.unavailable) {
       var reason = (report && report.reason) || 'could not be computed';
-      return {
-        state: 'unavailable',
-        html: header + '</div>' + _auditExplain('sufficiency')
-          + '<p class="empty-message">unavailable(' + e(reason) + ')</p>'
-      };
+      return { state: 'unavailable',
+        html: wrap('') + '<p class="muted" style="font-size:0.82em;margin:7px 0 0">unavailable(' + e(reason) + ')</p>' };
     }
     var gate = String(report.gate || 'pass').toLowerCase();
     var gc = _AUDIT_GATE_COLORS[gate] || _AUDIT_GATE_COLORS.pass;
-    header += ' <span class="outcome-chip" style="margin-left:auto;font-size:0.78em;font-weight:600;'
-      + 'padding:2px 9px;border-radius:9999px;background:' + gc.bg + ';color:' + gc.fg + '">gate: '
-      + e(gate) + '</span></div>';
-    var groups = report.groups || {};
+    var gateChip = ' <span style="margin-left:auto;font-size:0.78em;font-weight:600;padding:2px 10px;border-radius:9999px;'
+      + 'background:' + gc.bg + ';color:' + gc.fg + '">gate: ' + e(gate) + '</span>';
+    var note = '<div class="muted" style="font-size:0.82em;margin:4px 0 2px">Grades the test set’s '
+      + 'pre-registration rigor — read from the authored tests, not the run results.</div>';
     var axes = [];
-    Object.keys(groups).forEach(function(g) {
-      ((groups[g] && groups[g].axes) || []).forEach(function(ax) { axes.push(ax); });
-    });
+    var groups = report.groups || {};
+    Object.keys(groups).forEach(function (g) { ((groups[g] && groups[g].axes) || []).forEach(function (ax) { axes.push(ax); }); });
     if (!axes.length) {
-      return {
-        state: 'empty',
-        html: header + '<p class="empty-message">No sufficiency axes computed for this study.</p>'
-      };
+      return { state: 'empty', html: wrap(gateChip) + note + '<p class="muted" style="font-size:0.85em">No tests to audit yet.</p>' };
     }
-    return {
-      state: 'ready',
-      html: header + _auditExplain('sufficiency') + '<ul class="audit-axis-list" style="list-style:none;padding-left:0;margin:8px 0 0 0">'
-        + axes.map(_renderAuditSufficiencyAxis).join('') + '</ul>'
-    };
+    var flagged = [], met = 0, na = 0;
+    axes.forEach(function (ax) {
+      var cls = outcomeClass(ax && ax.verdict);
+      if (cls === 'met') met++;
+      else if (cls === 'not-assessable') na++;
+      else flagged.push(ax);
+    });
+    var rollBits = [];
+    if (met) rollBits.push(met + ' met');
+    if (na) rollBits.push(na + ' not assessable');
+    var roll = rollBits.length ? '<div class="muted" style="font-size:0.8em;margin-top:6px">' + e(rollBits.join(' · ')) + '</div>' : '';
+    if (!flagged.length) {
+      return { state: 'ready', html: wrap(gateChip) + note
+        + '<div style="font-size:0.88em;color:var(--ok-fg, #166534);margin-top:4px">✓ no sufficiency gaps — the test set is adequately rigorous.</div>' + roll };
+    }
+    return { state: 'ready', html: wrap(gateChip) + note
+      + '<ul class="audit-axis-list" style="list-style:none;padding-left:0;margin:6px 0 0 0">'
+      + flagged.map(_renderAuditSufficiencyAxis).join('') + '</ul>' + roll };
   }
 
   var _auditSufficiencyLoaded = false;
@@ -4502,7 +4542,66 @@
   }
   window._renderAuditReadiness = _renderAuditReadiness;
 
+  // ── Audit status strip — the honest headline, read straight off the spec ──
+  // One compact row answering "where does this study stand": the reconciled
+  // confidence, the code-computed verdict (+ its test counts), the severity
+  // gate, and the pins-vs-acceptance split — plus a loud flag when the authored
+  // verdict diverges from the computed one. All fields are server-enriched onto
+  // the spec (study_spec.load_study_detail_spec); this renders them, never
+  // recomputes. (workbench feedback: make the audit a standard status surface.)
+  function _auditChip(label, value, bg, fg) {
+    return '<span style="display:inline-flex;align-items:baseline;gap:6px;font-size:0.82em;'
+      + 'padding:4px 11px;border-radius:9999px;background:' + bg + ';color:' + fg
+      + ';border:1px solid rgba(100,116,139,0.18)">'
+      + (label ? '<span style="opacity:0.72;font-weight:500">' + label + '</span>' : '')
+      + '<strong>' + value + '</strong></span>';
+  }
+  function _renderAuditStatusStrip(spec) {
+    var host = document.getElementById('audit-status-strip');
+    if (!host || !spec) return;
+    var e = escapeHtmlForTests;
+    var chips = [];
+    var CONF = { accepted: ['#d1fae5', '#065f46'], investigating: ['#dbeafe', '#1e40af'],
+      refuted: ['#fee2e2', '#991b1b'], planned: ['#f1f5f9', '#475569'] };
+    var conf = String(spec.confidence || '').toLowerCase();
+    if (conf) { var cc = CONF[conf] || CONF.planned; chips.push(_auditChip('confidence', e(String(spec.confidence)), cc[0], cc[1])); }
+    var cgv = spec.computed_gate_verdict || {};
+    var VRD = { passed: ['#d1fae5', '#065f46'], failed: ['#fee2e2', '#991b1b'],
+      needs_calibration: ['#fef3c7', '#92400e'], blocked: ['#fee2e2', '#991b1b'],
+      not_started: ['#f1f5f9', '#475569'] };
+    if (cgv.result) {
+      var vc = VRD[cgv.result] || VRD.not_started;
+      var cnt = cgv.counts || {};
+      var cp = [];
+      if (cnt.PASS) cp.push(cnt.PASS + ' passed');
+      if (cnt.FAIL) cp.push(cnt.FAIL + ' failed');
+      if (cnt.SKIP) cp.push(cnt.SKIP + ' skipped');
+      chips.push(_auditChip('verdict', e(String(cgv.result).replace(/_/g, ' '))
+        + (cp.length ? ' · ' + cp.join(' · ') : ''), vc[0], vc[1]));
+    }
+    var g = spec.gate || {};
+    var GT = { pass: ['#d1fae5', '#065f46'], warn: ['#fef3c7', '#92400e'], fail: ['#fee2e2', '#991b1b'] };
+    if (g.status) { var gc2 = GT[g.status] || GT.warn; chips.push(_auditChip('severity gate', e(String(g.status)), gc2[0], gc2[1])); }
+    var vcs = spec.verdict_count_split || {};
+    if (vcs.label) chips.push(_auditChip('', e(String(vcs.label)), 'var(--subtle, #f8fafc)', 'var(--text-muted, #334155)'));
+    var ps = spec.preregistration_status || {};
+    if (ps.preregistered) chips.push(_auditChip('', 'pre-registered ✓', '#eef2ff', '#3730a3'));
+    var strip = '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' + chips.join('') + '</div>';
+    if (cgv.diverges_from_authored) {
+      strip += '<div style="margin-top:8px;font-size:0.82em;color:var(--warn-fg, #92400e)">'
+        + '⚠ the authored verdict diverges from the code-computed one — reconcile before relying on it.</div>';
+    }
+    if (!chips.length) {
+      strip = '<div class="muted" style="font-size:0.88em">Not yet evaluated — run the tests to establish a verdict.</div>';
+    }
+    host.innerHTML = '<div style="border:1px solid var(--border, #e2e8f0);background:var(--card, #fff);border-radius:10px;padding:12px 14px">'
+      + '<div style="font-size:0.72em;letter-spacing:0.04em;text-transform:uppercase;color:var(--text-muted, #64748b);margin-bottom:8px">Study status</div>'
+      + strip + '</div>';
+  }
+  window._renderAuditStatusStrip = _renderAuditStatusStrip;
+
   function _loadAudit(spec) {
+    _renderAuditStatusStrip(spec);
     _renderAuditReadiness(spec);
     _loadAuditSufficiency(spec);
     _loadQualityChecks(spec);
