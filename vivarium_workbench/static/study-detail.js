@@ -4632,9 +4632,101 @@
   }
   window._renderAuditStatusStrip = _renderAuditStatusStrip;
 
+  // ── Action queue — ONE ranked "what to close" list ───────────────────────
+  // Merges the two actionable, per-study engine signals into a single list a
+  // reviewer (or an agent) can work top-down: the report-linter readiness gaps
+  // (deterministic file-completeness) + the rigor scorecard's `gap` dimensions
+  // (scientific-hygiene to-dos). Errors/gaps first, then warnings, then notes;
+  // each item names what to fix, with one "Copy for agent" for the whole queue.
+  // Replaces the standalone readiness block as the Audit tab's actionable core.
+  function _renderAuditActionQueue(spec) {
+    var hosts = ['audit-readiness', 'decide-readiness']
+      .map(function (id) { return document.getElementById(id); })
+      .filter(function (h) { return h && !h._queueDone; });
+    if (!hosts.length) return;
+    var setAll = function (html) { hosts.forEach(function (h) { h.innerHTML = html; h._queueDone = true; }); };
+    var slug = hosts[0].getAttribute('data-slug') || (spec && spec.name) || studyName() || '';
+    Promise.all([
+      _reportLint().catch(function () { return { findings: [] }; }),
+      fetch(_assuranceUrl('study-rigor', slug), { headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.json(); }).catch(function () { return {}; })
+    ]).then(function (res) {
+      var lint = res[0] || {}; var rigor = res[1] || {};
+      var items = [];
+      (lint.findings || []).filter(function (f) { return (f.study || '') === slug; }).forEach(function (f) {
+        var sev = f.severity || 'info';
+        items.push({ rank: sev === 'error' ? 0 : (sev === 'warning' ? 1 : 2), sev: sev,
+          source: 'readiness', label: f.message || '', fix: f.fix || f.hint || f.suggestion || '', field: f.field_path || '' });
+      });
+      (rigor.dimensions || []).forEach(function (d) {
+        if (String(d.severity || '').toLowerCase() !== 'gap') return;
+        items.push({ rank: 0, sev: 'gap', source: 'rigor',
+          label: (d.label || d.id || ''), fix: d.detail || '', field: '' });
+      });
+      if (!items.length) {
+        setAll('<div style="display:flex;align-items:center;gap:8px;padding:10px 13px;border:1px solid #bbf7d0;'
+          + 'background:var(--ok-bg, #f0fdf4);border-radius:8px;font-size:0.9em;color:var(--ok-fg, #166534)">'
+          + '<strong>✓ Nothing to close</strong><span>No readiness gaps or rigor gaps — this study is review-ready.</span></div>');
+        return;
+      }
+      items.sort(function (a, b) { return a.rank - b.rank; });
+      var toClose = items.filter(function (i) { return i.rank < 2; }).length;
+      var notes = items.length - toClose;
+      var sevDot = function (i) {
+        return (i.sev === 'error' || i.sev === 'gap') ? 'var(--err-fg, #dc2626)'
+          : (i.sev === 'warning' ? '#f59e0b' : 'var(--info-fg, #3b82f6)');
+      };
+      var srcTag = function (i) {
+        return '<code style="font-size:0.72em;color:var(--text-muted, #94a3b8)">' + _esc(i.source)
+          + (i.sev === 'gap' ? '·gap' : (i.sev === 'error' ? '·error' : (i.sev === 'warning' ? '·warn' : '·note'))) + '</code>';
+      };
+      var rows = items.map(function (i) {
+        var loc = i.field ? ' <code style="font-size:0.78em;color:var(--text-muted, #94a3b8)">' + _esc(i.field) + '</code>' : '';
+        return '<li style="margin-top:6px;line-height:1.4"><span style="color:' + sevDot(i) + ';font-weight:700">●</span> '
+          + srcTag(i) + ' ' + _esc(i.label) + loc
+          + (i.fix ? '<div class="muted" style="margin:2px 0 0 18px;font-size:0.92em">→ ' + _esc(i.fix) + '</div>' : '')
+          + '</li>';
+      }).join('');
+      var copyText = '[study ' + slug + '] Close these ' + toClose + ' audit item'
+        + (toClose === 1 ? '' : 's') + ':\n'
+        + items.map(function (i, n) {
+            return (n + 1) + '. [' + i.source + '/' + i.sev + '] ' + i.label
+              + (i.field ? ' (' + i.field + ')' : '') + (i.fix ? '\n   fix: ' + i.fix : '');
+          }).join('\n');
+      var headColor = items.some(function (i) { return i.sev === 'error' || i.sev === 'gap'; })
+        ? 'var(--err-fg, #dc2626)' : 'var(--warn-fg, #92400e)';
+      var countBits = [];
+      if (toClose) countBits.push(toClose + ' to close');
+      if (notes) countBits.push(notes + ' note' + (notes === 1 ? '' : 's'));
+      setAll(
+        '<div style="border:1px solid var(--warn-border, #fde68a);background:var(--warn-bg, #fffbeb);border-radius:8px;padding:12px 14px">'
+        + '<details' + (toClose <= 3 ? ' open' : '') + '>'
+        + '<summary style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;cursor:pointer">'
+        + '<strong style="color:' + headColor + ';font-size:1.02em">⚑ What to close</strong>'
+        + '<span class="muted" style="font-size:0.82em">' + _esc(countBits.join(' · ')) + '</span>'
+        + '<button type="button" class="audit-copy-gaps" title="Copy the queue as a prompt an agent can act on" '
+        + 'style="margin-left:auto;font-size:0.8em;padding:2px 9px;border:1px solid var(--border, #cbd5e1);'
+        + 'border-radius:6px;background:var(--surface, #fff);cursor:pointer">⧉ Copy for agent</button>'
+        + '</summary>'
+        + '<div class="muted" style="margin:2px 0 0;font-size:0.78em">readiness gaps (report linter) + rigor gaps (scorecard) — the actionable items, ranked</div>'
+        + '<ul style="margin:6px 0 0;padding:0;list-style:none">' + rows + '</ul>'
+        + '</details></div>');
+      hosts.forEach(function (h) {
+        var btn = h.querySelector('.audit-copy-gaps');
+        if (!btn) return;
+        btn.addEventListener('click', function (ev) {
+          ev.preventDefault(); ev.stopPropagation();
+          var done = function () { var o = btn.textContent; btn.textContent = '✓ Copied'; setTimeout(function () { btn.textContent = o; }, 1200); };
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(copyText).then(done).catch(done); else done();
+        });
+      });
+    }).catch(function () { /* allow retry on next tab open */ });
+  }
+  window._renderAuditActionQueue = _renderAuditActionQueue;
+
   function _loadAudit(spec) {
     _renderAuditStatusStrip(spec);
-    _renderAuditReadiness(spec);
+    _renderAuditActionQueue(spec);
     _loadAuditSufficiency(spec);
     _loadQualityChecks(spec);
     _loadReproducibilityChecks(spec);
@@ -5208,10 +5300,6 @@
 
   function loadTestsTab(spec) {
     var cfg = (spec && spec.tests) || {};
-    var autoEl = document.getElementById('tests-auto-discover');
-    var dsEl = document.getElementById('tests-data-source');
-    if (autoEl) autoEl.textContent = String(cfg.auto_discover !== undefined ? cfg.auto_discover : true);
-    if (dsEl) dsEl.textContent = cfg.data_source || 'latest_run';
     var summary = document.getElementById('tests-summary');
     if (!summary) return;
 
@@ -5253,7 +5341,7 @@
         ' <span class="muted">(' + ((lr.duration_s || 0).toFixed(2)) + 's' +
         (lr.timestamp ? ', ' + lr.timestamp : '') + ')</span>';
     } else {
-      summary.textContent = '— no test results yet — click "Run tests" to execute them or check the runs[] section in study.yaml';
+      summary.textContent = 'Not run yet — click "Run tests" to grade the acceptance tests against the latest run.';
     }
 
     // Severity-aware study gate (spec.gate from run_dir/report.json): a single
