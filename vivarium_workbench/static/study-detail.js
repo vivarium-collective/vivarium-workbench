@@ -3984,8 +3984,14 @@
     }
     return {
       state: 'ready',
-      html: header + _auditExplain('quality') + '<ul class="quality-check-list" style="list-style:none;padding-left:0;margin:8px 0 0 0">'
-        + dims.map(_renderQualityDimension).join('') + '</ul>'
+      // The actionable `gap` dimensions now surface in the "What to close"
+      // action queue at the top of the tab, so the full per-dimension scorecard
+      // collapses to one click here — the header still shows the gap/ok summary.
+      html: header + _auditExplain('quality')
+        + '<details style="margin-top:4px"><summary class="muted" style="cursor:pointer;font-size:0.82em">'
+        + 'Full rigor scorecard (' + dims.length + ' dimension' + (dims.length === 1 ? '' : 's') + ')</summary>'
+        + '<ul class="quality-check-list" style="list-style:none;padding-left:0;margin:8px 0 0 0">'
+        + dims.map(_renderQualityDimension).join('') + '</ul></details>'
     };
   }
 
