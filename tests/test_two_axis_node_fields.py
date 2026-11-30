@@ -62,6 +62,41 @@ def test_non_parked_planned_study_omits_hypothesis():
     assert "hypothesis" not in r
 
 
+def test_scaffold_with_hypothesis_prose_stays_pending_not_refuted():
+    # vivarium-workbench#1173: a scaffolded, not-yet-started study (draft, pending
+    # gate, no findings, no authored verdict) whose placeholder report.verdict /
+    # study_card.status prose happens to contain "fail"/"refut"/"contradict" must
+    # NOT be text-parsed into a phantom "Refuted" verdict — it has no evidence yet.
+    scaffold = {"name": "s", "status": "draft", "gate_status": "pending", "findings": []}
+    assert f(scaffold)["execution_status"] == "planned"
+    assert f(scaffold).get("verdict") is None
+
+    hyp = dict(scaffold, report={"verdict": "flagellar export may fail under spatial constraint"})
+    assert f(hyp).get("verdict") is None  # was "refuted"
+
+    card = dict(scaffold, study_card={"status": "prediction: transport may contradict baseline"})
+    assert f(card).get("verdict") is None
+
+    seeded = dict(scaffold, report={"verdict": "not-yet-run"})
+    assert f(seeded).get("verdict") is None
+
+
+def test_genuinely_refuted_study_still_reads_refuted():
+    # The guard is scoped to not-yet-started studies: a study that actually ran to
+    # a terminal result keeps surfacing its verdict, including from report prose.
+    authored = {"name": "s", "status": "evaluated", "verdict": "refuted"}
+    assert f(authored)["verdict"] == "refuted"
+
+    ran = {"name": "s", "status": "evaluated", "gate_status": "failed",
+           "report": {"verdict": "Refuted — the model contradicts the data"}}
+    assert f(ran)["verdict"] == "refuted"
+
+    # A study with recorded findings is evaluated even if lifecycle lags.
+    with_findings = {"name": "s", "status": "draft", "findings": [{"id": "f1"}],
+                     "report": {"verdict": "Supported; reproduces the card"}}
+    assert f(with_findings)["verdict"] == "supported"
+
+
 def test_graph_and_detail_builders_use_the_same_helper(tmp_path):
     """Parity: a parked study's node from build_investigation_graph and its study entry from
     build_iset_detail agree on execution_status + parked (both route through the helper)."""
