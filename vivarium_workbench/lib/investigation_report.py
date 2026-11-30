@@ -19,6 +19,7 @@ import hashlib
 import itertools
 import json
 import re
+import threading
 from pathlib import Path
 from vivarium_workbench.lib.html_render import esc as _h
 
@@ -1801,6 +1802,77 @@ class ReportPdfError(RuntimeError):
     """Raised when the PDF render can't run (Playwright/Chromium missing) or fails."""
 
 
+# Serialize Chromium auto-install so concurrent PDF exports don't each kick off
+# (and each wait on) the same one-time ``playwright install`` download.
+_CHROMIUM_INSTALL_LOCK = threading.Lock()
+_chromium_install_done = False
+
+
+def _ensure_chromium_installed() -> bool:
+    """Download Playwright's Chromium build on demand, once.
+
+    The ``loom-render`` extra installs the Playwright *package*, but the browser
+    it drives is a separate ~150 MB download (``python -m playwright install
+    chromium``) that's easy to forget — the most common reason PDF export still
+    fails after the extra is installed. Provision it here so export self-heals on
+    first use instead of handing the user a shell command. Returns True if
+    Chromium should now be available (the install ran, or another thread already
+    did it); False if it couldn't run (offline / no disk / sandbox)."""
+    global _chromium_install_done
+    import subprocess
+    import sys
+    with _CHROMIUM_INSTALL_LOCK:
+        if _chromium_install_done:
+            return True
+        try:
+            # Plain ``install chromium`` (not --with-deps, which is Linux-only and
+            # needs root). 10 min is generous for a one-time download.
+            subprocess.run(
+                [sys.executable, "-m", "playwright", "install", "chromium"],
+                check=True, capture_output=True, timeout=600,
+            )
+            _chromium_install_done = True
+            return True
+        except Exception:  # noqa: BLE001 — offline / no disk / sandbox: caller falls back to guidance
+            return False
+
+
+def _render_report_pdf_bytes(html: str) -> bytes:
+    """The actual Playwright render, factored out so :func:`render_report_pdf` can
+    retry it after provisioning Chromium."""
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            # A4-width viewport so the layout measured during __reportPrintPrep
+            # (figure fit, graph scale) matches the A4 page.pdf() output — a
+            # wide viewport would mis-measure and let figures overflow the page.
+            page = browser.new_page(viewport={"width": 794, "height": 1123},
+                                    device_scale_factor=2)
+            # Self-contained HTML, no network — load (not networkidle, which
+            # would wait forever with no requests in flight).
+            page.set_content(html, wait_until="load", timeout=60000)
+            try:
+                page.evaluate("() => (window.__reportPrintPrep ? window.__reportPrintPrep() : null)")
+            except Exception:
+                pass
+            page.wait_for_timeout(900)   # let any post-prep figure draws settle
+            return page.pdf(
+                print_background=True,
+                prefer_css_page_size=False,
+                format="A4",
+                margin={"top": "14mm", "bottom": "14mm", "left": "12mm", "right": "12mm"},
+            )
+        finally:
+            browser.close()
+
+
+def _is_missing_chromium(exc: Exception) -> bool:
+    """A Playwright launch failure that means the Chromium build isn't downloaded."""
+    msg = str(exc)
+    return "Executable doesn't exist" in msg or "playwright install" in msg
+
+
 def render_report_pdf(html: str) -> bytes:
     """Render the self-contained report HTML to a PDF via headless Chromium.
 
@@ -1810,12 +1882,16 @@ def render_report_pdf(html: str) -> bytes:
     all lazy figures/looms), let it settle, then capture ``page.pdf()``.
 
     Uses Playwright — the same optional ``loom-render`` extra ``render-loom``
-    already relies on. Raises :class:`ReportPdfError` with install guidance when
-    Playwright or its Chromium build is unavailable, so the route can surface a
+    already relies on. **Self-provisioning:** if the Playwright package is present
+    but its Chromium build is missing, this downloads Chromium once and retries,
+    so PDF export works on first use without a manual ``playwright install
+    chromium``. It raises :class:`ReportPdfError` with guidance only when the
+    Playwright *package* itself is absent (install the ``loom-render`` extra) or
+    the one-time download can't run (offline / no disk), so the route surfaces a
     clear message instead of a 500.
     """
     try:
-        from playwright.sync_api import sync_playwright
+        import playwright.sync_api  # noqa: F401 — presence check for the package
     except Exception as e:  # noqa: BLE001
         raise ReportPdfError(
             "PDF export needs Playwright (the 'loom-render' extra):\n"
@@ -1823,40 +1899,27 @@ def render_report_pdf(html: str) -> bytes:
             "  python -m playwright install chromium"
         ) from e
     try:
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch()
-            try:
-                # A4-width viewport so the layout measured during __reportPrintPrep
-                # (figure fit, graph scale) matches the A4 page.pdf() output — a
-                # wide viewport would mis-measure and let figures overflow the page.
-                page = browser.new_page(viewport={"width": 794, "height": 1123},
-                                        device_scale_factor=2)
-                # Self-contained HTML, no network — load (not networkidle, which
-                # would wait forever with no requests in flight).
-                page.set_content(html, wait_until="load", timeout=60000)
-                try:
-                    page.evaluate("() => (window.__reportPrintPrep ? window.__reportPrintPrep() : null)")
-                except Exception:
-                    pass
-                page.wait_for_timeout(900)   # let any post-prep figure draws settle
-                return page.pdf(
-                    print_background=True,
-                    prefer_css_page_size=False,
-                    format="A4",
-                    margin={"top": "14mm", "bottom": "14mm", "left": "12mm", "right": "12mm"},
-                )
-            finally:
-                browser.close()
+        return _render_report_pdf_bytes(html)
     except ReportPdfError:
         raise
     except Exception as e:  # noqa: BLE001
-        msg = str(e)
-        if "Executable doesn't exist" in msg or "playwright install" in msg:
+        if _is_missing_chromium(e):
+            # Chromium not downloaded yet — provision it once, then retry so the
+            # user never sees a hard failure for a missing one-time download.
+            if _ensure_chromium_installed():
+                try:
+                    return _render_report_pdf_bytes(html)
+                except Exception as e2:  # noqa: BLE001
+                    raise ReportPdfError(
+                        f"PDF render failed after installing Chromium: "
+                        f"{type(e2).__name__}: {e2}"
+                    ) from e2
             raise ReportPdfError(
-                "Chromium isn't installed for Playwright:\n"
+                "Chromium isn't installed for Playwright and couldn't be "
+                "downloaded automatically. Install it manually:\n"
                 "  python -m playwright install chromium"
             ) from e
-        raise ReportPdfError(f"PDF render failed: {type(e).__name__}: {msg}") from e
+        raise ReportPdfError(f"PDF render failed: {type(e).__name__}: {str(e)}") from e
 
 
 def render_investigation_report(ws_root, inv_slug: str, *, out_dir=None,
