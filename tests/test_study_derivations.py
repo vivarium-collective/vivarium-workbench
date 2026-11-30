@@ -81,6 +81,38 @@ def test_derived_block_has_four_keys():
     assert set(b) == {"conclusion_verdicts", "verdict", "insight", "key_metrics"}
 
 
+def test_latest_outcomes_resolves_canonical_not_positional():
+    # A later run flagged `canonical: true` (a PASS) must win over the
+    # positional newest-first scan, which would land on the other run (a FAIL)
+    # — the strip would otherwise disagree with the verdict/gate on a sweep.
+    spec = {"runs": [
+        {"name": "r1", "status": "completed", "timestamp": "2026-01-01",
+         "canonical": True,
+         "outcomes": {"growth": {"result": "PASS", "observed": 2.0}}},
+        {"name": "r2", "status": "completed", "timestamp": "2026-02-01",
+         "outcomes": {"growth": {"result": "FAIL", "observed": 0.1}}},
+    ]}
+    assert D.latest_outcomes(spec)["growth"]["result"] == "PASS"
+    km = D.key_metrics(spec)
+    assert km == [{"label": "growth", "value": 2.0, "status": "pass"}]
+
+
+def test_latest_outcomes_falls_back_to_positional_without_canonical():
+    # No `canonical` flag anywhere and canonical_run yields a run without
+    # outcomes (last run, un-graded) -> positional newest-first fallback finds
+    # the graded run.
+    spec = {"runs": [
+        {"name": "r1", "outcomes": {"growth": {"result": "PASS"}}},
+        {"name": "r2"},  # last run, no outcomes, no status, no canonical flag
+    ]}
+    assert D.latest_outcomes(spec)["growth"]["result"] == "PASS"
+
+
+def test_latest_outcomes_empty_when_no_runs():
+    assert D.latest_outcomes({}) == {}
+    assert D.latest_outcomes({"runs": []}) == {}
+
+
 def test_list_form_conclusion_verdicts_does_not_crash():
     # param-uq/showcase studies author conclusion_verdicts as a LIST, not the
     # 3-track dict. derived_block must not crash (regression: study page 500).

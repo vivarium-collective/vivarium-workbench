@@ -217,6 +217,32 @@ class TestLoadStudyDetailSpec:
         assert rcu["standard"]["url"].endswith(
             "investigations/cmp/studies/basal/viz/report_card/standard.html")
 
+    def test_canonical_flag_survives_run_merge(self, tmp_path: Path) -> None:
+        """The authored ``canonical: true`` flag must be grafted onto the merged
+        run-index row (it lives only in study.yaml, not in runs.db) — otherwise
+        canonical_run() can't see it and falls through to newest-completed,
+        which is the exact bug behind the Result-strip/verdict disagreement."""
+        study_dir = tmp_path / "studies" / "canon"
+        study_dir.mkdir(parents=True)
+        (study_dir / "study.yaml").write_text(
+            yaml.dump({
+                "name": "canon",
+                "composite": "pbg_ws.composites.baseline",
+                "runs": [{
+                    "run_id": "db-run-1", "name": "db-run-1",
+                    "canonical": True,
+                    "outcomes": {"T1": {"result": "PASS"}},
+                }],
+            }),
+            encoding="utf-8",
+        )
+        _make_runs_db(study_dir / "runs.db", "canon")
+        spec = study_spec.load_study_detail_spec(tmp_path, "canon")
+        assert spec is not None
+        merged = {(r or {}).get("run_id"): r for r in spec.get("runs", [])}
+        assert "db-run-1" in merged
+        assert merged["db-run-1"].get("canonical") is True
+
 
 # ---------------------------------------------------------------------------
 # _latest_outcomes — canonical-run resolution (aligns SERVER with the client's

@@ -4,6 +4,8 @@ out of single_study_report.py so the rules are defined once instead of being
 hand-kept-identical in Python + two JS files."""
 from __future__ import annotations
 
+from viva_workspace.outcomes import canonical_run
+
 GATE_TO_VERDICT = {
     "passed": "passing", "failed": "failing-bio",
     "needs_calibration": "calibrating", "blocked": "blocked",
@@ -51,6 +53,17 @@ def verdict(spec: dict) -> str:
 
 
 def latest_outcomes(spec: dict) -> dict:
+    """The outcomes the "Result" strip renders — resolved the SAME way the rest
+    of the page (gate summary / behavior-test list / verdict) resolves "which
+    run": via ``canonical_run`` (an explicit ``canonical: true`` wins — last one
+    if several — else the newest completed run by timestamp). Positional
+    newest-first scanning is kept ONLY as the fallback when ``canonical_run``
+    yields nothing with outcomes (e.g. the canonical run is an ungraded sweep
+    run), so the strip can't disagree with the verdict on a multi-run sweep.
+    """
+    canon = canonical_run(spec)
+    if isinstance(canon, dict) and canon.get("outcomes"):
+        return canon["outcomes"]
     for r in reversed(spec.get("runs") or []):
         if isinstance(r, dict) and r.get("outcomes"):
             return r["outcomes"]
