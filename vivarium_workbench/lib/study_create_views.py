@@ -105,6 +105,74 @@ def _append_investigation_member(ws_root: Path, investigation: str, study_name: 
     atomic_write_text(inv_yaml, buf.getvalue())
 
 
+def _investigation_is_nested(paths: WorkspacePaths, investigation: str) -> bool:
+    """True when ``investigation``'s studies live nested under
+    ``investigations/<inv>/studies/`` rather than in the flat ``studies/`` dir.
+
+    This is the viva-superpowers convention (and what
+    ``discovery_engine.migrations.nested`` produces). An investigation is treated
+    as nested when either:
+
+      * it already has a nested studies dir
+        (``investigations/<inv>/studies/`` exists — so a new study joins its
+        siblings there), or
+      * the workspace has no flat ``studies/`` dir on disk at all (e.g. after a
+        nested migration that dropped the ``studies:`` layout key, which would
+        otherwise strand a new study in a fresh top-level ``studies/``).
+
+    Otherwise the workspace is flat and the default behavior is preserved. The
+    nested studies root is formed the same way the canonical
+    :meth:`WorkspacePaths.iter_study_dirs` resolver walks it
+    (``investigations`` layout dir + ``studies``), never a hardcoded literal.
+    """
+    nested_root = paths.investigations / investigation / "studies"
+    if nested_root.is_dir():
+        return True
+    if not paths.studies.is_dir():
+        return True
+    return False
+
+
+def _study_slug_exists(paths: WorkspacePaths, slug: str) -> bool:
+    """Whether a study named ``slug`` already exists anywhere the layout-aware
+    resolver can see it — flat ``studies/<slug>/`` OR nested
+    ``investigations/<inv>/studies/<slug>/`` (via :meth:`WorkspacePaths.study_dir`
+    with ``must_exist=True``). Used so the 409 existence check covers the nested
+    path, not just the flat one."""
+    try:
+        paths.study_dir(slug, must_exist=True)
+        return True
+    except FileNotFoundError:
+        return False
+
+
+def _record_investigation_backref(inv_dir: Path, investigation: str) -> None:
+    """Write ``investigation: <slug>`` onto the new study's spec file.
+
+    For a nested study the enclosing path already encodes ownership, but the
+    explicit back-ref makes the study.yaml self-describing and matches what
+    :meth:`WorkspacePaths.study_owner` reads for the flat layout. Inserted as a
+    live top-level field right after the ``name:`` line so the scaffold's
+    commented narrative spine is preserved; idempotent (skips a file that
+    already declares ``investigation:``)."""
+    for fname in ("study.yaml", "spec.yaml"):
+        spec = inv_dir / fname
+        if not spec.is_file():
+            continue
+        text = spec.read_text(encoding="utf-8")
+        if re.search(r"(?m)^investigation:\s", text):
+            return
+        line = f"investigation: {investigation}\n"
+        lines = text.splitlines(keepends=True)
+        for i, ln in enumerate(lines):
+            if re.match(r"^name:\s", ln):
+                lines.insert(i + 1, line)
+                spec.write_text("".join(lines), encoding="utf-8")
+                return
+        spec.write_text(line + text, encoding="utf-8")
+        return
+
+
 def study_create(ws_root: Path, body: dict) -> "tuple[dict, int]":
     """Scaffold a new study directory.
 
@@ -133,14 +201,33 @@ def study_create(ws_root: Path, body: dict) -> "tuple[dict, int]":
     if not re.match(r"^[a-zA-Z0-9_-]+$", name):
         return {"error": "name must match [a-zA-Z0-9_-]+"}, 400
 
-    inv_dir = WorkspacePaths.load(ws_root).studies / name
-    if inv_dir.exists() or (WorkspacePaths.load(ws_root).investigations / name).exists():
-        return {"error": f"investigation '{name}' already exists"}, 409
+    paths = WorkspacePaths.load(ws_root)
 
+    # Validate the target investigation first — an unknown one is a 404 (same as
+    # every other pre-flight check), and knowing it exists lets us consult its
+    # layout before choosing where the study folder lands.
+    nested = False
     if investigation:
-        target_inv_yaml = WorkspacePaths.load(ws_root).investigations / investigation / "investigation.yaml"
+        target_inv_yaml = paths.investigations / investigation / "investigation.yaml"
         if not target_inv_yaml.is_file():
             return {"error": f"investigation {investigation!r} not found"}, 404
+        nested = _investigation_is_nested(paths, investigation)
+
+    # Nested investigations keep their studies under
+    # investigations/<inv>/studies/<name>/ (viva-superpowers convention / what
+    # discovery_engine.migrations.nested produces) so a new study lands with its
+    # siblings; otherwise keep the flat studies/<name>/ layout (issue #1819).
+    if nested:
+        inv_dir = paths.investigations / investigation / "studies" / name
+    else:
+        inv_dir = paths.studies / name
+
+    # 409 if the chosen target dir is occupied, an investigation already owns the
+    # name, or a study by that name already exists anywhere (flat OR nested).
+    if inv_dir.exists() \
+            or (paths.investigations / name).exists() \
+            or _study_slug_exists(paths, name):
+        return {"error": f"investigation '{name}' already exists"}, 409
 
     # Resolve source composite if provided. YAML refs land in the
     # legacy v2-shape with a copied sidecar; @composite_generator refs
@@ -225,6 +312,11 @@ def study_create(ws_root: Path, body: dict) -> "tuple[dict, int]":
             from vivarium_workbench.lib.scaffold_yaml import v4_study_scaffold
             body_yaml = v4_study_scaffold(name, question=question)
             (inv_dir / "study.yaml").write_text(body_yaml, encoding="utf-8")
+
+        if nested:
+            # Self-describing back-ref for the nested study (the path already
+            # encodes ownership, but study_owner also reads this field).
+            _record_investigation_backref(inv_dir, investigation)
 
         if investigation:
             _append_investigation_member(ws_root, investigation, name)
