@@ -846,8 +846,13 @@ def load_study_detail_spec(ws_root: Path, name: str) -> Optional[dict]:
             # as the run LIST and graft each study.yaml entry's AUTHORED fields
             # (outcomes/provenance — which the index doesn't carry) onto the
             # matching row by run_id.
+            # ``canonical`` is an AUTHORED flag (which run is the study's
+            # canonical one) that the runs.db index doesn't track — it must be
+            # grafted too, or the merged run list has no run flagged canonical and
+            # the engine's _canonical_run_safe falls back to max-timestamp, often
+            # picking a variant run with no graded outcomes (→ verdict "blocked").
             _authored_keys = ("outcomes", "computed_outcomes", "provenance",
-                              "commit", "conclusion", "notes")
+                              "commit", "conclusion", "notes", "canonical")
             yaml_by_id: dict = {}
             for _y in (spec.get("runs") or []):
                 if isinstance(_y, dict):
@@ -862,7 +867,23 @@ def load_study_detail_spec(ws_root: Path, name: str) -> Optional[dict]:
                 _y = yaml_by_id.get(rid)
                 if _y:
                     for _k in _authored_keys:
-                        if _k in _y and _k not in r:
+                        if _k not in _y:
+                            continue
+                        # ``outcomes`` / ``computed_outcomes`` carry the grader's
+                        # PER-TEST results, authored into study.yaml; a runs.db row
+                        # often carries only a ``{_grader}`` metadata stub. The old
+                        # all-or-nothing graft (``_k not in r``) then DROPPED the
+                        # real per-test grade whenever the db row had that stub, so
+                        # the verdict/gate/rollup read the canonical run as ungraded
+                        # ("blocked") on a study that actually passed. Union the two
+                        # dicts instead, preferring study.yaml's per-test entries
+                        # (the authoritative grade written by the grader).
+                        if (_k in ("outcomes", "computed_outcomes")
+                                and isinstance(_y[_k], dict) and isinstance(r.get(_k), dict)):
+                            _merged_oc = dict(r[_k])
+                            _merged_oc.update(_y[_k])
+                            r[_k] = _merged_oc
+                        elif _k not in r:
                             r[_k] = _y[_k]
                 merged.append(r)
             # study.yaml-only runs with no run-index row (defensive — normally
@@ -1728,26 +1749,56 @@ def _latest_outcomes(spec: dict) -> tuple[dict, dict]:
     PASS/FAIL/SKIP/PARTIAL/pending plus a ``total`` and how many runs
     contributed outcomes (``runs`` — 0 or 1 under canonical semantics).
     """
-    from viva_workspace import canonical_outcomes as _vw_canonical_outcomes
-
-    outcomes = _vw_canonical_outcomes(spec.get("runs", []) or [])
+    # Computed-FIRST per-test outcomes, via the ENGINE's single source
+    # (discovery_engine.study.outcomes.canonical_graded_outcomes): it reads the
+    # real run-data grade from ``computed_outcomes[T]`` and only falls back to the
+    # authored ``outcomes[T]`` where no computed grade exists. The
+    # ``viva_workspace.canonical_outcomes`` mirror this used to import reads ONLY
+    # the raw observables in ``outcomes[T]`` (e.g. ``final_butyrate_mM: 8.4``), so a
+    # graded ``PASS`` living in ``computed_outcomes`` rolled up as "pending" and the
+    # verdict/gate collapsed to ``blocked`` on an Accepted study — while the behavior
+    # test card (which reads ``computed_outcomes`` directly) correctly showed PASS.
+    # One drifted mirror, three symptoms (status strip verdict, gate count, test
+    # card header). Fall back to the mirror only if the engine fn isn't importable.
+    try:
+        from discovery_engine.study.outcomes import (
+            canonical_graded_outcomes as _graded,
+            graded_outcomes_for_run as _graded_run,
+        )
+        outcomes = _graded(spec)
+    except Exception:  # noqa: BLE001
+        from viva_workspace import canonical_outcomes as _vw_canonical_outcomes
+        _graded_run = None
+        outcomes = _vw_canonical_outcomes(spec.get("runs", []) or [])
     latest: dict = dict(outcomes) if isinstance(outcomes, dict) else {}
     # Fallback: the canonical run can be an auxiliary run.py-sweep run that
     # carries observables but no graded outcomes, shadowing a graded baseline.
     # When the canonical run has no outcomes but another completed run does, use
-    # the run with the most graded outcomes so the study page shows the real
-    # results instead of "pending".
+    # the run with the most GRADED outcomes (computed-first) so the study page
+    # shows the real results instead of "pending".
     if not latest:
         best: dict = {}
         for _r in (spec.get("runs") or []):
-            _oc = _r.get("outcomes") if isinstance(_r, dict) else None
+            if not isinstance(_r, dict):
+                continue
+            _oc = _graded_run(_r) if _graded_run else (_r.get("outcomes") or {})
             if isinstance(_oc, dict) and len(_oc) > len(best):
                 best = _oc
         latest = dict(best)
     rollup = {"PASS": 0, "FAIL": 0, "SKIP": 0, "PARTIAL": 0, "pending": 0,
               "total": 0, "runs": 1 if latest else 0}
     for outcome in latest.values():
-        res = (outcome or {}).get("result") if isinstance(outcome, dict) else None
+        # A graded test outcome is a dict ({result, ...}) or a bare result
+        # string ("PASS"/"FAIL"); a bare numeric/other value is a raw observable
+        # (e.g. final_butyrate_mM: 8.4) that the computed-first merge carries
+        # alongside the tests — skip it so observables aren't counted as pending
+        # tests and inflate the rollup.
+        if isinstance(outcome, dict):
+            res = outcome.get("result")
+        elif isinstance(outcome, str):
+            res = outcome
+        else:
+            continue
         key = res if res in ("PASS", "FAIL", "SKIP", "PARTIAL") else "pending"
         rollup[key] += 1
         rollup["total"] += 1

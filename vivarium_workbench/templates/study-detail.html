@@ -1567,6 +1567,12 @@ h1.study-title{font-size:1.35em;line-height:1.26;font-weight:700}
    tests-list, bt-<id>, audit-readiness, check-group-*). #}
 <section class="study-tab-panel" data-kind="audit" id="panel-audit" hidden>
 
+  {# Study status strip — the honest headline (confidence · computed verdict ·
+     severity gate · pins/acceptance split · divergence flag), filled client-side
+     by _renderAuditStatusStrip from the server-enriched spec. The standard
+     "where does this study stand" surface the Audit tab now leads with. #}
+  <div id="audit-status-strip" data-slug="{{ name }}" style="margin:0 0 16px 0"></div>
+
   {# Readiness gaps (the deterministic report linter, GET /api/report-lint)
      made the actionable TOP of the Audit tab: the exact, code-computed fixes
      that make this study release-ready. Filled by _renderAuditReadiness; shows
@@ -1718,11 +1724,7 @@ h1.study-title{font-size:1.35em;line-height:1.26;font-weight:700}
     <div class="tests-header">
       <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
         <button id="run-tests-btn" class="btn-primary">Run tests</button>
-        <div class="tests-summary muted" id="tests-summary">— no test results yet —</div>
-      </div>
-      <div class="tests-config" style="margin-top: 6px;">
-        <span class="badge">auto_discover: <code id="tests-auto-discover">true</code></span>
-        <span class="badge">data_source: <code id="tests-data-source">latest_run</code></span>
+        <div class="tests-summary muted" id="tests-summary">Not run yet</div>
       </div>
     </div>
 
