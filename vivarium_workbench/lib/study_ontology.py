@@ -155,6 +155,18 @@ def _engine_derived_verdict(spec: dict):
     return v if v in ("supported", "qualified", "refuted", "inconclusive") else None
 
 
+def _study_has_been_evaluated(spec: dict) -> bool:
+    """True once the study has actually produced a result worth reading a verdict
+    off: it recorded structured ``findings``, or its execution axis reached a
+    terminal state (``completed`` / ``failed``). A not-yet-started study
+    (draft/planned/proposed/parked, pending gate, no runs, no findings) has NOT —
+    its ``report.verdict`` / ``study_card.status`` fields hold only placeholder or
+    hypothesis prose, so they must not be text-parsed into a verdict."""
+    if spec.get("findings"):
+        return True
+    return str(derive_execution_status(spec)).strip().lower() in ("completed", "failed")
+
+
 def resolve_verdict(spec: dict):
     """``(verdict, source)``. Authored ``verdict`` wins (source ``"authored"``);
     else the engine-derived verdict from graded tests (source ``"derived"``);
@@ -166,6 +178,17 @@ def resolve_verdict(spec: dict):
     derived = _engine_derived_verdict(spec)
     if derived:
         return derived, "derived"
+    # Last resort: parse a verdict out of free-text report prose. This is only
+    # meaningful once the study has actually been evaluated — a scaffolded,
+    # not-yet-started study carries placeholder/hypothesis prose (e.g. a seeded
+    # ``report.verdict`` or a hypothesis "...transport may fail...") whose stray
+    # "fail"/"refut"/"contradict" words the parser would otherwise read as a
+    # phantom "Refuted" verdict. Gate it so a scaffold stays pending (→ "Planned"),
+    # while a genuinely-refuted study (authored verdict, graded tests, or a real
+    # completed/failed run with report prose) still resolves to its verdict. See
+    # vivarium-workbench#1173.
+    if not _study_has_been_evaluated(spec):
+        return (None, None)
     parsed = _parse_verdict_text(spec)
     return (parsed, "authored") if parsed else (None, None)
 
