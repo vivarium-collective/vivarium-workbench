@@ -2618,35 +2618,24 @@
       body = '<div class="tool-foot"><span class="muted tool-empty">' +
         _esc(t.unmatched_reason || 'No compatible results.') + '</span></div>';
     } else {
-      var control;
-      if (items.length > 1) {
-        control = '<select class="tool-select" id="tool-sel-' + id + '">' +
-          items.map(function(m, i) {
-            return '<option value="' + i + '">' + _esc(_toolItemLabel(m)) + '</option>';
-          }).join('') + '</select>';
-      } else {
-        control = '<span class="tool-one muted">' + _esc(_toolItemLabel(items[0])) + '</span>';
-      }
+      // Always a dropdown — even for a single result — so every launcher card
+      // reads the same way (pick a result, Open). A one-option select is a
+      // stable, unambiguous control; the old single-item static line made the
+      // card look different and offered nothing to pick.
+      var control = '<select class="tool-select" id="tool-sel-' + id + '">' +
+        items.map(function(m, i) {
+          return '<option value="' + i + '">' + _esc(_toolItemLabel(m)) + '</option>';
+        }).join('') + '</select>';
       body = '<div class="tool-foot">' + control +
         '<button class="btn-mini tool-open" onclick="_openTool(\'' + id + '\', this)">' +
         'Open &#8599;</button></div>';
     }
-    // Explore → study back-link: a module's targets carry the study they belong
-    // to, so link back to each distinct study's detail page (works live + snapshot
-    // via _studyHref). This is the "reach the study results from Explore" direction.
-    var _seenStudy = {}, _studyLinks = '';
-    items.forEach(function (m) {
-      var s = m && m.study;
-      if (s && !_seenStudy[s]) {
-        _seenStudy[s] = 1;
-        _studyLinks += '<a class="tool-study-link" href="' + _esc(_studyHref(s)) +
-          '" target="_blank" rel="noopener" title="Open this study">&#8592; ' +
-          _esc(m.study_label || s) + '</a>';
-      }
-    });
-    var studies = _studyLinks ? '<div class="tool-studies">' + _studyLinks + '</div>' : '';
+    // No per-study back-link list under the card: the result dropdown already
+    // names each result (and its study, via _toolItemLabel's "label — detail"),
+    // so the separate "&#8592; study" row was redundant clutter. Reaching a
+    // study's detail page is the Studies panel's job, not the launcher card's.
     return '<div class="analyses-card tool-card" data-tool="' + id + '">' +
-      head + desc + body + studies + '</div>';
+      head + desc + body + '</div>';
   }
 
   // Open a tool's selected result full-window in a new tab. Per kind:
