@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import signal
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import psutil
@@ -112,8 +113,16 @@ def reconcile_stale_runs(db_file: str | Path, workspace=None) -> int:
 
 
 def stop_run(db_file: str | Path, run_id: str, *, workspace=None,
-             sig: int = signal.SIGTERM) -> dict:
+             sig: int = signal.SIGTERM,
+             hand_off: "Callable[[], tuple[bool, dict]] | None" = None) -> dict:
     """Stop an in-flight detached run and mark it ``cancelled`` (issue #754).
+
+    ``hand_off`` is for a run whose work is done elsewhere (a run its worker sent to compose-api). It is called once,
+    for a run that is not over, and returns ``(handed, extra)``: ``handed`` True means the work was cancelled where it
+    runs and the worker is to be LEFT ALIVE, because it waits for what was kept and lands it, then ends the run
+    itself; the outcome is ``cancel-requested`` and the run is not marked. False (or no ``hand_off``) is the
+    behaviour below. ``extra`` is added to the result either way. A worker that is already gone is marked
+    ``cancelled`` whatever ``hand_off`` answered: nothing is left to land the run.
 
     Signals the run's process GROUP — ``spawn_detached`` starts each run in its
     own session (``start_new_session=True``), so the pid is a group leader and
@@ -148,15 +157,21 @@ def stop_run(db_file: str | Path, run_id: str, *, workspace=None,
             return {"run_id": run_id, "outcome": "already_terminal",
                     "status": status}
 
+        handed, extra = hand_off() if hand_off is not None else (False, {})
+
         pid = row["pid"]
         if pid is None:
             cr.mark_cancelled(conn, run_id=run_id, workspace=workspace)
-            return {"run_id": run_id, "outcome": "no_pid", "status": "cancelled"}
+            return {"run_id": run_id, "outcome": "no_pid", "status": "cancelled", **extra}
 
         pid = int(pid)
         if not _pid_alive(pid):
             cr.mark_cancelled(conn, run_id=run_id, workspace=workspace)
-            return {"run_id": run_id, "outcome": "dead", "status": "cancelled"}
+            return {"run_id": run_id, "outcome": "dead", "status": "cancelled", **extra}
+
+        if handed:
+            # The work was cancelled where it runs; the worker lands what was kept and ends the run itself.
+            return {"run_id": run_id, "outcome": "cancel-requested", "status": status, "pid": pid, **extra}
 
         # Signal the whole process group; fall back to the bare pid if the
         # process is (unexpectedly) not a group leader.
@@ -169,7 +184,7 @@ def stop_run(db_file: str | Path, run_id: str, *, workspace=None,
                 pass  # raced to exit between the alive-check and the signal
         cr.mark_cancelled(conn, run_id=run_id, workspace=workspace)
         return {"run_id": run_id, "outcome": "signalled", "status": "cancelled",
-                "pid": pid}
+                "pid": pid, **extra}
     finally:
         conn.close()
 

@@ -111,6 +111,35 @@ def simulation_id_of(run_id: str) -> int:
     return int(str(run_id).strip()[len(RUN_ID_PREFIX):])
 
 
+#: The file :func:`run_composite` writes in a run's directory once compose-api has accepted the run, holding its id
+#: (``compose-4706``). The card's Stop reads it to cancel that run (:func:`submitted_run_id`); the id is otherwise
+#: known only to the detached runner, which prints it to its log.
+SUBMITTED_FILE = "compose-run-id"
+
+
+def record_submitted(run_dir: Path, run_id: str) -> None:
+    """Name the compose-api run ``run_dir``'s runner submitted. Written in one step, so a reader sees all of it or
+    none. Best-effort: a run that is already sent must not fail because its note could not be written (the card's
+    Stop then falls back to ending the runner only)."""
+    try:
+        run_dir = Path(run_dir)
+        run_dir.mkdir(parents=True, exist_ok=True)
+        tmp = run_dir / f".{SUBMITTED_FILE}.tmp"
+        tmp.write_text(run_id, encoding="utf-8")
+        tmp.replace(run_dir / SUBMITTED_FILE)
+    except OSError as e:
+        print(f"  could not record {run_id} in {run_dir}: {e}", flush=True)
+
+
+def submitted_run_id(run_dir: Path) -> "str | None":
+    """The compose-api run ``run_dir``'s runner submitted (``compose-4706``), None before it was sent."""
+    try:
+        text = (Path(run_dir) / SUBMITTED_FILE).read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):  # missing, unreadable or not text
+        return None
+    return text if is_run_id(text) else None
+
+
 def _text(value: object) -> "str | None":
     """A client field that is a string, else None (an optional field the service left out is ``UNSET``)."""
     return value if isinstance(value, str) else None
@@ -748,10 +777,9 @@ STORE_RETRY_SECONDS = 600.0
 STORE_RETRY_FIRST_DELAY = 1.0
 STORE_RETRY_MAX_DELAY = 30.0
 #: How long a run that was cancelled or hit its time limit is waited on for its ``results`` dataset to be listed, and how
-#: often it is asked again. Its runner writes the results on SIGTERM as the job ends, and compose-api's event ingester
-#: reads a job's last writes only once the shared filesystem shows them (its own comment: "A shared filesystem shows a
-#: job's last writes late"), so the dataset can be listed after the status says the run stopped: 59 s for simulation
-#: 12970, cancelled in production on 28 Nov 2026 (results file written 17:09:16, listed 17:10:16; one observation).
+#: often it is asked again. Its runner writes the results on SIGTERM as the job ends, and compose-api can list the
+#: dataset after the status says the run stopped: 55.3 s (simulations 12970 and 12971), 40 s (12972, BioGears) and 0.04 s
+#: (12973) after the stop in production on 28-29 Nov 2026. The cause of the delay is not measured.
 STOPPED_RESULTS_WAIT_SECONDS = 150.0
 STOPPED_RESULTS_POLL_SECONDS = 5.0
 #: The stops a runner answers by writing its results (compose-api's job passes SIGTERM on: a cancel, the time limit).
@@ -841,6 +869,7 @@ def run_composite(ws_root: Path, composite_id: str, *, dest: Path, n_steps: floa
                 tags=["workbench", _tag(f"composite:{composite_id}")],
                 description=f"vivarium-workbench: composite {composite_id}")
             run_id = run_id_of(simulation_id)
+            record_submitted(Path(dest), run_id)
             print(f"Submitted to compose-api ({env['name'] or 'environment chosen by compose-api'}). Run id: {run_id}",
                   flush=True)
             deadline = wait_timeout(steps, poll_timeout)

@@ -213,9 +213,10 @@ there: `GET /datasets?simulation_id=<id>&kind=results`, then `GET /datasets/{id}
 (`remote_run_compose._partial_results`), zipped in the archive's shape and landed as a completed run's is. Nothing on
 the dataset marks it as partial, so the run's status does: the card's run is recorded `cancelled` or `failed`, and its
 log says `stopped (<status>) at t=<last time landed> of <requested>; the results up to the last snapshot are landed: Runs, ⬇ Raw data`.
-compose-api reports a run stopped when SLURM does, but its event ingester lists the dataset only once the shared
-filesystem shows the job's last writes: 59 s for a run cancelled in production (simulation 12970; one observation). For
-a run that was cancelled or timed out, the runner therefore asks again every 5 s, for up to 150 s
+compose-api reports a run stopped when SLURM does, but lists the dataset later, by an amount that varies: 55.3 s, 55.3 s
+and 0.04 s after the stop in three production cancels (simulations 12970, 12971 and 12973) and 40 s in a BioGears one
+(12972); the cause is not measured. For a run that was cancelled or timed out, the runner therefore asks again every 5
+s, for up to 150 s
 (`STOPPED_RESULTS_WAIT_SECONDS`, and never past the run's own deadline), while no `results` dataset is listed; a run
 cancelled while still queued wrote nothing and waits that out. A run that failed or ran out of memory is asked once.
 A run in an older environment version, or one whose node was lost, lists no such dataset, and a results directory
@@ -223,10 +224,24 @@ A run in an older environment version, or one whose node was lost, lists no such
 time limit). A run that has already written periodic snapshots lists one at once, so the runner may land the last
 snapshot it can read rather than the final write: the log line names the time reached.
 
-The card shows no Results panel for a stopped run: it shows the run's status and the log line above as its error. The
-landed rows are reached through ⬇ Raw data in the Runs table, and `/api/composite-run/<id>/download` serves the run's
-directory (the landed archive and its log) for a `cancelled` run as for a `failed` one. Showing the rows on the card is
-a change of its own.
+While the runner waits for the listing the card shows Running…; once the rows are landed it shows "■ stopped — partial
+results kept" with the Results table and a download (observed on simulations 12971 and 12973). It draws no chart, as
+for a finished cloud run (vivarium-workbench#1817). The landed rows are also reached through ⬇ Raw data in the Runs
+table, and `/api/composite-run/<id>/download` serves the run's directory (the landed archive and its log) for a
+`cancelled` run as for a `failed` one.
+
+**Stop.** The card's ■ Stop on a run sent to compose-api cancels it there (`DELETE /simulations/{id}`, as the Runs
+tab's cancel does; `composite_stop_views._compose_hand_off`) and leaves the runner alive: it sees the run stop, waits
+for what was kept as above, lands it, and ends the run itself, so the card keeps showing Stopping… until then. The
+runner names the run it sent in its run directory (`compose-run-id`, `remote_run_compose.record_submitted`) once
+compose-api accepts it. Stop ends the runner and marks the run `cancelled`, as for a local run, in these cases: no run
+was sent yet; the run had not started (waiting in SLURM's queue, or withdrawn from compose-api's own), so it kept nothing
+to wait for; its runner is already gone; or asking compose-api failed for any reason (not signed in, no backend named,
+a refusal such as "being submitted to SLURM; cancel again in a moment", unreachable, an unexpected error). In the last
+case the answer's `note` says the run may still be going on compose-api; the loom does not show that note. A Stop that
+reaches a run which had started but kept nothing (cancelled before its first write) waits out the 150 s above and then
+ends `failed`, as a cancel from the CLI does. Deleting a card run mid-flight (`composite_delete_views`) still ends only
+the runner and does not cancel the run on compose-api (not changed here).
 
 Run ids are `compose-<simulation id>`. compose-api's ids are integers, which the other routes read as legacy
 simulation ids, so the compose check runs before them.

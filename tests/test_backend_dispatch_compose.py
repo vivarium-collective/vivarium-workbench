@@ -2303,3 +2303,266 @@ def test_a_completed_card_runs_status_is_unchanged(ws, stub, backend_env, dashbo
     status = dashboard_client(ws).get("/api/composite-run/card-1/status").json()
     assert status["status"] == "completed" and status["downloadable"] is True
     assert "error" not in status and status["has_report"] is False and status["has_analyses"] is False
+
+
+# --- the card's Stop on a compose-api run ----------------------------------------------------------------------
+#
+# The card's runner (detached) submits the run and waits for it, then lands what it kept. Stop used to signal that
+# runner and mark the run cancelled: nothing cancelled the run on compose-api, and the runner died before landing its
+# rows. Now Stop cancels the run on compose-api and leaves the runner to land the rows, as a cancel made anywhere else
+# is (runs 12971 and 12973). The transport is the contract stub; the runner's wait and landing are the tests above.
+
+CARD = "card-1"
+
+
+def _running_card_run(ws, *, pid: int, status: str = "running", submitted: bool = True) -> Path:
+    """The row the card's launch leaves for a run whose runner is ``pid``, and (once sent) the note the runner leaves."""
+    from vivarium_workbench.lib import composite_runs as cr
+
+    run_dir = ws / ".pbg" / "runs" / CARD
+    run_dir.mkdir(parents=True)
+    conn = cr.connect(ws / ".pbg" / "composite-runs.db")
+    try:
+        cr.save_metadata(conn, spec_id=COMPOSITE, run_id=CARD, params={}, label="", started_at=0.0, n_steps=3000,
+                         log_path=str((run_dir / "run.log").relative_to(ws)))
+        conn.execute("UPDATE runs_meta SET pid = ?, status = ? WHERE run_id = ?", (pid, status, CARD))
+        conn.commit()
+    finally:
+        conn.close()
+    if submitted:
+        rc.record_submitted(run_dir, RUN_ID)
+    return run_dir
+
+
+def _card_status(ws) -> str:
+    with sqlite3.connect(ws / ".pbg" / "composite-runs.db") as conn:
+        return conn.execute("SELECT status FROM runs_meta WHERE run_id = ?", (CARD,)).fetchone()[0]
+
+
+@pytest.fixture
+def signals(monkeypatch):
+    """The signals the workbench would send its runner (the runner here is this test process: never signalled)."""
+    from vivarium_workbench.lib import run_registry
+
+    sent: list = []
+    monkeypatch.setattr(run_registry.os, "getpgid", lambda pid: pid)
+    monkeypatch.setattr(run_registry.os, "killpg", lambda pgid, sig: sent.append((pgid, sig)))
+    return sent
+
+
+def _stop(ws, inproc_client):
+    res = inproc_client(ws).post(f"/api/composite-run/{CARD}/stop")
+    return res.status_code, res.json()
+
+
+def test_the_runner_names_the_compose_api_run_it_sent(ws, stub, backend_env):
+    """Falsifies: nothing records which compose-api run a card run is, so only the runner's log knows it and the
+    card's Stop has nothing to cancel with."""
+    _register_fixture_workspace(stub)
+    _stopped(stub, "cancelled")
+    _name(backend_env, stub.url)
+    _card_run(ws, 3000)
+    assert rc.submitted_run_id(ws / ".pbg" / "runs" / "card-1") == RUN_ID
+    assert rc.submitted_run_id(ws / ".pbg" / "runs" / "never-sent") is None
+
+
+def test_stop_cancels_the_run_on_compose_api_and_leaves_the_runner_to_land_the_rows(ws, stub, backend_env,
+                                                                                    inproc_client, signals):
+    """Falsifies: Stop ends the card's runner and marks the run cancelled while the run keeps going on compose-api (and
+    the rows it kept are never landed). Before the change: outcome `signalled`, no cancel sent, status `cancelled`."""
+    _name(backend_env, stub.url)
+    backend_env.setenv(rc.TOKEN_ENV_VAR, "token-for-test")
+    stub.respond("DELETE", "/simulations/{simulation_id}", 202, CANCELLED)
+    _running_card_run(ws, pid=os.getpid())
+
+    code, body = _stop(ws, inproc_client)
+    assert code == 200, body
+    assert body["outcome"] == "cancel-requested" and body["compose_api_run"] == RUN_ID, body
+    (call,) = stub.calls_to("cancel-simulation")
+    assert call.path == f"/simulations/{SIM_ID}" and _bearer(call) == "Bearer token-for-test"
+    assert signals == [], "the runner is left alive: it waits for the run's results and lands them"
+    assert _card_status(ws) == "running", "the runner ends the run itself, once its rows are landed"
+
+
+def test_stop_ends_the_runner_when_the_run_was_never_sent(ws, stub, backend_env, inproc_client, signals):
+    """Guard: a Stop before compose-api accepted the run has nothing to cancel there: the runner is ended as before."""
+    _name(backend_env, stub.url)
+    _running_card_run(ws, pid=os.getpid(), submitted=False)
+
+    code, body = _stop(ws, inproc_client)
+    assert code == 200 and body["outcome"] == "signalled", body
+    assert stub.calls_to("cancel-simulation") == [] and len(signals) == 1
+    assert _card_status(ws) == "cancelled"
+
+
+def test_stop_ends_the_runner_and_says_so_when_compose_api_refuses_the_cancel(ws, stub, backend_env, inproc_client,
+                                                                              signals):
+    """Falsifies: a refused cancel (not signed in) is hidden: the runner is ended and the run goes on, unannounced."""
+    _name(backend_env, stub.url)  # no token, no login: compose-api answers 401
+    stub.respond("DELETE", "/simulations/{simulation_id}", 401, {"detail": "Cancelling a simulation needs a signed-in caller"})
+    _running_card_run(ws, pid=os.getpid())
+
+    code, body = _stop(ws, inproc_client)
+    assert code == 200 and body["outcome"] == "signalled", body
+    assert RUN_ID in body["note"] and "may still be running" in body["note"], body
+    assert len(signals) == 1 and _card_status(ws) == "cancelled"
+
+
+def test_stop_ends_the_runner_of_a_run_compose_api_withdrew_from_the_queue(ws, stub, backend_env, inproc_client,
+                                                                          signals):
+    """Guard: a run withdrawn before it started kept nothing, so the runner has no results to wait for: it is ended
+    and the card says cancelled at once."""
+    _name(backend_env, stub.url)
+    backend_env.setenv(rc.TOKEN_ENV_VAR, "token-for-test")
+    stub.respond("DELETE", "/simulations/{simulation_id}", 202, {**CANCELLED, "withdrawn": True, "slurm_job_id": None})
+    _running_card_run(ws, pid=os.getpid())
+
+    code, body = _stop(ws, inproc_client)
+    assert code == 200 and body["outcome"] == "signalled", body
+    assert len(stub.calls_to("cancel-simulation")) == 1 and len(signals) == 1
+    assert _card_status(ws) == "cancelled"
+
+
+def test_stop_ends_the_runner_and_says_so_when_compose_api_refuses_with_a_409(ws, stub, backend_env, inproc_client,
+                                                                            signals):
+    """Falsifies: any 409 is read as "already over there" and the runner is left alive, so Stop does nothing. compose-api
+    answers 409 for "being submitted to SLURM, cancel again in a moment" too, and the workbench's own 409s (no backend
+    named, a sign-in it cannot set up) mean nothing was asked at all."""
+    _name(backend_env, stub.url)
+    backend_env.setenv(rc.TOKEN_ENV_VAR, "token-for-test")
+    stub.respond("DELETE", "/simulations/{simulation_id}", 409,
+                 {"detail": f"Simulation {SIM_ID} is being submitted to SLURM; cancel again in a moment."})
+    _running_card_run(ws, pid=os.getpid())
+
+    code, body = _stop(ws, inproc_client)
+    assert code == 200 and body["outcome"] == "signalled", body
+    assert "being submitted" in body["note"] and RUN_ID in body["note"], body
+    assert len(signals) == 1 and _card_status(ws) == "cancelled"
+
+
+def test_stop_ends_the_runner_and_says_so_when_no_backend_is_named(ws, stub, backend_env, inproc_client, signals):
+    """Falsifies: the workbench's own 409 (it was restarted without --backend-base-url while the runner survived) is
+    read as "already over there"; nothing was asked of compose-api and the card would sit on Stopping…."""
+    _running_card_run(ws, pid=os.getpid())  # no backend named: the stub is never reached
+
+    code, body = _stop(ws, inproc_client)
+    assert code == 200 and body["outcome"] == "signalled", body
+    assert "no backend was named" in body["note"], body
+    assert stub.calls_to("cancel-simulation") == [] and len(signals) == 1 and _card_status(ws) == "cancelled"
+
+
+def test_stop_ends_the_runner_even_when_asking_compose_api_raises(ws, stub, backend_env, inproc_client, signals,
+                                                                  monkeypatch):
+    """Falsifies: an unexpected error while asking compose-api is a 500 and the runner is left untouched, so Stop does
+    nothing (the loom ignores the failure and sits on Stopping…)."""
+    _name(backend_env, stub.url)
+
+    def boom(run_id):
+        raise RuntimeError("the credential store blew up")
+
+    monkeypatch.setattr(rc, "cancel", boom)
+    _running_card_run(ws, pid=os.getpid())
+
+    code, body = _stop(ws, inproc_client)
+    assert code == 200 and body["outcome"] == "signalled", body
+    assert "the credential store blew up" in body["note"], body
+    assert len(signals) == 1 and _card_status(ws) == "cancelled"
+
+
+def test_stop_of_a_run_still_in_the_queue_ends_the_runner_at_once(ws, stub, backend_env, inproc_client, signals):
+    """Falsifies: Stop on a run still waiting in SLURM's queue leaves the runner waiting up to 150 s for results that
+    cannot exist, and the card then says Run failed for a Stop the person asked for. The run is cancelled on
+    compose-api, and the runner is ended and the run marked cancelled at once."""
+    _name(backend_env, stub.url)
+    backend_env.setenv(rc.TOKEN_ENV_VAR, "token-for-test")
+    stub.respond("GET", "/results/simulation/status", 200, _hpcrun("pending"))
+    stub.respond("DELETE", "/simulations/{simulation_id}", 202, CANCELLED)
+    _running_card_run(ws, pid=os.getpid())
+
+    code, body = _stop(ws, inproc_client)
+    assert code == 200 and body["outcome"] == "signalled", body
+    assert len(stub.calls_to("cancel-simulation")) == 1 and len(signals) == 1
+    assert _card_status(ws) == "cancelled"
+
+
+def test_the_run_is_named_before_the_runner_first_asks_how_it_is_doing(ws, stub, backend_env, monkeypatch):
+    """Falsifies: the note naming the run is written only after the wait, so a Stop pressed while the run is in flight
+    finds nothing to cancel with (a test that read the note after the run ended could not tell)."""
+    _register_fixture_workspace(stub)
+    _stopped(stub, "cancelled")
+    _name(backend_env, stub.url)
+    polls_at_record: list[int] = []
+    real = rc.record_submitted
+
+    def spy(run_dir, run_id):
+        polls_at_record.append(len(stub.calls_to("get-simulation-status")))
+        real(run_dir, run_id)
+
+    monkeypatch.setattr(rc, "record_submitted", spy)
+    _card_run(ws, 3000)
+    assert polls_at_record == [0]
+    assert stub.calls_to("get-simulation-status"), "the runner did poll: the count above is of the right operation"
+
+
+def test_stop_on_the_card_cancels_the_run_and_the_real_runner_lands_its_rows(ws, stub, backend_env, dashboard_client):
+    """End to end with only compose-api's side stubbed: the card's runner is a real detached process, launched by the
+    real route, stopped by the real route. Falsifies: the run directory Stop reads is not the one the runner writes to;
+    Stop ends the runner (which then lands nothing) or leaves the run going on compose-api."""
+    import time
+
+    _register_fixture_workspace(stub)
+    _name(backend_env, stub.url)
+    backend_env.setenv(rc.TOKEN_ENV_VAR, "token-for-test")
+    stub.respond("DELETE", "/simulations/{simulation_id}", 202, CANCELLED)
+    c = dashboard_client(ws)
+    res = c.post("/api/composite-test-run", json={"id": COMPOSITE, "steps": 3000, "emit_paths": ["stores/level"]})
+    assert res.status_code == 202, res.text
+    run_id = res.json()["run_id"]
+    run_dir = ws / ".pbg" / "runs" / run_id
+
+    deadline = time.monotonic() + 120
+    while rc.submitted_run_id(run_dir) is None:  # the runner names the run it sent while it waits for it
+        assert time.monotonic() < deadline, (run_dir / "run.log").read_text()
+        time.sleep(0.5)
+    assert rc.submitted_run_id(run_dir) == RUN_ID
+    assert c.get(f"/api/composite-run/{run_id}/status").json()["status"] == "running"
+
+    res = c.post(f"/api/composite-run/{run_id}/stop")
+    assert res.status_code == 200 and res.json()["outcome"] == "cancel-requested", res.text
+    assert [x.path for x in stub.calls_to("cancel-simulation")] == [f"/simulations/{SIM_ID}"]
+    assert c.get(f"/api/composite-run/{run_id}/status").json()["status"] == "running", "the runner is left to finish"
+
+    _stopped(stub, "cancelled")  # compose-api now reports it stopped, listing the results it kept
+    deadline = time.monotonic() + 120
+    while (state := c.get(f"/api/composite-run/{run_id}/status").json())["status"] == "running":
+        assert time.monotonic() < deadline, (run_dir / "run.log").read_text()
+        time.sleep(0.5)
+    assert state["status"] == "cancelled" and state["n_steps"] == 1721, state
+    assert len(stub.calls_to("cancel-simulation")) == 1
+
+
+def test_stop_of_a_finished_card_run_cancels_nothing(ws, stub, backend_env, inproc_client, signals):
+    """Guard: Stop stays idempotent. A run that is over is not cancelled again on compose-api."""
+    _name(backend_env, stub.url)
+    backend_env.setenv(rc.TOKEN_ENV_VAR, "token-for-test")
+    _running_card_run(ws, pid=os.getpid(), status="completed")
+
+    code, body = _stop(ws, inproc_client)
+    assert code == 200 and body["outcome"] == "already_terminal", body
+    assert stub.calls_to("cancel-simulation") == [] and signals == []
+
+
+def test_stop_cancels_on_compose_api_even_when_the_runner_is_gone(ws, stub, backend_env, inproc_client, signals):
+    """Falsifies: a run whose runner has died (the workbench restarted) is marked cancelled while it goes on running
+    on compose-api."""
+    _name(backend_env, stub.url)
+    backend_env.setenv(rc.TOKEN_ENV_VAR, "token-for-test")
+    stub.respond("DELETE", "/simulations/{simulation_id}", 202, CANCELLED)
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    _running_card_run(ws, pid=gone.pid)
+
+    code, body = _stop(ws, inproc_client)
+    assert code == 200 and body["outcome"] == "dead", body
+    assert len(stub.calls_to("cancel-simulation")) == 1 and signals == []
+    assert _card_status(ws) == "cancelled"
