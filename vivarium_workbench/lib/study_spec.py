@@ -1760,7 +1760,6 @@ def _latest_outcomes(spec: dict) -> tuple[dict, dict]:
     # test card (which reads ``computed_outcomes`` directly) correctly showed PASS.
     # One drifted mirror, three symptoms (status strip verdict, gate count, test
     # card header). Fall back to the mirror only if the engine fn isn't importable.
-    _graded_run = None
     try:
         from discovery_engine.study.outcomes import (
             canonical_graded_outcomes as _graded,
@@ -1769,6 +1768,7 @@ def _latest_outcomes(spec: dict) -> tuple[dict, dict]:
         outcomes = _graded(spec)
     except Exception:  # noqa: BLE001
         from viva_workspace import canonical_outcomes as _vw_canonical_outcomes
+        _graded_run = None
         outcomes = _vw_canonical_outcomes(spec.get("runs", []) or [])
     latest: dict = dict(outcomes) if isinstance(outcomes, dict) else {}
     # Fallback: the canonical run can be an auxiliary run.py-sweep run that
