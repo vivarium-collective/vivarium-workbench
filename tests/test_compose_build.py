@@ -337,6 +337,30 @@ def test_the_build_duration_never_fails_the_status(monkeypatch):
     assert cb._typical_or_none(REPO, "ghp_test") is None
 
 
+def test_a_busy_credential_store_is_a_503_the_page_asks_again_never_a_refusal(checkout, monkeypatch):
+    """Falsified (found live, 2026-12-01): the compose-api client's credential store busy for a moment (another
+    process holding the stored login past the client's 30 s) came back as the permanent 409 ``sign-in-setup``, which
+    stops the page's polling in the middle of a build. It is a 503 the page asks again."""
+    import contextlib
+
+    from compose_api_client.ext import StorageError
+
+    from vivarium_workbench.lib import remote_run_compose
+
+    _git(checkout, "remote", "set-url", "origin", f"https://github.com/{REPO}.git")
+    _signed_in_to_github()
+    head = _git(checkout, "rev-parse", "HEAD").strip()
+    monkeypatch.setattr(github_auth, "api_request", _GitHub({("GET", _runs_path(head)): (200, {"workflow_runs": []})}))
+
+    @contextlib.contextmanager
+    def busy(*a, **k):
+        raise StorageError("the session is held by another process")
+        yield
+    monkeypatch.setattr(remote_run_compose, "_session", busy)
+    body, status = cb.status(checkout)
+    assert (status, body["reason"]) == (503, "credential-store-busy"), body
+
+
 def test_github_that_cannot_be_reached_is_a_502_not_a_crash(monkeypatch):
     """Falsified if a network failure to GitHub escapes as an unhandled error (a plain-text 500 that stops the
     page's polling) instead of an answer that says GitHub could not be reached."""

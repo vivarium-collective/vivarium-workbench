@@ -814,11 +814,27 @@ def _phase(s: dict) -> dict:
             "environment_version": version["number"] if phase == "ready" else None, "message": message}
 
 
+def _store_busy(e: Exception) -> ComposeDispatchError:
+    """The compose-api client's credential store refused for now (``StorageError``: a session another process holds
+    past the client's 30 s, a keychain locked for a moment). It clears by itself, so it is a 503 the page asks again,
+    as a run's own polling retries it (``remote_run_compose._through_store_failures``), never the permanent 409
+    ``sign-in-setup`` a broken CLI configuration is."""
+    return ComposeDispatchError({"error": f"the compose-api sign-in could not be read just now ({e}); asking again",
+                                 "reason": "credential-store-busy"}, 503)
+
+
 def status(ws_root: Path, commit: str | None = None) -> tuple[dict, int]:
-    """``GET /api/compose-build/status?commit=``: :func:`build_status`, or the refusal."""
+    """``GET /api/compose-build/status?commit=``: :func:`build_status`, or the refusal (a credential store busy for
+    now is a 503: :func:`_store_busy`)."""
+    from compose_api_client.ext import StorageError
+
     try:
         return build_status(Path(ws_root), commit or None), 200
     except ComposeDispatchError as e:
+        cause = e.__cause__
+        if isinstance(cause, StorageError):
+            busy = _store_busy(cause)
+            return busy.body, busy.status
         return e.body, e.status
 
 

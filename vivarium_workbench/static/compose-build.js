@@ -21,6 +21,10 @@
 
   var POLL_MS = 10000;
   var ACTIVE = { building: 1, register: 1, registering: 1 };
+  // The phases GET /api/compose-build/status answers (lib/compose_build.py _phase). Any other body is a refusal or a
+  // failure, read from its HTTP status: an error body may carry `phase: "error"` (remote_run_compose._backend_error).
+  var PHASES = { idle: 1, building: 1, register: 1, 'needs-admin': 1, registering: 1, ready: 1, failed: 1 };
+  function _phaseOf(st) { return st && PHASES[st.phase] ? st.phase : null; }
 
   function _esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
@@ -41,6 +45,7 @@
     opts = opts || {};
     if (opts.readonly || !pf || pf.target !== 'deployment' || !pf.build || !pf.build.available) return { kind: 'hidden' };
     var env = pf.environment;
+    if (st && !_phaseOf(st)) st = (st.reason || st.error) ? { reason: st.reason || 'error', error: st.error, branch: st.branch } : null;
     var started = !!(st && st.commit && opts.started && opts.started[st.commit]);
     var current = !!(st && st.commit && (st.commit === pf.head || started));
     // Uncommitted changes: the readiness check's (fresh each time), unless it still describes the HEAD before this
@@ -224,9 +229,11 @@
     state.inflight = true;
     return _get('/api/compose-build/status').then(function (st) {
       state.inflight = false;
-      state.st = st;
+      var transient = !_phaseOf(st) && (!st._status || st._status >= 500);
+      // A failure while a build is being followed keeps the last real status on the card (and asks again); a refusal,
+      // or an answer with no status before it, replaces it.
+      if (!(transient && _phaseOf(state.st))) state.st = st;
       state.readAt = Date.now();
-      var transient = !st.phase && (!st._status || st._status >= 500);
       state.failures = transient ? state.failures + 1 : 0;
       var justStarted = st.phase === 'idle' && state.started[st.commit]
         && Date.now() - (state.startedAt[st.commit] || 0) < IDLE_AFTER_START_MS;
@@ -234,8 +241,8 @@
         _register(st.commit);   // automatic only for a build this page started (Alex, 2026-11-30)
       }
       if (transient) _schedule(Math.min(MAX_BACKOFF_MS, POLL_MS * Math.pow(2, state.failures - 1)));
-      else if ((st.phase && ACTIVE[st.phase]) || justStarted) _schedule(POLL_MS);
-      if (st.phase && st.phase !== state.lastPhase) { state.lastPhase = st.phase; _refreshBadges(); }
+      else if (_phaseOf(st) && (ACTIVE[st.phase] || justStarted)) _schedule(POLL_MS);
+      if (_phaseOf(st) && st.phase !== state.lastPhase) { state.lastPhase = st.phase; _refreshBadges(); }
       render();
       return st;
     });
