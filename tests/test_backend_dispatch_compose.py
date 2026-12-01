@@ -419,6 +419,28 @@ def test_a_finished_run_lands_the_real_runners_results_once(ws, stub, backend_en
     assert len(stub.calls_to("get-simulation-results-file")) == 1
 
 
+def test_a_landed_compose_run_reads_completed_and_remote_in_the_runs_list(ws, stub, backend_env, dashboard_client):
+    """Landing a finished run wrote its terminal state to sqlite only, so the Runs list (the run log) kept it at
+    'running' after it had landed."""
+    from vivarium_workbench.lib import run_log, simulations_index
+
+    stub.respond("GET", "/results/simulation/status", 200, _hpcrun("completed"))
+    detail = {"simulation_id": SIM_ID, "experiment_id": "exp-1", "simulator_id": 282, "container_def_hash": "h",
+              "status": "completed", "simulator": PILOT}
+    stub.respond("GET", "/simulations/{simulation_id}", 200, detail)
+    stub.respond_bytes("GET", "/results/simulation/results/file", 200,
+                       (FIX / "results_particle_diffusion.zip").read_bytes(), "application/octet-stream")
+    _name(backend_env, stub.url)
+    res = dashboard_client(ws).post("/api/remote-run-land", json={"study": "demo", "simulation_id": RUN_ID})
+    assert res.status_code == 200, res.text
+    landed = res.json()["run_id"]
+
+    assert run_log.fold_runs_jsonl(ws)[landed]["status"] == "completed"
+    rows = {r.get("run_id") or r.get("id"): r for r in simulations_index.build_simulations_data(ws, include_remote=False)["simulations"]}
+    assert rows[landed]["status"] == "completed"
+    assert rows[landed]["ran_on"], "a run that ran on compose-api must not read as local"
+
+
 def test_a_landed_run_records_the_environment_version_it_ran_in_not_the_current_default(
         ws, stub, backend_env, dashboard_client):
     """Regression: the image was resolved from the environment's CURRENT listing, which names its default version.
@@ -819,6 +841,33 @@ def test_the_dispatch_preflight_names_the_environment_or_why_there_is_none(ws, s
     _name(backend_env, stub.url, environment="name:no-such-environment")
     refused = dashboard_client(ws).get("/api/remote-dispatch-preflight").json()
     assert (refused["ok"], refused["reason"]) == (False, "unknown-environment")
+
+
+def test_a_finished_compose_run_reads_completed_and_remote_in_the_runs_list(ws, stub, backend_env, dashboard_client):
+    """The Runs list reads the run log (JSONL), not the run's sqlite row. A remote run that finished on compose-api
+    left its last event at ``started``, so the list said 'running' while the run card (sqlite) and the service said
+    completed. Through the real server and its real detached runner."""
+    import time
+
+    from vivarium_workbench.lib import run_log, simulations_index
+
+    _register_fixture_workspace(stub)
+    _completed(stub)
+    _name(backend_env, stub.url)
+    c = dashboard_client(ws)
+    res = c.post("/api/composite-test-run", json={"id": COMPOSITE, "steps": 3, "emit_paths": ["stores/level"]})
+    assert res.status_code == 202, res.text
+    run_id = res.json()["run_id"]
+    deadline = time.monotonic() + 120
+    while (state := c.get(f"/api/composite-run/{run_id}/status").json())["status"] == "running":
+        assert time.monotonic() < deadline, state
+        time.sleep(0.5)
+    assert state["status"] == "completed", (ws / ".pbg" / "runs" / run_id / "run.log").read_text()
+
+    assert run_log.fold_runs_jsonl(ws)[run_id]["status"] == "completed", "the Runs list reads this, not sqlite"
+    rows = {r.get("run_id") or r.get("id"): r for r in simulations_index.build_simulations_data(ws, include_remote=False)["simulations"]}
+    assert rows[run_id]["status"] == "completed"
+    assert rows[run_id]["ran_on"], "a run that ran on compose-api must not read as local"
 
 
 def test_the_composites_card_runs_on_compose_api_end_to_end(ws, stub, backend_env, dashboard_client):

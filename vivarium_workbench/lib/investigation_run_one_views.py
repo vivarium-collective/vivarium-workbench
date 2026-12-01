@@ -399,12 +399,13 @@ def investigation_run_one(ws_root: Path, body: dict) -> tuple[dict, int]:
                             "path": "",
                         }
 
-            cr.complete_metadata(conn, run_id=run_id, n_steps=steps, status="completed")
+            cr.complete_metadata(conn, run_id=run_id, n_steps=steps, status="completed",
+                                 workspace=ws_root)
             return {"ok": True, "run_id": run_id,
                     "investigation": inv, "sim_name": sim_name,
                     "viz_html": viz_html_resp}, 200
         else:
-            cr.complete_metadata(conn, run_id=run_id, n_steps=0, status="failed")
+            cr.complete_metadata(conn, run_id=run_id, n_steps=0, status="failed", workspace=ws_root)
             err = result.stdout.split("@@@ERROR@@@", 1)[-1].strip()[-500:] \
                   if "@@@ERROR@@@" in result.stdout else "unknown error"
             return {"ok": False, "run_id": run_id, "error": err}, 200

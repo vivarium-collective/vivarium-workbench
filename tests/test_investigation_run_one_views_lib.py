@@ -199,6 +199,9 @@ def test_v2_happy_200_and_viz_persisted(tmp_path, monkeypatch, fixed_run_id):
     finally:
         conn.close()
     assert row == ("baseline", "completed", 7, "my run")
+    # the Runs list reads the run log, not sqlite: the terminal event must be there too
+    from vivarium_workbench.lib import run_log
+    assert run_log.fold_runs_jsonl(ws)[RID]["status"] == "completed"
 
 
 def test_default_sim_name_and_label(tmp_path, monkeypatch, fixed_run_id):
@@ -293,6 +296,8 @@ def test_run_failure_returns_200_ok_false(tmp_path, monkeypatch, fixed_run_id):
     finally:
         conn.close()
     assert row == ("failed", 0)
+    from vivarium_workbench.lib import run_log
+    assert run_log.fold_runs_jsonl(ws)[RID]["status"] == "failed"
 
 
 def test_unparseable_results_falls_back_to_empty_viz(tmp_path, monkeypatch,

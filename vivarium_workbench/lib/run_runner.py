@@ -1137,7 +1137,7 @@ def _execute_remote(req: RunRequest, run_dir: Path) -> int:
             # only a raw Python traceback.
             _write_log(req, tb)
             _write_log(req, f"\nREMOTE RUN FAILED: {reason}\n")
-            cr.complete_metadata(conn, run_id=req.run_id, n_steps=0, status="failed")
+            cr.complete_metadata(conn, run_id=req.run_id, n_steps=0, status="failed", workspace=req.workspace)
             return 1
         if stopped is not None:
             if landed_steps:
@@ -1150,11 +1150,12 @@ def _execute_remote(req: RunRequest, run_dir: Path) -> int:
             print(reason, flush=True)
             _write_log(req, f"\n{remote_run.STOPPED_LOG_MARK} {reason}\n")
             cr.complete_metadata(conn, run_id=req.run_id, n_steps=landed_steps or 0,
-                                 status="cancelled" if stopped.status == "cancelled" else "failed")
+                                 status="cancelled" if stopped.status == "cancelled" else "failed",
+                                 workspace=req.workspace)
             return 1
         cr.complete_metadata(conn, run_id=req.run_id,
                              n_steps=landed_steps if landed_steps is not None else req.steps,
-                             status="completed")
+                             status="completed", workspace=req.workspace)
         print(f"remote run {req.run_id} completed: {req.steps} steps", flush=True)
         return 0
     finally:

@@ -1005,7 +1005,7 @@ def land(ws_root: Path, body: dict) -> tuple[dict, int]:
                              label=f"Remote run ({deployment})", started_at=time.time(), n_steps=n_steps,
                              workspace=ws_root, manifest=manifest)
             cr.complete_metadata(conn, run_id=landed, n_steps=n_steps, status="completed" if state.ok
-                                 else "cancelled" if state.status == "cancelled" else "failed")
+                                 else "cancelled" if state.status == "cancelled" else "failed", workspace=ws_root)
         except Exception:
             # No history rows without the run they belong to.
             with conn:
