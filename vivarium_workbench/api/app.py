@@ -64,6 +64,7 @@ from vivarium_workbench.lib import run_jobs as _run_jobs
 from vivarium_workbench.lib import remote_run_views as _remote_run_views
 from vivarium_workbench.lib import auth_views as _auth_views
 from vivarium_workbench.lib import compose_signin as _compose_signin
+from vivarium_workbench.lib import compose_build as _compose_build
 from vivarium_workbench.lib import ai_auth as _ai_auth
 from vivarium_workbench.lib import chat_limits as _chat_limits
 from vivarium_workbench.lib import claude_cli as _claude_cli
@@ -981,6 +982,26 @@ _THIN_ROUTE_TABLE: tuple[R, ...] = (
     R('post', '/api/remote-run-visibility', (_remote_run_views, 'remote_run_visibility'), 'remote_run_visibility',
       shape='A', adapter='body_or_empty_ws_kwarg',
       summary='Make a remote run public or private (its backend\'s owner-only change; compose-api)', tags=['Runs'],
+      params=(P('req', Union[dict, None], Body(default=None)),),
+    ),
+    # ── Commit changes and build (lib/compose_build; docs/backend-compose-api.md, "Building a commit") ─────────────
+    R('post', '/api/compose-build/start', (_compose_build, 'start'), 'compose_build_start',
+      shape='A', adapter='ws_body_or_empty', status_code=202,
+      summary="Commit the workspace's changes to its workstream branch, push, and start the commit's image build",
+      tags=['Runs'], params=(P('req', Union[dict, None], Body(default=None)),),
+    ),
+    R('get', '/api/compose-build/changes', (_compose_build, 'changes'), 'compose_build_changes',
+      shape='A', adapter='pos',
+      summary="What 'Commit changes and build' would commit now (git only), for the confirmation", tags=['Runs'],
+    ),
+    R('get', '/api/compose-build/status', (_compose_build, 'status'), 'compose_build_status',
+      shape='A', adapter='pos',
+      summary="Where a commit is on its way to a runnable compose-api version (CI, image, version)", tags=['Runs'],
+      params=(P('commit', Optional[str], None),),
+    ),
+    R('post', '/api/compose-build/register', (_compose_build, 'register'), 'compose_build_register',
+      shape='A', adapter='ws_body_or_empty', status_code=201,
+      summary="Register a built commit's image as a new, non-default compose-api environment version", tags=['Runs'],
       params=(P('req', Union[dict, None], Body(default=None)),),
     ),
 )

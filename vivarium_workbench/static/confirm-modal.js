@@ -1,6 +1,7 @@
-// confirm-modal.js — window._confirmModal(message, opts) -> Promise<bool>, and
-// window._alertModal(message, opts) -> Promise<true>. Non-blocking replacements
-// for native confirm()/alert().
+// confirm-modal.js — window._confirmModal(message, opts) -> Promise<bool>,
+// window._alertModal(message, opts) -> Promise<true>, and
+// window._promptModal(message, opts) -> Promise<string|null>. Non-blocking
+// replacements for native confirm()/alert()/prompt().
 //
 // Native confirm()/alert() freeze the page's event loop until a human dismisses
 // them, which also hangs any browser automation driving the page (#1051). This
@@ -9,7 +10,9 @@
 // a shared global lets walkthrough.js (and anything else loaded on the page) use
 // it too, instead of falling back to native confirm().
 //
-// opts: { okLabel, cancelLabel, danger }  (danger reserved for styling parity).
+// opts: { okLabel, cancelLabel, danger }  (danger reserved for styling parity);
+// _promptModal also takes { value } (the text field's initial value) and
+// resolves the field's trimmed text on OK (null on Cancel or an empty field).
 (function (root) {
   'use strict';
 
@@ -52,12 +55,26 @@
       okBtn.textContent = opts.okLabel || 'OK';
       actions.appendChild(okBtn);
       box.appendChild(text);
+      var input = null;
+      if (opts.prompt) {
+        input = doc.createElement('input');
+        input.type = 'text';
+        input.value = opts.value == null ? '' : String(opts.value);
+        input.style.cssText = 'width:100%;box-sizing:border-box;margin:0 0 14px;padding:4px 6px;font:inherit';
+        input.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); done(true); } });
+        box.appendChild(input);
+      }
       box.appendChild(actions);
       overlay.appendChild(box);
 
       function done(result) {
         doc.removeEventListener('keydown', onKey);
         if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+        if (input) {
+          var typed = String(input.value || '').trim();
+          resolve(result && typed ? typed : null);
+          return;
+        }
         resolve(result);
       }
       // Escape on a confirm = Cancel (false); on an alert there's nothing to
@@ -68,7 +85,7 @@
       overlay.addEventListener('click', function (ev) { if (ev.target === overlay) done(!isConfirm); });
       doc.addEventListener('keydown', onKey);
       (doc.body || doc.documentElement).appendChild(overlay);
-      okBtn.focus();
+      if (input) { input.focus(); input.select && input.select(); } else { okBtn.focus(); }
     });
   }
 
@@ -85,7 +102,15 @@
     return _modal(message, o);
   };
 
+  root._promptModal = function (message, opts) {
+    var o = {};
+    if (opts) { for (var k in opts) { if (Object.prototype.hasOwnProperty.call(opts, k)) o[k] = opts[k]; } }
+    o.confirm = true;
+    o.prompt = true;
+    return _modal(message, o);
+  };
+
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { confirmModal: root._confirmModal, alertModal: root._alertModal };
+    module.exports = { confirmModal: root._confirmModal, alertModal: root._alertModal, promptModal: root._promptModal };
   }
 })(typeof window !== 'undefined' ? window : globalThis);

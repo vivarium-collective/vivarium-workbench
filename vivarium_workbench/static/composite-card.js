@@ -1063,6 +1063,9 @@
     document.querySelectorAll('.pcard-signin[data-role="signin"]').forEach(function (a) {
       a.style.display = offer ? 'inline-block' : 'none';
     });
+    // "Commit changes and build" (static/compose-build.js) reads the same preflight: its `build` and the version
+    // built from HEAD (`environment_version`).
+    if (window.ComposeBuild) window.ComposeBuild.apply(pf !== undefined ? pf : window._lastRunTargetPreflight);
   }
   window._applyRunTargetBadges = _applyRunTargetBadges;
   // Re-reflect the badge live when the Environment scope / selected build changes
@@ -1182,6 +1185,9 @@
             _cardMaximizeBtn() +
             _cardPopoutBtn(c.id, 'composite') +
           '</div>' +
+          // "Commit changes and build" (static/compose-build.js): hidden unless the preflight says this workspace can
+          // build a commit for compose-api; filled by window.ComposeBuild.
+          '<div class="pcard-build" data-role="compose-build" style="display:none;padding:0 12px 4px"></div>' +
           // Thin restore strip — shown only while the header is collapsed
           // (pcard-hdr-hidden); click to bring the bar back.
           '<button class="pcard-hdr-restore" type="button" onclick="_toggleCardHeader(this)" title="Show the composite bar">▸ ' + _esc(c.name) + '</button>' +

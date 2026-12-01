@@ -1,0 +1,99 @@
+{
+ "total_count": 1,
+ "jobs": [
+  {
+   "id": 142235367975,
+   "run_id": 46528356607,
+   "name": "build-test-push",
+   "status": "in_progress",
+   "conclusion": null,
+   "html_url": "https://github.com/vivarium-collective/viva-biogears/actions/runs/46528356607/job/142235367975",
+   "steps": [
+    {
+     "name": "Set up job",
+     "status": "completed",
+     "conclusion": "success",
+     "number": 1
+    },
+    {
+     "name": "Run actions/checkout@v6",
+     "status": "completed",
+     "conclusion": "success",
+     "number": 2
+    },
+    {
+     "name": "Pins and image name",
+     "status": "completed",
+     "conclusion": "success",
+     "number": 3
+    },
+    {
+     "name": "The vendored runner is compose-api's release file",
+     "status": "completed",
+     "conclusion": "success",
+     "number": 4
+    },
+    {
+     "name": "Build (linux/amd64)",
+     "status": "in_progress",
+     "conclusion": null,
+     "number": 5
+    },
+    {
+     "name": "The image names its commit",
+     "status": "pending",
+     "conclusion": null,
+     "number": 6
+    },
+    {
+     "name": "Job command in docker, as a non-root user",
+     "status": "pending",
+     "conclusion": null,
+     "number": 7
+    },
+    {
+     "name": "Core version and no dashboard in the image",
+     "status": "pending",
+     "conclusion": null,
+     "number": 8
+    },
+    {
+     "name": "Run eWaterCycle/setup-apptainer@v2",
+     "status": "pending",
+     "conclusion": null,
+     "number": 9
+    },
+    {
+     "name": "compose-api job contract (apptainer --compat, non-root)",
+     "status": "pending",
+     "conclusion": null,
+     "number": 10
+    },
+    {
+     "name": "A stopped job keeps its rows (apptainer --compat, SIGTERM to the job's process only)",
+     "status": "pending",
+     "conclusion": null,
+     "number": 11
+    },
+    {
+     "name": "Log in to GHCR",
+     "status": "pending",
+     "conclusion": null,
+     "number": 12
+    },
+    {
+     "name": "Push and record the digest",
+     "status": "pending",
+     "conclusion": null,
+     "number": 13
+    },
+    {
+     "name": "Post Run actions/checkout@v6",
+     "status": "pending",
+     "conclusion": null,
+     "number": 26
+    }
+   ]
+  }
+ ]
+}

@@ -242,11 +242,17 @@ export function useCompositeRun(args: UseCompositeRunArgs) {
 
   // Core run launcher. `seedState` (save-point fork) starts the run FROM a
   // captured frame's state instead of the generator's initial state.
+  // A start in flight (set synchronously, before the first await): a second click or `explore:run` message while
+  // the first start is still being sent would otherwise launch a second run (`isRunning` turns true only once the
+  // start answers).
+  const startingRef = useRef(false);
   const runWith = useCallback(async (seedState?: Record<string, unknown>) => {
     if (!args.compositeId) {
       setStartError('No composite id — pop-out windows need ?id=<dotted-ref> in the URL.');
       return;
     }
+    if (startingRef.current) return;
+    startingRef.current = true;
     setStartError(null);
     setStartWarning(null);
     setStatus(null);
@@ -273,6 +279,8 @@ export function useCompositeRun(args: UseCompositeRunArgs) {
       beginPolling(res.run_id);
     } catch (e: unknown) {
       setStartError(String(e instanceof Error ? e.message : e));
+    } finally {
+      startingRef.current = false;
     }
   }, [args.compositeId, args.emitSet, isWorkflow, steps, beginPolling]);
 
