@@ -939,25 +939,35 @@ def _composite_methods_fidelity(cid: "str | None") -> "tuple[list | None, str | 
         return None, None
 
 
-def _model_topology(ws_root, spec: dict) -> "dict | None":
+def _model_topology(ws_root, spec: dict, _cache: "dict | None" = None) -> "dict | None":
     """Best-effort bigraph topology for the study's baseline composite, used to
     render the loom view in the Model section. Fully guarded: any
-    resolution/import failure returns None so the report never breaks."""
+    resolution/import failure returns None so the report never breaks.
+
+    Memoized by composite id via the optional ``_cache`` dict: an investigation
+    whose studies share a baseline composite (the common case — e.g. 18 studies,
+    one ``ecoli_baseline``) resolves + compacts it ONCE instead of once per
+    study. Each resolve_composite + _compact_bigraph is ~1.2s, so this removes
+    ~N× that from the report build. The result (including ``None``) is cached so
+    a composite that genuinely has no topology isn't re-resolved either."""
     try:
         cid = _baseline_composite_id(spec)
         if not cid:
             return None
+        if _cache is not None and cid in _cache:
+            return _cache[cid]
         from vivarium_workbench.lib.composite_resolve import resolve_composite
         data = resolve_composite(ws_root, cid)
-        if not isinstance(data, dict):
-            return None
-        state = data["state"] if isinstance(data.get("state"), dict) else data
-        if not isinstance(state, dict):
-            return None
-        topo = _compact_bigraph(state)
-        if not topo["processes"] and not topo["stores"]:
-            return None
-        topo["composite"] = cid
+        topo: "dict | None" = None
+        if isinstance(data, dict):
+            state = data["state"] if isinstance(data.get("state"), dict) else data
+            if isinstance(state, dict):
+                t = _compact_bigraph(state)
+                if t["processes"] or t["stores"]:
+                    t["composite"] = cid
+                    topo = t
+        if _cache is not None:
+            _cache[cid] = topo
         return topo
     except Exception:
         return None
@@ -1492,6 +1502,9 @@ def build_report_data(ws_root, inv_slug: str, *, loom_embed: "dict | None" = Non
         _viz_hooks = viz_render_hooks(ws_root)
     except Exception:  # noqa: BLE001
         _viz_hooks = (None, None)
+    # Per-build memo of baseline-composite topology, keyed by composite id, so
+    # studies sharing a baseline composite resolve it once (see _model_topology).
+    _topo_cache: dict = {}
     # Read the member list via the shared helper so BOTH the pre-migration
     # `studies:` key and the post-migration `members:` key render — otherwise a
     # members-only investigation reports zero studies (the generated report's
@@ -1625,7 +1638,7 @@ def build_report_data(ws_root, inv_slug: str, *, loom_embed: "dict | None" = Non
         if figs:
             s["figures_embedded"] = figs
         # resolve the baseline composite's bigraph topology for the Model loom view
-        topo = _model_topology(ws_root, spec)
+        topo = _model_topology(ws_root, spec, _topo_cache)
         if topo:
             s["model_topology"] = topo
         # embed a pre-rendered loom image (offline-safe Model view) if the study
@@ -1648,16 +1661,19 @@ def build_report_data(ws_root, inv_slug: str, *, loom_embed: "dict | None" = Non
         _synthesis["validation"] = _na if isinstance(_na, dict) else {}
     except Exception:  # noqa: BLE001
         _synthesis["validation"] = {"items": [], "summary": {"total": 0, "by_kind": {}, "by_severity": {}}}
-    # Also fold in the EXISTING report-readiness linter (report_views.build_report_lint
-    # → discovery_engine.reporting.linter + the dashboard's composite-resolution,
-    # readout-emit-plan, question/approach and visualization-gap checks). Same
-    # deterministic infra the live report-lint endpoint uses — reused, not rebuilt.
-    try:
-        from vivarium_workbench.lib.report_views import build_report_lint
-        _lint, _ = build_report_lint(ws_root)
-        _synthesis["validation"]["report_lint"] = list((_lint or {}).get("findings", []) or [])
-    except Exception:  # noqa: BLE001
-        _synthesis["validation"]["report_lint"] = []
+    # Report-readiness linting is DELIBERATELY NOT run in the report path.
+    # build_report_lint scans the WHOLE workspace — discovery_engine's
+    # lint_workspace_report (~70s) plus the dashboard's readout-emit-plan scan,
+    # which builds every composite in the workspace via the env-worker (~37s) —
+    # and it is recomputed from scratch on EVERY report request (the endpoint is
+    # no-store). Worse, its findings were dumped UNFILTERED into each report, so a
+    # single-investigation report paid ~2 min to embed hundreds of readiness
+    # findings about *other* investigations' studies. It is workspace-global
+    # authoring QA: it belongs in the live Audit / GET /api/report-lint view, not
+    # in a per-investigation report document. The key is kept present (empty) so
+    # the renderer's readiness block cleanly omits (template reads
+    # `v.report_lint || []`).
+    _synthesis["validation"]["report_lint"] = []
     references = _load_references(ws_root, wp)
 
     from vivarium_workbench.lib.report_views import _key_claims
