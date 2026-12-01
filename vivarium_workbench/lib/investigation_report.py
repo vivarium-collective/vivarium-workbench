@@ -1648,16 +1648,19 @@ def build_report_data(ws_root, inv_slug: str, *, loom_embed: "dict | None" = Non
         _synthesis["validation"] = _na if isinstance(_na, dict) else {}
     except Exception:  # noqa: BLE001
         _synthesis["validation"] = {"items": [], "summary": {"total": 0, "by_kind": {}, "by_severity": {}}}
-    # Also fold in the EXISTING report-readiness linter (report_views.build_report_lint
-    # → discovery_engine.reporting.linter + the dashboard's composite-resolution,
-    # readout-emit-plan, question/approach and visualization-gap checks). Same
-    # deterministic infra the live report-lint endpoint uses — reused, not rebuilt.
-    try:
-        from vivarium_workbench.lib.report_views import build_report_lint
-        _lint, _ = build_report_lint(ws_root)
-        _synthesis["validation"]["report_lint"] = list((_lint or {}).get("findings", []) or [])
-    except Exception:  # noqa: BLE001
-        _synthesis["validation"]["report_lint"] = []
+    # Report-readiness linting is DELIBERATELY NOT run in the report path.
+    # build_report_lint scans the WHOLE workspace — discovery_engine's
+    # lint_workspace_report (~70s) plus the dashboard's readout-emit-plan scan,
+    # which builds every composite in the workspace via the env-worker (~37s) —
+    # and it is recomputed from scratch on EVERY report request (the endpoint is
+    # no-store). Worse, its findings were dumped UNFILTERED into each report, so a
+    # single-investigation report paid ~2 min to embed hundreds of readiness
+    # findings about *other* investigations' studies. It is workspace-global
+    # authoring QA: it belongs in the live Audit / GET /api/report-lint view, not
+    # in a per-investigation report document. The key is kept present (empty) so
+    # the renderer's readiness block cleanly omits (template reads
+    # `v.report_lint || []`).
+    _synthesis["validation"]["report_lint"] = []
     references = _load_references(ws_root, wp)
 
     from vivarium_workbench.lib.report_views import _key_claims
