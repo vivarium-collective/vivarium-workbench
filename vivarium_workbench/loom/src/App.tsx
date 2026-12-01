@@ -68,6 +68,22 @@ import { resolveCompositeSrc } from './staticSource';
 // lists `tier` as a dep, and does not clear the saved layout on a tier change),
 // so zooming reveals card content but does NOT move nodes.
 const LAYOUT_TIER: ZoomTierId = 'full';
+
+// Wait for an image export to be SAFE to capture. Turning off
+// onlyRenderVisibleElements (setExporting) re-mounts every node, and each
+// KatexBlock then typesets its governing equation and measures a fit-to-width
+// scale that only settles once the KaTeX web fonts have loaded — its correct
+// re-measure fires on `document.fonts.ready` and a 400ms backstop (see
+// Katex.tsx). A bare 250ms sleep raced that: on a not-yet-settled graph the
+// capture caught a stale fit and typeset equations came out as an empty box
+// (only the font-independent fraction rule survived) in the figure. So: let the
+// nodes mount, await the fonts, then wait past the 400ms backstop so the final
+// scale has been applied before html-to-image reads the DOM.
+async function awaitExportSettle(): Promise<void> {
+  await new Promise((r) => setTimeout(r, 80));          // freshly-mounted nodes lay out
+  try { await (document as any).fonts?.ready; } catch { /* no CSS Font Loading API */ }
+  await new Promise((r) => setTimeout(r, 450));         // exceed KatexBlock's 400ms re-measure
+}
 // Per-feature Detail overrides (the Detail menu). Each feature is 'auto' (follow
 // the zoom-driven tier) or forced; ports has a 3rd state for showing types. They
 // layer on top of the tier-derived `show` inside the nodes.
@@ -1844,7 +1860,7 @@ export default function App() {
     setShowExport(false);
     if (nodes.length === 0) return;
     setExporting(true);  // render everything, then wait for React Flow to paint
-    await new Promise((r) => setTimeout(r, 250));
+    await awaitExportSettle();
     try {
       const el = canvasWrapRef.current?.querySelector('.react-flow__viewport') as HTMLElement | null;
       if (!el) return;
@@ -1908,9 +1924,23 @@ export default function App() {
         grab(blobUrl, 'svg');
         setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
       } else {
-        const png = await toPng(el, { backgroundColor: exportBg, width: w, height: h, style, pixelRatio: PIXEL_RATIO, fontEmbedCSS });
-        if (format === 'png') { grab(png, 'png'); }
-        else {
+        const rasterOpts = { backgroundColor: exportBg, width: w, height: h, style, pixelRatio: PIXEL_RATIO, fontEmbedCSS };
+        // Safari rasterizes the FIRST html-to-image capture with the embedded
+        // web fonts not yet applied — typeset equations come out as empty boxes
+        // (only the fraction rule survives) even though the fonts are embedded.
+        // A throwaway warm-up capture primes the font application so the real
+        // render has the glyphs; a no-op cost on browsers that don't need it.
+        try { await toPng(el, rasterOpts); } catch { /* prime only */ }
+        const png = await toPng(el, rasterOpts);
+        if (format === 'png') {
+          // Download via a Blob URL rather than the multi-MB data: URL directly
+          // — large data-URL downloads are unreliable in some browsers (the
+          // SVG and PDF paths already go through blobs).
+          const blob = await (await fetch(png)).blob();
+          const blobUrl = URL.createObjectURL(blob);
+          grab(blobUrl, 'png');
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+        } else {
           const { jsPDF } = await import('jspdf');
           const pdf = new jsPDF({ orientation: w >= h ? 'landscape' : 'portrait', unit: 'px', format: [w, h] });
           pdf.addImage(png, 'PNG', 0, 0, w, h);
@@ -1934,7 +1964,7 @@ export default function App() {
     (window as any).__loomExportSvg = async (): Promise<string | null> => {
       if (nodes.length === 0) return null;
       setExporting(true);
-      await new Promise((r) => setTimeout(r, 250));
+      await awaitExportSettle();
       try {
         const el = canvasWrapRef.current?.querySelector('.react-flow__viewport') as HTMLElement | null;
         if (!el) return null;
@@ -1967,7 +1997,7 @@ export default function App() {
     (window as any).__loomExportPng = async (): Promise<string | null> => {
       if (nodes.length === 0) return null;
       setExporting(true);
-      await new Promise((r) => setTimeout(r, 250));
+      await awaitExportSettle();
       try {
         const el = canvasWrapRef.current?.querySelector('.react-flow__viewport') as HTMLElement | null;
         if (!el) return null;
