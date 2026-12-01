@@ -283,8 +283,10 @@ workspace whose classes run in a composed environment cannot build a commit this
 
 1. **Commit and push.** The button is on each composite card, below its header (hidden in read-only mode).
    - **The confirmation.** It shows the files a commit would take (`GET /api/compose-build/changes`, git only): every
-     changed, deleted, renamed or untracked file, except generated output (`reports/`, `out/`, `.pbg/`) and submodule
-     pointers, which is the dirty banner's rule. `start` gets the confirmed list back and commits nothing if the
+     changed, deleted, renamed or untracked file, except submodule pointers and generated output: the workbench's own
+     output wherever the workspace's `layout:` puts it (`remote_run._not_workspace_code`, the rule a remote run's
+     cleanliness check uses: a template workspace's re-rendered `workspace/reports/index.html` is not a change to
+     build), plus the dirty banner's root-level `reports/`, `out/` and `.pbg/`. `start` gets the confirmed list back and commits nothing if the
      changes differ by then (409 `changes-moved`; the page asks again).
    - **The commit.** Only those paths, read literally (a file named `*` is that file), with `git commit --only`, so
      anything else staged stays staged. It uses the person's own git identity.

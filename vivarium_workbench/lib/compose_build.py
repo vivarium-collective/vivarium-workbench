@@ -137,11 +137,16 @@ def workstream_branch(ws_root: Path) -> str:
 
 def _status_entries(ws_root: Path) -> tuple[list[tuple[str, str]], list[str]]:
     """``([(status, path)], nested)``: every change a commit takes (changed, deleted, untracked ``??``, both sides of
-    a rename) except generated output (``reports/``, ``out/``, ``.pbg/``: :func:`git_status.is_generated_path`) and
-    submodule pointers, the dirty banner's rule (:func:`git_status.dirty_workspace`); and, apart, any untracked git
-    repository inside the workspace (``?? dir/``), which a commit would record as a broken submodule. Read
-    NUL-separated, so any file name is taken exactly."""
-    r = _git(ws_root, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+    a rename) except generated output and submodule pointers; and, apart, any untracked git repository inside the
+    workspace (``?? dir/``), which a commit would record as a broken submodule. Read NUL-separated, so any file name
+    is taken exactly. Generated output is the workbench's own, wherever the workspace's ``layout:`` puts it
+    (:func:`remote_run._not_workspace_code`, the rule a remote run's cleanliness check uses: a template workspace's
+    re-rendered ``workspace/reports/index.html`` is not a change to build), plus the dirty banner's root-level
+    ``reports/``, ``out/`` and ``.pbg/`` (:func:`git_status.is_generated_path`)."""
+    from vivarium_workbench.lib.remote_run import _not_workspace_code
+
+    r = _git(ws_root, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ".",
+             *_not_workspace_code(Path(ws_root)))
     if r.returncode != 0:
         raise ComposeDispatchError({"error": f"git status failed: {(r.stderr or r.stdout)[-300:]}",
                                     "reason": "not-git"}, 409)

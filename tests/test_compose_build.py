@@ -145,6 +145,23 @@ def test_main_and_a_detached_head_are_never_committed_to(checkout, where):
     assert _git(checkout, "rev-parse", "HEAD") == before
 
 
+def test_a_template_layouts_generated_report_is_not_a_change_but_a_committed_result_is(checkout):
+    """Falsified if the dashboard's own re-rendered report, where a template workspace's ``layout:`` puts it
+    (``workspace/reports/index.html``, rewritten by every ``serve``), would be committed and built, or if a committed
+    result next to it would be left out (the rule a remote run's cleanliness check uses, #1250)."""
+    (checkout / "workspace.yaml").write_text("name: t\nlayout:\n  reports: workspace/reports\n")
+    reports = checkout / "workspace" / "reports"
+    reports.mkdir(parents=True)
+    (reports / "index.html").write_text("starter\n")
+    (reports / "model.html").write_text("a result v1\n")
+    _git(checkout, "add", "-A")
+    _git(checkout, "commit", "-q", "-m", "template layout")
+    (reports / "index.html").write_text("re-rendered by serve\n")
+    assert cb.changed_paths(checkout) == []
+    (reports / "model.html").write_text("a result v2\n")
+    assert cb.changed_paths(checkout) == ["workspace/reports/model.html"]
+
+
 def test_a_repository_inside_the_workspace_is_refused_not_committed_as_a_broken_submodule(checkout):
     """Falsified if an untracked git repository inside the workspace is committed (as a gitlink with no .gitmodules,
     a submodule nobody can check out) instead of being refused with its path."""
