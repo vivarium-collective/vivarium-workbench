@@ -120,3 +120,101 @@ describe('ExploreRunBar explore:run (the card\'s "Run on compose-api")', () => {
     answer({ ok: true, status: 202, json: async () => ({ run_id: 'r-1' }) });
   });
 });
+
+describe('ExploreRunBar run settings (a compose-api run\'s environment)', () => {
+  /** Answers the readiness check with `dispatch` (absent: a local workspace) and records every request. */
+  function routes(dispatch: string | null) {
+    const spy = vi.fn((url: string, _init?: RequestInit) => {
+      const u = String(url);
+      if (u === '/api/remote-dispatch-preflight') {
+        return Promise.resolve({ ok: true, status: 200, json: async () => (
+          dispatch ? { target: 'deployment', dispatch, ok: true } : { target: 'local', ok: true }) });
+      }
+      if (u === '/api/composite-test-run') {
+        return Promise.resolve({ ok: true, status: 202, json: async () => ({ run_id: 'r-5' }) });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+    });
+    vi.stubGlobal('fetch', spy as unknown as typeof fetch);
+    return spy;
+  }
+  const startBodies = (spy: ReturnType<typeof routes>) => spy.mock.calls
+    .filter(([u, i]) => String(u) === '/api/composite-test-run' && (i as RequestInit | undefined)?.method === 'POST')
+    .map(([, i]) => JSON.parse(String((i as RequestInit).body)));
+  afterEach(() => { localStorage.clear(); });
+
+  /** Falsifies: the settings typed on a compose-api workspace's card are not sent with its run. */
+  it('sends the typed settings with a compose-api run, as compose-api\'s runner reads them', async () => {
+    const spy = routes('compose-api');
+    render(<ExploreRunBar {...BASE_PROPS} />);
+    fireEvent.click(await screen.findByRole('button', { name: /settings: none/i }));
+    fireEvent.change(screen.getByLabelText(/Run settings/), {
+      target: { value: '# mine\nexport V2ECOLI_DNAA_RIDA=1\nRIDA_RATE_MULTIPLIER=0.5' } });
+    expect(screen.getByRole('button', { name: /settings: 2/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /▶ Run/ }));
+    await waitFor(() => expect(startBodies(spy).length).toBe(1));
+    expect(startBodies(spy)[0].environment).toEqual({ V2ECOLI_DNAA_RIDA: '1', RIDA_RATE_MULTIPLIER: '0.5' });
+  });
+
+  /** Falsifies: a run starts without settings the person typed because one line does not read. */
+  it('does not start a run whose settings have a line that does not read', async () => {
+    const spy = routes('compose-api');
+    render(<ExploreRunBar {...BASE_PROPS} />);
+    fireEvent.click(await screen.findByRole('button', { name: /settings: none/i }));
+    fireEvent.change(screen.getByLabelText(/Run settings/), { target: { value: 'V2ECOLI_DNAA_RIDA=1\noops' } });
+    expect(screen.getByRole('button', { name: /settings: ⚠ fix/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /▶ Run/ }));
+    expect(await screen.findByText(/line 2: expected NAME=value/)).toBeTruthy();
+    expect(startBodies(spy).length).toBe(0);
+  });
+
+  /** Falsifies: a local workspace with no saved settings is offered a field its runs cannot use, or sends any. */
+  it('offers no settings and sends none on a workspace whose runs are local', async () => {
+    const spy = routes(null);
+    render(<ExploreRunBar {...BASE_PROPS} />);
+    await waitFor(() => expect(spy.mock.calls.some(([u]) => String(u) === '/api/remote-dispatch-preflight')).toBe(true));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole('button', { name: /settings:/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /▶ Run/ }));
+    await waitFor(() => expect(startBodies(spy).length).toBe(1));
+    expect(startBodies(spy)[0].environment).toBeUndefined();
+  });
+
+  /** Falsifies: saved settings are hidden and quietly not sent when the readiness check does not say compose-api
+   *  (it failed, or compose-api was unreachable): the run must carry them, and the server refuse it if it must. */
+  it('shows and sends saved settings whatever the readiness check answers', async () => {
+    localStorage.setItem(`loom.runSettings.${COMPOSITE_ID}`, 'V2ECOLI_DNAA_RIDA=1');
+    const spy = routes(null);
+    render(<ExploreRunBar {...BASE_PROPS} />);
+    expect(await screen.findByRole('button', { name: /settings: 1/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /▶ Run/ }));
+    await waitFor(() => expect(startBodies(spy).length).toBe(1));
+    expect(startBodies(spy)[0].environment).toEqual({ V2ECOLI_DNAA_RIDA: '1' });
+  });
+
+  /** Falsifies: the card's "Run on compose-api" (explore:run), pressed before the readiness check answers, starts the
+   *  run without the saved settings. */
+  it('sends saved settings with a run started before the readiness check answers', async () => {
+    localStorage.setItem(`loom.runSettings.${COMPOSITE_ID}`, 'V2ECOLI_DNAA_RIDA=1');
+    const spy = vi.fn((url: string, _init?: RequestInit) => (String(url) === '/api/remote-dispatch-preflight'
+      ? new Promise(() => {})   // never answers
+      : Promise.resolve({ ok: true, status: 202, json: async () => ({ run_id: 'r-6' }) })));
+    vi.stubGlobal('fetch', spy as unknown as typeof fetch);
+    render(<ExploreRunBar {...BASE_PROPS} />);
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'explore:run' }, origin: window.location.origin,
+      source: window }));
+    await waitFor(() => expect(startBodies(spy as unknown as ReturnType<typeof routes>).length).toBe(1));
+    expect(startBodies(spy as unknown as ReturnType<typeof routes>)[0].environment).toEqual({ V2ECOLI_DNAA_RIDA: '1' });
+  });
+
+  /** Falsifies: the settings are lost between visits, so a sweep's settings must be pasted again for every run. */
+  it('remembers the settings per composite', async () => {
+    routes('compose-api');
+    const first = render(<ExploreRunBar {...BASE_PROPS} />);
+    fireEvent.click(await screen.findByRole('button', { name: /settings: none/i }));
+    fireEvent.change(screen.getByLabelText(/Run settings/), { target: { value: 'V2ECOLI_DNAA_RIDA=1' } });
+    first.unmount();
+    render(<ExploreRunBar {...BASE_PROPS} />);
+    expect(await screen.findByRole('button', { name: /settings: 1/i })).toBeTruthy();
+  });
+});

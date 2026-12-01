@@ -2729,7 +2729,7 @@ def test_the_card_run_sends_the_version_its_launch_confirmed_or_fails_never_anot
     registry, head, ref = built_head
     _name(backend_env, stub.url)
     out = COMPOSE.runs.dispatch_composite(ws, {}, spec_id=COMPOSITE, overrides={}, emit_paths=[], steps=1.0)
-    assert out == Detached(build_ref={"compose": {"environment_version": 3, "commit": head}})
+    assert out == Detached(build_ref={"compose": {"environment_version": 3, "commit": head, "environment": None}})
 
     registry.manifests.clear()   # the runner's own lookup would now find no image: the pin must not care
     with rc._session() as session:
@@ -2975,3 +2975,134 @@ def test_building_refuses_main_first_and_its_status_needs_a_github_sign_in(ws, s
     assert subprocess.run(["git", "-C", str(ws), "rev-parse", "HEAD"], capture_output=True, text=True).stdout == before
     res = inproc_client(ws).get("/api/compose-build/status")
     assert (res.status_code, res.json()["reason"]) == (401, "github-unauthenticated")
+
+
+# --- a run's settings (lib/run_environment; compose-api 0.7.116's document `environment`) -------------------------------
+
+def _compose_runner():
+    """compose-api's own runner at 0.7.116 (tests/_fixtures/compose_runner, provenance in its README)."""
+    import importlib.util
+
+    path = Path(__file__).parent / "_fixtures" / "compose_runner" / "runner.py"
+    spec = importlib.util.spec_from_file_location("compose_api_runner_0_7_116", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _as_compose_api_runs_it(runner, upload: bytes, tmp_path: Path) -> dict:
+    """The document compose-api's runner runs from an upload: through its own ``load_document`` (which unpacks an
+    archive, rewrites the archive's file names in it, and wraps a bare state tree), as its ``main`` does."""
+    import zipfile as _zipfile
+
+    work = tmp_path / "runner-work"
+    work.mkdir()
+    is_archive = upload[:2] == b"PK" and _zipfile.is_zipfile(__import__("io").BytesIO(upload))
+    path = tmp_path / ("upload.omex" if is_archive else "upload.pbg")
+    path.write_bytes(upload)
+    return runner.load_document(path, work)
+
+
+def _settings_launch(ws, stub, backend_env, card: dict, composite: str = COMPOSITE, emit_paths=()) -> bytes:
+    """The card's launch then the detached runner's dispatch, as a compose-api run takes them; the upload sent."""
+    from vivarium_workbench.lib.backends import COMPOSE
+
+    out = COMPOSE.runs.dispatch_composite(ws, card, spec_id=composite, overrides={}, emit_paths=list(emit_paths),
+                                          steps=1.0)
+    with rc._session() as session:
+        rc._dispatch(session, ws, composite, {}, 1.0, list(emit_paths), tags=["workbench"], description="settings",
+                     pinned=out.build_ref["compose"])
+    (call,) = stub.calls_to("run-simulation")
+    assert call.status == 200  # the stub checked the upload against compose-api's contract
+    upload = call.body["uploaded_file"]
+    return upload if isinstance(upload, bytes) else upload.encode()
+
+
+def test_the_cards_settings_reach_compose_apis_runner_as_it_applies_them(ws, stub, backend_env, monkeypatch,
+                                                                         tmp_path):
+    """Falsified if the document the workbench sends carries the card's settings anywhere compose-api's runner does not
+    read them, in a form it refuses or reads differently, or with a value the workbench rewrote or uploaded as a
+    workspace file. The oracle is compose-api's own ``load_document`` and ``apply_environment``, not a restatement."""
+    entries = _json("entries.json")
+    for e in entries:
+        if PILOT in (e.get("bundles") or []):
+            e["module_roots"] = ["pbg_ws_increase_demo"]
+    stub.respond("GET", "/registry/entries", 200, entries)
+    _name(backend_env, stub.url)
+    (ws / "data").mkdir()
+    (ws / "data" / "cache.bin").write_bytes(b"not for upload")  # a value naming it must still reach the model verbatim
+
+    card = {"environment": {"V2ECOLI_DNAA_RIDA": True, "V2ECOLI_DNAA_DDAH": False, "RIDA_RATE_MULTIPLIER": 0.5,
+                            "DNAA_AUTOREG_STRENGTH": 2, "V2ECOLI_DNAA_CACHE": "data/cache.bin"}}
+    upload = _settings_launch(ws, stub, backend_env, card)
+    assert upload[:1] == b"{", "a .pbg alone: the value naming a workspace file did not make an archive"
+
+    runner = _compose_runner()
+    monkeypatch.setenv(runner.ENV_PREFIXES_ENV, "V2ECOLI_DNAA_,RIDA_,DNAA_AUTOREG_")
+    document = _as_compose_api_runs_it(runner, upload, tmp_path)
+    environ: dict[str, str] = {}
+    runner.apply_environment(document, environ)
+    assert environ == {"V2ECOLI_DNAA_RIDA": "1", "V2ECOLI_DNAA_DDAH": "0", "RIDA_RATE_MULTIPLIER": "0.5",
+                       "DNAA_AUTOREG_STRENGTH": "2", "V2ECOLI_DNAA_CACHE": "data/cache.bin"}
+    assert "environment" not in document and "environment" not in document["state"]
+
+    # The prefixes are compose-api's to enforce: an environment that declares others refuses the same document.
+    monkeypatch.setenv(runner.ENV_PREFIXES_ENV, "OTHER_")
+    with pytest.raises(ValueError, match="not allowed in this environment"):
+        runner.apply_environment(json.loads(upload), {})
+
+
+def test_the_settings_of_a_composite_whose_generator_returns_a_bare_state_are_applied(ws, stub, backend_env,
+                                                                                    monkeypatch, tmp_path):
+    """Falsified if, for a generator that returns its state tree itself (no ``state`` key), the settings are added
+    beside that tree: compose-api's ``load_document`` then wraps the whole document as the state, the settings become
+    a node of the model, and its runner applies none, while the run still succeeds."""
+    _live_registry(stub)
+    _with_origin(ws, "git@github.com:someone/unregistered.git")
+    _name(backend_env, stub.url, environment=None)
+    composite = "pbg_ws_increase_demo.composites.hint_test"
+    # The fixture's hint_test generator returns its state tree itself. Its real export, made in a fresh interpreter
+    # (the generator registry is per process, as the export tests above note), is the document this run sends.
+    script = ("import sys, json; from pathlib import Path\n"
+              "sys.path.insert(0, sys.argv[1])\n"
+              "import pbg_ws_increase_demo  # registers its composites\n"
+              "from vivarium_workbench.lib.remote_run_compose import export_document\n"
+              "print(json.dumps(export_document(Path(sys.argv[1]), sys.argv[2], {}, ['global_time'])))\n")
+    done = subprocess.run([sys.executable, "-c", script, str(ws), composite], capture_output=True, text=True,
+                          cwd=tmp_path, timeout=300)
+    assert done.returncode == 0, done.stderr[-2000:]
+    exported = json.loads(done.stdout.strip().splitlines()[-1])
+    assert "state" not in exported and rc._addresses(exported), "the case: a bare state tree, with its emitter"
+    monkeypatch.setattr(rc, "export_document", lambda *a, **k: copy.deepcopy(exported))
+
+    upload = _settings_launch(ws, stub, backend_env, {"environment": {"V2ECOLI_DNAA_RIDA": "1"}}, composite,
+                              emit_paths=["global_time"])
+    runner = _compose_runner()
+    monkeypatch.setenv(runner.ENV_PREFIXES_ENV, "V2ECOLI_DNAA_")
+    document = _as_compose_api_runs_it(runner, upload, tmp_path)
+    environ: dict[str, str] = {}
+    runner.apply_environment(document, environ)
+    assert environ == {"V2ECOLI_DNAA_RIDA": "1"}
+    assert "environment" not in document["state"]
+
+
+def test_a_run_with_no_settings_sends_no_environment(ws, stub, backend_env):
+    """Falsified if a run without settings carries an ``environment`` key at all, or the launch records an empty mapping
+    as its settings: a run without settings sends the document exactly as it did before settings existed."""
+    entries = _json("entries.json")
+    for e in entries:
+        if PILOT in (e.get("bundles") or []):
+            e["module_roots"] = ["pbg_ws_increase_demo"]
+    stub.respond("GET", "/registry/entries", 200, entries)
+    _name(backend_env, stub.url)
+    from vivarium_workbench.lib.backends import COMPOSE
+
+    out = COMPOSE.runs.dispatch_composite(ws, {"environment": {}}, spec_id=COMPOSITE, overrides={}, emit_paths=[],
+                                          steps=1.0)
+    assert out.build_ref["compose"]["environment"] is None
+    with rc._session() as session:
+        rc._dispatch(session, ws, COMPOSITE, {}, 1.0, [], tags=["workbench"], description="none",
+                     pinned=out.build_ref["compose"])
+    (call,) = stub.calls_to("run-simulation")
+    assert "environment" not in json.loads(call.body["uploaded_file"])

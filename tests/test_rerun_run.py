@@ -32,11 +32,12 @@ def test_run_rerun_composite(monkeypatch, tmp_path):
         "params": {"x": 1}, "n_steps": 5, "emitter": None, "emit_paths": ["bulk"], "runtime": None})
     seen = {}
     monkeypatch.setattr(rerun.cli_runs, "run_composite",
-        lambda ws, spec_id, *, steps, params, emit_paths, detach: seen.update(
-            spec_id=spec_id, params=params, emit_paths=emit_paths, detach=detach)
+        lambda ws, spec_id, *, steps, params, emit_paths, detach, environment: seen.update(
+            spec_id=spec_id, params=params, emit_paths=emit_paths, detach=detach, environment=environment)
             or ({"run_id": "r3", "status": "running"}, 202))
     resp, status = rerun.run_rerun(tmp_path, "r1")
     assert resp["run_id"] == "r3" and seen["detach"] is True and seen["emit_paths"] == ["bulk"]
+    assert seen["environment"] is None  # a run with no settings is reproduced with none
 
 
 def test_run_rerun_not_found(monkeypatch, tmp_path):
@@ -127,3 +128,29 @@ def test_investigation_rerun_skips_downstream_of_a_failed_upstream(monkeypatch, 
     assert [e["study"] for e in resp["errors"]] == ["A"]
     assert [s["study"] for s in resp["skipped"]] == ["B", "C"]
     assert resp["count"] == 0
+
+
+def test_reproducing_a_compose_api_run_sends_its_settings_or_is_refused_never_run_without(tmp_path):
+    """Falsified if Reproduce relaunches a run that had compose-api settings (manifest ``environment``) without them,
+    as a reproduction. With no compose-api named here, the launch it makes must be the settings' refusal, not a
+    local run without them. Real DB row, real ``resolve_rerun_target`` and real launch."""
+    import json
+
+    from vivarium_workbench.lib import composite_runs as cr
+
+    (tmp_path / "workspace.yaml").write_text("name: ws\n")
+    db = tmp_path / ".pbg" / "composite-runs.db"
+    db.parent.mkdir(parents=True)
+    conn = cr.connect(str(db))
+    conn.execute("INSERT INTO runs_meta (run_id, spec_id, params_json, started_at, status, n_steps) VALUES (?,?,?,?,?,?)",
+                 ("r1", "pkg.composites.x", "{}", 0.0, "completed", 5))
+    settings = {"V2ECOLI_DNAA_RIDA": "1", "RIDA_RATE_MULTIPLIER": "0.5"}
+    conn.execute("UPDATE runs_meta SET manifest_json=? WHERE run_id=?",
+                 (json.dumps({"origin": "composite", "spec_id": "pkg.composites.x", "params": {"n_steps": 5},
+                              "environment": settings}), "r1"))
+    conn.commit()
+    conn.close()
+
+    assert rerun.resolve_rerun_target(tmp_path, "r1")["environment"] == settings
+    resp, status = rerun.run_rerun(tmp_path, "r1")
+    assert (status, resp.get("reason")) == (409, "environment-unsupported"), resp

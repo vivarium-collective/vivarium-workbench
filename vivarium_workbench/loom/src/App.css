@@ -2591,6 +2591,15 @@ textarea.sr-input {
 .explore-runbar-emit-opt:hover { background: #f1f5f9; }
 .explore-runbar-emit-opt input { accent-color: #0d6e6b; }
 .explore-runbar-emit-empty { font-size: 12px; color: #94a3b8; padding: 4px 8px; font-style: italic; }
+/* Run settings (compose-api runs): environment variables, one NAME=value per line. */
+.explore-runbar-settings-pop { width: min(460px, 90vw); max-height: none; }
+.explore-runbar-settings-text {
+  display: block; box-sizing: border-box; width: 100%; min-height: 150px; resize: vertical;
+  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: #334155;
+  border: 1px solid #d1d5db; border-radius: 6px; padding: 6px 8px;
+}
+.explore-runbar-settings-note { font-size: 11px; color: #64748b; padding: 4px 2px 0; }
+.explore-runbar-settings-note.is-error { color: #991b1b; }
 
 /* ---- Composite top bar (name · id · counts + expandable description) ---- */
 .cinfobar {

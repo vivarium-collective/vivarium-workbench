@@ -169,7 +169,7 @@ def _owning_db(ws, origin: "str | None", study: "str | None") -> "Path | None":
     return None
 
 
-def find_matching_run(ws, spec_id, config, seed, env_id, *, origin, study=None):
+def find_matching_run(ws, spec_id, config, seed, env_id, *, origin, study=None, environment=None):
     """Find an existing COMPLETED run matching (``spec_id``, ``config``,
     ``seed``, ``env_id``) whose on-disk artifact is still intact, so a
     Reproduce can serve it instead of recomputing. Returns the
@@ -185,6 +185,10 @@ def find_matching_run(ws, spec_id, config, seed, env_id, *, origin, study=None):
 
     Ties (more than one matching completed run in the owning DB): the most
     recently started one wins — ``query_runs`` already orders newest-first.
+
+    ``environment`` (a compose-api run's settings, ``manifest["environment"]``)
+    is part of the match: a run made with other settings, or with none, is not
+    the same run, so it is never served in its place.
     """
     if not spec_id or not env_id:
         return None
@@ -215,6 +219,8 @@ def find_matching_run(ws, spec_id, config, seed, env_id, *, origin, study=None):
                 if _canonical(row_params) != target_config:
                     continue
                 if row_seed(row) != seed:
+                    continue
+                if ((_parse_manifest(row) or {}).get("environment") or {}) != (environment or {}):
                     continue
                 if not _artifact_intact(ws, row["run_id"]):
                     continue
