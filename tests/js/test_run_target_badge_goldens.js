@@ -126,7 +126,7 @@ function run() {
 
   // Snapshot (the published bundle): no VivEnv, the preflight fetch fails → the unknown badge, passive (not
   // clickable, no "click to switch" suffix).
-  const badge = { textContent: '', title: '', style: {}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
+  const badge = { textContent: '', title: '', style: {}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; } };
   const doc = { querySelectorAll: () => [badge] };
   // eslint-disable-next-line no-new-func
   const apply = new Function('window', 'document',

@@ -98,7 +98,7 @@ _CAPABILITIES = ["initialize", "ping", "list_generators", "registry_catalog",
                  "run_process", "process_template", "process_source", "process_source_write",
                  "composite_source", "composite_source_write",
                  "scaffold_template", "authoring_validate", "authoring_create",
-                 "viz_classes", "resolve_composite_state", "config_to_composite", "observables",
+                 "viz_classes", "resolve_composite_state", "composite_addresses", "config_to_composite", "observables",
                  "study_readout_check", "attach_process_docs", "discover_composites", "composites_full",
                  "validate_generated_visualization", "study_precheck", "run_study_analyses", "run_study", "run_investigation_analysis", "viz_class_inputs", "render_viz_doc", "viz_preview", "report_core_snapshot", "reexport_map", "data_sources_provider", "analysis_viewers", "shutdown"]
 
@@ -1237,6 +1237,28 @@ def _resolve_composite_state(params: dict) -> dict:
     except Exception as e:  # noqa: BLE001
         out = {"__build_error__": str(e)}
     return out
+
+
+def _composite_addresses(params: dict) -> dict:
+    """The process addresses a run on compose-api would send for composite ``ref``, as ``local:<module>.<Class>`` text,
+    built on the workspace's own interpreter (the run itself exports there, ``remote_run_compose.export_document``).
+    Returns ``{addresses: [...]}``, or ``{__error__: str}`` when the composite does not build or export."""
+    ref = (params or {}).get("ref")
+    if _workspace and _workspace not in sys.path:
+        sys.path.insert(0, _workspace)
+    _import_workspace_package(_workspace)
+    try:
+        from pathlib import Path
+
+        from vivarium_workbench.lib.pbg_export import export_composite_pbg
+        from vivarium_workbench.lib.remote_run_compose import document_addresses
+
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "composite.pbg"
+            export_composite_pbg(Path(_workspace), ref, out, address_form="registry")
+            return {"addresses": document_addresses(json.loads(out.read_text(encoding="utf-8")))}
+    except Exception as e:  # noqa: BLE001 - the caller reads the reason; a composite that cannot export is the run's to report
+        return {"__error__": str(e)}
 
 
 def _composite_contract_audit(params: dict) -> dict:
@@ -4463,6 +4485,8 @@ def _handle(method: str, params: dict) -> dict:
         return _resolve_composite_state(params)
     if method == "config_to_composite":
         return _config_to_composite(params)
+    if method == "composite_addresses":
+        return _composite_addresses(params)
     if method == "composite_contract_audit":
         return _composite_contract_audit(params)
     if method == "resolve_inner_composite_state":

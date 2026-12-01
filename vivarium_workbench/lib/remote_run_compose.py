@@ -345,6 +345,19 @@ def _class_path(address: str) -> str:
     return address.removeprefix("local:").removeprefix("!")
 
 
+def _form_problem(address: str) -> "str | None":
+    """Why compose-api accepts no such address, whatever the registry holds: only ``local:<module>.<Class>`` runs."""
+    protocol, path = _split_address(address)
+    if protocol != "local" or path is None or path.startswith("!"):
+        return f"{address}: compose-api accepts only local:<module>.<Class> addresses"
+    return None
+
+
+def document_addresses(document: dict) -> list[str]:
+    """Every distinct process address in ``document``, as ``protocol:target`` text, sorted."""
+    return sorted({_address_text(a) for a in _addresses(document)})
+
+
 def manifest_violations(document: dict, components: "list[str] | None", module_roots: "list[str]") -> list[str]:
     """Why each address in ``document`` would not run in the environment, if any would not.
 
@@ -355,11 +368,12 @@ def manifest_violations(document: dict, components: "list[str] | None", module_r
     """
     listed = {_class_path(c) for c in components or []}
     problems = []
-    for address in sorted({_address_text(a) for a in _addresses(document)}):
-        protocol, path = _split_address(address)
-        if protocol != "local" or path is None or path.startswith("!"):
-            problems.append(f"{address}: compose-api accepts only local:<module>.<Class> addresses")
+    for address in document_addresses(document):
+        problem = _form_problem(address)
+        if problem:
+            problems.append(problem)
             continue
+        protocol, path = _split_address(address)
         if components is None:
             continue
         root = path.split(".", 1)[0]
@@ -714,6 +728,80 @@ def dispatch_preflight(ws_root: Path) -> dict:
     return {**out, "ok": True, "reason": "environment", "environment": env["name"],
             "message": f"compose-api runs this workspace in environment {env['name']!r} ({env['image']}): "
                        "its image runs, not this checkout, so nothing needs pushing."}
+
+
+#: The emitters the engine registers under short names, which compose-api accepts as process-bigraph's own classes.
+_EMITTER_SHORT_NAMES = frozenset({"RAMEmitter", "JSONEmitter", "ConsoleEmitter"})
+
+
+def registry_violations(addresses: "list[str]", entries: "list[Any]") -> list[str]:
+    """What compose-api's registry check refuses in ``addresses``, worded as it words it.
+
+    For an environment compose-api infers, a class is admitted only when some entry's module root contains its module
+    (``Manifest.entry_for_module``; ``process_bigraph.emitter`` is the one engine root an entry holds, so a class
+    elsewhere in ``process_bigraph`` has no entry either) and its address is ``local:<module>.<Class>``.
+    ``GET /registry/entries`` carries every root, so that rule can be read before a run is sent. The rest of the
+    decision (the entry's level in the environment's own compliance standing, whether it is installed there) depends on
+    the environment version the run will use and is left to the service.
+    """
+    roots = [root for entry in entries for root in (entry.module_roots or [])]
+    problems = []
+    for address in addresses:
+        problem = _form_problem(address)
+        if problem:
+            problems.append(problem)
+            continue
+        path = _split_address(address)[1] or ""
+        if path in _EMITTER_SHORT_NAMES:
+            continue
+        module = path.rpartition(".")[0]
+        if not module:
+            problems.append(f"{address}: short names are ambiguous across packages; use the qualified form "
+                            "`local:<module>.<Class>`")
+        elif not any(module == root or module.startswith(root + ".") for root in roots):
+            problems.append(f"{address}: module `{module}` is not provided by any registered simulator")
+    return problems
+
+
+#: How long a composite's answer is kept (seconds): it costs a build of the composite and a read of the registry, and
+#: the card asks on every render.
+COMPOSITE_PREFLIGHT_TTL = 60.0
+_composite_preflights: "dict[tuple[str, str], tuple[float, dict | None]]" = {}
+
+
+def composite_preflight(ws_root: Path, composite_id: str) -> "dict | None":
+    """What :func:`dispatch_preflight` cannot say for one composite: ``{ok: False, reason: "not-in-environment",
+    violations, message}`` when compose-api would refuse its classes before running anything, else None.
+
+    The caller has established that the environment is one compose-api infers and that the caller is signed in (an
+    anonymous ``GET /registry/entries`` omits the entries that need a role, so a class under one would read as
+    missing). The composite's addresses are read on the workspace's own interpreter (the ``composite_addresses`` worker
+    method), as the run exports them. Anything that stops the check (the service or worker cannot be asked, the
+    composite does not export) returns None: the workspace-level answer already says why, and a run reports the rest.
+    Answers are kept for :data:`COMPOSITE_PREFLIGHT_TTL` seconds.
+    """
+    from compose_api_client.ext import CliError
+
+    from vivarium_workbench.lib.env_worker_client import EnvWorkerError
+    from vivarium_workbench.lib.env_worker_pool import get_pool
+
+    key = (str(Path(ws_root).resolve()), composite_id)
+    hit = _composite_preflights.get(key)
+    if hit is not None and time.monotonic() - hit[0] < COMPOSITE_PREFLIGHT_TTL:
+        return hit[1]
+    try:
+        reply = get_pool().call(Path(ws_root), "composite_addresses", {"ref": composite_id})
+        with _session() as session:
+            entries = session.catalog()
+    except (EnvWorkerError, CliError, ComposeDispatchError):
+        return None  # not kept: the next ask may find the service or worker back
+    addresses = reply.get("addresses") if isinstance(reply, dict) else None
+    problems = registry_violations(addresses, entries) if isinstance(addresses, list) else []
+    answer = ({"ok": False, "reason": "not-in-environment", "violations": problems, "composite": composite_id,
+               "message": f"compose-api cannot run composite {composite_id!r}: " + "; ".join(problems)}
+              if problems else None)
+    _composite_preflights[key] = (time.monotonic(), answer)
+    return answer
 
 
 def submit(ws_root: Path, body: dict) -> tuple[dict, int]:
