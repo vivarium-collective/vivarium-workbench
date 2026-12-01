@@ -33,7 +33,9 @@ def test_template_has_registry_panel_and_launcher():
     # main page relabeled Registry -> Process, and gains the single-card focus host
     assert ">Process</span>" in t
     assert 'id="registry-focus-host"' in t
-    assert 'class="page registry-focus"' in t                    # defaults to focus mode
+    # Process page defaults to the full-list browser; focus mode is entered on
+    # selection (JS adds `registry-focus`), not as the landing view.
+    assert '<section id="page-modules" class="page" data-page="modules">' in t
 
 
 def test_walkthrough_defines_focus_and_back_to_full():
