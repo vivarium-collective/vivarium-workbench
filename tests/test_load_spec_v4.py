@@ -274,3 +274,63 @@ def test_load_spec_non_planned_study_still_requires_composite(tmp_path):
     }))
     with pytest.raises(InvestigationSpecError, match="composite"):
         load_spec(spec_path)
+
+
+def test_load_spec_v4_register_only_literature_study_allows_no_baseline(tmp_path):
+    # A register-only literature_evidence study carries SOURCE-BACKED literature
+    # observations, not simulation runs — it intentionally has no composite
+    # baseline (conditions: {}). load_spec must accept it (the mirror of the
+    # `planned` carve-out, keyed on the engine's canonical is_register_only_study),
+    # so its evidence renders instead of the study loading as INVALID.
+    spec_path = tmp_path / "study.yaml"
+    spec_path.write_text(yaml.safe_dump({
+        "schema_version": 4,
+        "name": "s-w1-evidence",
+        "kind": "literature_evidence",
+        "status": "evidence-registered",
+        "question": "What do the papers establish about X, and at what scope?",
+        "conditions": {},
+        "variants": [],
+    }))
+    spec = load_spec(spec_path)  # must not raise despite no composite baseline
+    assert spec["schema_version"] == 4
+    assert spec["kind"] == "literature_evidence"
+
+
+def test_load_spec_v4_register_only_exemption_is_literature_only(tmp_path):
+    # Over-correction guard: the exemption is register-only-literature ONLY. A
+    # real confirmatory/simulation study (not literature_evidence) with a missing
+    # or malformed baseline must STILL load as invalid — the baseline requirement
+    # is the load-bearing check for everything that actually runs.
+    spec_path = tmp_path / "study.yaml"
+    spec_path.write_text(yaml.safe_dump({
+        "schema_version": 4,
+        "name": "confirmatory-study",
+        "kind": "confirmatory",
+        "status": "evaluated",
+        "question": "Does the mechanism hold under X?",
+        "conditions": {},  # no baseline — a real sim study must not be exempted
+        "variants": [],
+    }))
+    with pytest.raises(InvestigationSpecError, match="baseline"):
+        load_spec(spec_path)
+
+
+def test_register_only_detection_falls_back_without_engine_predicate(monkeypatch):
+    # The workbench pins viva-discovery-engine<0.8, which predates
+    # is_register_only_study. The load-path exemption must still hold via the
+    # local token fallback, so register-only studies load on a DEFAULT install
+    # (not only when the engine is overridden to >=0.9). Simulate the older
+    # engine by shadowing the module with one that lacks the predicate.
+    import sys
+    import types
+    import vivarium_workbench.lib.investigations as inv
+    fake = types.ModuleType("discovery_engine.reporting.rigor.common")
+    monkeypatch.setitem(
+        sys.modules, "discovery_engine.reporting.rigor.common", fake
+    )
+    assert inv._is_register_only_study({"kind": "literature_evidence"}) is True
+    assert inv._is_register_only_study({"study_type": "literature_evidence"}) is True
+    # near-miss token and real sim types must NOT be exempted on the fallback path
+    assert inv._is_register_only_study({"kind": "literature"}) is False
+    assert inv._is_register_only_study({"kind": "confirmatory"}) is False

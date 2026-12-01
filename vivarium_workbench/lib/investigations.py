@@ -233,6 +233,36 @@ def _validate_study_v3_or_v4(spec: dict) -> None:
         _validate_expected_behavior(spec)
 
 
+# Register-only study types the workbench recognizes on the v4 load path — these
+# carry source-backed literature observations, not simulation runs, so they
+# legitimately have no composite baseline. Mirrors
+# ``discovery_engine.reporting.rigor.common.REGISTER_ONLY_STUDY_TYPES``; kept as a
+# local fallback so the baseline exemption works even against an engine that
+# predates the canonical predicate (the workbench pins ``viva-discovery-engine<0.8``).
+_REGISTER_ONLY_STUDY_TYPES = frozenset({"literature_evidence"})
+
+
+def _is_register_only_study(spec: dict) -> bool:
+    """True if ``spec`` is a register-only (literature-evidence) study.
+
+    Prefers the engine's canonical ``is_register_only_study`` when the installed
+    engine provides it (authoritative, picks up any future type additions); falls
+    back to a local check on the ``study_type`` / ``kind`` / ``study_kind`` token
+    so the exemption still holds under the workbench's own ``<0.8`` engine pin.
+    """
+    try:
+        from discovery_engine.reporting.rigor.common import is_register_only_study
+        return bool(is_register_only_study(spec))
+    except Exception:
+        token = str(
+            (spec or {}).get("study_type")
+            or (spec or {}).get("kind")
+            or (spec or {}).get("study_kind")
+            or ""
+        ).strip().lower()
+        return token in _REGISTER_ONLY_STUDY_TYPES
+
+
 def _validate_study_v4_redesign(spec: dict) -> None:
     """Validate the redesigned v4 study spec (question/assumptions/conditions/tests/status).
 
@@ -273,6 +303,13 @@ def _validate_study_v4_redesign(spec: dict) -> None:
     # been built yet; its arms may legitimately carry no composite (it renders as
     # a design-only shell rather than running).
     planned = spec.get("status") == "planned"
+    # A register-only study (``kind: literature_evidence``) carries source-backed
+    # LITERATURE observations, not simulation runs — it intentionally has no
+    # composite baseline (``conditions: {}``). Exempt it from the baseline
+    # requirement, the mirror of the ``planned`` carve-out. The exemption is
+    # register-only-literature ONLY: a real simulation / confirmatory study with a
+    # missing or malformed baseline still raises below.
+    register_only = _is_register_only_study(spec)
 
     def _arm_ok(a):
         if not isinstance(a, dict):
@@ -281,7 +318,7 @@ def _validate_study_v4_redesign(spec: dict) -> None:
             return True
         return bool(a.get("composite") or a.get("step") or a.get("process"))
 
-    if not arms or not all(_arm_ok(a) for a in arms):
+    if not register_only and (not arms or not all(_arm_ok(a) for a in arms)):
         raise InvestigationSpecError(
             "v4 study: conditions.baseline must be a mapping — or, for a "
             "multi-arm study, a non-empty list of arm mappings — each with at "
