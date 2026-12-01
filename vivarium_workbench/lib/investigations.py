@@ -273,6 +273,20 @@ def _validate_study_v4_redesign(spec: dict) -> None:
     # been built yet; its arms may legitimately carry no composite (it renders as
     # a design-only shell rather than running).
     planned = spec.get("status") == "planned"
+    # A register-only study (``kind: literature_evidence``) carries source-backed
+    # LITERATURE observations, not simulation runs — it intentionally has no
+    # composite baseline (``conditions: {}``). Exempt it from the baseline
+    # requirement, the mirror of the ``planned`` carve-out, keyed on the engine's
+    # canonical ``is_register_only_study`` so the two layers agree on what
+    # register-only means. The exemption is register-only-literature ONLY: a real
+    # simulation / confirmatory study with a missing or malformed baseline still
+    # raises below. Falls back to the strict requirement if the installed engine
+    # predates the predicate (keeps the <0.8-pinned environments working).
+    try:
+        from discovery_engine.reporting.rigor.common import is_register_only_study
+        register_only = bool(is_register_only_study(spec))
+    except Exception:
+        register_only = False
 
     def _arm_ok(a):
         if not isinstance(a, dict):
@@ -281,7 +295,7 @@ def _validate_study_v4_redesign(spec: dict) -> None:
             return True
         return bool(a.get("composite") or a.get("step") or a.get("process"))
 
-    if not arms or not all(_arm_ok(a) for a in arms):
+    if not register_only and (not arms or not all(_arm_ok(a) for a in arms)):
         raise InvestigationSpecError(
             "v4 study: conditions.baseline must be a mapping — or, for a "
             "multi-arm study, a non-empty list of arm mappings — each with at "
