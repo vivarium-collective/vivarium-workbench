@@ -292,6 +292,15 @@ As compose-api's maintainer described it on 2026-10-29 (biosimulations/compose-a
    level `tested` or higher (the header of compose-api's `registry/manifest.yaml`). A workspace that only composes
    registered classes needs no entry.
 
+## A published study's re-run (the format; no button yet)
+
+A published bundle can name the few runs a reader may re-run ([published-study.md](published-study.md)): each carries a
+staged document, an environment **and its version**, `interval_time` and tags. A page would send one to
+`POST /simulation/run` as the signed-in reader, with `environment`, `environment_version`, `interval_time` and `tags`
+(compose-api's `simulation.py`, read on origin/main on 2026-11-30). The run is private to the reader, and compose-api's own
+checks apply as to any run: registry admission, and the long-run role for a long run. The workbench sends nothing of this
+kind yet; the format is fixed first.
+
 ## Tests
 
 `tests/test_backend_dispatch_compose.py`:

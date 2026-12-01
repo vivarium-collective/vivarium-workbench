@@ -198,6 +198,13 @@ snapshot") concern features that must degrade gracefully when there's no live
 backend (no Launch buttons, no GitHub mark, etc.). When touching frontend
 behavior, consider both the live and snapshot data sources.
 
+The bundle root also carries `snapshot.json`, built by `lib/published_study.py` from
+an optional `publish.yaml` beside each `study.yaml` (the study format is untouched):
+the commit the bundle is, and the few runs a reader may re-run, each with its
+document staged under `studies/<slug>/rerun/`. An invalid `publish.yaml`, or re-run
+files not committed as they are, refuse the publish before the bundle is built.
+Format, refusals and status: `docs/published-study.md`.
+
 ## Conventions & gotchas
 
 - **CSRF/origin guard**: every mutating (`POST`/`DELETE`) endpoint calls

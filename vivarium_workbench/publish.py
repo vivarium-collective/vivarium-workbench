@@ -14,7 +14,8 @@ Bundle layout::
     │   ├── workspace.json
     │   ├── iset/<id>.json
     │   └── study/<slug>.json
-    └── config.json
+    ├── config.json
+    └── snapshot.json               (which commit this is; re-run units: docs/published-study.md)
 
 Usage::
 
@@ -891,6 +892,14 @@ def _do_build(
 
     studies: list[str] = [s.name for s in wp.iter_study_dirs()]
 
+    # snapshot.json is planned up front (docs/published-study.md): an invalid publish.yaml, or re-run files that are not
+    # committed, refuse the publish before anything is built, and a snapshot.json an earlier publish left in out_dir is
+    # removed so it cannot sit beside a bundle that was never finished.
+    from vivarium_workbench.lib.published_study import SNAPSHOT_FILE, plan_snapshot, write_snapshot
+    provenance = _snapshot_provenance(ws_root)
+    snapshot_plan = plan_snapshot(wp, provenance, studies)
+    (out_dir / SNAPSHOT_FILE).unlink(missing_ok=True)
+
     # ------------------------------------------------------------------
     # 2. Write per-resource API JSON files
     # ------------------------------------------------------------------
@@ -1708,7 +1717,6 @@ def _do_build(
     # Input downloads (expert docs / datasets) aren't staged in the bundle;
     # link them to the committed file in the GitHub source repo.
     inputs_download_base = _inputs_download_base(ws_root)
-    provenance = _snapshot_provenance(ws_root)
     home_html = _render_home_html(ws_root)
     home_html = _normalize_asset_urls(home_html)
     home_html = _apply_base_path(home_html, base_path)
@@ -1781,6 +1789,10 @@ def _do_build(
     (out_dir / "config.json").write_text(
         json.dumps(config, indent=2), encoding="utf-8"
     )
+
+    # snapshot.json: which commit this bundle is, and the few runs a reader may re-run, each staged under
+    # studies/<slug>/rerun/ (planned and checked above; docs/published-study.md).
+    _write_json(out_dir / SNAPSHOT_FILE, write_snapshot(snapshot_plan, out_dir))
 
     # --strict / VIVARIUM_WORKBENCH_PUBLISH_STRICT: REFUSE a publish that carries
     # any study-completeness finding. Raised AFTER the full build so the bundle
