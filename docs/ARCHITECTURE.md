@@ -372,7 +372,10 @@ The same rendering also feeds the **read-only "publish" bundle** (`publish.py`):
 it pre-computes `api/*.json` + per-study HTML shells so the *same* frontend JS
 (`static/data-source.js` abstracts live-server vs. static-file) runs without a
 backend. This is why recent fixes concern features degrading gracefully in the
-snapshot (no Launch buttons, no GitHub mark, etc.).
+snapshot (no Launch buttons, no GitHub mark, etc.). The bundle root also carries
+`snapshot.json` (which commit it is, and the few runs a reader may re-run, from an
+optional `publish.yaml` beside each `study.yaml`); see
+[published-study.md](published-study.md).
 
 > **⚠ Two caveats on "self-contained / read-only":** (1) charts are hand-rolled
 > inline SVG and survive offline, **except** the multi-run *comparative* charts

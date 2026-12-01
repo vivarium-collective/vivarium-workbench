@@ -29,6 +29,7 @@ studies/<slug>/
   study.yaml          # the spec: what to run, how, what to look at
   runs.db             # durable run artifacts (SQLite), written by runs
   viz/<name>.html     # generated visualizations
+  publish.yaml        # optional, read only by publish: the few runs a reader may re-run (published-study.md)
 ```
 
 ### The execution interface

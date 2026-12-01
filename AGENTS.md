@@ -36,6 +36,8 @@ This file provides essential, high-signal guidance for AI agents working in the 
   # Export a workspace as a read-only static site
   vivarium-workbench-publish --workspace /path/to/workspace --out /path/to/bundle
   ```
+  The bundle carries `snapshot.json` (the commit it is, and the few runs a reader may re-run, from an optional
+  `publish.yaml` beside a `study.yaml`); see `docs/published-study.md`.
 
 ## Development Setup & Environment
 
