@@ -26,14 +26,38 @@
     });
   }
 
+  // One status vocabulary for a run. Producers spell the same state differently (compose-api: completed; the loom bar:
+  // complete; a cloud phase: dispatching; a cancelled run: canceled, stopped), and a chip that knew only four words
+  // drew every other spelling in grey. normalizeStatus maps a spelling to its canonical status; STATUS_META gives that
+  // status its label and colours, so the same state reads the same everywhere a chip is drawn.
+  var STATUS_META = {
+    completed: { label: "completed", bg: "#dcfce7", fg: "#166534" },
+    running:   { label: "running",   bg: "#dbeafe", fg: "#1e40af" },
+    queued:    { label: "queued",    bg: "#e0e7ff", fg: "#3730a3" },
+    failed:    { label: "failed",    bg: "#fee2e2", fg: "#991b1b" },
+    cancelled: { label: "cancelled", bg: "#fef3c7", fg: "#92400e" },
+    orphaned:  { label: "orphaned",  bg: "#e5e7eb", fg: "#374151" },
+  };
+  var STATUS_ALIASES = {
+    complete: "completed", done: "completed", succeeded: "completed", success: "completed", finished: "completed",
+    canceled: "cancelled", stopped: "cancelled", cancelling: "cancelled",
+    error: "failed", timeout: "failed", out_of_memory: "failed", oom: "failed", "dispatch-failed": "failed",
+    pending: "queued", submitted: "queued", created: "queued", dispatching: "queued",
+    started: "running", in_progress: "running",
+  };
+  function normalizeStatus(status) {
+    var k = String(status == null ? "" : status).trim().toLowerCase().replace(/[\s]+/g, "_");
+    return STATUS_ALIASES[k] || k;
+  }
+  function statusMeta(status) {
+    var k = normalizeStatus(status);
+    // An unknown status is shown as its producer wrote it, in grey, never as a known state.
+    return STATUS_META[k] || { label: String(status == null ? "" : status).trim() || "?", bg: "#e5e7eb", fg: "#374151" };
+  }
   function statusChip(status) {
-    var colors = {
-      completed: ["#dcfce7", "#166534"], running: ["#dbeafe", "#1e40af"],
-      failed: ["#fee2e2", "#991b1b"], orphaned: ["#e5e7eb", "#374151"],
-    };
-    var c = colors[status] || ["#e5e7eb", "#374151"];
-    return '<span style="background:' + c[0] + ";color:" + c[1] +
-      ';padding:2px 8px;border-radius:10px;font-size:12px;">' + esc(status || "?") + "</span>";
+    var m = statusMeta(status);
+    return '<span style="background:' + m.bg + ";color:" + m.fg +
+      ';padding:2px 8px;border-radius:10px;font-size:12px;">' + esc(m.label) + "</span>";
   }
 
   function emitterPill(t) {
@@ -1165,7 +1189,7 @@
   }
 
   window.SimTable = {
-    esc: esc, statusChip: statusChip, emitterPill: emitterPill, originPill: originPill,
+    esc: esc, statusChip: statusChip, statusMeta: statusMeta, normalizeStatus: normalizeStatus, emitterPill: emitterPill, originPill: originPill,
     originLabel: originLabel, fmtTime: fmtTime, location: location, study: study,
     investigation: investigation, composite: composite, sourceCell: sourceCell, toolsCell: toolsCell,
     renderRow: renderRow, renderTable: renderTable, dropEmptyColumns: dropEmptyColumns,
