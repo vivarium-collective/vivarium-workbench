@@ -452,6 +452,7 @@
     S.steps.forEach(function (s) { S.byId[s.id] = s; });
     renderGraph();
     loadDelta();
+    loadEngineActivity();
     loadGenRequests();
   }
 
@@ -488,7 +489,52 @@
       '<div class="dcyc-bn-sub">' + chips + "</div>" +
       (names.length ? '<div class="dcyc-bn-sub">' + names.join(" · ") + "</div>" : "") + "</div>";
   }
-  document.addEventListener("viv:discovery-changed", function () { if (S.slug) loadDelta(); });
+  document.addEventListener("viv:discovery-changed", function () { if (S.slug) { loadDelta(); loadEngineActivity(); } });
+
+  // Engine closed-loop HISTORY (GET /api/engine-activity/{slug}) — the decision
+  // trail (why each gated op ran) + the discovery pipeline (candidate→promoted).
+  // Complements the frontier inspector (what's next) with what the engine DID /
+  // FOUND. Live-only; an optional surface (never blocks the panel).
+  function loadEngineActivity() {
+    if (isSnapshot() || !S.slug) { S.engineActivity = null; return; }
+    var slug = S.slug;
+    getJSON("/api/engine-activity/" + encodeURIComponent(slug)).then(function (d) {
+      if (slug !== S.slug) return;
+      S.engineActivity = d && d.available ? d : null;
+      renderGraph();
+    }).catch(function () { /* optional surface */ });
+  }
+  function engineActivityHtml() {
+    var a = S.engineActivity;
+    if (!a) return "";
+    var decs = a.decisions || [], discs = a.discoveries || [];
+    if (!decs.length && !discs.length) return "";
+    var html = "";
+    if (decs.length) {
+      var rows = decs.slice(0, 12).map(function (r) {
+        var head = esc(r.consequence || r.target || "decision");
+        var tgt = r.target ? ' <span class="dcyc-gtone">· ' + esc(r.target) + "</span>" : "";
+        var why = r.rationale ? '<div class="dcyc-ftarget">' + esc(r.rationale) + "</div>" : "";
+        return '<div class="dcyc-fitem"><div class="dcyc-fbody"><div class="dcyc-fkind">' +
+          head + tgt + "</div>" + why + "</div></div>";
+      }).join("");
+      var more = a.decisions_total > 12 ? ' <span class="dcyc-gtone">(' + a.decisions_total + " total)</span>" : "";
+      html += '<div class="dcyc-sub-h">Engine decisions' + more + "</div>" + rows;
+    }
+    if (discs.length) {
+      var c = a.discovery_counts || {};
+      var chips = ["promoted", "candidate", "held"].filter(function (k) { return c[k]; }).map(function (k) {
+        return '<span class="dcyc-fchip ' + (k === "promoted" ? "run" : "") + '">' + c[k] + " " + k + "</span>";
+      }).join(" ");
+      var items = discs.slice(0, 10).map(function (d) {
+        var ph = d.phase ? '<span class="dcyc-fchip ' + (d.phase === "promoted" ? "run" : "") + '">' + esc(d.phase) + "</span>" : "";
+        return '<div class="dcyc-fitem"><div class="dcyc-fbody"><div class="dcyc-fkind">' +
+          esc(d.label || d.id || "discovery") + '</div><div class="dcyc-fchips">' + ph + "</div></div></div>";
+      }).join("");
+      html += '<div class="dcyc-sub-h">Discoveries ' + chips + "</div>" + items;
+    }
+    return html;
+  }
 
   // Viz-appropriateness: census line + the opt-in toggle for the `viz_untied` rollout flag.
   function vizApprHtml() {
@@ -730,12 +776,13 @@
   // requests (scores + autonomy presets), tracked/non-actionable frontier items,
   // the figure-appropriateness toggle, and the full step trace. Collapsed by default.
   function detailsHtml() {
-    var hasAny = (S.delta || S.genRequests || S.steps.length ||
+    var hasAny = (S.delta || S.engineActivity || S.genRequests || S.steps.length ||
       (S.summary && S.summary.viz_untied_enabled != null));
     if (!hasAny) return "";
     var open = !!S.detailsOpen;
     var inner = open ? (
       deltaHtml() +
+      engineActivityHtml() +
       requestsHtml() +
       (S.summary && S.summary.viz_untied_enabled != null ? ('<div class="dcyc-sub-h">Figures</div>' + vizApprHtml()) : "")
     ) : "";
