@@ -37,16 +37,21 @@ def _build_openapi() -> dict[str, Any]:
     Mirrors how the generated client is produced — the SMS provider's routes are added to the
     app at create time (``_include_provider_routers``), so they are in ``openapi()`` here.
     """
-    # Providers ON (default); no reachable backend needed just to enumerate routes.
-    os.environ.pop("VIVARIUM_WORKBENCH_BACKEND_PROVIDERS", None)
-    os.environ.pop("VIVA_API_BASE", None)
-    os.environ.pop("SMS_API_BASE", None)
-    from vivarium_workbench.lib.backends import provider
+    # Providers ON (default); no reachable backend needed just to enumerate routes. The variables are put back
+    # afterwards: popping them for good removed the suite's unreachable-backend guard (SMS_API_BASE) for every later
+    # test in the same worker (test_remote_run_endpoints' test_test_suite_cannot_reach_a_live_deployment failed
+    # whenever the shards put it after this file).
+    saved = {k: os.environ.pop(k) for k in ("VIVARIUM_WORKBENCH_BACKEND_PROVIDERS", "VIVA_API_BASE", "SMS_API_BASE")
+             if k in os.environ}
+    try:
+        from vivarium_workbench.lib.backends import provider
 
-    provider.reset()
-    from vivarium_workbench.api.app import create_app
+        provider.reset()
+        from vivarium_workbench.api.app import create_app
 
-    return create_app().openapi()
+        return create_app().openapi()
+    finally:
+        os.environ.update(saved)
 
 
 def structural_skeleton(spec: dict[str, Any]) -> dict[str, Any]:
