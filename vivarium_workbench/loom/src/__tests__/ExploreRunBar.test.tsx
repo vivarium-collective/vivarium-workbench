@@ -76,3 +76,47 @@ describe('ExploreRunBar Stop control', () => {
     expect(screen.queryByRole('button', { name: /Stop/i })).toBeNull();
   });
 });
+
+describe('ExploreRunBar explore:run (the card\'s "Run on compose-api")', () => {
+  /** Falsifies: the card's message does not start a run, or one from another origin or another window does. */
+  it('starts a run on the embedding page\'s message only', async () => {
+    const spy = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve({
+      ok: true, status: 202, json: async () => ({ run_id: 'r-9' }),
+    }));
+    vi.stubGlobal('fetch', spy as unknown as typeof fetch);
+    render(<ExploreRunBar {...BASE_PROPS} />);
+    const started = () => spy.mock.calls.filter(([u, i]) =>
+      String(u) === '/api/composite-test-run' && (i as RequestInit | undefined)?.method === 'POST').length;
+
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'explore:run' }, origin: 'https://elsewhere.example',
+      source: window }));
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'explore:run' }, origin: window.location.origin }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(started()).toBe(0);
+
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'explore:run' }, origin: window.location.origin,
+      source: window }));
+    await waitFor(() => expect(started()).toBe(1));
+  });
+
+  /** Falsifies: a double-click on the card (two messages before the first start answers) launches two runs. */
+  it('starts one run for two messages sent before the first start answers', async () => {
+    let answer: (v: unknown) => void = () => {};
+    // The start's POST is held open (its answer is what turns the bar to running); every other call answers at once.
+    const spy = vi.fn((_url: string, init?: RequestInit) => (init?.method === 'POST'
+      ? new Promise((resolve) => { answer = resolve; })
+      : Promise.resolve({ ok: true, status: 200, json: async () => ({}) })));
+    vi.stubGlobal('fetch', spy as unknown as typeof fetch);
+    render(<ExploreRunBar {...BASE_PROPS} />);
+    const msg = () => window.dispatchEvent(new MessageEvent('message', { data: { type: 'explore:run' },
+      origin: window.location.origin, source: window }));
+    msg();
+    await new Promise((r) => setTimeout(r, 0));
+    msg();
+    await new Promise((r) => setTimeout(r, 20));
+    const posts = spy.mock.calls.filter(([u, i]) =>
+      String(u) === '/api/composite-test-run' && (i as RequestInit | undefined)?.method === 'POST');
+    expect(posts.length).toBe(1);
+    answer({ ok: true, status: 202, json: async () => ({ run_id: 'r-1' }) });
+  });
+});

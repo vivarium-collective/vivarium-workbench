@@ -52,6 +52,7 @@ SMS_METHODS = frozenset({
 #: module, so naming some other variable ``session`` does not hide an SMS call.
 NOT_SMS_RECEIVERS = frozenset({
     ("lib.remote_run_compose", "session"),   # compose-api's own client (compose_api_client.ComposeSession)
+    ("lib.compose_build", "principal"),      # compose-api's GET /auth/me answer (CurrentPrincipalResponse.capabilities)
     ("lib.ai_views", "ai_tools"),            # the AI chat's own capabilities() (a module function)
     ("api.app", "_remote_run_views"),        # core view fns analysis_figure(s), not the SMS client (name collision)
 })

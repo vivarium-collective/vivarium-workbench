@@ -92,9 +92,13 @@ def test_a_named_compose_api_gets_exactly_its_arguments_and_the_analyses_note(tm
     ((who, args, kw),) = calls
     assert who == "compose" and args == (tmp_path.resolve(), "c")
     assert kw == {"dest": tmp_path / "o", "n_steps": 7, "overrides": {"a": 1}, "emit_paths": ["stores/x"],
-                  "poll_interval": 0.5, "poll_timeout": 9.0}
+                  "poll_interval": 0.5, "poll_timeout": 9.0, "pinned": None}   # an SMS build_ref pins nothing here
     assert out == tmp_path / "o" / "results.zip"
     assert "compose-api does not run declared analyses; not run: single" in capsys.readouterr().out
+    # The card's launch pin (``Detached.build_ref["compose"]``) reaches the runner's dispatch as it was decided.
+    pin = {"environment_version": 3, "commit": "c" * 40}
+    remote_run.run_remote(tmp_path, "c", **{**KW, "dest": tmp_path / "o"}, build_ref={"compose": pin})
+    assert calls[-1][2]["pinned"] == pin
 
 
 def test_without_analyses_compose_api_prints_no_note(tmp_path, monkeypatch, calls, capsys):

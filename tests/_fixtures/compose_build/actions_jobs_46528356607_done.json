@@ -1,0 +1,111 @@
+{
+ "total_count": 1,
+ "jobs": [
+  {
+   "id": 142235367975,
+   "run_id": 46528356607,
+   "name": "build-test-push",
+   "status": "completed",
+   "conclusion": "success",
+   "html_url": "https://github.com/vivarium-collective/viva-biogears/actions/runs/46528356607/job/142235367975",
+   "steps": [
+    {
+     "name": "Set up job",
+     "status": "completed",
+     "conclusion": "success",
+     "number": 1
+    },
+    {
+     "name": "Run actions/checkout@v6",
+     "status": "completed",
+     "conclusion": "success",
+     "number": 2
+    },
+    {
+     "name": "Pins and image name",
+     "status": "completed",
+     "conclusion": "success",
+     "number": 3
+    },
+    {
+     "name": "The vendored runner is compose-api's release file",
+     "status": "completed",
+     "conclusion": "success",
+     "number": 4
+    },
+    {
+     "name": "Build (linux/amd64)",
+     "status": "completed",
+     "conclusion": "success",
+     "number": 5
+    },
+    {
+     "name": "The image names its commit",
+     "status": "completed",
+     "conclusion": "success",
+     "number": 6
+    },
+    {
+     "name": "Job command in docker, as a non-root user",
+     "status": "completed",
+     "conclusion": "success",
+     "number": 7
+    },
+    {
+     "name": "Core version and no dashboard in the image",
+     "status": "completed",
+     "conclusion": "success",
+     "number": 8
+    },
+    {
+     "name": "Run eWaterCycle/setup-apptainer@v2",
+     "status": "completed",
+     "conclusion": "success",
+     "number": 9
+    },
+    {
+     "name": "compose-api job contract (apptainer --compat, non-root)",
+     "status": "completed",
+     "conclusion": "success",
+     "number": 10
+    },
+    {
+     "name": "A stopped job keeps its rows (apptainer --compat, SIGTERM to the job's process only)",
+     "status": "completed",
+     "conclusion": "success",
+     "number": 11
+    },
+    {
+     "name": "Log in to GHCR",
+     "status": "completed",
+     "conclusion": "success",
+     "number": 12
+    },
+    {
+     "name": "Push and record the digest",
+     "status": "completed",
+     "conclusion": "success",
+     "number": 13
+    },
+    {
+     "name": "Post Log in to GHCR",
+     "status": "completed",
+     "conclusion": "success",
+     "number": 25
+    },
+    {
+     "name": "Post Run actions/checkout@v6",
+     "status": "completed",
+     "conclusion": "success",
+     "number": 26
+    },
+    {
+     "name": "Complete job",
+     "status": "completed",
+     "conclusion": "success",
+     "number": 27
+    }
+   ]
+  }
+ ]
+}

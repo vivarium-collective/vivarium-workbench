@@ -1,0 +1,859 @@
+"""Commit changes and build: make the workspace's own commit runnable on compose-api
+(docs/backend-compose-api.md, "Building a commit").
+
+compose-api runs what it has registered, never the checkout (:func:`remote_run_compose.resolve_environment`). For a
+workspace whose registry entry bundles a prebuilt environment, a commit becomes runnable as a new, non-default
+version of that environment: the workspace's own image workflow builds and pushes the commit's image, and an
+environment administrator registers it by digest (``POST /registry/environments/{name}/versions {image}``; the
+version is never made the default by it). This module drives that chain:
+
+1. :func:`start` commits the workspace's changes to its workstream branch (never a protected branch such as main),
+   pushes, and dispatches the image workflow on that branch (``return_run_details`` names the run it started);
+2. :func:`build_status` reads where that commit is, from the sources that decide it, on every call: GitHub Actions
+   (the runs for the commit, with the image build's steps), the image registry (the ``sha-<commit>`` tag, and the
+   image's ``org.opencontainers.image.revision`` label, which must be the commit: a tag can be moved, the label is
+   inside the digest), and compose-api (the environment's versions, matched on ``<repository>@<digest>``). Only an
+   image whose label was checked (and, for 30 s, a miss: :data:`MISS_TTL`) and the last build's duration are kept
+   between calls, so a reload or a restart resumes where the commit is;
+3. :func:`register` makes the version, as the workbench's signed-in compose-api caller (an environment
+   administrator; anyone else is told so, with the image to give one);
+4. a run then names that version: :func:`head_version` is what ``remote_run_compose`` sends as
+   ``environment_version`` while HEAD is the commit, decided exactly as the status decides "ready"
+   (:func:`commit_version`): the version whose image is the commit's, ``ready``, its classes read back.
+
+The workspace's side (viva-biogears' ``.github/workflows/compose-image.yml`` is the reference): the workflow can be
+dispatched, a dispatched run pushes ``<repository>:sha-<full commit>``, and the image carries the revision label. The
+repository is the one compose-api's environment already runs: its current image without the digest.
+
+Credentials: the workbench's GitHub session reads a private image only from :data:`CREDENTIAL_REGISTRIES`
+(ghcr.io), and only through a token endpoint there; every other registry is asked anonymously, and no credential
+follows a redirect. The environment's image comes from compose-api, so a hostile or mistyped one must not be able to
+collect the GitHub token.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import re
+import subprocess
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from vivarium_workbench.lib import git_status, github_auth, work_state
+from vivarium_workbench.lib.remote_run_compose import ComposeDispatchError
+
+if TYPE_CHECKING:
+    from compose_api_client.ext import ComposeSession
+
+#: The workspace's image workflow (``.github/workflows/<IMAGE_WORKFLOW>``).
+IMAGE_WORKFLOW = "compose-image.yml"
+WORKFLOW_PATH = f".github/workflows/{IMAGE_WORKFLOW}"
+#: The image label that names the commit an image was built from (OCI image spec, annotations).
+REVISION_LABEL = "org.opencontainers.image.revision"
+#: The events whose runs of the image workflow push an image; a pull request's run only builds and tests it.
+PUSHING_EVENTS = frozenset({"workflow_dispatch", "push"})
+#: What a version this module makes says it is (its ``note``): ``vivarium-workbench: <owner/repo>@<commit>``.
+NOTE_PREFIX = "vivarium-workbench:"
+_NOTE_RE = re.compile(r"^vivarium-workbench: ([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@([0-9a-f]{40})$")
+DEFAULT_MESSAGE = "workbench: commit changes and build"
+#: The progress stages, in order (``static/compose-build.js`` draws them with ``ProgressTrack``).
+STAGES = (("pushed", "Pushed"), ("build", "CI + image build"), ("image", "Image published"),
+          ("registered", "Registered"), ("ready", "Ready"))
+#: The registries the workbench's GitHub session may authenticate to (a private ghcr.io package), as a registry host
+#: and as its token endpoint's host. Every other registry is asked anonymously.
+CREDENTIAL_REGISTRIES = frozenset({"ghcr.io"})
+REGISTRY_TIMEOUT = 15.0
+#: How long a commit with no image yet is not asked about again by :func:`head_version` (every readiness check and
+#: dispatch asks it); :func:`build_status` always asks.
+MISS_TTL = 30.0
+_COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
+_MANIFEST_ACCEPT = ", ".join((
+    "application/vnd.oci.image.index.v1+json", "application/vnd.oci.image.manifest.v1+json",
+    "application/vnd.docker.distribution.manifest.list.v2+json",
+    "application/vnd.docker.distribution.manifest.v2+json"))
+_INDEX_TYPES = frozenset({"application/vnd.oci.image.index.v1+json",
+                          "application/vnd.docker.distribution.manifest.list.v2+json"})
+_LOOPBACK = frozenset({"localhost", "127.0.0.1", "[::1]"})
+#: Images found for a commit whose label is that commit: ``(repository, commit) -> {ref, digest, revision}``.
+_IMAGES: dict[tuple[str, str], dict] = {}
+#: Commits asked about with no image found: ``(repository, commit) -> when`` (:data:`MISS_TTL`).
+_MISSES: dict[tuple[str, str], float] = {}
+#: The image workflow's last successful run duration per repository, ``repo -> (read at, ms)``, for the progress bar's
+#: time-based fill inside the build stage; read again after :data:`TYPICAL_TTL` seconds.
+_TYPICAL: dict[str, tuple[float, int | None]] = {}
+TYPICAL_TTL = 600.0
+
+
+# -- the checkout ----------------------------------------------------------------------------------------------------
+
+
+def _git(ws_root: Path, *args: str, input_text: str | None = None, timeout: float = 30,
+         literal: bool = False) -> subprocess.CompletedProcess[str]:
+    """``git -C <ws_root> <args>``; ``literal`` reads pathspecs as plain paths (a file named ``*`` is that file). A git
+    that does not finish in ``timeout`` seconds is a 504 naming the command, never its arguments."""
+    cmd = ["git", *(["--literal-pathspecs"] if literal else []), "-C", str(ws_root), *args]
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, input=input_text, timeout=timeout)
+    except subprocess.TimeoutExpired as e:
+        raise ComposeDispatchError({"error": f"git {args[0]} did not finish within {timeout:.0f} s",
+                                    "reason": "git-timeout"}, 504) from e
+
+
+def head(ws_root: Path) -> str:
+    """HEAD's full commit, or "" outside a git checkout."""
+    r = _git(ws_root, "rev-parse", "HEAD", timeout=10)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def _branch(ws_root: Path) -> str | None:
+    r = _git(ws_root, "rev-parse", "--abbrev-ref", "HEAD", timeout=10)
+    if r.returncode != 0:
+        return None
+    return r.stdout.strip() or None
+
+
+def workstream_branch(ws_root: Path) -> str:
+    """The branch HEAD is on, when it is one the workbench may commit to. A detached HEAD and a protected branch
+    (main, master, ...: :func:`work_state.is_protected_branch`) are a 409: building commits, and never to those."""
+    r = _git(ws_root, "rev-parse", "--abbrev-ref", "HEAD", timeout=10)
+    branch = r.stdout.strip()
+    if r.returncode != 0:
+        raise ComposeDispatchError({"error": "the workspace is not a git checkout", "reason": "not-git"}, 409)
+    if not branch or branch == "HEAD":
+        raise ComposeDispatchError({"error": "HEAD is detached: check out a workstream branch to commit and build",
+                                    "reason": "detached"}, 409)
+    if work_state.is_protected_branch(branch):
+        raise ComposeDispatchError({
+            "error": f"HEAD is on {branch!r}: start a workstream (GitHub panel) first; 'Commit changes and build' "
+                     f"never commits to {branch!r}", "reason": "protected-branch", "branch": branch}, 409)
+    return branch
+
+
+def _status_entries(ws_root: Path) -> tuple[list[tuple[str, str]], list[str]]:
+    """``([(status, path)], nested)``: every change a commit takes (changed, deleted, untracked ``??``, both sides of
+    a rename) except generated output (``reports/``, ``out/``, ``.pbg/``: :func:`git_status.is_generated_path`) and
+    submodule pointers, the dirty banner's rule (:func:`git_status.dirty_workspace`); and, apart, any untracked git
+    repository inside the workspace (``?? dir/``), which a commit would record as a broken submodule. Read
+    NUL-separated, so any file name is taken exactly."""
+    r = _git(ws_root, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+    if r.returncode != 0:
+        raise ComposeDispatchError({"error": f"git status failed: {(r.stderr or r.stdout)[-300:]}",
+                                    "reason": "not-git"}, 409)
+    fields = r.stdout.split("\0")
+    found: dict[str, str] = {}
+    i = 0
+    while i < len(fields):
+        entry = fields[i]
+        i += 1
+        if len(entry) < 4:
+            continue
+        xy, path = entry[:2], entry[3:]
+        found[path] = xy
+        if "R" in xy or "C" in xy:  # a rename or copy: its source path is the next field
+            if i < len(fields) and fields[i]:
+                found.setdefault(fields[i], xy)
+            i += 1
+    submodules = git_status.submodule_paths(ws_root)
+    kept = [(xy, p) for p, xy in found.items() if not git_status.is_generated_path(p) and p not in submodules]
+    nested = sorted(p for xy, p in kept if xy == "??" and p.endswith("/"))
+    return sorted((xy, p) for xy, p in kept if not (xy == "??" and p.endswith("/"))), nested
+
+
+def changed_paths(ws_root: Path) -> list[str]:
+    """The paths a commit takes (:func:`_status_entries`), sorted."""
+    return sorted(p for _, p in _status_entries(ws_root)[0])
+
+
+def _operation_in_progress(ws_root: Path) -> str | None:
+    """A merge, cherry-pick, revert or rebase this checkout is in the middle of, which a partial commit cannot be."""
+    for ref, what in (("MERGE_HEAD", "a merge"), ("CHERRY_PICK_HEAD", "a cherry-pick"), ("REVERT_HEAD", "a revert")):
+        if _git(ws_root, "rev-parse", "-q", "--verify", ref, timeout=10).returncode == 0:
+            return what
+    for d in ("rebase-merge", "rebase-apply"):
+        out = _git(ws_root, "rev-parse", "--git-path", d, timeout=10).stdout.strip()
+        if out and (Path(ws_root) / out).exists():
+            return "a rebase"
+    return None
+
+
+def is_pushed(ws_root: Path, branch: str, commit: str) -> bool:
+    """Whether ``commit`` is on ``origin/<branch>`` as this checkout last saw it (a push updates that ref)."""
+    return _git(ws_root, "merge-base", "--is-ancestor", commit, f"refs/remotes/origin/{branch}",
+                timeout=10).returncode == 0
+
+
+def changes(ws_root: Path) -> tuple[dict, int]:
+    """``GET /api/compose-build/changes``: what "Commit changes and build" would commit now, from git alone, for the
+    confirmation the person sees (which is sent back to :func:`start`): ``{branch, workstream, reason, changed,
+    nested, operation}``."""
+    ws_root = Path(ws_root)
+    try:
+        entries, nested = _status_entries(ws_root)
+        reason = None
+        try:
+            workstream_branch(ws_root)
+        except ComposeDispatchError as e:
+            reason = e.body.get("reason")
+        return {"branch": _branch(ws_root), "workstream": reason is None, "reason": reason,
+                "changed": sorted(p for _, p in entries), "nested": nested,
+                "operation": _operation_in_progress(ws_root)}, 200
+    except ComposeDispatchError as e:
+        return e.body, e.status
+
+
+def commit_and_push(ws_root: Path, message: str, expected: list[str] | None = None) -> dict:
+    """Commit the workspace's changes (:func:`_status_entries`) to the workstream branch with the person's own git
+    identity, and push it with the workbench's GitHub session (:func:`git_status.remote_push_and_sha`). Only those
+    paths are committed (``--only``, read literally), so anything else already staged (a report, say) stays staged and
+    out of the commit. ``expected`` is the list the person confirmed: when the changes differ by now, nothing is
+    committed (409 ``changes-moved``, with the list now). Refused (409) as well: an untracked repository inside the
+    workspace, and a merge, cherry-pick, revert or rebase in progress. A clean, already-pushed HEAD is pushed as it is.
+    ``{commit, branch, committed}``."""
+    branch = workstream_branch(ws_root)
+    operation = _operation_in_progress(ws_root)
+    if operation:
+        raise ComposeDispatchError({"error": f"the checkout is in the middle of {operation}: finish or abort it first",
+                                    "reason": "operation-in-progress"}, 409)
+    entries, nested = _status_entries(ws_root)
+    if nested:
+        raise ComposeDispatchError({
+            "error": f"{', '.join(nested)}: a git repository inside the workspace, which a commit would record as a "
+                     "broken submodule; add it as a submodule or ignore it (.gitignore) to build",
+            "reason": "nested-repository", "paths": nested}, 409)
+    paths = sorted(p for _, p in entries)
+    if expected is not None and sorted(expected) != paths:
+        raise ComposeDispatchError({"error": "the workspace's changes are not the ones confirmed any more: look again",
+                                    "reason": "changes-moved", "changed": paths}, 409)
+    # New files are added first (a commit's pathspec takes only paths git knows); then the commit takes exactly these
+    # paths' working-tree state (``--only``): modifications, deletions and both sides of a rename, nothing else staged.
+    steps: tuple[tuple[tuple[str, ...], list[str]], ...] = (
+        (("add",), [p for xy, p in entries if xy == "??"]),
+        (("commit", "--only", "-m", message or DEFAULT_MESSAGE), paths))
+    for args, chosen in steps:
+        if not chosen:
+            continue
+        r = _git(ws_root, *args, "--pathspec-from-file=-", "--pathspec-file-nul", input_text="\0".join(chosen),
+                 timeout=60, literal=True)
+        if r.returncode != 0:
+            raise ComposeDispatchError({"error": f"git {args[0]} failed: {(r.stderr or r.stdout)[-300:]}",
+                                        "reason": "commit-failed"}, 500)
+    try:
+        commit = git_status.remote_push_and_sha(ws_root)
+    except subprocess.TimeoutExpired as e:  # its command carries the token's header: never shown
+        raise ComposeDispatchError({"error": "git push did not finish within its time limit; the commit is made, "
+                                             "push it again", "reason": "push-failed"}, 504) from e
+    except RuntimeError as e:
+        text = github_auth.mask_token(str(e))
+        raise ComposeDispatchError({"error": text, "reason": "push-failed",
+                                    "diagnosis": git_status.diagnose_push_error(text)}, 409) from e
+    return {"commit": commit, "branch": branch, "committed": paths}
+
+
+# -- GitHub ----------------------------------------------------------------------------------------------------------
+
+
+def github_repo(ws_root: Path) -> str:
+    """``owner/repo`` of the workspace's origin, which must be on GitHub (its Actions build the image)."""
+    from vivarium_workbench.lib.remote_run_compose import _canonical_repo, _origin
+
+    origin = _origin(ws_root)
+    host, _, path = (_canonical_repo(origin) if origin else "").partition("/")
+    if host != "github.com" or path.count("/") != 1:
+        raise ComposeDispatchError({"error": f"the workspace's origin ({origin or 'none'}) is not a GitHub repository: "
+                                             "its GitHub Actions build the image", "reason": "no-github-origin"}, 409)
+    return path
+
+
+def _github_token() -> str:
+    session = github_auth.current_session()
+    if session is None:
+        raise ComposeDispatchError({"error": "sign in to GitHub first (GitHub panel): building reads and starts the "
+                                             "workspace's GitHub Actions", "reason": "github-unauthenticated"}, 401)
+    return session.token
+
+
+def _github(method: str, path: str, *, token: str, payload: dict | None = None) -> Any:
+    try:
+        status, body = github_auth.api_request(method, path, token=token, payload=payload)
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+        raise ComposeDispatchError({"error": github_auth.mask_token(f"GitHub could not be reached ({method} {path}): "
+                                                                    f"{e}"), "reason": "github-unreachable"}, 502) from e
+    if 200 <= status < 300:
+        return body
+    message = body.get("message") if isinstance(body, dict) else None
+    # 401/403 (signed out, no access, a rate limit, SAML) do not pass by asking again: answered as themselves, so the
+    # page stops polling; anything else is GitHub failing, which it tries again later.
+    raise ComposeDispatchError({
+        "error": github_auth.mask_token(f"GitHub answered {status} to {method} {path}: {message or body}"),
+        "reason": "github-forbidden" if status == 403 else "github-error", "github_status": status},
+        status if status in (401, 403) else 502)
+
+
+def _image_runs(repo: str, commit: str, token: str) -> list[dict]:
+    """The image workflow's runs for ``commit`` that push an image (a dispatch, or a push to main), newest first. A
+    repository without the workflow is a 409."""
+    try:
+        body = _github("GET", f"/repos/{repo}/actions/workflows/{IMAGE_WORKFLOW}/runs?head_sha={commit}&per_page=20",
+                       token=token)
+    except ComposeDispatchError as e:
+        if e.body.get("github_status") == 404:
+            raise ComposeDispatchError({"error": f"{repo} has no {WORKFLOW_PATH} to build its image with",
+                                        "reason": "no-image-workflow"}, 409) from e
+        raise
+    runs = [r for r in body.get("workflow_runs") or [] if r.get("event") in PUSHING_EVENTS]
+    return sorted(runs, key=lambda r: r.get("id") or 0, reverse=True)
+
+
+def dispatch_build(repo: str, branch: str, commit: str, token: str) -> dict:
+    """Start the image workflow on ``branch`` for ``commit``, unless a run for it is already queued, running or done
+    well (clicking twice builds once). A run that failed or was cancelled is run again. ``{run_id, url, dispatched}``."""
+    live = [r for r in _image_runs(repo, commit, token) if r.get("conclusion") in (None, "success")]
+    if live:
+        return {"run_id": live[0].get("id"), "url": live[0].get("html_url"), "dispatched": False}
+    body = _github("POST", f"/repos/{repo}/actions/workflows/{IMAGE_WORKFLOW}/dispatches", token=token,
+                   payload={"ref": branch, "return_run_details": True})
+    return {"run_id": body.get("workflow_run_id"), "url": body.get("html_url"), "dispatched": True}
+
+
+def _steps(jobs: list[dict]) -> dict:
+    """Steps done and in all, the step running now, and the first failed step with its job's page."""
+    steps = [s for j in jobs for s in (j.get("steps") or [])]
+    done = sum(1 for s in steps if s.get("status") == "completed")
+    current = next((s.get("name") for s in steps if s.get("status") == "in_progress"), None)
+    failed = next(((j, s) for j in jobs for s in (j.get("steps") or [])
+                   if s.get("conclusion") in ("failure", "cancelled", "timed_out")), None)
+    out: dict = {"steps_done": done, "steps_total": len(steps), "current_step": current}
+    if failed:
+        out["failed_step"] = failed[1].get("name")
+        out["failed_url"] = failed[0].get("html_url")
+    return out
+
+
+def ci_runs(repo: str, commit: str, token: str) -> list[dict]:
+    """Every workflow run GitHub has for ``commit``: the image build and any other CI, each with its status and page.
+    The newest image build's steps are read too while it is going or when it did not succeed (the progress bar and
+    the failed step); other runs' are not, since they decide nothing here (they are shown, never a gate). A run that
+    failed with no jobs at all (a workflow file GitHub could not start) has ``steps_total`` 0 and its run page as the
+    place to look."""
+    body = _github("GET", f"/repos/{repo}/actions/runs?head_sha={commit}&per_page=50", token=token)
+    out = []
+    for run in sorted(body.get("workflow_runs") or [], key=lambda r: r.get("id") or 0, reverse=True):
+        item = {"id": run.get("id"), "name": run.get("name"), "path": run.get("path"), "event": run.get("event"),
+                "status": run.get("status"), "conclusion": run.get("conclusion"), "url": run.get("html_url"),
+                "started_at": run.get("run_started_at"),
+                "builds_image": run.get("path") == WORKFLOW_PATH and run.get("event") in PUSHING_EVENTS}
+        out.append(item)
+    build = next((r for r in out if r["builds_image"]), None)
+    if build is not None and build["conclusion"] != "success":
+        jobs = _github("GET", f"/repos/{repo}/actions/runs/{build['id']}/jobs?per_page=50", token=token)
+        build.update(_steps(jobs.get("jobs") or []))
+    return out
+
+
+def typical_build_ms(repo: str, token: str) -> int | None:
+    """How long the image workflow's last successful run took, in ms (None when it has none): the progress bar's
+    time-based fill inside the build stage, which never completes the stage by itself."""
+    hit = _TYPICAL.get(repo)
+    if hit and time.monotonic() - hit[0] < TYPICAL_TTL:
+        return hit[1]
+    body = _github("GET", f"/repos/{repo}/actions/workflows/{IMAGE_WORKFLOW}/runs?status=success&per_page=1",
+                   token=token)
+    runs = body.get("workflow_runs") or []
+    ms = None
+    if runs and runs[0].get("run_started_at") and runs[0].get("updated_at"):
+        start = datetime.fromisoformat(runs[0]["run_started_at"].replace("Z", "+00:00"))
+        end = datetime.fromisoformat(runs[0]["updated_at"].replace("Z", "+00:00"))
+        ms = max(0, int((end - start).total_seconds() * 1000))
+    _TYPICAL[repo] = (time.monotonic(), ms)
+    return ms
+
+
+# -- the image registry (OCI distribution API) -----------------------------------------------------------------------
+
+
+def image_repository(image: str) -> str:
+    """``host/owner/name`` of an image reference (``…@sha256:<digest>`` or ``…:<tag>``)."""
+    ref = image.split("@", 1)[0]
+    last = ref.rsplit("/", 1)[-1]
+    return ref.rsplit(":", 1)[0] if ":" in last else ref
+
+
+def _host_name(host: str) -> str:
+    return host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+
+
+def _registry_scheme(host: str) -> str:
+    """``http`` for a registry on this machine (``localhost``/a loopback address, with or without a port), as docker
+    treats one; ``https`` for every other."""
+    return "http" if _host_name(host) in _LOOPBACK else "https"
+
+
+def _registry_basic(repository: str) -> str | None:
+    """``login:token`` of the workbench's GitHub session for a repository on :data:`CREDENTIAL_REGISTRIES` (a private
+    ghcr.io package; the device flow asks for ``write:packages``, which reads them too), else None: no other registry
+    ever gets the GitHub token."""
+    if repository.partition("/")[0] not in CREDENTIAL_REGISTRIES:
+        return None
+    session = github_auth.current_session()
+    return f"{session.login}:{session.token}" if session is not None else None
+
+
+def _challenge_token(challenge: str, basic: str | None) -> str | None:
+    """A registry token for a ``WWW-Authenticate: Bearer realm=…,service=…,scope=…`` challenge. The realm must be
+    https (http only on this machine); ``basic`` (``user:token``) is sent only to a realm on
+    :data:`CREDENTIAL_REGISTRIES`, and never follows a redirect."""
+    params = dict(re.findall(r'(\w+)="([^"]*)"', challenge))
+    realm = params.pop("realm", None)
+    if not challenge.lower().startswith("bearer") or not realm:
+        return None
+    parts = urllib.parse.urlsplit(realm)
+    if parts.scheme != "https" and not (parts.scheme == "http" and parts.hostname in _LOOPBACK):
+        return None
+    req = urllib.request.Request(f"{realm}?{urllib.parse.urlencode(params)}")
+    secure = parts.scheme == "https" or parts.hostname in _LOOPBACK
+    if basic and secure and parts.netloc in CREDENTIAL_REGISTRIES:
+        req.add_unredirected_header("Authorization", "Basic " + base64.b64encode(basic.encode()).decode())
+    try:
+        with urllib.request.urlopen(req, timeout=REGISTRY_TIMEOUT) as resp:
+            body = json.loads(resp.read().decode())
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return None
+    return body.get("token") or body.get("access_token")
+
+
+def _registry_get(url: str, *, accept: str, basic: str | None) -> tuple[int, dict, bytes]:
+    """GET ``url`` from a registry: ``(status, headers, body)``, headers lower-cased. A 401/403 is answered with its
+    bearer challenge (OCI distribution auth), anonymously first, then with ``basic`` (:func:`_challenge_token` decides
+    where that may go). A registry that cannot be reached is a 502."""
+    def get(token: str | None) -> tuple[int, dict, bytes]:
+        req = urllib.request.Request(url, headers={"Accept": accept})
+        if token:
+            req.add_unredirected_header("Authorization", f"Bearer {token}")
+        try:
+            with urllib.request.urlopen(req, timeout=REGISTRY_TIMEOUT) as resp:
+                return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read()
+        except urllib.error.HTTPError as e:
+            return e.code, {k.lower(): v for k, v in (e.headers or {}).items()}, b""
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            raise ComposeDispatchError({"error": f"the image registry could not be reached ({url}): {e}",
+                                        "reason": "registry-unreachable"}, 502) from e
+
+    status, headers, body = get(None)
+    if status not in (401, 403):
+        return status, headers, body
+    challenge = headers.get("www-authenticate", "")
+    for creds in [None, basic] if basic else [None]:
+        token = _challenge_token(challenge, creds)
+        if token is not None:
+            status, headers, body = get(token)
+            if status not in (401, 403):
+                return status, headers, body
+    return status, headers, b""
+
+
+def _refused(status: int, what: str) -> ComposeDispatchError:
+    """A registry answer that is not the content: 401/403 (no access: asking again does not help) is a 403, anything
+    else a 502 the page tries again."""
+    if status in (401, 403):
+        return ComposeDispatchError({"error": f"the registry refused to show {what} ({status}): the image is private "
+                                              "and this workbench cannot read it", "reason": "registry-refused"}, 403)
+    return ComposeDispatchError({"error": f"the registry could not show {what} ({status})",
+                                 "reason": "registry-error"}, 502)
+
+
+def _registry_json(url: str, *, accept: str, basic: str | None, what: str) -> dict:
+    status, _, body = _registry_get(url, accept=accept, basic=basic)
+    if status != 200:
+        raise _refused(status, what)
+    try:
+        out = json.loads(body.decode())
+    except ValueError as e:
+        raise ComposeDispatchError({"error": f"the registry's answer for {what} is not JSON",
+                                    "reason": "registry-error"}, 502) from e
+    return out if isinstance(out, dict) else {}
+
+
+def platform_manifest_digest(index: dict, *, os_name: str = "linux", arch: str = "amd64") -> str | None:
+    """The digest of the ``os/arch`` image in a multi-platform index (the cluster runs linux/amd64)."""
+    for m in index.get("manifests") or []:
+        p = m.get("platform") or {}
+        if p.get("os") == os_name and p.get("architecture") == arch:
+            return m.get("digest")
+    return None
+
+
+def image_for_commit(repository: str, commit: str, *, basic: str | None = None,
+                     remember_miss: bool = False) -> dict | None:
+    """The image the build pushed for ``commit``: ``{ref, digest, revision}`` for ``<repository>:sha-<commit>``, None
+    while there is no such tag. ``revision`` is the image's :data:`REVISION_LABEL` (linux/amd64's, for an index); the
+    caller compares it with the commit. ``ref`` is ``<repository>@<digest>``, what compose-api registers. An image whose
+    label is the commit is kept; with ``remember_miss`` a miss is not asked again for :data:`MISS_TTL` seconds."""
+    key = (repository, commit)
+    if key in _IMAGES:
+        return _IMAGES[key]
+    if remember_miss and time.monotonic() - _MISSES.get(key, -MISS_TTL) < MISS_TTL:
+        return None
+    host, _, name = repository.partition("/")
+    base = f"{_registry_scheme(host)}://{host}/v2/{name}"
+    status, headers, body = _registry_get(f"{base}/manifests/sha-{commit}", accept=_MANIFEST_ACCEPT, basic=basic)
+    if status == 404:
+        _MISSES[key] = time.monotonic()
+        return None
+    if status != 200:
+        raise _refused(status, f"{repository}:sha-{commit}")
+    digest = headers.get("docker-content-digest")
+    try:
+        manifest = json.loads(body.decode())
+    except ValueError as e:
+        raise ComposeDispatchError({"error": f"the registry's manifest for {repository}:sha-{commit} is not JSON",
+                                    "reason": "registry-error"}, 502) from e
+    if not digest:
+        import hashlib
+
+        digest = "sha256:" + hashlib.sha256(body).hexdigest()
+    if manifest.get("mediaType") in _INDEX_TYPES or "manifests" in manifest:
+        child = platform_manifest_digest(manifest)
+        if child is None:
+            raise ComposeDispatchError({"error": f"{repository}:sha-{commit} has no linux/amd64 image",
+                                        "reason": "no-amd64-image"}, 409)
+        manifest = _registry_json(f"{base}/manifests/{child}", accept=_MANIFEST_ACCEPT, basic=basic,
+                                  what=f"{repository}@{child}")
+    config_digest = (manifest.get("config") or {}).get("digest")
+    config = _registry_json(f"{base}/blobs/{config_digest}", accept="application/json", basic=basic,
+                            what=f"{repository}:sha-{commit}'s configuration")
+    labels = (config.get("config") or {}).get("Labels") or {}
+    found = {"ref": f"{repository}@{digest}", "digest": digest, "revision": labels.get(REVISION_LABEL)}
+    _MISSES.pop(key, None)
+    if found["revision"] == commit:
+        _IMAGES[key] = found
+    return found
+
+
+# -- compose-api -----------------------------------------------------------------------------------------------------
+
+
+def _prebuilt(env: dict) -> bool:
+    return bool(env.get("name") and env.get("image"))
+
+
+def _value(x: Any) -> Any:
+    return getattr(x, "value", x)
+
+
+def built_from(note: object) -> tuple[str, str] | None:
+    """``(owner/repo, commit)`` a version :func:`register` made says it was built from (its ``note``), else None."""
+    m = _NOTE_RE.match(note) if isinstance(note, str) else None
+    return (m.group(1), m.group(2)) if m else None
+
+
+def matching_version(versions: Any, ref: str) -> Any:
+    """The environment's version whose image is exactly ``ref`` (``<repository>@<digest>``), in any state (a retired
+    or failed one is what the status reports, and what registering the image again answers with); the newest when
+    there are several. How it was made (this module, or an administrator's CLI) does not matter."""
+    found = [v for v in (getattr(versions, "versions", None) or []) if getattr(v, "image", None) == ref]
+    return max(found, key=lambda v: v.number) if found else None
+
+
+def read_back(session: "ComposeSession", environment: str, number: int) -> bool:
+    """Whether compose-api has read the version's classes back (its ``interfaces``), which a run naming it is checked
+    against (``remote_run_compose._components``). A version is ``ready`` a moment before that."""
+    return hasattr(session.environment_version(environment, number).interfaces, "to_dict")
+
+
+def commit_version(versions: Any, image: dict | None, commit: str) -> Any:
+    """THE rule for which version runs a commit, used by the status and by every run alike: the version whose image is
+    the commit's (``image`` from :func:`image_for_commit`, its label the commit), else None."""
+    if image is None or image.get("revision") != commit:
+        return None
+    return matching_version(versions, image["ref"])
+
+
+def head_version(session: "ComposeSession", ws_root: Path, env: dict) -> int | None:
+    """The number of the version built from HEAD's commit when a run may name it: :func:`commit_version` finds it,
+    and it is ``ready`` with its classes read back. Otherwise None, and the run gets the environment's default, as
+    before. Nothing is asked of the registry or compose-api for a workspace that cannot build a commit
+    (:func:`availability`). Best-effort: a listing or registry that cannot be read is None, never a refused run."""
+    if not availability(ws_root, env, dirty=False)["available"]:
+        return None
+    commit = head(ws_root)
+    if not _COMMIT_RE.match(commit):
+        return None
+    repository = image_repository(env["image"])
+    try:
+        image = image_for_commit(repository, commit, basic=_registry_basic(repository), remember_miss=True)
+        if image is None or image.get("revision") != commit:
+            return None
+        version = commit_version(session.environment_versions(env["name"]), image, commit)
+        if version is None or _value(version.state) != "ready" or not read_back(session, env["name"], version.number):
+            return None
+    except Exception:  # noqa: BLE001 - see the docstring: the default runs instead
+        return None
+    return int(version.number)
+
+
+def _can_register(session: "ComposeSession", signed_in: bool) -> bool:
+    if not signed_in:
+        return False
+    try:
+        principal = session.whoami()
+    except Exception:  # noqa: BLE001 - not knowing is "no": register() is still answered by compose-api itself
+        return False
+    caps = principal.capabilities
+    return isinstance(caps, list) and "environments:admin" in caps
+
+
+def _environment(session: "ComposeSession", ws_root: Path) -> dict:
+    from vivarium_workbench.lib.remote_run_compose import resolve_environment
+
+    env = resolve_environment(session, ws_root, version=False)
+    if not _prebuilt(env):
+        raise ComposeDispatchError({
+            "error": "this workspace runs in an environment compose-api builds from its registry entries' pinned "
+                     "commits, not in an image of its own, so a commit is built only by moving its entry's commit "
+                     "(compose-api's entry updates, not yet released)", "reason": "no-image-environment"}, 409)
+    return env
+
+
+# -- the operations --------------------------------------------------------------------------------------------------
+
+
+def availability(ws_root: Path, env: dict, *, dirty: bool = True) -> dict:
+    """Whether the button applies to this workspace, from compose-api's answer already in hand and the checkout alone
+    (no other request): ``{available, reason, dirty?}``. ``dirty`` (uncommitted changes a build would take) is read
+    only when asked, for the readiness check that draws the card."""
+    if not _prebuilt(env):
+        return {"available": False, "reason": "no-image-environment"}
+    if not (Path(ws_root) / WORKFLOW_PATH).is_file():
+        return {"available": False, "reason": "no-image-workflow"}
+    out: dict = {"available": True, "reason": None, "workflow": WORKFLOW_PATH}
+    if dirty:
+        try:
+            out["dirty"] = bool(changed_paths(Path(ws_root)))
+        except ComposeDispatchError:
+            out["dirty"] = None
+    return out
+
+
+def _paths(value: object) -> list[str] | None:
+    if value is None:
+        return None
+    if not isinstance(value, list) or not all(isinstance(p, str) for p in value):
+        raise ComposeDispatchError({"error": "paths must be a list of file paths", "reason": "bad-paths"}, 400)
+    return value
+
+
+def start(ws_root: Path, body: dict) -> tuple[dict, int]:
+    """``POST /api/compose-build/start {message?, paths?}``: commit, push, dispatch. ``paths`` is the list the person
+    confirmed (:func:`changes`); the commit is refused when the changes differ by now. ``({commit, branch, committed,
+    run_id, run_url, dispatched}, 202)``; the browser then polls :func:`status`. Refused before anything is committed:
+    no image workflow, main or a detached HEAD, an origin not on GitHub, no GitHub sign-in, and a workspace compose-api
+    does not run in an image environment."""
+    from compose_api_client.ext import CliError
+
+    from vivarium_workbench.lib.remote_run_compose import _backend_error, _session
+
+    ws_root = Path(ws_root)
+    message = str((body or {}).get("message") or "").strip() or DEFAULT_MESSAGE
+    try:
+        expected = _paths((body or {}).get("paths"))
+        if not (ws_root / WORKFLOW_PATH).is_file():
+            raise ComposeDispatchError({"error": f"the workspace has no {WORKFLOW_PATH} to build its image with",
+                                        "reason": "no-image-workflow"}, 409)
+        workstream_branch(ws_root)  # main or a detached HEAD is refused before anything else is asked
+        repo = github_repo(ws_root)
+        token = _github_token()
+        try:
+            with _session() as session:
+                _environment(session, ws_root)
+        except CliError as e:
+            body_, status_ = _backend_error(e)
+            raise ComposeDispatchError(body_, status_) from e
+        pushed = commit_and_push(ws_root, message, expected)
+        run = dispatch_build(repo, pushed["branch"], pushed["commit"], token)
+    except ComposeDispatchError as e:
+        return e.body, e.status
+    return {**pushed, "run_id": run["run_id"], "run_url": run["url"], "dispatched": run["dispatched"]}, 202
+
+
+def build_status(ws_root: Path, commit: str | None = None) -> dict:
+    """Where ``commit`` (default HEAD) is on its way to a runnable version (module docstring), read fresh:
+    ``{commit, branch, head, dirty, changed, nested, pushed, phase, stages[], ci[], build, image, version, environment,
+    can_register, signed_in, runnable, environment_version, retry, typical_ms, message}`` (``changed``: what a commit
+    would take, at HEAD). ``phase`` is one of ``idle`` (nothing built for it yet), ``building``, ``register`` (built;
+    an administrator's registration makes it a version), ``needs-admin``, ``registering`` (the version is building, or
+    its classes are being read back), ``ready`` and ``failed`` (``retry``: ``start``, ``register`` or None)."""
+    from compose_api_client.ext import CliError
+
+    from vivarium_workbench.lib.remote_run_compose import _backend_error, _carries_credential, _session
+
+    ws_root = Path(ws_root)
+    commit = commit or head(ws_root)
+    if not _COMMIT_RE.match(commit or ""):
+        raise ComposeDispatchError({"error": "commit must be a full 40-character commit", "reason": "bad-commit"}, 400)
+    branch = _branch(ws_root)
+    repo = github_repo(ws_root)
+    token = _github_token()
+    runs = ci_runs(repo, commit, token)
+    build = next((r for r in runs if r["builds_image"]), None)
+    try:
+        with _session() as session:
+            env = _environment(session, ws_root)
+            repository = image_repository(env["image"])
+            # Always looked up (a found image is kept): an image labelled with the commit decides, whatever the
+            # newest run of the workflow is doing (a re-run, a push of the same commit to main), as for a run.
+            image = image_for_commit(repository, commit, basic=_registry_basic(repository))
+            signed_in = _carries_credential(session)
+            versions = session.environment_versions(env["name"])
+            version = commit_version(versions, image, commit)
+            loaded = (version is not None and _value(version.state) == "ready"
+                      and read_back(session, env["name"], version.number))
+            can_register = _can_register(session, signed_in)
+    except CliError as e:
+        body, status = _backend_error(e)
+        raise ComposeDispatchError(body, status) from e
+    at_head = head(ws_root) == commit
+    entries, nested = _status_entries(ws_root) if at_head else ([], [])
+    changed = sorted(p for _, p in entries) if at_head else None
+    default = getattr(versions, "default", None)
+    out: dict = {
+        "commit": commit, "branch": branch, "head": at_head,
+        "dirty": bool(changed) if changed is not None else None, "changed": changed, "nested": nested,
+        "pushed": bool(branch) and branch != "HEAD" and is_pushed(ws_root, str(branch), commit),
+        "environment": env["name"], "repository": repository, "repo": repo,
+        "default_version": default if isinstance(default, int) else None,
+        "signed_in": signed_in, "can_register": can_register, "ci": runs,
+        "build": build, "image": image, "typical_ms": _typical_or_none(repo, token),
+        "version": None if version is None else {
+            "number": int(version.number), "state": _value(version.state), "read_back": bool(loaded),
+            "failure": version.failure if isinstance(version.failure, str) else None,
+            "note": version.note if isinstance(version.note, str) else None},
+    }
+    out.update(_phase(out))
+    return out
+
+
+def _typical_or_none(repo: str, token: str) -> int | None:
+    """:func:`typical_build_ms`, or None when GitHub cannot say: it only paces the bar, never fails the status."""
+    try:
+        return typical_build_ms(repo, token)
+    except ComposeDispatchError:
+        return None
+
+
+def _phase(s: dict) -> dict:
+    """``phase``, ``stages`` (each ``{key, label, state}``: done, active, failed or pending), ``runnable``,
+    ``environment_version``, ``retry`` and ``message`` from the facts :func:`build_status` read. Runnable only when
+    compose-api's version is ``ready`` with its classes read back: what a run then names (:func:`head_version`)."""
+    order = [k for k, _ in STAGES]
+    done: list[str] = ["pushed"] if s["pushed"] else []
+    active = failed = retry = None
+    build, image, version = s["build"], s["image"], s["version"]
+    env = s["environment"]
+    message = None
+    state = version["state"] if version is not None else None
+    if version is not None and state == "ready" and version.get("read_back"):
+        phase, done = "ready", order[:]
+        message = f"{env}@{version['number']} runs this commit"
+    elif version is not None and state == "failed":
+        phase, done, failed, retry = "failed", order[:3], "registered", "register"
+        message = (f"compose-api could not make {env}@{version['number']} ready: {version.get('failure') or 'no reason'}"
+                   "; registering the image again builds it again")
+    elif version is not None and state == "retired":
+        phase, done, failed = "failed", order[:3], "registered"
+        message = (f"{env}@{version['number']}, this commit's version, was retired on compose-api; an environment "
+                   "administrator decides whether it comes back")
+    elif version is not None:
+        phase, done, active = "registering", order[:4], "ready"
+        message = (f"{env}@{version['number']} is ready; compose-api is reading its classes back" if state == "ready"
+                   else f"{env}@{version['number']} is {state} (compose-api fetches the image)")
+    elif image is not None and image.get("revision") == s["commit"]:
+        # The commit's image exists (its label checked): it decides, whatever the newest run of the workflow does.
+        if s["can_register"]:
+            phase, done, active = "register", ["pushed", "build", "image"], "registered"
+            message = f"{image['ref']} is ready to register as a new version of {env}"
+        else:
+            phase, done, failed = "needs-admin", ["pushed", "build", "image"], "registered"
+            message = (f"registering {image['ref']} as a version of {env} needs a compose-api environment administrator"
+                       + ("" if s["signed_in"] else " (and this workbench is not signed in to compose-api)"))
+    elif build is not None and build["conclusion"] is None:
+        phase, done, active = "building", ["pushed"], "build"
+        step = build.get("current_step")
+        message = (f"{build['name']}: step {build.get('steps_done', 0)} of {build.get('steps_total') or '?'}"
+                   + (f" ({step})" if step else ""))
+    elif build is not None and build["conclusion"] != "success":
+        phase, done, failed, retry = "failed", ["pushed"], "build", "start"
+        where = build.get("failed_step") or ("GitHub could not start the workflow" if not build.get("steps_total")
+                                             else build["conclusion"])
+        message = f"{build['name']} {build['conclusion']}: {where}"
+    elif image is not None:
+        phase, done, failed = "failed", ["pushed", "build"], "image"
+        message = (f"{image['ref']} says it was built from {image.get('revision') or 'an unnamed commit'} "
+                   f"({REVISION_LABEL}), not {s['commit']}: it is not registered")
+    elif build is not None:
+        phase, done, failed = "failed", ["pushed", "build"], "image"
+        message = (f"the build succeeded but pushed no {s['repository']}:sha-{s['commit']}: does the workflow push a "
+                   "dispatched run's image with that tag?")
+    else:
+        phase = "idle"
+        message = "nothing is built for this commit yet"
+    stages = [{"key": k, "label": label,
+               "state": "failed" if k == failed else "done" if k in done else "active" if k == active else "pending"}
+              for k, label in STAGES]
+    return {"phase": phase, "stages": stages, "runnable": phase == "ready", "retry": retry,
+            "environment_version": version["number"] if phase == "ready" else None, "message": message}
+
+
+def status(ws_root: Path, commit: str | None = None) -> tuple[dict, int]:
+    """``GET /api/compose-build/status?commit=``: :func:`build_status`, or the refusal."""
+    try:
+        return build_status(Path(ws_root), commit or None), 200
+    except ComposeDispatchError as e:
+        return e.body, e.status
+
+
+def register(ws_root: Path, body: dict) -> tuple[dict, int]:
+    """``POST /api/compose-build/register {commit}``: make the version for the commit's image, as the signed-in caller.
+    The image must be the commit's (its revision label). compose-api answers 201 for a new version and 200 with the
+    existing one for the same image (a failed one is built again), so a second call makes nothing new.
+    ``({environment, number, state, image}, 201)``; 401 not signed in, 403 not an environment administrator (the image
+    is named, for one to register), 409 no such image for the commit."""
+    from compose_api_client.ext import CliError, ForbiddenError, UncertainOutcomeError
+
+    from vivarium_workbench.lib.remote_run_compose import _backend_error, _session
+
+    ws_root = Path(ws_root)
+    commit = str((body or {}).get("commit") or "").strip()
+    if not _COMMIT_RE.match(commit):
+        return {"error": "commit must be a full 40-character commit", "reason": "bad-commit"}, 400
+    try:
+        repo = github_repo(ws_root)
+        with _session() as session:
+            env = _environment(session, ws_root)
+            repository = image_repository(env["image"])
+            image = image_for_commit(repository, commit, basic=_registry_basic(repository))
+            if image is None or image.get("revision") != commit:
+                return {"error": f"there is no image of {commit} to register (sha-{commit}, labelled with the commit)",
+                        "reason": "no-image"}, 409
+            note = f"{NOTE_PREFIX} {repo}@{commit}"
+            try:
+                version = session.create_environment_version(env["name"], image=image["ref"], note=note)
+            except ForbiddenError:
+                return {"error": f"registering a version of {env['name']} needs a compose-api environment "
+                                 f"administrator: ask one to run `compose-api environments create {env['name']} "
+                                 f"--image {image['ref']} --note \"{note}\"`", "reason": "forbidden",
+                        "image": image["ref"]}, 403
+            except UncertainOutcomeError:
+                return {"error": "compose-api failed while making the version, so it may exist: the status shows it "
+                                 "if it does", "reason": "uncertain", "image": image["ref"]}, 502
+    except ComposeDispatchError as e:
+        return e.body, e.status
+    except CliError as e:
+        return _backend_error(e)
+    return {"environment": env["name"], "number": version.number, "state": _value(version.state),
+            "image": image["ref"]}, 201
