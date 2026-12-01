@@ -314,3 +314,23 @@ def test_load_spec_v4_register_only_exemption_is_literature_only(tmp_path):
     }))
     with pytest.raises(InvestigationSpecError, match="baseline"):
         load_spec(spec_path)
+
+
+def test_register_only_detection_falls_back_without_engine_predicate(monkeypatch):
+    # The workbench pins viva-discovery-engine<0.8, which predates
+    # is_register_only_study. The load-path exemption must still hold via the
+    # local token fallback, so register-only studies load on a DEFAULT install
+    # (not only when the engine is overridden to >=0.9). Simulate the older
+    # engine by shadowing the module with one that lacks the predicate.
+    import sys
+    import types
+    import vivarium_workbench.lib.investigations as inv
+    fake = types.ModuleType("discovery_engine.reporting.rigor.common")
+    monkeypatch.setitem(
+        sys.modules, "discovery_engine.reporting.rigor.common", fake
+    )
+    assert inv._is_register_only_study({"kind": "literature_evidence"}) is True
+    assert inv._is_register_only_study({"study_type": "literature_evidence"}) is True
+    # near-miss token and real sim types must NOT be exempted on the fallback path
+    assert inv._is_register_only_study({"kind": "literature"}) is False
+    assert inv._is_register_only_study({"kind": "confirmatory"}) is False
