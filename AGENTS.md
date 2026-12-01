@@ -37,7 +37,9 @@ This file provides essential, high-signal guidance for AI agents working in the 
   vivarium-workbench-publish --workspace /path/to/workspace --out /path/to/bundle
   ```
   The bundle carries `snapshot.json` (the commit it is, and the few runs a reader may re-run, from an optional
-  `publish.yaml` beside a `study.yaml`); see `docs/published-study.md`.
+  `publish.yaml` beside a `study.yaml`); see `docs/published-study.md`. Add `--make-runs-public` to offer to make the
+  study's own compose-api runs public after the build (asks first; `--yes` skips the question, but not over a run count
+  that differs from the study's).
 
 ## Development Setup & Environment
 

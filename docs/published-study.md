@@ -7,8 +7,9 @@ It is the `snapshot.json` that the [read-only dashboard design](superpowers/spec
 names ("snapshot identity = `(repo, ref)`"), now defined.
 
 **Status.** Implemented: `snapshot.json` and `publish.yaml` (`vivarium_workbench/lib/published_study.py`, called from
-`publish.py`, tests in `tests/test_published_study.py`). Not built: the host that serves bundles, a Publish action that
-uploads one, the Re-run button on a published page, and a standalone JSON Schema file (the schemas are
+`publish.py`, tests in `tests/test_published_study.py`), and `--make-runs-public`
+(`lib/published_runs.py`, tests in `tests/test_published_runs.py`; below). Not built: the host that serves bundles, the upload
+of a bundle to one, the Re-run button on a published page, and a standalone JSON Schema file (the schemas are
 `SIDECAR_JSON_SCHEMA` and `SNAPSHOT_JSON_SCHEMA` in `published_study.py`; a non-Python host can read them there). The
 format is written first so those can be built against it.
 
@@ -117,8 +118,37 @@ the document's classes, and a long run needs the long-run role.
 
 The runs a study reports are compose-api runs, found by `runs.collection_tag`. A run belongs to the account that sent it
 and is private unless that account made it public (`PATCH /simulations/{id}`; the Runs table's **Make public**). Publishing a
-snapshot does **not** change that: a reader can open the study's findings and figures, and can open its runs only if they
-were made public. A Publish action that offers to make a study's runs public is planned, not built.
+snapshot does **not** change that on its own: a reader can open the study's findings and figures, and can open its runs only
+if they were made public.
+
+**`vivarium-workbench-publish --make-runs-public`** offers to. After the bundle is built, it reads the bundle's own
+`snapshot.json`, and for each study that gives a `runs.collection_tag` lists **your** runs under that tag (compose-api's
+`GET /simulations?mine=true&tag=...`: a tag is not unique across accounts, so another account's runs under the same tag are
+not listed) and shows, per study, how many it found, how many are private, and how many the study says it has. It then
+asks once; **yes** makes the private ones public through `PATCH /simulations/{id}`. That call also makes public the other
+runs of any comparison the run is in, so more runs than the question named can change: for you they are your own runs, for
+an admin caller they may be other people's. The summary counts those apart.
+
+What "public" means is compose-api's: anyone, signed in or not, can read the run, **except** a run in a private
+repository's environment, which only callers allowed that environment can read, however it is marked. Reading cannot be
+taken back; making a run private again is the compose-api CLI's (`compose-api simulations visibility <id> private`).
+
+- It needs a named backend (`VIVARIUM_WORKBENCH_BACKEND_BASE_URL`) and a signed-in caller, the same as the Runs table (see
+  [backend-compose-api.md](backend-compose-api.md#signing-in)); it says which when one is missing. A CI job with
+  `COMPOSE_API_TOKEN` set counts as signed in.
+- **`--yes`** skips the question and is the only way to use the flag without a terminal. `--yes` alone is a usage error.
+  Without a terminal and without `--yes`, nothing is listed or changed (exit 2, once a study gives a tag). **`--yes` also
+  stops, changing nothing, when a tag finds a different number of runs than its study says** (exit 1): that is a reason
+  to look first. Asked on a terminal, the same difference is only a warning above the question.
+- The question, the counts and the progress go to stderr, so a redirected build log (stdout) does not hide them.
+- It runs only after a successful build: a refused publish (an invalid `publish.yaml`, a failed `--strict`) changes no run.
+- **Nothing found is a failure** (exit 1): "no run of yours carries these tags", usually the wrong account or a typo in
+  the tag. A study whose `runs` give no tag is skipped with a note.
+- A run compose-api refuses for itself (not yours, not found, or compared with runs you may not change) is reported with
+  its words and the rest still change; the exit is 1. A failure that would fail every run (not signed in, unreachable, a
+  server error) or Ctrl-C stops there and says how many are public now; run it again to continue, because runs already public
+  are left alone.
+- **Exit status:** 0 done, declined, or nothing to do; 1 stopped or refused; 2 not asked.
 
 ## What the workbench does not do
 

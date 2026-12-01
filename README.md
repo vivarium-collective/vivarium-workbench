@@ -217,6 +217,9 @@ vivarium-workbench-publish --workspace . --out ./bundle --base-path /dashboard/<
   cache rebuild) — the round-trip back to local authoring.
 - `snapshot.json` at the bundle root says which commit the bundle is and, per study, which few backend runs a reader may
   re-run (from an optional `publish.yaml` beside `study.yaml`). Format: [docs/published-study.md](docs/published-study.md).
+  `vivarium-workbench-publish --make-runs-public` then offers to make the study's compose-api runs public (asks first;
+  it lists your own runs by that tag, and compose-api also publishes the other runs of their comparisons; needs a
+  signed-in compose-api caller).
 
 These three planes — and the round-trip between them — are specified in
 [`docs/superpowers/specs/2026-06-27-vivarium-server-three-plane-architecture-design.md`](docs/superpowers/specs/2026-06-27-vivarium-server-three-plane-architecture-design.md).

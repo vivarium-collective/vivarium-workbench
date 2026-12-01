@@ -1862,7 +1862,21 @@ def main(argv=None):
             "VIVARIUM_WORKBENCH_PUBLISH_STRICT=1."
         ),
     )
+    parser.add_argument(
+        "--make-runs-public", action="store_true", dest="make_runs_public",
+        help=(
+            "After the build, make public your private compose-api runs that carry each study's "
+            "publish.yaml runs.collection_tag (docs/published-study.md). Asks first. Needs "
+            "VIVARIUM_WORKBENCH_BACKEND_BASE_URL and a signed-in compose-api caller."
+        ),
+    )
+    parser.add_argument(
+        "--yes", action="store_true",
+        help="With --make-runs-public: do not ask first (the only way to use it without a terminal).",
+    )
     args = parser.parse_args(argv)
+    if args.yes and not args.make_runs_public:
+        parser.error("--yes only goes with --make-runs-public")
     summary = build_bundle(
         Path(args.workspace), Path(args.out),
         interactive_url=args.interactive_url,
@@ -1870,6 +1884,10 @@ def main(argv=None):
         strict=args.strict,
     )
     print(json.dumps(summary, indent=2))
+    if args.make_runs_public:
+        from vivarium_workbench.lib.published_runs import publish_runs, terminal_confirm
+
+        raise SystemExit(publish_runs(Path(args.out), yes=args.yes, confirm=terminal_confirm()))
 
 
 if __name__ == "__main__":

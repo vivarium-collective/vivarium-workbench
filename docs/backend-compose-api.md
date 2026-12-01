@@ -96,7 +96,9 @@ or anonymously (a token for another identity, the login gone), gets a 404 for it
 how many. Making it private again is the CLI's: `compose-api simulations visibility <id> private` (the route takes
 `private` too). Someone who is not the owner gets a 403, and so does a run submitted without signing in: it has no owner and is
 already public (the client keeps no detail on a 403, so the answer names both causes). An anonymous workbench gets a
-401 that says how to sign in.
+401 that says how to sign in. A published study's runs are made public together by `vivarium-workbench-publish
+--make-runs-public` ([published-study.md](published-study.md#runs-and-who-can-see-them)): the same call, per run, for
+your own runs under the study's tag (and, as above, the other runs of their comparisons).
 
 What the answers say:
 - A call compose-api refuses for want of a signed-in caller is a **401** that says which credential applied and what
