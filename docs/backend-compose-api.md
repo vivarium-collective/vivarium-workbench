@@ -311,8 +311,10 @@ workspace whose classes run in a composed environment cannot build a commit this
      fills in time with the workflow's last successful run, never to the end by itself.
    - **Polling.** The page asks again 10 s after each answer while something is in progress, and for up to 3 min
      after it started a build GitHub does not list yet. It retries answers that failed (5xx, none) with growing waits,
-     up to 5 min. It stops at a refusal: GitHub's or the registry's 401/403 (no access, a rate limit) is answered as
-     itself, never as a 5xx.
+     up to 5 min, keeping the build's last status on the card meanwhile. The compose-api sign-in's credential store busy
+     for a moment (another process holding the stored login) is one of those: a 503 `credential-store-busy`, never
+     the permanent 409 `sign-in-setup`. It stops at a refusal: GitHub's or the registry's 401/403 (no access, a rate
+     limit) is answered as itself, never as a 5xx.
    - **Other workflow runs** on the commit are listed on the card but never hold up the run (Alex's decision,
      2026-11-30): the image build carries the checks that matter here.
 4. **Register.** When the image of a build **this page started** is published and the workbench's compose-api caller is

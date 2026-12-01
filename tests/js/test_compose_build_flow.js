@@ -144,5 +144,22 @@ const posts = (p, route) => p.sent.filter((s) => s.method === 'POST' && s.url ==
   for (let i = 0; i < 4; i++) { delays.push(p.timers[0] && p.timers[0].ms); await p.tick(); }
   assert.deepStrictEqual(delays, [10000, 20000, 40000, 80000], 'a failing server is asked again, backing off');
 
+  // Falsifies (found live, 2026-12-01): an error body carrying `phase: "error"` (the compose-api sign-in's credential
+  // store busy for a moment) was read as a phase, so polling stopped silently in the middle of a build and the card
+  // lost its progress. Mid-build, a 503 keeps the last real status and is asked again.
+  p = page([
+    { commit: OLD, phase: 'building', dirty: false, message: 'step 4', stages: STAGES(['done', 'active', 'pending', 'pending', 'pending']) },
+    { __http: 503, phase: 'error', reason: 'credential-store-busy', error: 'the sign-in could not be read just now' },
+    { commit: OLD, phase: 'building', dirty: false, message: 'step 5', stages: STAGES(['done', 'active', 'pending', 'pending', 'pending']) },
+  ]);
+  p.CB.apply(PF(OLD, { build: { available: true, reason: null, dirty: false } }));
+  await flush();
+  assert.ok(p.slot.innerHTML.includes('compose-build-track'));
+  await p.tick();   // the 503
+  assert.ok(p.slot.innerHTML.includes('compose-build-track'), 'the card keeps the build: ' + p.slot.innerHTML.slice(0, 100));
+  assert.strictEqual(p.timers.length, 1, 'and asks again');
+  await p.tick();
+  assert.ok(p.slot.innerHTML.includes('compose-build-track'));
+
   console.log('test_compose_build_flow.js: all assertions passed');
 })().catch((e) => { console.error(e); process.exit(1); });
