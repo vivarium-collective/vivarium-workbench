@@ -75,11 +75,18 @@ class ComposeApiRuns:
         a compose-api that cannot be asked (``_backend_error``'s answer: 502, or 401/403 for the token). Nothing is
         written and nothing is spawned for a refused launch. The environment version the check found for HEAD (None:
         the default) and HEAD itself ride to the detached runner in ``Detached.build_ref`` (``compose``), so the run
-        sends the version the card showed instead of working it out again in another process."""
+        sends the version the card showed instead of working it out again in another process. So do the card's
+        ``environment`` settings (:mod:`lib.run_environment`), which the run's document carries; ones compose-api's
+        runner would refuse are refused now (400)."""
         from compose_api_client.ext import CliError
 
+        from vivarium_workbench.lib import run_environment
         from vivarium_workbench.lib.backends.provider import Detached
 
+        try:
+            environment = run_environment.checked(body.get("environment"))
+        except run_environment.InvalidEnvironment as e:
+            return {"error": str(e), "reason": "invalid-environment", "run_target": "deployment"}, 400
         try:
             remote_run_compose.checked_steps(steps)
             env = remote_run_compose.check_environment(ws_root, timeout=remote_run_compose.CHECK_TIMEOUT)
@@ -89,7 +96,8 @@ class ComposeApiRuns:
             out, status = remote_run_compose._backend_error(e)
             return {**out, "run_target": "deployment"}, status
         return Detached(build_ref={"compose": {"environment_version": env.get("version"),
-                                               "commit": remote_run_compose._head(Path(ws_root)) or None}})
+                                               "commit": remote_run_compose._head(Path(ws_root)) or None,
+                                               "environment": environment or None}})
 
 
 #: How long the identity request may wait for an answer: a probe's (``SmsApiClient.for_("probe")`` waits 3 s). The

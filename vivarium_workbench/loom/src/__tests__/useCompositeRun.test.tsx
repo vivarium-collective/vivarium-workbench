@@ -94,16 +94,17 @@ describe('run-bar poll resilience', () => {
 
   it('does not resume an active run older than 24h', async () => {
     setActiveRun({ started_at: Date.now() - (25 * 60 * 60 * 1000) });
-    const spy = vi.fn(() => Promise.resolve({
+    const spy = vi.fn((_url: string) => Promise.resolve({
       ok: true, status: 200, json: async () => ({ run_id: 'r-1', status: 'running', progress_step: 1, n_steps: 5 }),
     }));
     vi.stubGlobal('fetch', spy as unknown as typeof fetch);
 
     render(<ExploreRunBar {...BASE_PROPS} />);
 
-    // The stale entry is dropped without ever polling /status.
+    // The stale entry is dropped without ever polling /status. (The bar's readiness check, which decides whether
+    // run settings show, is not a poll of the run.)
     await waitFor(() => expect(sessionStorage.getItem(ACTIVE_RUN_KEY)).toBeNull());
-    expect(spy).not.toHaveBeenCalled();
+    expect(spy.mock.calls.filter(([u]) => String(u) !== '/api/remote-dispatch-preflight')).toEqual([]);
     expect(screen.queryByRole('button', { name: /Stop/i })).toBeNull();
   });
 });

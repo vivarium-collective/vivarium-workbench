@@ -337,3 +337,27 @@ def test_replay_params_falls_back_to_legacy_params_json(tmp_path):
     params, n_steps = run_index.replay_params(row)
     assert params == {"X": 1}
     assert n_steps == 3
+
+
+def test_find_matching_run_settings_are_part_of_the_match(tmp_path):
+    """Falsified if Reproduce serves a run made with other compose-api settings (manifest ``environment``), or with
+    none, in place of the one being reproduced: the settings change what the model does."""
+    ws = _ws(tmp_path)
+    db = ws / ".pbg" / "composite-runs.db"
+    on = {"V2ECOLI_DNAA_RIDA": "1"}
+    for run_id, settings in (("plain", None), ("rida-on", on)):
+        manifest = {"params": {"X": 1, "seed": 7, "n_steps": 5}, "seed": 7}
+        if settings:
+            manifest["environment"] = settings
+        _seed_run(db, run_id, spec_id="spec.a", params={"X": 1, "seed": 7}, manifest=manifest,
+                  env_id="env-a", result_fingerprint="fp-" + run_id)
+        _make_artifact(ws, run_id)
+
+    def match(environment):
+        row = run_index.find_matching_run(ws, "spec.a", {"X": 1, "seed": 7}, 7, "env-a", origin="composite",
+                                          environment=environment)
+        return row and row["run_id"]
+
+    assert match(on) == "rida-on"
+    assert match(None) == "plain"
+    assert match({"V2ECOLI_DNAA_RIDA": "0"}) is None

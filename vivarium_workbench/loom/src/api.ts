@@ -281,6 +281,9 @@ export interface StartRunArgs {
    *  backend overlays it onto the freshly-built composite). Omitted = a normal
    *  run from the generator's initial state. */
   seed_state?: Record<string, unknown>;
+  /** Settings the model reads when it is imported: a compose-api run's
+   *  document `environment` (the server refuses them for any other run). */
+  environment?: Record<string, string>;
 }
 
 export interface StartRunResponse {
