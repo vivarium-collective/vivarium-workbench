@@ -82,7 +82,8 @@ function load({ withPlugin, routes, snapshot, preload }) {
       calls.push({ method, url, body });
       const key = method + ' ' + url.split('?')[0];
       const r = (routes && routes[key]) || { status: 404, body: {} };
-      return Promise.resolve({ status: r.status, ok: r.status < 400, json: () => Promise.resolve(r.body) });
+      return Promise.resolve({ status: r.status, ok: r.status < 400, json: () => Promise.resolve(r.body),
+        text: () => Promise.resolve(JSON.stringify(r.body)) });
     },
   };
   win.window = win;

@@ -89,7 +89,17 @@
       headers: body ? {'Content-Type': 'application/json'} : {},
       body: body ? JSON.stringify(body) : null,
     }).then(function(r) {
-      return r.json().then(function(d) { return {status: r.status, body: d}; });
+      // A proxy, a server older than its JSON error handler, or an error after the response began answers in plain
+      // text. Keep the status and the text as the error, never a SyntaxError that reads as a network failure.
+      return r.text().then(function(t) {
+        var d;
+        if (!t) d = r.status >= 400 ? {error: 'HTTP ' + r.status} : {};
+        else {
+          try { d = JSON.parse(t); }
+          catch (e) { d = {error: t.trim().slice(0, 300) || ('HTTP ' + r.status)}; }
+        }
+        return {status: r.status, body: d};
+      });
     });
   }
 

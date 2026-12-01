@@ -2080,10 +2080,10 @@ def run_investigation(ws_root: Path, name: str, *,
                 n_runs += 1
                 if res.get("status") == "completed" or res.get("ok"):
                     cr.complete_metadata(conn, run_id=run_id, n_steps=steps,
-                                          status="completed")
+                                          status="completed", workspace=ws_root)
                 else:
                     any_failed = True
-                    cr.complete_metadata(conn, run_id=run_id, n_steps=0, status="failed")
+                    cr.complete_metadata(conn, run_id=run_id, n_steps=0, status="failed", workspace=ws_root)
                     errors.append({"run_id": run_id, "composite": composite_name,
                                    "error": res.get("error", "")})
 
@@ -2114,10 +2114,10 @@ def run_investigation(ws_root: Path, name: str, *,
                 )
                 if res.get("status") == "completed":
                     cr.complete_metadata(conn, run_id=run_id, n_steps=run["steps"],
-                                          status="completed")
+                                          status="completed", workspace=ws_root)
                 else:
                     any_failed = True
-                    cr.complete_metadata(conn, run_id=run_id, n_steps=0, status="failed")
+                    cr.complete_metadata(conn, run_id=run_id, n_steps=0, status="failed", workspace=ws_root)
                     errors.append({"run_id": run_id, "error": res.get("error", "")})
 
         conn.close()
