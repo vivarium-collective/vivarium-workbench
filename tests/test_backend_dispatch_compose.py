@@ -1071,6 +1071,64 @@ def test_the_preflight_for_an_inferred_environment_says_what_a_first_run_needs(w
     assert signed_in["signed_in"] is True and rc.TOKEN_ENV_VAR not in signed_in["message"]
 
 
+def test_the_preflight_for_one_composite_says_a_class_no_registered_simulator_provides(
+        ws, stub, backend_env, dashboard_client):
+    """``Runs: Cloud`` is per workspace. compose-api refuses a class under no registry entry's module root only after a
+    run is sent (a study's Run answered ``module ... is not provided by any registered simulator``); a signed-in card
+    can say so up front from ``GET /registry/entries``, and an anonymous one cannot (private entries are omitted)."""
+    _live_registry(stub)
+    _with_origin(ws, BASIC_REMOTE)
+    _name(backend_env, stub.url, environment=None)
+    url = f"/api/remote-dispatch-preflight?composite={COMPOSITE}"
+    anonymous = dashboard_client(ws).get(url).json()
+    assert (anonymous["ok"], anonymous["reason"]) == (True, "inferred"), "an anonymous caller cannot see every entry"
+
+    backend_env.setenv(rc.TOKEN_ENV_VAR, "token-for-test")
+    refused = dashboard_client(ws).get(url).json()
+    assert (refused["ok"], refused["reason"], refused["composite"]) == (False, "not-in-environment", COMPOSITE)
+    assert any("module `pbg_ws_increase_demo.processes` is not provided by any registered simulator" in v
+               for v in refused["violations"]), refused
+    assert refused["dispatch"] == "compose-api" and refused["signed_in"] is True
+    assert any("local:pbg_ws_increase_demo.processes.IncreaseProcess" in v for v in refused["violations"])
+
+    plain = dashboard_client(ws).get("/api/remote-dispatch-preflight").json()
+    assert (plain["ok"], plain["reason"]) == (True, "inferred"), "without a composite the answer is the workspace's"
+
+    # An entry provides the workspace's module, and the engine's emitter entry is there as in production: no violation.
+    entries = _json("entries.json")
+    for e in entries:
+        if PILOT in (e.get("bundles") or []):
+            e["module_roots"] = ["pbg_ws_increase_demo"]
+    emitters = next(e for e in _json("entries_0.7.76.json") if e["id"] == "process-bigraph-emitters")
+    stub.respond("GET", "/registry/entries", 200, [*entries, emitters])
+    rc._composite_preflights.clear()  # the refusal above is kept for COMPOSITE_PREFLIGHT_TTL
+    provided = dashboard_client(ws).get(url).json()
+    assert (provided["ok"], provided["reason"]) == (True, "inferred"), provided
+    assert stub.calls_to("run-simulation") == [], "a preflight never submits"
+
+
+def test_the_registry_check_reads_compose_apis_rule_for_each_address():
+    """``registry_violations`` is ``Manifest.entry_for_module`` plus the address form, on the real production roots:
+    the one engine root an entry holds is ``process_bigraph.emitter``, so other ``process_bigraph`` classes are refused
+    for an inferred environment (the nested-composite address ``process_bigraph.composite.Composite`` among them)."""
+    from types import SimpleNamespace as NS
+
+    entries = [NS(module_roots=["process_bigraph.emitter"]), NS(module_roots=["viva_copasi", "viva_copasi.deep"])]
+    ok = ["local:process_bigraph.emitter.RAMEmitter", "local:RAMEmitter", "local:viva_copasi.Process",
+          "local:viva_copasi.deep.nested.Step"]
+    assert rc.registry_violations(ok, entries) == []
+    refused = rc.registry_violations(
+        ["local:process_bigraph.composite.Composite", "local:process_bigraph.processes.growth_division.Grow",
+         "local:unknown_pkg.Thing", "local:viva_copasiX.Thing", "local:Short", "local:!os.system", "protocol:x.Y"],
+        entries)
+    assert [r.split(":")[0:2] for r in refused] == [["local", "process_bigraph.composite.Composite"],
+                                                    ["local", "process_bigraph.processes.growth_division.Grow"],
+                                                    ["local", "unknown_pkg.Thing"], ["local", "viva_copasiX.Thing"],
+                                                    ["local", "Short"], ["local", "!os.system"], ["protocol", "x.Y"]]
+    assert "module `process_bigraph.composite` is not provided by any registered simulator" in refused[0]
+    assert "ambiguous" in refused[4] and "only local:<module>.<Class>" in refused[5] + refused[6]
+
+
 def test_a_first_run_that_needs_a_signed_in_caller_says_so_and_is_not_retried(ws, stub, backend_env, dashboard_client):
     _live_registry(stub)
     _with_origin(ws, BASIC_REMOTE)

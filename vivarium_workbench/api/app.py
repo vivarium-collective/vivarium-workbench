@@ -7453,7 +7453,7 @@ def create_app() -> FastAPI:
 
     @app.get("/api/remote-dispatch-preflight", tags=["Composites"],
              summary="Is this workspace ready for a remote (deployment) composite run?")
-    def remote_dispatch_preflight(ws: Path = Depends(get_workspace)) -> JSONResponse:
+    def remote_dispatch_preflight(ws: Path = Depends(get_workspace), composite: str = "") -> JSONResponse:
         """Proactive check the Run UI calls when the workspace runs remotely.
 
         The same decision the composite card takes at dispatch (#1107): ``backends.active``, then the chosen
@@ -7472,7 +7472,14 @@ def create_app() -> FastAPI:
         if _chosen is None:
             return JSONResponse(content={"target": "local", "ok": True, "reason": "local",
                                          "message": "This workspace runs locally — no push needed."})
-        return JSONResponse(content=_chosen.runs.dispatch_preflight(ws))
+        body = _chosen.runs.dispatch_preflight(ws)
+        from vivarium_workbench.lib import remote_run_compose as _rc
+        if (composite and body.get("ok") and body.get("reason") == "inferred" and body.get("signed_in") is True
+                and body.get("dispatch") == _rc.BACKEND):
+            # One composite's classes against compose-api's registry: a workspace-level "Runs: Cloud" cannot say that
+            # a class this card names is one no registered simulator provides.
+            body = {**body, **(_rc.composite_preflight(ws, composite) or {})}
+        return JSONResponse(content=body)
 
     # -----------------------------------------------------------------------
     # Loom SAVE-POINTS: workspace-persisted captured bigraph states. A save-point

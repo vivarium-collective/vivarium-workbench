@@ -23,7 +23,7 @@ function extract(name) {
 }
 
 function card(windowExtras) {
-  const badge = { style: {}, setAttribute() {}, textContent: '', title: '' };
+  const badge = { style: {}, setAttribute() {}, getAttribute() { return null; }, textContent: '', title: '' };
   const signIn = { style: { display: 'none' } };
   const document = {
     querySelectorAll: (sel) => (sel.indexOf('pcard-runtarget') !== -1 ? [badge]

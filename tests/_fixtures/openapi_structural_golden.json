@@ -7908,6 +7908,18 @@
     "/api/remote-dispatch-preflight": {
       "get": {
         "operationId": "remote_dispatch_preflight_api_remote_dispatch_preflight_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "composite",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Composite",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -7916,6 +7928,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Is this workspace ready for a remote (deployment) composite run?",

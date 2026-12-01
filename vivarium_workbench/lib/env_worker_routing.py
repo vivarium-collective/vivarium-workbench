@@ -88,6 +88,7 @@ CATALOG_CLASS_METHODS = frozenset({
     "registry_catalog",     # GET /api/registry (+ /api/catalog, /api/marketplace)
     "composites_full",      # GET /api/composites
     "discover_composites",  # generator discovery for the Composites tab
+    "composite_addresses",  # builds one composite (the generator walk) to read its process addresses
 })
 
 
