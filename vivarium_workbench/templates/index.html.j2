@@ -1400,13 +1400,15 @@ a.viv-bs-commit:hover { text-decoration: underline; }
 </section>
 
 <!-- ===== PAGE: MODULES (registry entries — processes / steps / emitters / …) ===== -->
-<section id="page-modules" class="page registry-focus" data-page="modules">
+<section id="page-modules" class="page" data-page="modules">
   <div class="page-fill">
 
-    <!-- Focus host: in `registry-focus` mode (default) the Registry view shows a
-         SINGLE full card for the item selected in the Processes panel. The classic
-         all-in-one list browser below is hidden in this mode and revealed via
-         "browse the full list". _showRegistryCard() renders the card into here. -->
+    <!-- Focus host: the Process page defaults to the full-list browser below.
+         Selecting an item in the Registry panel adds `registry-focus` (via
+         _showRegistryCard()), which hides the list and shows a SINGLE full card
+         for that item here; a "Back to full registry" control removes the class
+         to return to the list. The empty placeholder below is only ever seen if
+         focus mode is entered with no item selected. -->
     <div id="registry-focus-host" class="registry-focus-host">
       <div class="registry-focus-empty muted">
         <div class="registry-focus-empty-title">Pick a composite or process</div>
