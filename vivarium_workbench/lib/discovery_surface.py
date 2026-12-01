@@ -38,6 +38,61 @@ def build_discovery_delta(ws_root, slug: str) -> dict:
     return d
 
 
+def build_engine_activity(ws_root, slug: str, *, limit: int = 60) -> dict:
+    """Read-only projection of the engine's own closed-loop HISTORY — the surfaces
+    the Cycle tab did not show: the decision trail (``decision_log[]``, the audit of
+    *why* each gated op ran) and the discovery pipeline (``discovery_ledger[]``,
+    candidate → promoted → held). Complements the existing frontier/gate inspector
+    (what's *next*) with what the engine *did* and what it *found*. Reads fields the
+    engine already writes to ``investigation.yaml`` — no engine call, no new state."""
+    try:
+        from discovery_engine import discover
+        _, inv_spec, _ = discover.load_cycle_inputs(Path(ws_root), slug)
+    except Exception as e:  # noqa: BLE001 — a surface, never fatal to the tab
+        return {"available": False, "error": f"{type(e).__name__}: {e}"}
+    inv_spec = inv_spec or {}
+
+    # --- decision trail (reverse-chronological, capped) ---
+    raw = inv_spec.get("decision_log")
+    log = [r for r in (raw if isinstance(raw, list) else []) if isinstance(r, dict)]
+    decisions = [{
+        "at": r.get("at"),
+        "target": r.get("target"),
+        "consequence": r.get("consequence"),
+        "rationale": r.get("rationale"),
+        "actor": r.get("actor"),
+    } for r in reversed(log)][:limit]
+
+    # --- discovery pipeline (candidate / promoted / held) ---
+    rows = []
+    try:
+        from discovery_engine.discover.discovery_ledger import discovery_ledger_view
+        rows = discovery_ledger_view(inv_spec) or []
+    except Exception:  # noqa: BLE001 — fall back to the raw container
+        raw_led = inv_spec.get("discovery_ledger")
+        rows = [r for r in (raw_led if isinstance(raw_led, list) else []) if isinstance(r, dict)]
+    discoveries = []
+    for r in rows:
+        disc = r.get("discovery") if isinstance(r.get("discovery"), dict) else {}
+        discoveries.append({
+            "id": r.get("id"),
+            "phase": r.get("phase"),
+            "label": disc.get("statement") or disc.get("finding") or r.get("discovery_id") or r.get("id"),
+        })
+    counts = {"candidate": 0, "promoted": 0, "held": 0}
+    for d in discoveries:
+        if d["phase"] in counts:
+            counts[d["phase"]] += 1
+
+    return {
+        "available": True,
+        "decisions": decisions,
+        "decisions_total": len(log),
+        "discoveries": discoveries,
+        "discovery_counts": counts,
+    }
+
+
 def build_evidence_integrity(ws_root, slug: str) -> dict:
     try:
         inv_spec, studies, runs_by = _inputs(ws_root, slug)

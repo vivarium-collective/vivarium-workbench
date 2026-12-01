@@ -1488,6 +1488,15 @@ def create_app() -> FastAPI:
         return build_evidence_integrity(ws, slug)
 
     @app.get(
+        "/api/engine-activity/{slug}",
+        tags=["Investigations"],
+        summary="Engine closed-loop history: the decision trail + the discovery pipeline",
+    )
+    def engine_activity_route(slug: str, ws: Path = Depends(get_workspace)) -> dict:
+        from vivarium_workbench.lib.discovery_surface import build_engine_activity
+        return build_engine_activity(ws, slug)
+
+    @app.get(
         "/api/validation-panel/{slug}",
         tags=["Investigations"],
         summary="RFC-0007 validation records, coverage matrix and epistemic-separation view",
