@@ -481,9 +481,12 @@ def test_the_github_token_never_reaches_a_registry_or_realm_off_the_allow_list(m
     try:
         r.add_manifest(MANIFEST, DOCKER_V2, f"sha-{COMMIT}")
         r.add_blob(CONFIG)
-        with pytest.raises(ComposeDispatchError):
+        with pytest.raises(ComposeDispatchError) as refused:
             cb.image_for_commit(r.repository, COMMIT, basic="tester:ghp_test")   # even when a caller passes it
         assert all(not (auth or "").startswith("Basic ") for _, auth in r.calls)
+        # the credentialed attempt was reached (and sent no Basic), not cut short by an earlier error
+        assert (refused.value.status, refused.value.body["reason"]) == (403, "registry-refused")
+        assert [path for path, _ in r.calls].count("/token") == 2
     finally:
         r.stop()
     # a plain-http realm off this machine is never asked (no request is made at all)
@@ -522,6 +525,47 @@ def test_an_unreachable_registry_is_a_502(monkeypatch):
     with pytest.raises(ComposeDispatchError) as e:
         cb.image_for_commit("127.0.0.1:9/o/i", COMMIT)   # nothing listens on port 9
     assert (e.value.status, e.value.body["reason"]) == (502, "registry-unreachable")
+
+
+@pytest.mark.parametrize("fault, reason", [
+    ("drop", "registry-unreachable"), ("truncate", "registry-unreachable"), (503, "registry-error"),
+    (429, "registry-error"), (408, "registry-error"), (200, "registry-error"),
+], ids=["connection-dropped", "answer-cut-short", "token-service-5xx", "rate-limited", "request-timeout",
+        "no-token-in-a-200"])
+def test_a_token_service_that_cannot_answer_is_a_502_the_page_asks_again_never_a_refusal(fault, reason):
+    """Falsified if a token request the registry drops, cuts short, limits, fails or answers without a token reads as
+    "the image is private" (a 403, which stops the page polling) or escapes as an internal error, instead of a 502 the
+    page asks again. Only a 401 or 403 from the token service is a refusal. Seen on 2026-12-02: ghcr.io's token
+    service closed connections unanswered during a GitHub outage, and the status said the public image was private."""
+    r = OciRegistry(IMAGE_NAME, token_fault=fault).start()
+    try:
+        r.add_manifest(MANIFEST, DOCKER_V2, f"sha-{COMMIT}")
+        r.add_blob(CONFIG)
+        with pytest.raises(ComposeDispatchError) as e:
+            cb.image_for_commit(r.repository, COMMIT)
+        assert (e.value.status, e.value.body["reason"]) == (502, reason)
+        assert "token service" in e.value.body["error"]
+        assert [path for path, _ in r.calls] == [f"/v2/{IMAGE_NAME}/manifests/sha-{COMMIT}", "/token"]
+        r.token_fault = None   # the token service is back: the next poll finds the image
+        assert cb.image_for_commit(r.repository, COMMIT)["revision"] == COMMIT
+    finally:
+        r.stop()
+
+
+def test_a_manifest_answer_cut_short_is_a_502_the_page_asks_again():
+    """Falsified if a manifest answer the registry cuts short escapes as an internal error (http.client's
+    IncompleteRead is not an OSError) instead of the registry-unreachable 502 the page asks again."""
+    r = OciRegistry(IMAGE_NAME, manifest_fault="truncate").start()
+    try:
+        r.add_manifest(MANIFEST, DOCKER_V2, f"sha-{COMMIT}")
+        r.add_blob(CONFIG)
+        with pytest.raises(ComposeDispatchError) as e:
+            cb.image_for_commit(r.repository, COMMIT)
+        assert (e.value.status, e.value.body["reason"]) == (502, "registry-unreachable")
+        r.manifest_fault = None
+        assert cb.image_for_commit(r.repository, COMMIT)["revision"] == COMMIT
+    finally:
+        r.stop()
 
 
 def test_no_image_yet_is_none_and_the_status_sees_it_at_the_next_poll(registry):

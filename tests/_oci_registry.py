@@ -4,7 +4,11 @@ It serves what it is given (``add_tag``, ``add_blob``: real bytes from ``tests/_
 answers like ghcr.io: an unauthenticated ``GET /v2/<name>/manifests/<ref>`` gets ``401`` with
 ``WWW-Authenticate: Bearer realm=<this registry>/token,service=…,scope=repository:<name>:pull``, and the token
 endpoint hands a bearer token out, anonymously for a public repository or only to ``basic`` credentials for a
-private one (``private=True``); ``redirect_token_to`` makes the token endpoint answer 302 to that URL instead. A
+private one (``private=True``); ``redirect_token_to`` makes the token endpoint answer 302 to that URL instead.
+``token_fault`` makes the token endpoint fail: ``"drop"`` closes the connection unanswered, ``"truncate"`` cuts its
+answer short, a number answers that status with a body that is not JSON. ``manifest_fault="truncate"`` cuts short an
+answer that would hand a manifest out; ``"drop"`` closes every manifest request unanswered, the first anonymous one
+too. A
 manifest is answered with its ``Docker-Content-Digest`` (the sha256 of its bytes) and its own media type. ``calls``
 records each request path and its Authorization header.
 """
@@ -26,11 +30,14 @@ def digest_of(data: bytes) -> str:
 
 class OciRegistry:
     def __init__(self, name: str, *, private: bool = False, basic: str | None = None,
-                 redirect_token_to: str | None = None) -> None:
+                 redirect_token_to: str | None = None, token_fault: str | int | None = None,
+                 manifest_fault: str | None = None) -> None:
         self.name = name
         self.private = private
         self.basic = basic
         self.redirect_token_to = redirect_token_to
+        self.token_fault = token_fault
+        self.manifest_fault = manifest_fault
         self.manifests: dict[str, tuple[bytes, str]] = {}  # tag or digest -> (bytes, media type)
         self.blobs: dict[str, bytes] = {}
         self.calls: list[tuple[str, str | None]] = []
@@ -58,6 +65,8 @@ class OciRegistry:
     # -- serving ---------------------------------------------------------------------------------------------------
     def _answer(self, path: str, query: dict, auth: str | None) -> tuple[int, dict, bytes]:
         if path == "/token":
+            if isinstance(self.token_fault, int):
+                return self.token_fault, {}, b"token service down"
             if self.redirect_token_to:
                 return 302, {"Location": self.redirect_token_to}, b""
             if self.private and auth != "Basic " + base64.b64encode((self.basic or "").encode()).decode():
@@ -89,13 +98,21 @@ class OciRegistry:
                 parts = urlsplit(self.path)
                 auth = self.headers.get("Authorization")
                 registry.calls.append((parts.path, auth))
+                fault = (registry.token_fault if parts.path == "/token"
+                         else registry.manifest_fault if "/manifests/" in parts.path else None)
+                if fault == "drop":
+                    self.close_connection = True   # no status line: as ghcr.io's token service did on 2026-12-02
+                    return
                 status, headers, body = registry._answer(parts.path, parse_qs(parts.query), auth)
+                cut = fault == "truncate" and status == 200
                 self.send_response(status)
                 for k, v in headers.items():
                     self.send_header(k, v)
-                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Content-Length", str(len(body) + 100 if cut else len(body)))
                 self.end_headers()
-                self.wfile.write(body)
+                self.wfile.write(body[: len(body) // 2] if cut else body)
+                if cut:
+                    self.close_connection = True   # the client reads fewer bytes than Content-Length promised
 
             def log_message(self, *a: Any) -> None:
                 pass

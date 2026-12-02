@@ -38,6 +38,7 @@ collect the GitHub token.
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import re
 import subprocess
@@ -424,9 +425,11 @@ def _registry_basic(repository: str) -> str | None:
 
 
 def _challenge_token(challenge: str, basic: str | None) -> str | None:
-    """A registry token for a ``WWW-Authenticate: Bearer realm=…,service=…,scope=…`` challenge. The realm must be
-    https (http only on this machine); ``basic`` (``user:token``) is sent only to a realm on
-    :data:`CREDENTIAL_REGISTRIES`, and never follows a redirect."""
+    """A registry token for a ``WWW-Authenticate: Bearer realm=…,service=…,scope=…`` challenge, or None when the
+    realm refuses one (a 401 or 403, as :func:`_refused` reads them). The realm must be https (http only on this
+    machine); ``basic`` (``user:token``) is sent only to a realm on :data:`CREDENTIAL_REGISTRIES`, and never follows a
+    redirect. Any other answer (a realm that cannot be reached, cuts its answer short, limits the rate, fails, or
+    answers with no token) is a 502 the page asks again, never a refusal: a refusal stops the page polling."""
     params = dict(re.findall(r'(\w+)="([^"]*)"', challenge))
     realm = params.pop("realm", None)
     if not challenge.lower().startswith("bearer") or not realm:
@@ -441,9 +444,21 @@ def _challenge_token(challenge: str, basic: str | None) -> str | None:
     try:
         with urllib.request.urlopen(req, timeout=REGISTRY_TIMEOUT) as resp:
             body = json.loads(resp.read().decode())
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
-        return None
-    return body.get("token") or body.get("access_token")
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            return None
+        raise ComposeDispatchError({"error": f"the image registry's token service failed ({realm}: HTTP {e.code})",
+                                    "reason": "registry-error"}, 502) from e
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as e:
+        raise ComposeDispatchError({"error": f"the image registry's token service could not be reached ({realm}): {e}",
+                                    "reason": "registry-unreachable"}, 502) from e
+    except ValueError:
+        body = None
+    token = (body.get("token") or body.get("access_token")) if isinstance(body, dict) else None
+    if not isinstance(token, str) or not token:
+        raise ComposeDispatchError({"error": f"the image registry's token service answered no token ({realm})",
+                                    "reason": "registry-error"}, 502)
+    return token
 
 
 def _registry_get(url: str, *, accept: str, basic: str | None) -> tuple[int, dict, bytes]:
@@ -459,7 +474,7 @@ def _registry_get(url: str, *, accept: str, basic: str | None) -> tuple[int, dic
                 return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read()
         except urllib.error.HTTPError as e:
             return e.code, {k.lower(): v for k, v in (e.headers or {}).items()}, b""
-        except (urllib.error.URLError, TimeoutError, OSError) as e:
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as e:
             raise ComposeDispatchError({"error": f"the image registry could not be reached ({url}): {e}",
                                         "reason": "registry-unreachable"}, 502) from e
 
