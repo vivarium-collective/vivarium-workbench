@@ -223,7 +223,7 @@ def composite_test_run(ws_root: Path, body: dict) -> tuple[dict, int]:
         # deployment (``remote_run.run_remote`` -> the selected backend's ``runs.run_composite``).
         "target": plan.target,
         # A build reference the backend's ``dispatch_composite`` returned (``Detached.build_ref``),
-        # carried unread to ``runs.run_composite``. None on every other path.
+        # carried to ``runs.run_composite``. None where the backend names none.
         "build_ref": build_ref,
     }), encoding="utf-8")
 

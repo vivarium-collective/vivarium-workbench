@@ -6,6 +6,7 @@
 // discrete quick-run. Shares run semantics with SetupRunPanel via useCompositeRun.
 import { useEffect, useRef, useState } from 'react';
 import { useCompositeRun, phaseLabel } from '../hooks/useCompositeRun';
+import { onExploreRun, postRunRefused } from '../api';
 import { TopoTransport } from './TopoTransport';
 import { SavePointsMenu } from './SavePointsMenu';
 import { exportSeries, type SeriesPanel } from '../snapshotSeries';
@@ -98,6 +99,15 @@ export function ExploreRunBar(props: ExploreRunBarProps) {
     buildOverrides: () => props.overrides,
     buildEnvironment: () => settingsOrThrow(settingsRef.current),
   });
+
+  // The embedding card's "▶ Run remotely" (explore:run) starts a run as this bar's ▶ Run does, when it could.
+  const runRef = useRef(run);
+  runRef.current = run;
+  useEffect(() => onExploreRun(() => {
+    const r = runRef.current;
+    if (r.canRun && !r.isRunning) r.handleRun();
+    else postRunRefused(r.isRunning ? 'running' : 'cannot-run');
+  }), []);
 
   const hasTransport = !!props.transport;
   const isSteps = run.stepMode === 'steps';

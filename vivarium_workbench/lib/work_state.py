@@ -18,6 +18,11 @@ _STATE_FILENAME = "state.json"
 _PROTECTED_BRANCHES = frozenset({"main", "master", "develop", "trunk", "HEAD"})
 
 
+def is_protected_branch(branch: str) -> bool:
+    """A branch the dashboard never commits to as a workstream (main, master, develop, trunk, a detached HEAD)."""
+    return branch in _PROTECTED_BRANCHES
+
+
 def _state_path() -> Path:
     return WorkspacePaths.load(workspace_root()).pbg / _STATE_FILENAME
 

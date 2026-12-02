@@ -1,0 +1,19 @@
+[
+ {
+  "name": "viva-biogears",
+  "kind": "prebuilt",
+  "simulator": "viva-biogears",
+  "image": "ghcr.io/vivarium-collective/viva-biogears-compose@sha256:c1e88cda89a5e22bc1c790849a3c079bbe17e729382b8e0a8497409fa5397bdd",
+  "manifest_image": "ghcr.io/vivarium-collective/viva-biogears-compose@sha256:c1e88cda89a5e22bc1c790849a3c079bbe17e729382b8e0a8497409fa5397bdd",
+  "stale": false,
+  "process_bigraph": "1.11.1",
+  "components": 16,
+  "errors": 0,
+  "entries": [
+   {
+    "id": "viva-biogears",
+    "level": "tested"
+   }
+  ]
+ }
+]

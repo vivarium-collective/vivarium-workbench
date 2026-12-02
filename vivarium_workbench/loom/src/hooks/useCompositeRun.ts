@@ -247,16 +247,23 @@ export function useCompositeRun(args: UseCompositeRunArgs) {
 
   // Core run launcher. `seedState` (save-point fork) starts the run FROM a
   // captured frame's state instead of the generator's initial state.
+  // A start in flight (set synchronously, before the first await): a second click or `explore:run` message while
+  // the first start is still being sent would otherwise launch a second run (`isRunning` turns true only once the
+  // start answers).
+  const startingRef = useRef(false);
   const runWith = useCallback(async (seedState?: Record<string, unknown>) => {
     if (!args.compositeId) {
       setStartError('No composite id — pop-out windows need ?id=<dotted-ref> in the URL.');
       return;
     }
+    if (startingRef.current) return;
     setStartError(null);
     setStartWarning(null);
     // Settings that cannot be read (a line that is not NAME=value) throw here, before the
     // previous run's trajectory and figure are cleared: the run does not start, and it never
-    // runs without settings the person gave.
+    // runs without settings the person gave. This comes before the start is marked in flight:
+    // nothing is sent, so nothing is left to clear, and the next click (with the settings fixed)
+    // must start a run.
     let environment: Record<string, string>;
     try {
       environment = buildEnvironmentRef.current?.() ?? {};
@@ -264,6 +271,7 @@ export function useCompositeRun(args: UseCompositeRunArgs) {
       setStartError(String(e instanceof Error ? e.message : e));
       return;
     }
+    startingRef.current = true;
     setStatus(null);
     setStopping(false);
     onTrajectoryRef.current?.([]);
@@ -289,6 +297,8 @@ export function useCompositeRun(args: UseCompositeRunArgs) {
       beginPolling(res.run_id);
     } catch (e: unknown) {
       setStartError(String(e instanceof Error ? e.message : e));
+    } finally {
+      startingRef.current = false;
     }
   }, [args.compositeId, args.emitSet, isWorkflow, steps, beginPolling]);
 

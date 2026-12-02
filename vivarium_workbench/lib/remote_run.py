@@ -211,14 +211,17 @@ def run_remote(
     path) goes to the backend that answers unrouted requests (:func:`backends.unrouted`). With neither, a
     ``RuntimeError``. A run that stopped but kept results raises :class:`RemoteRunStopped` with them.
     ``analysis_options`` and ``build_ref`` are carried to the backend (``RunFacet.run_composite``); the core reads only
-    ``build_ref["compose"]`` (a run's settings), to refuse it for a backend that would drop them."""
+    ``build_ref["compose"]["settings"]`` (a run's settings), to refuse it for a backend that would drop them."""
     from vivarium_workbench.lib import backends
 
     ws_root = Path(ws_root).resolve()
     if dest is None:
         dest = ws_root / ".pbg" / "remote-results"
     chosen = backends.select(ws_root)
-    if (build_ref or {}).get("compose") and chosen is not backends.COMPOSE:
+    compose_part = build_ref.get("compose") if isinstance(build_ref, dict) else None
+    # Only the settings: the rest of ``compose`` (the version and commit the launch confirmed) is the compose-api
+    # backend's own, which another backend never reads.
+    if isinstance(compose_part, dict) and compose_part.get("settings") and chosen is not backends.COMPOSE:
         # The launch checked the card's settings for a compose-api run (lib.run_environment), but this process picked
         # another backend (its probe is shorter than the launch's, so the two can differ): that backend would run
         # without them. Refused, never run without settings the person gave.

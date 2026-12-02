@@ -40,7 +40,7 @@ import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
 from threading import Lock
-from typing import Literal
+from typing import Any, Literal
 
 log = logging.getLogger(__name__)
 
@@ -300,6 +300,28 @@ def _http_post(url: str, data: dict, *, headers: dict | None = None) -> tuple[in
         except Exception:
             payload = {"error": "http_error", "status": e.code}
         return e.code, payload
+
+
+def api_request(method: str, path: str, *, token: str, payload: dict | None = None,
+                timeout: float = 15.0) -> tuple[int, Any]:
+    """One GitHub REST call (``path`` under ``https://api.github.com``) with ``token``: ``(status, json)``. A JSON body
+    for ``payload``; an empty answer (204) is ``{}``, and an error's body is GitHub's own JSON (``message``) when it
+    has one. Mask anything derived from the answer with :func:`mask_token` before showing it."""
+    data = None if payload is None else json.dumps(payload).encode()
+    hdrs = {"Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}",
+            "X-GitHub-Api-Version": "2022-11-28"}
+    if data is not None:
+        hdrs["Content-Type"] = "application/json"
+    req = urllib.request.Request(f"https://api.github.com{path}", data=data, headers=hdrs, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read()
+            return resp.status, (json.loads(raw.decode()) if raw.strip() else {})
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read().decode())
+        except Exception:
+            return e.code, {"message": f"HTTP {e.code}"}
 
 
 def _http_get(url: str, *, token: str | None = None) -> tuple[int, dict]:

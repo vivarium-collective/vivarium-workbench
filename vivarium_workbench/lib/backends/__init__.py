@@ -55,7 +55,7 @@ class RunFacet(Protocol):
         PTools files). Raises ``RuntimeError`` naming why, ``TimeoutError`` past ``poll_timeout`` (the run may still
         be going). ``analysis_options`` (declared analyses, for a backend that runs them server-side) and
         ``build_ref`` (a build the backend's own builds named, or compose-api's ``compose`` settings) are carried by the
-        core, which reads only ``compose`` (to refuse it for another backend); a backend that has no use for them
+        core, which reads only ``compose["settings"]`` (to refuse them for another backend); a backend that has no use for them
         ignores them."""
         ...
 
