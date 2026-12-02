@@ -79,6 +79,9 @@ EXCLUDED_PATHS = frozenset({
     "/api/expert-doc",
     # Publishes a run under the user's compose-api identity (makes it readable by anyone) — same rule: never.
     "/api/remote-run-visibility",
+    # Commits + `git push`es, starts the workspace's CI, and registers an environment version on compose-api under the
+    # user's identity — the user's own actions, same rule: never.
+    "/api/compose-build/start", "/api/compose-build/register",
 })
 
 MAX_RESPONSE_CHARS = 20_000

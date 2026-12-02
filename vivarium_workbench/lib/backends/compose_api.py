@@ -48,15 +48,17 @@ class ComposeApiRuns:
                       analysis_options: "dict | None", build_ref: "dict | None",
                       poll_interval: float, poll_timeout: float) -> Path:
         """The composite runs in the environment compose-api's registry lists for the workspace, recording
-        ``emit_paths`` (when given) under its own emitter; its results zip lands in ``dest``. ``build_ref`` names an
-        SMS build, which compose-api has no use for."""
+        ``emit_paths`` (when given) under its own emitter; its results zip lands in ``dest``. ``build_ref`` is what the
+        launch decided (:meth:`dispatch_composite`): its ``compose`` part pins the environment version and the commit
+        it was confirmed for, so the run sends exactly that version, or fails saying why, never another."""
         if analysis_options:
             # compose-api runs the document only; there is no server-side analysis step to hand these to.
             print(f"note: compose-api does not run declared analyses; not run: {', '.join(sorted(analysis_options))}",
                   flush=True)
         return remote_run_compose.run_composite(
             ws_root, composite_id, dest=Path(dest), n_steps=n_steps, overrides=overrides, emit_paths=emit_paths,
-            poll_interval=poll_interval, poll_timeout=poll_timeout)
+            poll_interval=poll_interval, poll_timeout=poll_timeout,
+            pinned=(build_ref or {}).get("compose") if isinstance(build_ref, dict) else None)
 
     def dispatch_preflight(self, ws_root: Path) -> dict:
         """Ready exactly when an environment compose-api's registry lists runs this workspace (nothing is shipped
@@ -71,20 +73,23 @@ class ComposeApiRuns:
         the readiness check refuses (:func:`remote_run_compose.check_environment`, with a short timeout since it runs
         inside the launch request): a named environment compose-api does not list (409 ``unknown-environment``), or
         a compose-api that cannot be asked (``_backend_error``'s answer: 502, or 401/403 for the token). Nothing is
-        written and nothing is spawned for a refused launch."""
+        written and nothing is spawned for a refused launch. The environment version the check found for HEAD (None:
+        the default) and HEAD itself ride to the detached runner in ``Detached.build_ref`` (``compose``), so the run
+        sends the version the card showed instead of working it out again in another process."""
         from compose_api_client.ext import CliError
 
         from vivarium_workbench.lib.backends.provider import Detached
 
         try:
             remote_run_compose.checked_steps(steps)
-            remote_run_compose.check_environment(ws_root, timeout=remote_run_compose.CHECK_TIMEOUT)
+            env = remote_run_compose.check_environment(ws_root, timeout=remote_run_compose.CHECK_TIMEOUT)
         except remote_run_compose.ComposeDispatchError as e:
             return {**e.body, "run_target": "deployment"}, e.status
         except CliError as e:
             out, status = remote_run_compose._backend_error(e)
             return {**out, "run_target": "deployment"}, status
-        return Detached()
+        return Detached(build_ref={"compose": {"environment_version": env.get("version"),
+                                               "commit": remote_run_compose._head(Path(ws_root)) or None}})
 
 
 #: How long the identity request may wait for an answer: a probe's (``SmsApiClient.for_("probe")`` waits 3 s). The

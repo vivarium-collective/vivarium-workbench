@@ -339,7 +339,9 @@ def test_compose_runs_detached_with_no_preflight(card):
     resp, status = card.run({"run_target": "deployment", "build": BUILD})
     assert status == 202
     req = card.request(resp)
-    assert (req["target"], req["build_ref"]) == ("deployment", None)
+    # The launch's readiness check pins what the runner sends (Commit and build, docs/backend-compose-api.md):
+    # the version found for HEAD (None here: the default) and HEAD (none: not a git checkout), never worked out again.
+    assert (req["target"], req["build_ref"]) == ("deployment", {"compose": {"environment_version": None, "commit": None}})
     assert card.seen["preflight"] == 0 and card.seen["run_simulation"] == []
     from vivarium_workbench.lib import remote_run_compose
     assert card.seen["compose_sessions"] == [{"timeout": remote_run_compose.CHECK_TIMEOUT}]

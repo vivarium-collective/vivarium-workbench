@@ -3041,6 +3041,8 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
             border-radius:8px;background:var(--panel,#fff);color:var(--text,#1a1a1a);border:1px solid var(--border,#d0d0d4);
             box-shadow:0 6px 24px rgba(0,0,0,0.16);white-space:pre-wrap;font-size:0.85em"></div>
 <script src="assets/compose-signin.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* compose-api sign-in unavailable */"></script>
+{#- "Commit and build" on each composite card (static/compose-build.js; docs/backend-compose-api.md). -#}
+<script src="assets/compose-build.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* commit and build unavailable */"></script>
 <!-- chat-core.js already loaded above (shared by panel-dock.js + process-code.js). -->
 <script src="assets/ai-models.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* chat unavailable */"></script>
 <script src="assets/chat.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* chat unavailable */"></script>

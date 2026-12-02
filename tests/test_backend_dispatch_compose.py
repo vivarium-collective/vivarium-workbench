@@ -988,7 +988,8 @@ def test_a_repository_no_entry_has_resolves_to_an_inferred_environment(ws, stub,
     _name(backend_env, stub.url, environment=None)
     with rc._session() as session:
         env = rc.resolve_environment(session, ws)
-    assert env == {"name": None, "simulator": None, "image": None, "entry": None, "module_roots": [], "stale": False}
+    assert env == {"name": None, "simulator": None, "image": None, "entry": None, "module_roots": [], "stale": False,
+                   "version": None}
 
 
 def test_a_workspace_with_no_git_origin_is_inferred_too(ws, stub, backend_env):
@@ -2673,3 +2674,442 @@ def test_stop_cancels_on_compose_api_even_when_the_runner_is_gone(ws, stub, back
     assert code == 200 and body["outcome"] == "dead", body
     assert len(stub.calls_to("cancel-simulation")) == 1 and signals == []
     assert _card_status(ws) == "cancelled"
+
+
+# --- building a commit (lib/compose_build; docs/backend-compose-api.md, "Building a commit") ----------------------------
+#
+# A run names the version built from HEAD's commit (``environment_version``) and checks the document against that
+# version's own classes. The registry is a local one (``tests/_oci_registry.py``) serving viva-biogears' real image
+# manifest and config (tests/_fixtures/compose_build/), the config's revision label set to the test checkout's HEAD:
+# the shape is ghcr.io's, the commit is this checkout's. compose-api is the stub generated from its contract; GitHub is
+# ``github_auth.api_request`` answered from viva-biogears' real Actions answers.
+
+BUILD_FIX = HERE / "_fixtures" / "compose_build"
+BUILD_COMMIT = "fe771848f25b54fd154f6569ebed5036b9b7b3e7"
+BUILD_OPERATIONS = {"list-environment-versions", "get-environment-version", "create-environment-version",
+                    "get-current-principal"}
+PILOT_REPO = "vivarium-collective/viva-pde-particle"
+
+
+def test_every_operation_building_a_commit_uses_is_in_the_contract():
+    ops = {o["operationId"]: o for item in json.loads(SPEC_PATH.read_text())["paths"].values() for o in item.values()}
+    assert BUILD_OPERATIONS <= set(ops), sorted(BUILD_OPERATIONS - set(ops))
+    assert "environment_version" in {p["name"] for p in ops["run-simulation"]["parameters"]}
+
+
+def _image_for(head: str) -> tuple[bytes, bytes]:
+    """The real viva-biogears manifest and config, the config's revision label set to ``head`` (and the manifest
+    pointing at that config): an image built from this checkout's commit, in ghcr.io's exact shape."""
+    from _oci_registry import digest_of
+
+    config = json.loads((BUILD_FIX / f"ghcr_config_{BUILD_COMMIT}.json").read_bytes())
+    config["config"]["Labels"]["org.opencontainers.image.revision"] = head
+    config_bytes = json.dumps(config).encode()
+    manifest = json.loads((BUILD_FIX / f"ghcr_manifest_sha-{BUILD_COMMIT}.json").read_bytes())
+    manifest["config"].update(digest=digest_of(config_bytes), size=len(config_bytes))
+    return json.dumps(manifest).encode(), config_bytes
+
+
+def _version(number: int, image: str, note: "str | None", state: str = "ready") -> dict:
+    return {"database_id": 40 + number, "environment_id": 7, "environment": PILOT, "number": number, "state": state,
+            "simulator_id": 300 + number, "image": image, "note": note}
+
+
+def _classes_manifest(ws) -> dict:
+    """An interface manifest listing the workspace's classes, as compose-api's describe script would for its image."""
+    from vivarium_workbench.lib.pbg_export import export_composite_pbg
+
+    exported = json.loads(export_composite_pbg(ws, COMPOSITE, ws / ".pbg" / "probe-v3.pbg").read_text())
+    manifest = copy.deepcopy(_json("viva-pde-particle.manifest.json"))
+    template = manifest["components"][0]
+    manifest["components"] = [{**template, "address": a} for a in sorted(set(rc._addresses(exported)))
+                              if not a.startswith("local:!process_bigraph.")]
+    return manifest
+
+
+def _workflow(ws) -> None:
+    (ws / ".github" / "workflows").mkdir(parents=True, exist_ok=True)
+    (ws / ".github" / "workflows" / "compose-image.yml").write_text("name: Compose image\n")
+
+
+@pytest.fixture
+def built_head(ws, stub):
+    """A workspace that can build a commit (its compose-image.yml), whose environment's images live in a local
+    registry; HEAD has an image there labelled with HEAD, which compose-api lists as version 3 (ready, its classes read
+    back, they include the workspace's). The default version's manifest lacks the workspace's classes. Yields
+    ``(registry, head, image_ref)``."""
+    from vivarium_workbench.lib import compose_build
+
+    from _oci_registry import OciRegistry
+
+    for cache in (compose_build._IMAGES, compose_build._MISSES):
+        cache.clear()
+    _with_origin(ws, PILOT_REMOTE)
+    _workflow(ws)
+    _commit(ws)
+    head = subprocess.run(["git", "-C", str(ws), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    registry = OciRegistry("vivarium-collective/viva-pde-particle-compose").start()
+    manifest, config = _image_for(head)
+    digest = registry.add_manifest(manifest, "application/vnd.docker.distribution.manifest.v2+json", f"sha-{head}")
+    registry.add_blob(config)
+    ref = f"{registry.repository}@{digest}"
+    environments = _json("environments.json")
+    for e in environments:
+        if e["name"] == PILOT:
+            e["image"] = e["manifest_image"] = f"{registry.repository}@sha256:{'7' * 64}"  # the default's image
+    stub.respond("GET", "/registry/environments", 200, environments)
+    entries = _json("entries.json")
+    for e in entries:
+        if PILOT in (e.get("bundles") or []):
+            e["module_roots"] = ["pbg_ws_increase_demo"]
+    stub.respond("GET", "/registry/entries", 200, entries)
+    stub.respond("GET", "/registry/environments/{name}/manifest", 200, _json("viva-pde-particle.manifest.json"))
+    stub.respond("GET", "/registry/environments/{name}/versions", 200, {
+        "environment": PILOT, "kind": "prebuilt", "default": 2,
+        "versions": [_version(3, ref, f"vivarium-workbench: {PILOT_REPO}@{head}"),
+                     _version(2, f"{registry.repository}@sha256:{'7' * 64}", "the default")]})
+    stub.respond("GET", "/registry/environments/{name}/versions/{number}", 200,
+                 {**_version(3, ref, None), "interfaces": _classes_manifest(ws)})
+    yield registry, head, ref
+    registry.stop()
+    for cache in (compose_build._IMAGES, compose_build._MISSES):
+        cache.clear()
+
+
+def test_a_run_names_the_version_built_from_head_and_checks_that_versions_own_classes(ws, stub, backend_env,
+                                                                                      dashboard_client, built_head):
+    """Falsified if the run goes to the environment's default instead of HEAD's version, or if the document is
+    checked against the default's classes (which lack the workspace's here, so that check would refuse the run)."""
+    _name(backend_env, stub.url)
+    res = dashboard_client(ws).post("/api/study-run-baseline", json={"study": "demo", "overrides": {}})
+    assert res.status_code == 202, res.text
+    assert res.json()["environment_version"] == 3 and "warning" not in res.json()
+    (call,) = stub.calls_to("run-simulation")
+    assert call.status == 200 and call.query["environment"] == [PILOT] and call.query["environment_version"] == ["3"]
+    assert {c.path for c in stub.calls_to("get-environment-version")} == {f"/registry/environments/{PILOT}/versions/3"}
+    assert stub.calls_to("get-environment-manifest") == []
+
+
+def test_a_version_whose_image_names_another_commit_is_never_used(ws, stub, backend_env, dashboard_client,
+                                                                   built_head):
+    """Falsified if a version is trusted on its note: its image's label must be HEAD, or the default runs (and is
+    checked against the default's classes, which refuse this workspace's here: the run is never sent)."""
+    registry, head, ref = built_head
+    manifest, config = _image_for("f" * 40)
+    registry.add_manifest(manifest, "application/vnd.docker.distribution.manifest.v2+json", f"sha-{head}")
+    registry.add_blob(config)
+    _name(backend_env, stub.url)
+    res = dashboard_client(ws).post("/api/study-run-baseline", json={"study": "demo", "overrides": {}})
+    assert res.status_code == 409 and res.json()["reason"] == "not-in-environment", res.text
+    assert stub.calls_to("run-simulation") == [] and stub.calls_to("get-environment-version") == []
+
+
+@pytest.mark.parametrize("state, read_back", [("building", True), ("ready", False)],
+                         ids=["still-building", "ready-but-not-read-back"])
+def test_a_version_still_being_made_is_not_named_and_the_default_runs(ws, stub, backend_env, dashboard_client,
+                                                                     built_head, state, read_back):
+    """Regression (review): a version still building, or ready a moment before compose-api read its classes back,
+    was named, so every remote run of the workspace was refused (409 no-manifest) for the whole build. The default
+    runs instead until the version is ready with its classes."""
+    registry, head, ref = built_head
+    stub.respond("GET", "/registry/environments/{name}/versions", 200, {
+        "environment": PILOT, "kind": "prebuilt", "default": 2,
+        "versions": [_version(3, ref, f"vivarium-workbench: {PILOT_REPO}@{head}", state=state)]})
+    stub.respond("GET", "/registry/environments/{name}/versions/{number}", 200,
+                 {**_version(3, ref, None, state=state), **({"interfaces": _classes_manifest(ws)} if read_back else {})})
+    stub.respond("GET", "/registry/environments/{name}/manifest", 200, _classes_manifest(ws))  # the default runs it
+    _name(backend_env, stub.url)
+    res = dashboard_client(ws).post("/api/study-run-baseline", json={"study": "demo", "overrides": {}})
+    assert res.status_code == 202, res.text
+    assert res.json()["environment_version"] is None
+    (call,) = stub.calls_to("run-simulation")
+    assert "environment_version" not in call.query and call.query["environment"] == [PILOT]
+
+
+def test_the_card_run_sends_the_version_its_launch_confirmed_or_fails_never_another(ws, stub, backend_env, built_head):
+    """Falsified if the detached runner works the version out again (a new process, an empty cache, maybe no GitHub
+    session) and quietly sends the default when the card's Run remotely named @3; or sends a version for a
+    commit the checkout has moved away from."""
+    from vivarium_workbench.lib.backends import COMPOSE
+    from vivarium_workbench.lib.backends.provider import Detached
+
+    registry, head, ref = built_head
+    _name(backend_env, stub.url)
+    out = COMPOSE.runs.dispatch_composite(ws, {}, spec_id=COMPOSITE, overrides={}, emit_paths=[], steps=1.0)
+    assert out == Detached(build_ref={"compose": {"environment_version": 3, "commit": head}})
+
+    registry.manifests.clear()   # the runner's own lookup would now find no image: the pin must not care
+    with rc._session() as session:
+        rc._dispatch(session, ws, COMPOSITE, {}, 1.0, [], tags=["workbench"], description="pinned",
+                     pinned=out.build_ref["compose"])
+    (call,) = stub.calls_to("run-simulation")
+    assert call.query["environment_version"] == ["3"]
+
+    with rc._session() as session, pytest.raises(rc.ComposeDispatchError) as moved:
+        rc._dispatch(session, ws, COMPOSITE, {}, 1.0, [], tags=["workbench"], description="pinned",
+                     pinned={"environment_version": 3, "commit": "f" * 40})
+    assert (moved.value.status, moved.value.body["reason"]) == (409, "checkout-moved")
+    assert len(stub.calls_to("run-simulation")) == 1
+
+
+def test_the_preflight_names_heads_version_or_offers_the_build_and_asks_nothing_without_the_workflow(
+        ws, stub, backend_env, inproc_client, built_head):
+    """Falsified if the badge does not say a run uses HEAD's version; with none, does not say the default runs (naming
+    HEAD) and that the build can make one; or if a workspace that cannot build a commit (no image workflow) makes
+    compose-api list its versions on every readiness check."""
+    registry, head, ref = built_head
+    _name(backend_env, stub.url)
+    pf = inproc_client(ws).get("/api/remote-dispatch-preflight").json()
+    assert (pf["ok"], pf["environment_version"], pf["head"]) == (True, 3, head)
+    assert pf["build"]["available"] is True and pf["build"]["dirty"] is True and "warnings" not in pf
+
+    stub.respond("GET", "/registry/environments/{name}/versions", 200,
+                 {"environment": PILOT, "kind": "prebuilt", "default": 2, "versions": []})
+    pf = inproc_client(ws).get("/api/remote-dispatch-preflight").json()
+    assert pf["environment_version"] is None and pf["build"]["available"] is True
+    assert pf["warnings"] == [f"runs {PILOT}'s default version, not this checkout's commit {head[:7]}: "
+                              "'Commit and build' makes a version from it"]
+
+    (ws / ".github" / "workflows" / "compose-image.yml").unlink()
+    before = len(stub.calls_to("list-environment-versions"))
+    pf = inproc_client(ws).get("/api/remote-dispatch-preflight").json()
+    assert pf["build"] == {"available": False, "reason": "no-image-workflow"} and "warnings" not in pf
+    assert len(stub.calls_to("list-environment-versions")) == before
+
+
+def test_register_makes_a_non_default_version_of_heads_image_and_a_non_admin_is_told_who_can(
+        ws, stub, backend_env, inproc_client, built_head):
+    """Falsified if the version is made from anything but the commit's image by digest, without the note that names
+    the commit, or if a 403 reads as a failure instead of naming the administrator's command for that image."""
+    registry, head, ref = built_head
+    _name(backend_env, stub.url)
+    stub.respond("POST", "/registry/environments/{name}/versions", 201, _version(4, ref, None, state="building"))
+    res = inproc_client(ws).post("/api/compose-build/register", json={"commit": head})
+    assert res.status_code == 201, res.text
+    assert res.json() == {"environment": PILOT, "number": 4, "state": "building", "image": ref}
+    (call,) = stub.calls_to("create-environment-version")
+    assert call.status == 201 and call.path == f"/registry/environments/{PILOT}/versions"
+    assert call.body == {"image": ref, "note": f"vivarium-workbench: {PILOT_REPO}@{head}"}
+
+    stub.respond_error("POST", "/registry/environments/{name}/versions", 403, {"detail": "environment admins only"})
+    res = inproc_client(ws).post("/api/compose-build/register", json={"commit": head})
+    assert res.status_code == 403 and res.json()["reason"] == "needs-admin"
+    assert f"compose-api environments create {PILOT} --image {ref}" in res.json()["error"]
+    assert "takes no user versions" in res.json()["error"]
+
+    other = "e" * 40
+    res = inproc_client(ws).post("/api/compose-build/register", json={"commit": other})
+    assert (res.status_code, res.json()["reason"]) == (409, "no-image")
+    assert inproc_client(ws).post("/api/compose-build/register", json={"commit": "HEAD"}).status_code == 400
+
+
+# compose-api's answers to a user version it refuses (compose_api/api/routers/registry.py, _create_user_version, in
+# biosimulations/compose-api#611): the provenance it could not prove, an image that is another user's version, and too
+# many of the caller's versions building.
+@pytest.mark.parametrize("status, detail, reason, words", [
+    (422, "ghcr.io/vivarium-collective/viva-pde-particle@sha256:ab is not proven to be "
+          "vivarium-collective/viva-pde-particle's: no build provenance attestation for that digest",
+     "refused", "is not proven to be vivarium-collective/viva-pde-particle's: no build provenance attestation"),
+    (409, "this image is another user's version already: an environment administrator can make it the default",
+     "refused", "this image is another user's version already"),
+    (429, "2 of your versions are building (at most 2): ask again once one of them is ready or failed",
+     "too-many-building", "register again once one of them is ready or failed"),
+], ids=["provenance-not-proven", "another-users-version", "too-many-building"])
+def test_compose_apis_refusal_of_a_user_version_reaches_the_person_as_compose_api_gave_it(
+        ws, stub, backend_env, inproc_client, built_head, status, detail, reason, words):
+    """Falsified if a refused user version reads as compose-api failing (a 502 "backend error"), so the person retries
+    what cannot work, or if compose-api's own reason (why the image's provenance is not proven, whose version it is) is
+    lost on the way: the client keeps a 409's and a 422's ``detail``, and a 429 has one meaning for this route."""
+    registry, head, ref = built_head
+    _name(backend_env, stub.url)
+    stub.respond_error("POST", "/registry/environments/{name}/versions", status, {"detail": detail})
+    res = inproc_client(ws).post("/api/compose-build/register", json={"commit": head})
+    assert (res.status_code, res.json()["reason"]) == (status, reason), res.text
+    assert words in res.json()["error"] and res.json()["image"] == ref
+
+
+class _GitHub:
+    """``github_auth.api_request`` answered by request path: ``answers`` ``(method, path) -> (status, body)`` exactly,
+    then ``prefixes`` ``(method, path prefix) -> (status, body)`` (for a query naming a commit made in the test)."""
+
+    def __init__(self, answers: dict, prefixes: "dict | None" = None) -> None:
+        self.answers = answers
+        self.prefixes = prefixes or {}
+        self.calls: list[tuple[str, str, "dict | None"]] = []
+
+    def __call__(self, method, path, *, token, payload=None, timeout=15.0):
+        assert token == "ghp_test"
+        self.calls.append((method, path, payload))
+        if (method, path) in self.answers:
+            return self.answers[(method, path)]
+        hit = next((v for (m, p), v in self.prefixes.items() if m == method and path.startswith(p)), None)
+        return hit or (404, {"message": "Not Found"})
+
+
+def _signed_in_to_github(backend_env) -> None:
+    from vivarium_workbench.lib import github_auth
+
+    github_auth._set_cached_session(github_auth.Session(login="tester", token="ghp_test", source="device_flow"))
+
+
+def _runs_for(head: str, *, conclusion: "str | None" = "success") -> dict:
+    """viva-biogears' real runs for PR #27's head, re-pointed at ``head`` in this checkout's repository: the dispatch
+    run of compose-image.yml with ``conclusion``."""
+    runs = json.loads((BUILD_FIX / "actions_runs_fe77184_done.json").read_text())
+    out = [r for r in runs["workflow_runs"] if r["id"] == 46528356607]
+    for r in out:
+        r.update(head_sha=head, conclusion=conclusion, status="completed" if conclusion else "in_progress")
+    return {"total_count": len(out), "workflow_runs": out}
+
+
+@pytest.mark.parametrize("admin, version, phase", [
+    (False, None, "needs-admin"), (True, None, "register"), ("own", None, "register"), (True, 3, "ready")],
+    ids=["no-capability", "administrator", "allowed-user-versions", "ready"])
+def test_the_status_reads_github_the_registry_and_compose_api_into_one_phase(ws, stub, backend_env, inproc_client,
+                                                                            built_head, monkeypatch, admin, version,
+                                                                            phase):
+    """Falsified if the status route does not put the real answers together: a successful image build (GitHub), the
+    commit's image (registry, label checked), whether this caller may register (``GET /auth/me``), and the version
+    (compose-api, ready and read back) — into the phase the card draws."""
+    from vivarium_workbench.lib import github_auth
+
+    registry, head, ref = built_head
+    _signed_in_to_github(backend_env)
+    gh = _GitHub({
+        ("GET", f"/repos/{PILOT_REPO}/actions/runs?head_sha={head}&per_page=50"): (200, _runs_for(head)),
+        ("GET", f"/repos/{PILOT_REPO}/actions/workflows/compose-image.yml/runs?status=success&per_page=1"):
+            (200, json.loads((BUILD_FIX / "actions_workflow_last_success.json").read_text()))})
+    monkeypatch.setattr(github_auth, "api_request", gh)
+    if version is None:
+        stub.respond("GET", "/registry/environments/{name}/versions", 200,
+                     {"environment": PILOT, "kind": "prebuilt", "default": 2, "versions": []})
+    if admin:
+        # A caller allowed user versions (compose-api's user_image_versions on) holds no role, only the capability.
+        own = admin == "own"
+        backend_env.setenv(rc.TOKEN_ENV_VAR, "token-for-test")
+        stub.respond("GET", "/auth/me", 200, {
+            "issuer": "i", "subject": "s", "audience": [], "roles": [] if own else ["admin"], "scopes": [],
+            "permissions": [], "capabilities": ["environments:register-own"] if own else ["environments:admin"]})
+    _name(backend_env, stub.url)
+    try:
+        res = inproc_client(ws).get("/api/compose-build/status")
+    finally:
+        github_auth._set_cached_session(None)
+    assert res.status_code == 200, res.text
+    st = res.json()
+    assert (st["phase"], st["commit"], st["environment"]) == (phase, head, PILOT)
+    assert st["image"]["ref"] == ref and st["image"]["revision"] == head
+    assert st["build"]["id"] == 46528356607 and st["typical_ms"] == 603000
+    assert st["can_register"] is bool(admin)
+    assert st["timed"] == "build"   # the stage the page fills with time, named by the server
+    assert st["environment_version"] == (3 if phase == "ready" else None)
+    assert [x["state"] for x in st["stages"]] == {
+        "ready": ["done"] * 5, "register": ["done", "done", "done", "active", "pending"],
+        "needs-admin": ["done", "done", "done", "failed", "pending"]}[phase]
+
+
+def _origin_rewritten_to(ws: Path, bare: Path) -> None:
+    """git pushes the GitHub origin to a local bare repository (git's own url.<base>.pushInsteadOf, which rewrites
+    push URLs only), so the workspace's origin still names GitHub (its Actions build the image) and nothing leaves
+    this machine."""
+    subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+    subprocess.run(["git", "-C", str(ws), "remote", "set-url", "origin", f"https://github.com/{PILOT_REPO}.git"],
+                   check=True)
+    subprocess.run(["git", "-C", str(ws), "config", f"url.{bare.as_uri()}.pushInsteadOf",
+                    f"https://github.com/{PILOT_REPO}.git"], check=True)
+    for k, v in (("user.name", "t"), ("user.email", "t@example.org"), ("commit.gpgsign", "false"),
+                 ("core.hooksPath", "/dev/null")):
+        subprocess.run(["git", "-C", str(ws), "config", k, v], check=True)
+
+
+def test_start_commits_the_confirmed_changes_pushes_the_workstream_branch_and_dispatches_its_build(
+        ws, stub, backend_env, inproc_client, built_head, monkeypatch, tmp_path):
+    """Falsified if "Commit and build" does not, in one call: commit exactly the confirmed files to the
+    workstream branch, push that commit, and dispatch compose-image.yml on that branch asking GitHub to name the run."""
+    from vivarium_workbench.lib import github_auth
+
+    bare = tmp_path / "origin.git"
+    _origin_rewritten_to(ws, bare)
+    subprocess.run([*GIT_QUIET, "-C", str(ws), "checkout", "-q", "-b", "feature"], check=True)
+    (ws / "studies" / "demo" / "note.md").write_text("a change\n")
+    _signed_in_to_github(backend_env)
+    example = json.loads((BUILD_FIX / "github_dispatch_response_example.json").read_text())
+    dispatch = ("POST", f"/repos/{PILOT_REPO}/actions/workflows/compose-image.yml/dispatches")
+    gh = _GitHub({dispatch: (200, example)},
+                 {("GET", f"/repos/{PILOT_REPO}/actions/workflows/compose-image.yml/runs?head_sha="):
+                  (200, {"workflow_runs": []})})
+    monkeypatch.setattr(github_auth, "api_request", gh)
+    _name(backend_env, stub.url)
+    try:
+        listed = inproc_client(ws).get("/api/compose-build/changes").json()
+        assert listed["workstream"] is True and "studies/demo/note.md" in listed["changed"]
+        res = inproc_client(ws).post("/api/compose-build/start", json={"message": "a change",
+                                                                       "paths": listed["changed"]})
+    finally:
+        github_auth._set_cached_session(None)
+    assert res.status_code == 202, res.text
+    body = res.json()
+    pushed = subprocess.run(["git", "-C", str(bare), "rev-parse", "refs/heads/feature"], capture_output=True,
+                            text=True).stdout.strip()
+    assert body["commit"] == pushed and body["branch"] == "feature" and body["committed"] == listed["changed"]
+    assert (body["run_id"], body["dispatched"]) == (example["workflow_run_id"], True)
+    assert gh.calls[-1] == ("POST", dispatch[1], {"ref": "feature", "return_run_details": True})
+    assert subprocess.run(["git", "-C", str(ws), "status", "--porcelain", "--", "studies"], capture_output=True,
+                          text=True).stdout == ""
+
+
+def test_start_refuses_a_workspace_without_an_image_environment_before_committing(ws, stub, backend_env,
+                                                                                  inproc_client, monkeypatch):
+    """Falsified if "Commit and build" commits and pushes for a workspace compose-api runs in an environment
+    it composes from registry entries (no image of its own), where no build could make it runnable."""
+    from vivarium_workbench.lib import github_auth
+
+    _live_registry(stub)
+    _with_origin(ws, BASIC_REMOTE)
+    _workflow(ws)
+    _commit(ws)
+    subprocess.run([*GIT_QUIET, "-C", str(ws), "checkout", "-q", "-b", "feature"], check=True)
+    _name(backend_env, stub.url, environment=None)
+    _signed_in_to_github(backend_env)
+    monkeypatch.setattr(github_auth, "api_request", _GitHub({}))
+    before = subprocess.run(["git", "-C", str(ws), "rev-parse", "HEAD"], capture_output=True, text=True).stdout
+    try:
+        res = inproc_client(ws).post("/api/compose-build/start", json={"message": "x"})
+    finally:
+        github_auth._set_cached_session(None)
+    assert (res.status_code, res.json()["reason"]) == (409, "no-image-environment")
+    assert subprocess.run(["git", "-C", str(ws), "rev-parse", "HEAD"], capture_output=True, text=True).stdout == before
+
+
+def test_a_landed_run_records_the_commit_its_version_was_built_from(ws, stub, backend_env, dashboard_client):
+    """Falsified if a run in a version "Commit and build" registered lands without that commit (the Runs
+    table's Source column then shows only an inferred HEAD), or if the commit leaks into the params a study run's id
+    is derived from."""
+    commit = "d" * 40
+    stub.respond("GET", "/registry/environments/{name}/versions/{number}", 200,
+                 {**_version(3, "ghcr.io/o/i@sha256:" + "ab" * 32, f"vivarium-workbench: {PILOT_REPO}@{commit}")})
+    res = _land_in_version(ws, stub, backend_env, dashboard_client, number=3)
+    assert res.status_code == 200, res.text
+    compose, code = _landed_provenance(ws, res.json()["run_id"])
+    assert (code["git_sha"], code["remote_url"]) == (commit, f"https://github.com/{PILOT_REPO}")
+    assert commit not in json.dumps(compose)
+
+
+def test_building_refuses_main_first_and_its_status_needs_a_github_sign_in(ws, stub, backend_env, inproc_client):
+    """Falsified if the build commits on main (the integration branch), or if its status is read without GitHub
+    (it reads the workspace's Actions runs)."""
+    from vivarium_workbench.lib import github_auth
+
+    _with_origin(ws, PILOT_REMOTE)
+    subprocess.run([*GIT_QUIET, "-C", str(ws), "checkout", "-q", "-B", "main"], check=True)
+    _commit(ws)
+    (ws / ".github" / "workflows").mkdir(parents=True)
+    (ws / ".github" / "workflows" / "compose-image.yml").write_text("name: Compose image\n")
+    _name(backend_env, stub.url)
+    github_auth._set_cached_session(None)
+    before = subprocess.run(["git", "-C", str(ws), "rev-parse", "HEAD"], capture_output=True, text=True).stdout
+    res = inproc_client(ws).post("/api/compose-build/start", json={"message": "x"})
+    assert (res.status_code, res.json()["reason"]) == (409, "protected-branch")
+    assert subprocess.run(["git", "-C", str(ws), "rev-parse", "HEAD"], capture_output=True, text=True).stdout == before
+    res = inproc_client(ws).get("/api/compose-build/status")
+    assert (res.status_code, res.json()["reason"]) == (401, "github-unauthenticated")

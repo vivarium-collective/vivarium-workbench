@@ -1,0 +1,46 @@
+{
+ "environment": "viva-biogears",
+ "kind": "prebuilt",
+ "default": 2,
+ "default_source": "api",
+ "versions": [
+  {
+   "database_id": 38,
+   "environment_id": 78,
+   "environment": "viva-biogears",
+   "number": 2,
+   "state": "ready",
+   "simulator_id": 321,
+   "image": "ghcr.io/vivarium-collective/viva-biogears-compose@sha256:c1e88cda89a5e22bc1c790849a3c079bbe17e729382b8e0a8497409fa5397bdd",
+   "spec": null,
+   "origin": null,
+   "resolved_at": null,
+   "lock_sha256": null,
+   "runtime_contract": 1,
+   "created_by": "google-oauth2|<redacted>",
+   "created_at": "2026-11-29T13:20:39.286313",
+   "note": "viva-biogears 0.1.1 (1a412b3): runner 0.7.110, entrypoint execs it (#23)",
+   "failure": null,
+   "last_used_at": "2026-11-29T13:22:20.831542"
+  },
+  {
+   "database_id": 36,
+   "environment_id": 78,
+   "environment": "viva-biogears",
+   "number": 1,
+   "state": "ready",
+   "simulator_id": 319,
+   "image": "ghcr.io/vivarium-collective/viva-biogears-compose@sha256:e1ccb4e1be2a99de84565d1a3ee4b0cc3f4f58005c8d739ddb4f71fd50e13f2c",
+   "spec": null,
+   "origin": null,
+   "resolved_at": null,
+   "lock_sha256": null,
+   "runtime_contract": 1,
+   "created_by": "google-oauth2|<redacted>",
+   "created_at": "2026-11-25T16:01:03.296303",
+   "note": "viva-biogears prebuilt image from 05c1ad6 (0.7.105)",
+   "failure": null,
+   "last_used_at": "2026-11-25T17:07:36.449818"
+  }
+ ]
+}
