@@ -556,6 +556,7 @@ def test_the_route_answers_settings_that_are_not_a_mapping_as_every_request_fiel
     assert not (card.ws / ".pbg" / "runs").exists() or not any((card.ws / ".pbg" / "runs").iterdir())
 
 
+@pytest.mark.plugin  # a named backend resolves only through the plugin; without it the run is local (409 as well)
 def test_settings_are_refused_for_a_run_another_backend_answers(card):
     """Falsifies: a run the workspace's named backend or an unrouted deployment answers (neither is compose-api's
     runner, which is the only thing that applies them) goes with settings it drops. Each is refused before anything is
