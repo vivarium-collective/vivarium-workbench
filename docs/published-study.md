@@ -8,8 +8,9 @@ names ("snapshot identity = `(repo, ref)`"), now defined.
 
 **Status.** Implemented: `snapshot.json` and `publish.yaml` (`vivarium_workbench/lib/published_study.py`, called from
 `publish.py`, tests in `tests/test_published_study.py`), and `--make-runs-public`
-(`lib/published_runs.py`, tests in `tests/test_published_runs.py`; below). Not built: the host that serves bundles, the upload
-of a bundle to one, the Re-run button on a published page, and a standalone JSON Schema file (the schemas are
+(`lib/published_runs.py`, tests in `tests/test_published_runs.py`; below), and the Re-run link on a published study page
+(`static/rerun-link.js`, tests in `tests/js/test_rerun_link.js`; below). Not built: the host that serves bundles, the upload
+of a bundle to one, and a standalone JSON Schema file (the schemas are
 `SIDECAR_JSON_SCHEMA` and `SNAPSHOT_JSON_SCHEMA` in `published_study.py`; a non-Python host can read them there). The
 format is written first so those can be built against it.
 
@@ -69,7 +70,7 @@ rerun:                                  # at most 5: the few runs a reader may r
   minutes each, about 107 cluster-hours. The author picks the few that show the method; `rerun` holds at most 5.
 - **Why a document, not a composite.** What a study ran is often built by its own script, not by `conditions.baseline`;
   the author commits the document that was sent. Publish copies it to `studies/<slug>/rerun/<id>.<suffix>` and records its
-  `sha256`, so a reader's page sends exactly the bytes the snapshot names, and re-running needs neither the workbench nor
+  `sha256`, so the page that sends it can check it is the bytes the snapshot names, and re-running needs neither the workbench nor
   the workspace.
 - **Why the environment version.** The default version of an environment moves. A re-run names the version the run used
   so it is the same code. A version written as `3.0` is read as `3`.
@@ -77,7 +78,8 @@ rerun:                                  # at most 5: the few runs a reader may r
   finite number, 0 or more. compose-api bounds it in its deployment settings, and a longer cap needs the long-run role;
   that is checked there, not here.
 - **Tags and limits** mirror compose-api's (`compose_api/simulation/labels.py`: a tag starts with a letter or digit, at
-  most 64 characters from `A-Za-z0-9 _.:/+-`, at most 20 per run) and, as every name here, may not contain a newline. They
+  most 64 characters from `A-Za-z0-9 _.:/+-`, at most 20 per run; a `label`, which becomes the run's description, at most
+  2000 characters) and, as every name here, may not contain a newline. They
   are copied, because the service is not a dependency here; change them together.
 - **Suffixes** are `.pbg` and `.omex`, the two forms the workbench's own dispatch uploads (compose-api also takes `.sbml`).
 
@@ -90,7 +92,7 @@ directory that holds an earlier bundle keeps it exactly as it was. Refused:
   `rerun` unit), a top level that is not a mapping, or a `schema_version` other than 1;
 - a file named any other way (`Publish.yaml`, `publish.yml`): macOS reads the first as `publish.yaml` and Linux CI does
   neither, so a near-miss is refused instead of ignored;
-- anything the schema does not allow: an unknown key, a bad tag, a unit without `interval_time`, `environment` or an
+- anything the schema does not allow: an unknown key, a bad tag, a label over 2000 characters, a unit without `interval_time`, `environment` or an
   environment `version`, a negative number, an id that is not lowercase letters, digits, `-` and `_`, duplicate ids, more
   than 5 units, or an `interval_time` that is not finite;
 - a document that leaves the study directory, by its path or through a symbolic link (the bundle is for public
@@ -105,14 +107,37 @@ Once the build starts, the earlier `snapshot.json` and the `studies/<slug>/rerun
 removed first, so a build that fails does not leave a snapshot beside a half-rewritten bundle, and a document the author
 withdrew is not still served beside a snapshot that no longer lists it.
 
-## How a re-run reaches the backend (planned; no button yet)
+## Re-run links
 
-A published page would send one `rerun[]` unit to compose-api as the signed-in reader: `POST /simulation/run` with the staged
-document as the upload and `environment`, `environment_version`, `interval_time` and `tags` taken from the unit
-(compose-api's `simulation.py`, read on origin/main on 2026-11-30). `visibility` is left out, so a signed-in reader's run is
-private to them. **A reader who is not signed in would make a public run that nobody owns** (compose-api's rule for anonymous
-submissions), so a page should require sign-in first. compose-api's own checks apply as to any run: the registry must admit
-the document's classes, and a long run needs the long-run role.
+A published study page lists each `rerun[]` unit of its study, under the Runs tab: the label, the cost, and a link, **Re-run
+on compose-api**. The page sends nothing. The link opens compose-api's own run page (compose-api `docs/webapp.md`, "Re-run
+links"), which fetches the staged document from this bundle, loads it only if its bytes hash to the unit's `sha256`, fills
+in the settings, and leaves the reader to look at them and press Submit, as themselves:
+
+```
+<composeApiUrl>/ui/simulations/new?document=<the document's address in this bundle>&sha256=<its sha256>
+    &environment=<name>&environment_version=<version>&interval_time=<seconds>&tags=<tag>&tags=<tag>&description=<label>
+```
+
+The names are those `POST /simulation/run` takes. The unit's `label` becomes the run's description; its `tags` are the run's,
+so a reader's re-run is found under the unit's own tag, not the study's `runs.collection_tag`.
+
+- **Which compose-api.** `composeApiUrl` is set when the bundle is published, from the named backend
+  (`VIVARIUM_WORKBENCH_BACKEND_BASE_URL`, validated and trailing slash dropped), which publish takes to be a compose-api, as
+  `--make-runs-public` does. A named backend that is not a URL stops the publish with an error. A study shell carries the
+  address in `__DASH_CONFIG__`; the home page does not need it. A bundle published with re-run units and no named backend says
+  so while building, and its pages show no link. The link needs a compose-api with Re-run links (release 0.7.122 or later).
+- **Who owns the run.** A reader who is signed in to compose-api sends a private run they own (`visibility` is left out). A
+  reader who is not signed in would make a **public run that nobody owns** (compose-api's rule for anonymous submissions);
+  the link's note and compose-api's page both say to sign in first. compose-api's own checks apply as to any run: the
+  registry must admit the document's classes, and a long run needs the long-run role.
+- **What the bundle's host must allow.** The document is read by compose-api's page, in the reader's browser, from the
+  bundle's host. The host must serve it over https at its final address (compose-api refuses a redirect), answer with
+  `Access-Control-Allow-Origin` for other sites (GitHub Pages does), and be one compose-api lists in its
+  `WEBAPP_DOCUMENT_ORIGINS` (production lists `https://vivarium-collective.github.io`). Otherwise compose-api's page says the
+  document could not be fetched and offers its ordinary upload; the settings stay filled in.
+- **A bundle served over http** (a local preview) shows the unit and the reason there is no link, since compose-api takes only
+  an https document address.
 
 ## Runs and who can see them
 

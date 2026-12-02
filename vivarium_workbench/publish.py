@@ -27,6 +27,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from vivarium_workbench.lib.report import _normalize_asset_urls
@@ -627,6 +628,7 @@ def _set_snapshot_config(
     base_path: str = "",
     inputs_download_base: str = "",
     provenance: dict | None = None,
+    compose_api_url: str = "",
 ) -> str:
     """Swap the ``__DASH_CONFIG__`` mode from *local-server* to *snapshot*.
 
@@ -645,19 +647,28 @@ def _set_snapshot_config(
       the read-only Source panel can show a reproducibility card (GitHub link,
       commit sha, `sync` command) even with no live backend. Only injected when
       non-empty.
+    - ``composeApiUrl`` — the compose-api a study's Re-run link opens
+      (``static/rerun-link.js``; docs/published-study.md). Only injected when non-empty.
     """
     import json as _json
+
+    def _js(value):
+        # JSON for an inline <script>: `<` as \u003c so a value holding `</script>` cannot end the element
+        return _json.dumps(value).replace("<", "\\u003c")
+
     config_js = 'window.__DASH_CONFIG__ = { mode: "snapshot"'
     if interactive_url:
-        config_js += ', interactiveUrl: ' + _json.dumps(interactive_url)
+        config_js += ', interactiveUrl: ' + _js(interactive_url)
     if base_path:
-        config_js += ', basePath: ' + _json.dumps(base_path)
+        config_js += ', basePath: ' + _js(base_path)
     if inputs_download_base:
-        config_js += ', inputsDownloadBase: ' + _json.dumps(inputs_download_base)
+        config_js += ', inputsDownloadBase: ' + _js(inputs_download_base)
     if provenance:
         prov = {k: v for k, v in provenance.items() if v}
         if prov:
-            config_js += ', provenance: ' + _json.dumps(prov)
+            config_js += ', provenance: ' + _js(prov)
+    if compose_api_url:
+        config_js += ', composeApiUrl: ' + _js(compose_api_url)
     config_js += ' };'
     return html.replace(
         'window.__DASH_CONFIG__ = { mode: "local-server" };',
@@ -791,6 +802,7 @@ def build_bundle(
     interactive_url: str = "",
     base_path: str = "",
     strict: bool = False,
+    compose_api_url: str = "",
 ) -> dict:
     """Export the workspace at *ws_root* into a static bundle at *out_dir*.
 
@@ -812,6 +824,9 @@ def build_bundle(
             ``data-source.js`` resolves ``/api/*.json`` URLs correctly.
             Pass via ``--base-path`` CLI.  Default ``""`` keeps root-absolute
             (domain-root) behavior unchanged.
+        compose_api_url: The compose-api a study page's Re-run link opens
+            (docs/published-study.md). The CLI passes the named backend
+            (``VIVARIUM_WORKBENCH_BACKEND_BASE_URL``), as ``--make-runs-public`` does.
     """
     from vivarium_workbench.lib._root import set_workspace_root
 
@@ -835,6 +850,7 @@ def build_bundle(
         interactive_url=interactive_url,
         base_path=base_path,
         strict=strict,
+        compose_api_url=compose_api_url,
     )
 
 
@@ -845,6 +861,7 @@ def _do_build(
     interactive_url: str = "",
     base_path: str = "",
     strict: bool = False,
+    compose_api_url: str = "",
 ) -> dict:
     """Internal build routine — reads the workspace at ws_root via lib fns."""
     from vivarium_workbench.lib.static_serving import STATIC_DIR
@@ -899,6 +916,9 @@ def _do_build(
     provenance = _snapshot_provenance(ws_root)
     snapshot_plan = plan_snapshot(wp, provenance, studies)
     (out_dir / SNAPSHOT_FILE).unlink(missing_ok=True)
+    if snapshot_plan.files and not compose_api_url:
+        print("  warn: the snapshot has re-run units but no backend is named (VIVARIUM_WORKBENCH_BACKEND_BASE_URL), "
+              "so the study pages will not offer a Re-run link")
 
     # ------------------------------------------------------------------
     # 2. Write per-resource API JSON files
@@ -1759,6 +1779,7 @@ def _do_build(
             study_html = _set_snapshot_config(
                 study_html, interactive_url=interactive_url, base_path=base_path,
                 inputs_download_base=inputs_download_base, provenance=provenance,
+                compose_api_url=compose_api_url,
             )
         except Exception as exc:  # noqa: BLE001 — one bad study must not abort the whole publish
             print(f"  warn: study-shell render failed for {slug!r}: {exc}")
@@ -1877,11 +1898,21 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.yes and not args.make_runs_public:
         parser.error("--yes only goes with --make-runs-public")
+    from vivarium_workbench.lib.backend_config import (
+        BackendConfigError, named_backend, normalize_backend_base_url,
+    )
+
+    try:
+        named = named_backend()
+    except BackendConfigError as e:  # as every entry that reads the named backend: say so, never a traceback
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
     summary = build_bundle(
         Path(args.workspace), Path(args.out),
         interactive_url=args.interactive_url,
         base_path=args.base_path,
         strict=args.strict,
+        compose_api_url=normalize_backend_base_url(named) if named else "",
     )
     print(json.dumps(summary, indent=2))
     if args.make_runs_public:

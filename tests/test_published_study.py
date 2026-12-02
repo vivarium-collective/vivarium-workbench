@@ -7,7 +7,10 @@ text, so a refusal can only come from the rule the case is about (a bare "was re
 import hashlib
 import json
 import re
+import shutil
 import subprocess
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import yaml
@@ -374,6 +377,104 @@ def test_build_bundle_writes_snapshot_json(ws, tmp_path):
     assert [s["slug"] for s in snap["studies"]] == summary["studies"]
     assert (out / "studies" / "alpha" / "rerun" / "one-point.pbg").read_bytes() == DOCUMENT
     assert snap["source"]["commit"] == _head(ws) == json.loads((out / "config.json").read_text())["commit"]
+
+
+def test_a_study_page_carries_the_compose_api_its_rerun_links_open(ws, tmp_path):
+    """A bundle published with a named backend puts it in each study shell's config, beside the script that reads it, and
+    ships that script; one published without says so while building, and its shells carry no address."""
+    from vivarium_workbench import publish
+
+    _sidecar(ws, rerun=[_unit()])
+    _doc(ws)
+    _commit(ws)
+    out = tmp_path / "bundle"
+    publish.build_bundle(ws, out, compose_api_url="https://compose.example")
+    for slug in ("alpha", "beta"):
+        html = (out / "studies" / slug / "index.html").read_text(encoding="utf-8")
+        assert 'composeApiUrl: "https://compose.example"' in html
+        assert "/assets/rerun-link.js" in html
+        assert 'id="study-published-rerun"' in html  # where the links go, and the snapshot branch that fills it
+        assert 'RerunLink.mount(document.getElementById("study-published-rerun"), window._studyName)' in html
+    assert (out / "assets" / "rerun-link.js").is_file()
+    assert "composeApiUrl" not in (out / "index.html").read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_the_page_a_bundle_ships_links_each_unit_of_its_own_snapshot(ws, tmp_path):
+    """The two halves meet in a real bundle: the study shell's config, the scripts it loads (under the base path), its
+    snapshot.json and its staged document. The link the page builds names the document at its address in the
+    bundle, and that file hashes to the digest in the link; the other settings are the author's, as written in publish.yaml.
+    A key renamed on one side only, or a script not shipped or loaded too late, fails here."""
+    _sidecar(ws, rerun=[_unit(label="One configuration")])
+    _doc(ws)
+    _commit(ws)
+    from vivarium_workbench import publish
+
+    out = tmp_path / "bundle"
+    publish.build_bundle(ws, out, base_path="/repo", compose_api_url="https://compose.example")
+    ran = subprocess.run(
+        ["node", str(Path(__file__).parent / "js" / "check_rerun_link_on_built_bundle.js"), str(out), "alpha",
+         "https://org.github.io"],
+        check=True, capture_output=True, text=True,
+    )
+    page = json.loads(ran.stdout.strip().splitlines()[-1])
+    assert page["shown"] and len(page["links"]) == 1
+    assert {"/repo/assets/data-source.js", "/repo/assets/rerun-link.js"} <= set(page["scripts"])
+    link = urlsplit(page["links"][0])
+    assert f"{link.scheme}://{link.netloc}" == "https://compose.example" and link.path == "/ui/simulations/new"
+    query = parse_qs(link.query)
+    document = urlsplit(query["document"][0])
+    assert f"{document.scheme}://{document.netloc}" == "https://org.github.io"
+    assert document.path == "/repo/studies/alpha/rerun/one-point.pbg"
+    staged = out / document.path.removeprefix("/repo/")
+    assert hashlib.sha256(staged.read_bytes()).hexdigest() == query["sha256"][0] == hashlib.sha256(DOCUMENT).hexdigest()
+    assert query["environment"] == ["mash-bb433b1002"] and query["environment_version"] == ["3"]
+    assert query["interval_time"] == ["86400"] and query["tags"] == ["nfkb-s3-distance-rerun"]
+    assert query["description"] == ["One configuration"]
+
+
+def test_a_label_longer_than_a_run_description_may_be_is_refused(ws):
+    """The label becomes the re-run's description, which compose-api caps at 2000 characters: past it the page it links
+    to refuses the whole link."""
+    _sidecar(ws, rerun=[_unit(label="x" * 2000)])
+    _doc(ws)
+    _commit(ws)
+    assert _plan(ws).files  # the limit itself is taken
+    _sidecar(ws, rerun=[_unit(label="x" * 2001)])
+    with pytest.raises(PublishSidecarError, match="label"):
+        _plan(ws)
+
+
+def test_a_value_that_would_end_the_config_script_cannot(ws, tmp_path):
+    """The config is inlined in a <script>: a `</script>` in the named backend's address must not end it."""
+    from vivarium_workbench import publish
+
+    out = tmp_path / "bundle"
+    publish.build_bundle(ws, out, compose_api_url="https://h.example/</script><script>x()</script>")
+    html = (out / "studies" / "alpha" / "index.html").read_text(encoding="utf-8")
+    assert "x()</script>" not in html and "h.example/</script>" not in html
+    assert "https://h.example/\\u003c/script>" in html  # still the address, written so a parser does not end the script
+
+
+def test_a_build_with_rerun_units_and_no_backend_says_the_links_will_be_missing(ws, tmp_path, capsys):
+    from vivarium_workbench import publish
+
+    _sidecar(ws, rerun=[_unit()])
+    _doc(ws)
+    _commit(ws)
+    publish.build_bundle(ws, tmp_path / "bundle")
+    assert "will not offer a Re-run link" in capsys.readouterr().out
+    assert "composeApiUrl" not in (tmp_path / "bundle" / "studies" / "alpha" / "index.html").read_text(encoding="utf-8")
+
+    publish.build_bundle(ws, tmp_path / "named", compose_api_url="https://compose.example")
+    assert "will not offer a Re-run link" not in capsys.readouterr().out
+
+
+def test_a_build_without_rerun_units_does_not_warn(ws, tmp_path, capsys):
+    from vivarium_workbench import publish
+
+    publish.build_bundle(ws, tmp_path / "bundle")
+    assert "Re-run link" not in capsys.readouterr().out
 
 
 def test_a_refused_publish_changes_nothing(ws, tmp_path):

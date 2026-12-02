@@ -3,7 +3,7 @@
 ``vivarium-workbench-publish`` writes a frozen copy of one workspace commit. ``snapshot.json`` names that commit and
 lists, for each study, the compose-api runs it reports (a collection tag and an environment) and the few runs a reader
 may re-run, each with its document staged inside the bundle. The workbench does not serve or authorize any of it: a
-host serves the bundle, and a reader's page sends a re-run to the backend itself, as the reader.
+host serves the bundle, and a re-run is the reader's own: the page links to the backend's run page, where the reader sends it.
 
 ``publish.yaml`` sits beside ``study.yaml`` and is read only here. The study format is untouched.
 
@@ -38,10 +38,11 @@ SIDECAR_NAME = "publish.yaml"
 DOCUMENT_SUFFIXES = (".pbg", ".omex")  # the two forms the workbench's own dispatch uploads (compose-api also takes .sbml)
 MAX_RERUN = 5  # "a few runs the author picks": a reader checks the method, the study is not replayed
 
-# compose-api's own limits (compose_api/simulation/labels.py: _TAG, MAX_TAGS), copied because the service is not a
-# dependency. A run option that passes here is not refused for its tags there.
+# compose-api's own limits (compose_api/simulation/labels.py: _TAG, MAX_TAGS, MAX_DESCRIPTION), copied because the service
+# is not a dependency. A run option that passes here is not refused for its tags or description there.
 _TAG = r"^[A-Za-z0-9][A-Za-z0-9 _.:/+-]{0,63}$"
 _MAX_TAGS = 20
+_MAX_DESCRIPTION = 2000
 
 
 def _line(pattern: str) -> dict[str, Any]:
@@ -70,7 +71,7 @@ _RUNS = {
 
 _UNIT = {
     "id": _line(r"^[a-z0-9][a-z0-9_-]*$"),
-    "label": {"type": "string", "minLength": 1},
+    "label": {"type": "string", "minLength": 1, "maxLength": _MAX_DESCRIPTION},  # it becomes the re-run's description
     "document": {"type": "string", "minLength": 1},
     "environment": _ENVIRONMENT,
     "interval_time": {"type": "number", "minimum": 0},  # finite is checked in load_sidecar: JSON Schema cannot say it

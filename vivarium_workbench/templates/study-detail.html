@@ -1483,6 +1483,8 @@ h1.study-title{font-size:1.35em;line-height:1.26;font-weight:700}
      loaded below appends the remote "Dispatch composite" button, hidden until a
      remote backend is configured). #}
 </div>
+{# A published bundle's Re-run links (static/rerun-link.js): filled and shown only in a snapshot that lists re-run units. #}
+<div id="study-published-rerun" style="display:none;margin:0 0 16px 0"></div>
 
 <div class="overview-section" id="simulations-section">
   <div id="study-sim-table" style="overflow-x:auto"><div class="viv-loading"><span class="viv-loading-spin" aria-hidden="true"></span><span>Loading simulations…</span></div></div>
@@ -2474,6 +2476,7 @@ cites:   {{ b.cites|tojson }}{% endif %}</pre>
 <script>window.__DASH_CONFIG__ = { mode: "local-server" };</script>
 <script src="/data-source.js"></script>
 <script src="/backend-features.js"></script>
+<script src="/rerun-link.js"></script>
 <script src="/toast.js"></script>
 <script>
 window._studyName = "{{ name }}";
@@ -2649,6 +2652,8 @@ window._seedFollowupProposal = _seedFollowupProposal;
     if (reproduceBtn) reproduceBtn.style.display = "none";
     var runCurrentBtn = document.getElementById("study-run-current-spec");
     if (runCurrentBtn) runCurrentBtn.style.display = "none";
+    // What a reader may re-run goes to compose-api's own run page (static/rerun-link.js).
+    if (window.RerunLink) window.RerunLink.mount(document.getElementById("study-published-rerun"), window._studyName);
   }
 })();
 </script>

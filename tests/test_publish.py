@@ -245,6 +245,40 @@ def test_snapshot_config_injects_provenance():
     assert "empty_field" not in out
 
 
+def test_snapshot_config_injects_the_compose_api_url_only_when_given():
+    """composeApiUrl is what static/rerun-link.js links to; an empty one is left out, so no page offers a link."""
+    from vivarium_workbench.publish import _set_snapshot_config
+
+    html = 'x window.__DASH_CONFIG__ = { mode: "local-server" }; y'
+    assert 'composeApiUrl: "https://compose.example"' in _set_snapshot_config(
+        html, compose_api_url="https://compose.example")
+    assert "composeApiUrl" not in _set_snapshot_config(html)
+
+
+def test_the_cli_gives_the_named_backend_to_the_build(tmp_path, monkeypatch, capsys):
+    """The compose-api a Re-run link opens is the backend named for this process (VIVARIUM_WORKBENCH_BACKEND_BASE_URL),
+    normalized (no trailing slash); none named gives the build none; a name that is not a URL stops the publish with an
+    error and exit status 2, as every entry that reads the named backend does, never a traceback."""
+    from vivarium_workbench import publish
+    from vivarium_workbench.lib.backend_config import BACKEND_BASE_ENV
+
+    seen = []
+    monkeypatch.setattr(publish, "build_bundle", lambda *a, **kw: seen.append(kw) or {})
+    out = str(tmp_path / "out")
+
+    monkeypatch.setenv(BACKEND_BASE_ENV, "https://compose.example/")
+    publish.main(["--workspace", str(tmp_path), "--out", out])
+    monkeypatch.delenv(BACKEND_BASE_ENV)
+    publish.main(["--workspace", str(tmp_path), "--out", out])
+    assert [kw["compose_api_url"] for kw in seen] == ["https://compose.example", ""]
+
+    monkeypatch.setenv(BACKEND_BASE_ENV, "not a url")
+    assert publish.main(["--workspace", str(tmp_path), "--out", out]) == 2
+    err = capsys.readouterr().err
+    assert "ERROR:" in err and BACKEND_BASE_ENV in err
+    assert len(seen) == 2
+
+
 def test_bundle_home_shell_carries_provenance(tmp_workspace, tmp_path):
     """The published home shell's __DASH_CONFIG__ carries a provenance block so
     the read-only Source panel can show repo/commit/reproduce info."""
