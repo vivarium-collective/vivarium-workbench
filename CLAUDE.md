@@ -203,6 +203,9 @@ an optional `publish.yaml` beside each `study.yaml` (the study format is untouch
 the commit the bundle is, and the few runs a reader may re-run, each with its
 document staged under `studies/<slug>/rerun/`. An invalid `publish.yaml`, or re-run
 files not committed as they are, refuse the publish before the bundle is built.
+`publish --make-runs-public` (`lib/published_runs.py`, after a successful build, asks first) makes the caller's own
+private runs under each study's `runs.collection_tag` public, and with them the other runs of any comparison they are in
+(compose-api's rule); publishing never changes a run otherwise.
 Format, refusals and status: `docs/published-study.md`.
 
 ## Conventions & gotchas
