@@ -223,7 +223,8 @@ mapping in an environment that declares none (`compose_api/environments/runner.p
   anything is written: a local run would set them in this machine's own process, where nothing restricts which
   variables a request may set, and another backend would drop them. A named compose-api that cannot be reached gets
   its own refusal (502, wb#1630) first, as a run without settings does.
-- **On the way:** the launch's `Detached.build_ref["compose"]["environment"]` carries them to the detached runner.
+- **On the way:** the launch's `Detached.build_ref["compose"]["settings"]` carries them to the detached runner (named `settings`, not
+  `environment`, so it is not read as the compose-api environment's name).
   `_dispatch` puts them beside `state`, wrapping a generator's bare state tree as `{"state": ...}` first, as
   compose-api's `load_document` would, or the mapping would be read as part of the model and none applied. They are
   added after `workspace_files`, so the workbench uploads no file for a value and changes none. compose-api does

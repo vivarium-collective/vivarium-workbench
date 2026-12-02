@@ -93,7 +93,7 @@ class ComposeApiRuns:
             out, status = remote_run_compose._backend_error(e)
             return {**out, "run_target": "deployment"}, status
         # Nothing is handed on for a run without settings: it goes exactly as it did before settings existed.
-        return Detached(build_ref={"compose": {"environment": environment}} if environment else None)
+        return Detached(build_ref={"compose": {"settings": environment}} if environment else None)
 
 
 #: How long the identity request may wait for an answer: a probe's (``SmsApiClient.for_("probe")`` waits 3 s). The

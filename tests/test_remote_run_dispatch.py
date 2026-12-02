@@ -101,7 +101,7 @@ def test_a_compose_api_run_gets_the_launchs_settings_as_pinned(tmp_path, monkeyp
     """Falsified if the settings the launch handed on in ``build_ref["compose"]`` do not reach compose-api's run:
     the run would then go without them."""
     _select(monkeypatch, "compose")
-    pin = {"environment": {"V2ECOLI_DNAA_RIDA": "1"}}
+    pin = {"settings": {"V2ECOLI_DNAA_RIDA": "1"}}
     remote_run.run_remote(tmp_path, "c", **{**KW, "dest": tmp_path / "o"}, build_ref={"compose": pin})
     assert calls[-1][2]["pinned"] == pin
 
@@ -114,7 +114,7 @@ def test_settings_are_refused_not_dropped_when_the_run_resolves_to_another_backe
     _select(monkeypatch, which)
     with pytest.raises(RuntimeError, match="settings"):
         remote_run.run_remote(tmp_path, "c", **{**KW, "dest": tmp_path / "o"},
-                              build_ref={"compose": {"environment": {"V2ECOLI_DNAA_RIDA": "1"}}})
+                              build_ref={"compose": {"settings": {"V2ECOLI_DNAA_RIDA": "1"}}})
     assert calls == []
 
 

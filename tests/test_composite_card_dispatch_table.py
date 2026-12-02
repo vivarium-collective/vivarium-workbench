@@ -485,7 +485,7 @@ def test_compose_carries_the_cards_settings_to_the_runner_and_records_them(card)
                                              "DNAA_AUTOREG_FORM": "linear"}})
     assert status == 202, resp
     want = {"V2ECOLI_DNAA_RIDA": "1", "RIDA_RATE_MULTIPLIER": "0.5", "DNAA_AUTOREG_FORM": "linear"}
-    assert card.request(resp)["build_ref"]["compose"]["environment"] == want
+    assert card.request(resp)["build_ref"]["compose"]["settings"] == want
     with sqlite3.connect(card.ws / ".pbg" / "composite-runs.db") as db:
         (manifest,) = db.execute("SELECT manifest_json FROM runs_meta WHERE run_id = ?", (resp["run_id"],)).fetchone()
     assert json.loads(manifest)["environment"] == want
@@ -542,8 +542,8 @@ def test_launches_that_differ_only_in_settings_get_their_own_runs_in_the_same_se
     second, s2 = card.run({"environment": {"V2ECOLI_DNAA_RIDA": "0"}})
     assert (s1, s2) == (202, 202), (first, second)
     assert first["run_id"] != second["run_id"]
-    assert card.request(first)["build_ref"]["compose"]["environment"] == {"V2ECOLI_DNAA_RIDA": "1"}
-    assert card.request(second)["build_ref"]["compose"]["environment"] == {"V2ECOLI_DNAA_RIDA": "0"}
+    assert card.request(first)["build_ref"]["compose"]["settings"] == {"V2ECOLI_DNAA_RIDA": "1"}
+    assert card.request(second)["build_ref"]["compose"]["settings"] == {"V2ECOLI_DNAA_RIDA": "0"}
 
 
 def test_the_route_answers_settings_that_are_not_a_mapping_as_every_request_field_is(card, inproc_client):

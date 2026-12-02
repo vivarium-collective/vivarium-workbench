@@ -624,7 +624,7 @@ def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, param
               emit_paths: "list[str]", *, tags: "list[str]", description: str,
               pinned: "dict | None" = None) -> "tuple[int, dict]":
     """Export, check and submit one composite: ``(simulation id, environment)``. ``pinned`` is what the launch handed
-    on (``Detached.build_ref["compose"]``); its ``environment`` becomes the document's run settings.
+    on (``Detached.build_ref["compose"]``); its ``settings`` become the document's top-level ``environment``.
 
     Raises :class:`ComposeDispatchError` for a run that cannot be sent (409 no environment or a class not in it,
     422 a composite that cannot be exported) and for a submission whose answer was lost and whose run cannot be
@@ -657,7 +657,7 @@ def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, param
             "error": (f"environment {env['name']!r}" if env["name"] else "compose-api")
                      + f" cannot run composite {composite_id!r}: " + "; ".join(problems),
             "reason": "not-in-environment", "violations": problems, "environment": env["name"]}, 409)
-    settings = (pinned or {}).get("environment")
+    settings = (pinned or {}).get("settings")
     if settings:
         # The launch's settings (lib.run_environment), as the document's top-level ``environment``, beside ``state``:
         # compose-api's runner sets them before the model is imported. A generator's bare state tree is wrapped as
