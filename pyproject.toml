@@ -437,6 +437,7 @@ files = [
     "vivarium_workbench/lib/yaml_io.py",
     "vivarium_workbench/lib/data_sources.py",
     "vivarium_workbench/lib/git_status.py",
+    "vivarium_workbench/lib/run_environment.py",
     "vivarium_workbench/lib/investigation_views.py",
     "vivarium_workbench/lib/download_views.py",
     "vivarium_workbench/lib/study_spec.py",

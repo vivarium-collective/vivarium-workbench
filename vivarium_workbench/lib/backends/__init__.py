@@ -54,8 +54,9 @@ class RunFacet(Protocol):
         Blocking. Returns the archive: a ``.zip`` of emitter history, or a ``.tar.gz`` the runner folds (analyses,
         PTools files). Raises ``RuntimeError`` naming why, ``TimeoutError`` past ``poll_timeout`` (the run may still
         be going). ``analysis_options`` (declared analyses, for a backend that runs them server-side) and
-        ``build_ref`` (a build the backend's own builds named) are carried unread by the core; a backend that has no
-        use for them ignores them."""
+        ``build_ref`` (a build the backend's own builds named, or compose-api's ``compose`` settings) are carried by the
+        core, which reads only ``compose`` (to refuse it for another backend); a backend that has no use for them
+        ignores them."""
         ...
 
     def dispatch_preflight(self, ws_root: Path) -> dict:

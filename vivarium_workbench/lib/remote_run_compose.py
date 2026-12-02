@@ -621,8 +621,10 @@ def _find_dispatched(session: "ComposeSession", dispatch_tag: str) -> "int | Non
 
 
 def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, params: dict, steps: float,
-              emit_paths: "list[str]", *, tags: "list[str]", description: str) -> "tuple[int, dict]":
-    """Export, check and submit one composite: ``(simulation id, environment)``.
+              emit_paths: "list[str]", *, tags: "list[str]", description: str,
+              pinned: "dict | None" = None) -> "tuple[int, dict]":
+    """Export, check and submit one composite: ``(simulation id, environment)``. ``pinned`` is what the launch handed
+    on (``Detached.build_ref["compose"]``); its ``environment`` becomes the document's run settings.
 
     Raises :class:`ComposeDispatchError` for a run that cannot be sent (409 no environment or a class not in it,
     422 a composite that cannot be exported) and for a submission whose answer was lost and whose run cannot be
@@ -655,6 +657,17 @@ def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, param
             "error": (f"environment {env['name']!r}" if env["name"] else "compose-api")
                      + f" cannot run composite {composite_id!r}: " + "; ".join(problems),
             "reason": "not-in-environment", "violations": problems, "environment": env["name"]}, 409)
+    settings = (pinned or {}).get("environment")
+    if settings:
+        # The launch's settings (lib.run_environment), as the document's top-level ``environment``, beside ``state``:
+        # compose-api's runner sets them before the model is imported. A generator's bare state tree is wrapped as
+        # ``{"state": ...}`` first, as compose-api's ``load_document`` would wrap it, or the mapping would be read as
+        # a node of the state and none applied. Added after workspace_files, so the workbench uploads no file for a
+        # value and rewrites none (compose-api replaces a whole name of a file the archive carries, anywhere).
+        from vivarium_workbench.lib import run_environment
+
+        base = document if "state" in document else {"state": document}
+        document = {**base, "environment": run_environment.checked(settings)}
     dispatch_tag = f"{DISPATCH_TAG_PREFIX}{uuid.uuid4().hex}"
     with tempfile.TemporaryDirectory() as td:
         stem = re.sub(r"[^A-Za-z0-9_.-]", "_", composite_id)
@@ -940,12 +953,14 @@ def _stopped_results(session: "ComposeSession", simulation_id: int, archive: Pat
 
 
 def run_composite(ws_root: Path, composite_id: str, *, dest: Path, n_steps: float, overrides: "dict | None",
-                  emit_paths: "list[str] | None", poll_interval: float, poll_timeout: float) -> Path:
+                  emit_paths: "list[str] | None", poll_interval: float, poll_timeout: float,
+                  pinned: "dict | None" = None) -> Path:
     """The Composites-tab remote run on compose-api (``ComposeApiRuns.run_composite``): dispatch the composite,
     wait for it, and save its results archive in ``dest``. Raises ``RuntimeError`` naming why a run could not be
     sent or did not complete, and ``TimeoutError`` past ``poll_timeout`` (the run may still be going). Once the run
     is sent, a credential store that keeps refusing is retried (:func:`_through_store_failures`); if it never yields,
-    the error names the run on compose-api, which may finish it all the same."""
+    the error names the run on compose-api, which may finish it all the same. ``pinned`` (the launch's
+    ``{environment}``) fixes the document's settings (:func:`_dispatch`)."""
     from compose_api_client.ext import CliError
 
     run_id = None
@@ -955,7 +970,7 @@ def run_composite(ws_root: Path, composite_id: str, *, dest: Path, n_steps: floa
             simulation_id, env = _dispatch(
                 session, Path(ws_root), composite_id, dict(overrides or {}), steps, list(emit_paths or []),
                 tags=["workbench", _tag(f"composite:{composite_id}")],
-                description=f"vivarium-workbench: composite {composite_id}")
+                description=f"vivarium-workbench: composite {composite_id}", pinned=pinned)
             run_id = run_id_of(simulation_id)
             record_submitted(Path(dest), run_id)
             print(f"Submitted to compose-api ({env['name'] or 'environment chosen by compose-api'}). Run id: {run_id}",

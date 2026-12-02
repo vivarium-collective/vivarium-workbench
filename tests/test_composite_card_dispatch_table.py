@@ -470,3 +470,123 @@ def test_preflight_compose(card, inproc_client, monkeypatch):
     assert _preflight(card, inproc_client) == {"target": "deployment", "dispatch": "compose", "ok": True,
                                                "reason": "x"}
     assert card.seen["preflight"] == 0
+
+
+# --- a run's settings (lib/run_environment) -------------------------------------------------------------------------
+
+def test_compose_carries_the_cards_settings_to_the_runner_and_records_them(card):
+    """Falsified if a compose-api run's settings are lost on the way to the detached runner, are sent as typed rather
+    than as compose-api's runner applies them, or are missing from the run's record (its results would not say what
+    they ran with)."""
+    import sqlite3
+
+    card.compose()
+    resp, status = card.run({"environment": {"V2ECOLI_DNAA_RIDA": True, "RIDA_RATE_MULTIPLIER": 0.5,
+                                             "DNAA_AUTOREG_FORM": "linear"}})
+    assert status == 202, resp
+    want = {"V2ECOLI_DNAA_RIDA": "1", "RIDA_RATE_MULTIPLIER": "0.5", "DNAA_AUTOREG_FORM": "linear"}
+    assert card.request(resp)["build_ref"]["compose"]["environment"] == want
+    with sqlite3.connect(card.ws / ".pbg" / "composite-runs.db") as db:
+        (manifest,) = db.execute("SELECT manifest_json FROM runs_meta WHERE run_id = ?", (resp["run_id"],)).fetchone()
+    assert json.loads(manifest)["environment"] == want
+
+
+def test_settings_are_refused_for_a_run_that_does_not_go_to_compose_api(card):
+    """Falsified if a local run sets the requested variables in this machine's own process (nothing restricts which),
+    or runs without them, instead of being refused before anything is written."""
+    resp, status = card.run({"environment": {"V2ECOLI_DNAA_RIDA": "1"}})
+    assert (status, resp["reason"]) == (409, "environment-unsupported"), resp
+    assert "local run" in resp["error"]
+    assert not (card.ws / ".pbg" / "runs").exists() or not any((card.ws / ".pbg" / "runs").iterdir())
+
+
+@pytest.mark.parametrize("bad", [{"lower_case": "1"}, {"V2ECOLI_X": [1]}, {"V2ECOLI_X": float("nan")},
+                                 {"V2ECOLI_X": None}, "V2ECOLI_X=1",
+                                 {"V2ECOLI_X": "a\x00b"}, {"V2ECOLI_X": "\ud800"}],
+                         ids=["lower-case-name", "list-value", "nan", "null-value", "not-a-mapping",
+                              "nul-in-value", "lone-surrogate-value"])
+def test_a_setting_compose_apis_runner_would_refuse_is_refused_at_launch(card, bad):
+    """Falsified if a setting compose-api's runner refuses (a name that is not an upper-case variable name, a value
+    that is not a string, number or boolean, one an environment cannot hold) starts a run that can only fail on the
+    cluster."""
+    card.compose()
+    resp, status = card.run({"environment": bad})
+    assert (status, resp["reason"]) == (400, "invalid-environment"), resp
+    assert not (card.ws / ".pbg" / "runs").exists() or not any((card.ws / ".pbg" / "runs").iterdir())
+
+
+@pytest.mark.parametrize("bad", [{"V2ECOLI_X": [1]}, {"V2ECOLI_X": None}, {"lower_case": "1"}])
+def test_the_route_answers_a_refused_setting_as_the_launch_does(card, inproc_client, bad):
+    """Falsified if the HTTP route's request model refuses a value first (a 422 with no reason) instead of the one
+    check every refused name and value goes through (400 ``invalid-environment``)."""
+    card.compose()
+    res = inproc_client(card.ws).post("/api/composite-test-run",
+                                      json={"id": "pkg.composites.x", "steps": 7, "environment": bad})
+    assert (res.status_code, res.json().get("reason")) == (400, "invalid-environment"), res.text
+
+
+def test_launches_that_differ_only_in_settings_get_their_own_runs_in_the_same_second(card, monkeypatch):
+    """Falsified if a sweep over settings, launched within one second with the same spec and params, gives two launches
+    one run id: the second would overwrite the first's request (so the first run reads the second's settings) and then
+    fail on the run table's primary key."""
+    import time
+    import types
+
+    from vivarium_workbench.lib import composite_runs as cr
+
+    frozen = types.SimpleNamespace(**{k: getattr(time, k) for k in dir(time) if not k.startswith("_")})
+    frozen.time = lambda: 1_000_000_000.0
+    monkeypatch.setattr(cr, "time", frozen)
+    card.compose()
+    first, s1 = card.run({"environment": {"V2ECOLI_DNAA_RIDA": "1"}})
+    second, s2 = card.run({"environment": {"V2ECOLI_DNAA_RIDA": "0"}})
+    assert (s1, s2) == (202, 202), (first, second)
+    assert first["run_id"] != second["run_id"]
+    assert card.request(first)["build_ref"]["compose"]["environment"] == {"V2ECOLI_DNAA_RIDA": "1"}
+    assert card.request(second)["build_ref"]["compose"]["environment"] == {"V2ECOLI_DNAA_RIDA": "0"}
+
+
+def test_the_route_answers_settings_that_are_not_a_mapping_as_every_request_field_is(card, inproc_client):
+    """Falsifies: ``environment`` given as text (``"NAME=1"``) passes the request model and reaches a run. The route's
+    request model answers a field of the wrong shape with a 422, as it does for ``overrides`` and ``steps``."""
+    card.compose()
+    res = inproc_client(card.ws).post("/api/composite-test-run",
+                                      json={"id": "pkg.composites.x", "steps": 7, "environment": "V2ECOLI_X=1"})
+    assert res.status_code == 422, res.text
+    assert not (card.ws / ".pbg" / "runs").exists() or not any((card.ws / ".pbg" / "runs").iterdir())
+
+
+def test_settings_are_refused_for_a_run_another_backend_answers(card):
+    """Falsifies: a run the workspace's named backend or an unrouted deployment answers (neither is compose-api's
+    runner, which is the only thing that applies them) goes with settings it drops. Each is refused before anything is
+    written, and the message names where it would have gone."""
+    card.name("viva")
+    resp, status = card.run({"environment": {"V2ECOLI_DNAA_RIDA": "1"}})
+    assert (status, resp["reason"]) == (409, "environment-unsupported"), resp
+    assert "a run on viva" in resp["error"]
+    assert not (card.ws / ".pbg" / "runs").exists() or not any((card.ws / ".pbg" / "runs").iterdir())
+
+
+def test_settings_are_refused_for_an_unrouted_deployment_run(card):
+    """Falsifies: ``run_target: deployment`` with no backend named sends settings to whatever answers an unrouted run
+    (the SMS plugin's image dispatch), which has no document to carry them."""
+    resp, status = card.run({"run_target": "deployment", "environment": {"V2ECOLI_DNAA_RIDA": "1"}})
+    assert (status, resp["reason"]) == (409, "environment-unsupported"), resp
+    assert "another backend" in resp["error"]
+    assert card.seen["run_simulation"] == [] and card.seen["spawned"] == []
+
+
+def test_settings_on_an_unreachable_compose_api_get_its_refusal_not_a_local_run(card, monkeypatch):
+    """Falsified if a run with settings, while the named compose-api cannot be reached, is told it is "a local run"
+    (and so to remove its settings) instead of the wb#1630 refusal that a run without settings gets."""
+    from vivarium_workbench.lib.errors import APIError
+
+    card.compose()
+    # The profile a named backend that cannot be asked has (server_capabilities: unreachable, read as legacy).
+    monkeypatch.setattr(sc, "explicit_backend_profile",
+                        lambda: {"reachable": False, "dispatch": sc.DISPATCH_LEGACY, "error": "timed out"})
+    monkeypatch.setattr(backend_config, "explicit_backend_base_url", lambda: "https://compose.example")
+    for body in ({}, {"environment": {"V2ECOLI_DNAA_RIDA": "1"}}):
+        with pytest.raises(APIError) as refused:
+            card.run(body)
+        assert refused.value.status_code == 502 and "cannot be reached" in refused.value.message, body

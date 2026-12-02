@@ -14749,6 +14749,18 @@
           ],
           "title": "Emit Paths"
         },
+        "environment": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Environment"
+        },
         "id": {
           "default": "",
           "title": "Id",

@@ -192,6 +192,55 @@ The run then fails with the store's reason and names the run on compose-api, whi
 the run only after that bound. A card run that failed this way cannot be landed again
 from the workbench (`/api/remote-run-land` lands into a study); its results are on compose-api under that run id.
 
+**Run settings.** Some models read settings from environment variables when they are imported (v2ecoli's DnaA
+switches: `V2ECOLI_DNAA_*`, `RIDA_*`, ...). A run carries them as the document's top-level `environment` mapping,
+beside `state`. compose-api's runner sets them before the model is imported, for the name prefixes the environment's
+registry entry declares (`run_environment`), and fails the run before it starts for any other name, or for a non-empty
+mapping in an environment that declares none (`compose_api/environments/runner.py`, `apply_environment`, compose-api
+0.7.116).
+- **Where they come from:** the composite card's run bar, under **settings**, one `NAME=value` per line, as an env
+  file reads them: `export ` and `#` comment lines are fine, an unquoted value ends at ` #`, and a quoted value is
+  the text between its quotes. Values are taken literally: nothing is expanded (`$HOME`, backticks) or split at `;`.
+  Settings are remembered per composite id in this browser, as plain text (in `localStorage`, shared by every
+  workspace served from this address): put no secret in them, since they also ride in the run's document and its
+  record.
+  - Saved settings are always shown and always sent, so a run goes with them or is refused saying why, never quietly
+    without them.
+  - An empty field is offered only when the readiness check says the workspace's runs go to compose-api
+    (`dispatch: "compose-api"`).
+  - A line that does not read stops the run and names the line; the previous run's results stay on screen.
+  - The run bar and the Configure & Run panel send them (the panel sends the saved ones; it has no field of its
+    own). Study runs do not.
+- **The request:** `POST /api/composite-test-run` takes `environment` (`{NAME: string | number | boolean}`).
+  `lib/run_environment.checked` applies what the runner applies to each name and value, and refuses what it could not
+  set: a name that is not an upper-case variable name, a value that is not a string, number or boolean (`null`, a
+  list, a non-finite number), and a value an environment cannot hold (a NUL character, a lone surrogate). Each is a
+  **400** (`invalid-environment`), whatever the value's type. An `environment` that is not a mapping at all is the
+  request model's **422**, as any request field of the wrong shape is. Each value is given as the runner applies it
+  (`true` is `"1"`, `false` is `"0"`). The API does not list an environment's prefixes, so those are compose-api's
+  to enforce, and its refusal is the run's error.
+- **Only compose-api runs take them.** Any other run with settings is a **409** (`environment-unsupported`) before
+  anything is written: a local run would set them in this machine's own process, where nothing restricts which
+  variables a request may set, and another backend would drop them. A named compose-api that cannot be reached gets
+  its own refusal (502, wb#1630) first, as a run without settings does.
+- **On the way:** the launch's `Detached.build_ref["compose"]["environment"]` carries them to the detached runner.
+  `_dispatch` puts them beside `state`, wrapping a generator's bare state tree as `{"state": ...}` first, as
+  compose-api's `load_document` would, or the mapping would be read as part of the model and none applied. They are
+  added after `workspace_files`, so the workbench uploads no file for a value and changes none. compose-api does
+  change one: when the upload is an archive, its runner replaces every whole name of a file the archive carries by
+  that file's path on the cluster, anywhere in the document, settings included. A run with no settings sends no
+  `environment`.
+- **The record:** the run's manifest keeps them as `manifest["environment"]`, not in its params, which are the
+  composite's inputs. **Reproduce** sends them again. A run made with other settings, or with none, is never served as
+  its reproduction (`run_index.find_matching_run`).
+- **An environment version built before 0.7.116** has a runner that does not apply `environment` at all: it hands the
+  whole document to process-bigraph. What happens then depends on that version's process-bigraph. Observed on
+  `mash-f3ae3f0e91@1` (simulation 14327, 2026-12-02): the run failed with a `TypeError` from process-bigraph, and
+  nothing in the log names the settings; the same document on `@11` (simulation 14326) was refused with the runner's
+  own "not allowed in this environment" message. A version whose process-bigraph ignores an unknown top-level key
+  would instead run without the settings, and the run's manifest would still record them. A settings run's manifest
+  carries the version it landed on (`compose.environment_version`): check it is built on 0.7.116 or later.
+
 ## Routes
 
 | Workbench | compose-api |
@@ -322,5 +371,14 @@ kind yet; the format is fixed first.
   and a study land. A timed-out run is tested with the same file, an assumed shape: no real timed-out run's file has
   been captured. That `_partial_results` reads 12966 itself from production was checked by hand when this landed
   (the same bytes as the fixture, 1,721 rows, t = 0 to 1720).
+- **Run settings:**
+  - **compose-api's runner:** the document the workbench uploads goes through compose-api's own `load_document` and
+    `apply_environment`, from `runner.py` at 0.7.116 (`tests/_fixtures/compose_runner/`, provenance in its README).
+    It is checked with and without the prefixes its settings need, and for a generator's bare state tree, exported
+    for real (`test_backend_dispatch_compose.py`, "a run's settings").
+  - **The launch:** checks and refusals, in the view and through the HTTP route, in
+    `test_composite_card_dispatch_table.py`.
+  - **Reproduce:** `test_rerun_run.py` and `test_run_index.py`.
+  - **The run bar:** its field and its parsing, in `ExploreRunBar.test.tsx` and `runEnvironment.test.ts`.
 - What neither proves: that a deployment runs the document, or builds the environment. Only a live run against
   compose-api does.

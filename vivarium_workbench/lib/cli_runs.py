@@ -68,18 +68,22 @@ def run_investigation(ws_root, name, *, studies=None, steps=None, server=None) -
 
 
 def run_composite(ws_root, spec_id, *, steps=5, emit_paths=None,
-                  params=None, dry_run=False, detach=False) -> tuple[dict, int]:
+                  params=None, dry_run=False, detach=False, environment=None) -> tuple[dict, int]:
     from vivarium_workbench.lib import composite_test_run_views
     body = {"id": spec_id, "steps": int(steps),
             "emit_paths": list(emit_paths or [])}
     if params:
         body["overrides"] = dict(params)
+    if environment:
+        # A compose-api run's settings (lib.run_environment); composite_test_run refuses them for any other run.
+        body["environment"] = dict(environment)
     if dry_run:
         run_id = cr.generate_run_id(spec_id, params or {})
         return {"dry_run": True, "request": {
             "spec_id": spec_id, "steps": int(steps),
             "emit_paths": list(emit_paths or []),
             "overrides": dict(params or {}),
+            **({"environment": dict(environment)} if environment else {}),
             "run_id": run_id}}, 200
     return composite_test_run_views.composite_test_run(ws_root, body)
 

@@ -92,9 +92,30 @@ def test_a_named_compose_api_gets_exactly_its_arguments_and_the_analyses_note(tm
     ((who, args, kw),) = calls
     assert who == "compose" and args == (tmp_path.resolve(), "c")
     assert kw == {"dest": tmp_path / "o", "n_steps": 7, "overrides": {"a": 1}, "emit_paths": ["stores/x"],
-                  "poll_interval": 0.5, "poll_timeout": 9.0}
+                  "poll_interval": 0.5, "poll_timeout": 9.0, "pinned": None}
     assert out == tmp_path / "o" / "results.zip"
     assert "compose-api does not run declared analyses; not run: single" in capsys.readouterr().out
+
+
+def test_a_compose_api_run_gets_the_launchs_settings_as_pinned(tmp_path, monkeypatch, calls):
+    """Falsified if the settings the launch handed on in ``build_ref["compose"]`` do not reach compose-api's run:
+    the run would then go without them."""
+    _select(monkeypatch, "compose")
+    pin = {"environment": {"V2ECOLI_DNAA_RIDA": "1"}}
+    remote_run.run_remote(tmp_path, "c", **{**KW, "dest": tmp_path / "o"}, build_ref={"compose": pin})
+    assert calls[-1][2]["pinned"] == pin
+
+
+@pytest.mark.parametrize("which", ["viva", "none"])
+def test_settings_are_refused_not_dropped_when_the_run_resolves_to_another_backend(tmp_path, monkeypatch, calls,
+                                                                                 which):
+    """Falsified if a run the launch checked for compose-api, whose backend resolves differently in the detached
+    runner (its probe is shorter than the launch's), goes to that other backend without its settings."""
+    _select(monkeypatch, which)
+    with pytest.raises(RuntimeError, match="settings"):
+        remote_run.run_remote(tmp_path, "c", **{**KW, "dest": tmp_path / "o"},
+                              build_ref={"compose": {"environment": {"V2ECOLI_DNAA_RIDA": "1"}}})
+    assert calls == []
 
 
 def test_without_analyses_compose_api_prints_no_note(tmp_path, monkeypatch, calls, capsys):
