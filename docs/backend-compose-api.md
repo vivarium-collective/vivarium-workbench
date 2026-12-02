@@ -273,15 +273,22 @@ docs/backend-adapters.md steps 1c and P3 C1). With providers off the alias is ig
 
 ## Building a commit
 
-**Commit changes and build** makes the checkout's own commit runnable, for a workspace whose registry entry bundles a
+**Commit and build** makes the checkout's own commit runnable, for a workspace whose registry entry bundles a
 prebuilt environment and that has `.github/workflows/compose-image.yml` (`lib/compose_build.py`,
 `static/compose-build.js`). It goes through the route compose-api already has for new code: an image built by the
 workspace's CI, registered by digest as a new version that is **not** the default, so every other run is unchanged.
+Where compose-api allows user versions (biosimulations/compose-api#611, not released yet), someone who is not an
+administrator registers it too, as a version only they can run (step 4).
 Moving a registry entry's commit by API (compose-api's `docs/plan-entry-updates.md`, PR #481) is not released, so a
 workspace whose classes run in a composed environment cannot build a commit this way. The preflight says so
 (`build.available: false`), and `start` refuses it (409 `no-image-environment`) before anything is committed.
 
-1. **Commit and push.** The button is on each composite card, below its header (hidden in read-only mode).
+The card shows two buttons, always both (Alex's decision, 2026-12-02): **⬆ Commit and build** and **▶ Run remotely**,
+with where the build is between them. Run remotely is disabled and greyed out, its reason as its tooltip (uncommitted
+changes, the build's step, waiting for an administrator, the failure), until step 5. Commit and build is disabled while
+the commit is building or built.
+
+1. **Commit and push.** The row is on each composite card, below its header (hidden in read-only mode).
    - **The confirmation.** It shows the files a commit would take (`GET /api/compose-build/changes`, git only): every
      changed, deleted, renamed or untracked file, except submodule pointers and generated output: the workbench's own
      output wherever the workspace's `layout:` puts it (`remote_run._not_workspace_code`, the rule a remote run's
@@ -307,8 +314,9 @@ workspace whose classes run in a composed environment cannot build a commit this
      whatever the newest run of the workflow is doing (a re-run, a push of the same commit to main).
    - **What is kept between calls:** images whose label was checked, a commit with no image yet for 30 s (for the
      readiness check only), and the last build's duration. So a reload or a restart resumes where the commit is.
-   - **The card** draws five stages: Pushed, CI + image build, Image published, Registered, Ready. The build stage
-     fills in time with the workflow's last successful run, never to the end by itself.
+   - **The card** draws the stages the status lists: Pushed, CI + image build, Image published, Registered, Ready.
+     The stage the status names `timed` (here the build) fills in time with the workflow's last successful run,
+     never to the end by itself.
    - **Polling.** The page asks again 10 s after each answer while something is in progress, and for up to 3 min
      after it started a build GitHub does not list yet. It retries answers that failed (5xx, none) with growing waits,
      up to 5 min, keeping the build's last status on the card meanwhile. The compose-api sign-in's credential store busy
@@ -317,18 +325,25 @@ workspace whose classes run in a composed environment cannot build a commit this
      limit) is answered as itself, never as a 5xx.
    - **Other workflow runs** on the commit are listed on the card but never hold up the run (Alex's decision,
      2026-11-30): the image build carries the checks that matter here.
-4. **Register.** When the image of a build **this page started** is published and the workbench's compose-api caller is
-   an environment administrator (`GET /auth/me` capability `environments:admin`), the page registers it once, without a
-   second click (Alex's decision, 2026-11-30). A commit built elsewhere (main's push, a colleague's branch) is offered
+4. **Register.** When the image of a build **this page started** is published and the workbench's compose-api caller
+   may make versions (`GET /auth/me` capability `environments:admin`, or `environments:register-own` while compose-api
+   allows user versions), the page registers it once, without a second click (Alex's decision, 2026-11-30). A commit built elsewhere (main's push, a colleague's branch) is offered
    with a **Register** button, never registered by merely opening the page. The request is
    `POST /registry/environments/{name}/versions {image: <repository>@<digest>, note: "vivarium-workbench:
    <owner/repo>@<commit>"}`. compose-api answers the existing version for the same image, and builds a failed one
    again. A registration that fails is shown, and tried again only on **Try again**. Anyone else is shown the image and
    a 403 that names `compose-api environments create <env> --image <ref> --note …` for an administrator.
+   - **A user version** (compose-api's "User versions") is checked by compose-api, not the workbench: the image's
+     signed build provenance must be the environment's declared repository and workflow at that commit, and its
+     revision label the commit. compose-api's refusals reach the person as compose-api gave them: 422 (the provenance
+     is not proven, and why), 409 (the image is another user's version already), 429 (too many of their versions
+     building). A 403 to a caller allowed user versions means the environment takes none, so it reads as for anyone
+     else: who can register it, with the image. The client keeps no text of a 403 or a 429; each has one meaning for
+     this route.
    - A version compose-api could not make offers **Try again**, which registers the image again.
    - A retired version is reported as retired and never registered again.
-5. **Run.** Once compose-api reports the version `ready` with its classes read back, the button reads **▶ Run on
-   compose-api · <env>@N**. It asks the card's loom to run, as its ▶ Run does: a `postMessage` of `{type:
+5. **Run.** Once compose-api reports the version `ready` with its classes read back, **▶ Run remotely** is enabled,
+   naming `<env>@N` in its tooltip. It asks the card's loom to run, as its ▶ Run does: a `postMessage` of `{type:
    'explore:run'}` to the card's same-origin loom iframe, which takes it only from its embedding page
    (`loom/src/api.ts` `onExploreRun`).
    - A start in flight ignores a second request, so one double-click is one run (`useCompositeRun`'s `startingRef`,
@@ -366,8 +381,8 @@ its version is pinned at launch, in the server.
 - a dispatched run pushes `<repository>:sha-<full commit>`;
 - the image carries the revision label (its own CI step checks it).
 
-**Not here:** permission for non-administrators to make versions, and a cleanup policy for the versions builds leave
-behind. Both are compose-api's to decide.
+**Not here:** which environments take user versions (each declares `user_builds` in compose-api's registry, reviewed),
+and a cleanup policy for the versions builds leave behind. Both are compose-api's to decide.
 
 ## Onboarding a workspace
 

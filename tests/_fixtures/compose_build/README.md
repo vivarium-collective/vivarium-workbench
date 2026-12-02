@@ -1,4 +1,4 @@
-# Fixtures for "Commit changes and build" (`lib/compose_build.py`)
+# Fixtures for "Commit and build" (`lib/compose_build.py`)
 
 All of these are real answers from the services the feature reads, captured on 2026-11-30. None is written by hand,
 except where noted below. `tests/test_compose_build.py` checks the workbench against them.

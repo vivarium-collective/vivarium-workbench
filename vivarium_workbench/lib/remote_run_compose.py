@@ -769,7 +769,7 @@ def dispatch_preflight(ws_root: Path) -> dict:
         return {**ready, "message": f"compose-api runs this workspace in {env['name']}@{built}, the version built "
                                     "from this checkout's commit (HEAD)."}
     head = (ready["head"] or "")[:7]
-    note = (f"runs {env['name']}'s default version, not this checkout's commit {head}: 'Commit changes and build' "
+    note = (f"runs {env['name']}'s default version, not this checkout's commit {head}: 'Commit and build' "
             "makes a version from it" if ready["build"]["available"] else None)
     return {**ready, **({"warnings": [note]} if note else {}),
             "message": f"compose-api runs this workspace in environment {env['name']!r} ({env['image']}): "
@@ -1158,7 +1158,7 @@ def _provenance(session: "ComposeSession", simulation_id: int, run_id: str,
                 state: Any) -> "tuple[dict, str | None, tuple[str, str] | None]":
     """compose-api's record of one finished run, ``(provenance, image, built)``: the simulation, the environment
     version it ran in, that version's image and the SLURM job, under ``compose`` (the deployment is ``source``); and
-    ``(owner/repo, commit)`` the version says it was built from when "Commit changes and build" registered it
+    ``(owner/repo, commit)`` the version says it was built from when "Commit and build" registered it
     (``compose_build.built_from``, its note; written only after the image's revision label was checked). ``built`` is
     kept out of the provenance dict: a study run's id is derived from its params."""
     from vivarium_workbench.lib import compose_build
@@ -1178,7 +1178,7 @@ def _provenance(session: "ComposeSession", simulation_id: int, run_id: str,
 def stamp_manifest(manifest: dict, image: "str | None", built: "tuple[str, str] | None" = None) -> None:
     """The code that ran is the image's, named by its digest; the checkout is not what ran, so ``code_version`` and
     the primary ``environments`` entry carry none of its identity (``image`` is None until the run is landed). When the
-    version was built from a commit by "Commit changes and build" (``built``: ``(owner/repo, commit)``), that commit is
+    version was built from a commit by "Commit and build" (``built``: ``(owner/repo, commit)``), that commit is
     what ran, so it is ``git_sha`` (with its repository as ``remote_url``), as the SMS path records an image's installed
     commit; the Runs table's Source column shows it. The manifest's ``env`` fingerprint is left as launched: it is the
     local environment a re-run is compared against (``rerun``'s ``env_id`` drift check), not a claim about what ran."""
@@ -1223,7 +1223,7 @@ def _image_of(session: "ComposeSession", version: "tuple[str, int] | None",
     moves. A run from before versions has no version; its ``simulator`` is a prebuilt simulator's NAME when the
     deployment lists its image (``simulations._simulator_label``), else the image itself, and the name resolves to
     the image through ``GET /registry/environments``. ``(image, note)``: the version's ``note`` too (None without a
-    version), which says the commit a version "Commit changes and build" registered was built from."""
+    version), which says the commit a version "Commit and build" registered was built from."""
     if version is not None:
         from compose_api_client.ext import NotFoundError
 

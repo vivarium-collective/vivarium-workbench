@@ -1,4 +1,4 @@
-""""Commit changes and build" (lib/compose_build.py; docs/backend-compose-api.md, "Building a commit").
+""""Commit and build" (lib/compose_build.py; docs/backend-compose-api.md, "Building a commit").
 
 Evidence, kept apart:
 

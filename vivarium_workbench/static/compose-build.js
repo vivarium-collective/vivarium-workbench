@@ -1,30 +1,36 @@
-// static/compose-build.js — "Commit changes and build" on the composite card (lib/compose_build.py;
+// static/compose-build.js — "Commit and build" on the composite card (lib/compose_build.py;
 // docs/backend-compose-api.md, "Building a commit").
 //
-// One control per composite card, below its header, for a workspace that compose-api runs in a prebuilt image
-// environment and that has .github/workflows/compose-image.yml (the readiness check's `build.available`):
-//   ⬆ Commit changes and build  → the files to commit (GET /api/compose-build/changes) and a message, confirmed in a
-//                                 page modal; then commit, push and the image build (POST /api/compose-build/start,
-//                                 with the confirmed files: the server refuses if they changed meanwhile);
-//   a progress bar               → Pushed · CI + image build · Image published · Registered · Ready, read from
-//                                 GET /api/compose-build/status (the server reads GitHub, the registry and compose-api
-//                                 fresh each time), every 10 s after each answer while something is in progress;
-//   registering                  → once the image of a build THIS page started is published, an environment
-//                                 administrator's page registers it (POST /api/compose-build/register) once, with no
-//                                 second click (Alex, 2026-11-30); a commit built elsewhere (main, a colleague's
-//                                 branch) offers a "Register" button instead; a failure is shown, retried on a click;
-//   ▶ Run on compose-api · env@N → asks the card's loom to run (postMessage `explore:run`, as its ▶ Run does); every
-//                                 remote run then names that version while HEAD is the commit.
+// One row per composite card, below its header, for a workspace that compose-api runs in a prebuilt image
+// environment and that has .github/workflows/compose-image.yml (the readiness check's `build.available`): two buttons,
+// always both shown, with where the build is between them (Alex, 2026-12-02):
+//   ⬆ Commit and build  → the files to commit (GET /api/compose-build/changes) and a message, confirmed in a page
+//                         modal; then commit, push and the image build (POST /api/compose-build/start, with the
+//                         confirmed files: the server refuses if they changed meanwhile);
+//   a progress bar      → the stages GET /api/compose-build/status lists (the server reads GitHub, the registry and
+//                         compose-api fresh each time), every 10 s after each answer while something is in progress;
+//                         the stage it names `timed` fills with time, paced by the last real build;
+//   registering         → once the image of a build THIS page started is published, a page whose compose-api caller
+//                         may make versions (an environment administrator, or anyone allowed user versions) registers
+//                         it (POST /api/compose-build/register) once, with no second click (Alex, 2026-11-30); a commit
+//                         built elsewhere (main, a colleague's branch) offers a "Register" button instead; compose-api's
+//                         refusal is shown, and a failure is retried on a click;
+//   ▶ Run remotely      → disabled and greyed out, its reason as its tooltip, until compose-api's version of HEAD is
+//                         ready; then it asks the card's loom to run (postMessage `explore:run`, as its ▶ Run does),
+//                         and the run names that version, pinned at launch.
 // Hidden in read-only mode. No blocking dialogs: _promptModal (confirm-modal.js), _showToast.
 (function (root) {
   'use strict';
 
   var POLL_MS = 10000;
   var ACTIVE = { building: 1, register: 1, registering: 1 };
-  // The phases GET /api/compose-build/status answers (lib/compose_build.py _phase). Any other body is a refusal or a
-  // failure, read from its HTTP status: an error body may carry `phase: "error"` (remote_run_compose._backend_error).
-  var PHASES = { idle: 1, building: 1, register: 1, 'needs-admin': 1, registering: 1, ready: 1, failed: 1 };
-  function _phaseOf(st) { return st && PHASES[st.phase] ? st.phase : null; }
+  // A status (lib/compose_build.py build_status) is what names a phase AND lists its stages. The phases are one
+  // vocabulary for every route (lib/compose_build.py PHASES); a route's own stages map onto them, and the page draws
+  // whichever stages the status lists. Any other body is a refusal or a failure, read from its HTTP status: an error body may carry
+  // `phase: "error"` and no stages (remote_run_compose._backend_error).
+  function _phaseOf(st) {
+    return st && typeof st.phase === 'string' && Array.isArray(st.stages) ? st.phase : null;
+  }
 
   function _esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
@@ -40,32 +46,76 @@
   // /api/compose-build/status, or {error, reason} when it was refused). `opts`: {readonly, started: {commit: true}
   // (builds this page started: registered automatically, and trusted before the readiness check catches up with the
   // new HEAD), registerError: {commit, text}}.
-  // Returns {kind, label, title, ...}: hidden | build | blocked | progress | register | needs-admin | failed | ready.
+  // Returns {kind, label, title, start, run, ...}: kind is hidden | build | blocked | progress | register | needs-admin |
+  // failed | ready; `start` ({enabled, title}) is the Commit and build button and `run` ({enabled, title, version})
+  // the Run remotely button, on every visible view.
   function view(pf, st, opts) {
+    var v = _view(pf, st, opts || {});
+    if (v.kind === 'hidden') return v;
+    var env = pf.environment;
+    var off = function (why) { return { enabled: false, title: why }; };
+    if (v.kind === 'ready') {
+      v.run = { enabled: true, version: v.version, title: v.title };
+      v.start = off('This commit is built: ' + env + '@' + v.version + ' runs it. Change the model to build again.');
+    } else if (v.kind === 'build') {
+      v.start = { enabled: true, title: v.title };
+      v.run = off(v.dirty ? 'Uncommitted changes are in no build yet: Commit and build them first'
+        : 'No version of this commit (' + _short(pf.head) + ') yet: Commit and build makes one');
+    } else if (v.kind === 'blocked') {
+      v.start = { enabled: true, title: v.title };
+      v.run = off('Nothing is built for this commit: ' + v.title);
+    } else if (v.kind === 'failed') {
+      v.start = v.retry === 'start' ? { enabled: true, title: 'Build this commit again' } : off(v.label);
+      v.run = off('Not runnable: ' + v.label.replace(/^✗ /, ''));
+    } else {
+      var waiting = v.kind === 'progress' ? 'Waiting for the build: ' + v.label
+        : v.kind === 'register' ? 'Not a version yet: Register makes it one'
+        : 'Waiting for a compose-api environment administrator to register ' + (v.image || 'the image');
+      v.start = off(v.kind === 'progress' ? 'This commit is building'
+        : v.kind === 'register' ? 'This commit is built: register it' : 'This commit is built: an administrator registers it');
+      v.run = off(waiting);
+    }
+    return v;
+  }
+
+  function _view(pf, st, opts) {
     opts = opts || {};
     if (opts.readonly || !pf || pf.target !== 'deployment' || !pf.build || !pf.build.available) return { kind: 'hidden' };
     var env = pf.environment;
     if (st && !_phaseOf(st)) st = (st.reason || st.error) ? { reason: st.reason || 'error', error: st.error, branch: st.branch } : null;
     var started = !!(st && st.commit && opts.started && opts.started[st.commit]);
-    var current = !!(st && st.commit && (st.commit === pf.head || started));
+    // This page's own commit is trusted before the readiness check catches up with it, and only while that check still
+    // names the HEAD the commit was made from (`opts.from`): once HEAD has moved on again, the status is another
+    // commit's.
+    var lagging = started && st.commit !== pf.head && !!opts.from && opts.from[st.commit] === pf.head;
+    var current = !!(st && st.commit && (st.commit === pf.head || lagging));
     // Uncommitted changes: the readiness check's (fresh each time), unless it still describes the HEAD before this
     // page's own commit (then the status's own, read after that commit).
-    var dirty = (started && st.commit !== pf.head) ? st.dirty === true : pf.build.dirty === true;
+    var dirty = lagging ? st.dirty === true : pf.build.dirty === true;
     var ci = (st && st.ci || []).filter(function (r) { return !r.builds_image; });
-    if (st && st.reason && !st.phase) {
+    // A refused status (GitHub signed out or limiting, a sign-in busy for a moment) says nothing about the version the
+    // readiness check found for a clean HEAD: that one still runs.
+    if (st && st.reason && !st.phase && !(pf.environment_version != null && !dirty)) {
       var why = st.reason === 'github-unauthenticated' ? 'Sign in to GitHub (GitHub panel) to build'
         : st.reason === 'protected-branch' ? 'Start a workstream to build (never on ' + (st.branch || 'main') + ')'
         : String(st.error || st.reason);
-      return { kind: 'blocked', label: '⬆ Commit changes and build', title: why };
+      return { kind: 'blocked', label: '⬆ Commit and build', title: why };
     }
     if (st && st.phase && current && !dirty) {
       if (st.phase === 'ready') {
-        return { kind: 'ready', label: '▶ Run on compose-api · ' + env + '@' + st.environment_version, ci: ci,
+        return { kind: 'ready', label: '▶ Run remotely', ci: ci, track: true,
                  title: 'Runs ' + env + '@' + st.environment_version + ', built from this checkout\'s commit '
                    + _short(st.commit) + '. The card\'s ▶ Run uses it too.', version: st.environment_version };
       }
-      if (opts.registerError && opts.registerError.commit === st.commit) {
-        return { kind: 'failed', label: '✗ registering failed: ' + opts.registerError.text, retry: 'register', url: null,
+      var regErr = opts.registerError && opts.registerError.commit === st.commit && st.phase === 'register'
+        ? opts.registerError : null;
+      if (regErr && regErr.reason === 'needs-admin') {
+        // compose-api takes this environment's versions from administrators only: what to hand one, in its words.
+        return { kind: 'needs-admin', label: 'Built · registering needs a compose-api administrator', ci: ci,
+                 title: regErr.text, image: st.image && st.image.ref };
+      }
+      if (regErr) {
+        return { kind: 'failed', label: '✗ registering failed: ' + regErr.text, retry: 'register', url: null,
                  ci: ci };
       }
       if (st.phase === 'register' && !started) {
@@ -86,19 +136,20 @@
       }
     }
     if (pf.environment_version != null && !dirty) {
-      return { kind: 'ready', label: '▶ Run on compose-api · ' + env + '@' + pf.environment_version,
+      return { kind: 'ready', label: '▶ Run remotely',
                title: 'Runs the version built from this checkout\'s commit ' + _short(pf.head) + '.',
                version: pf.environment_version, ci: ci };
     }
-    return { kind: 'build', label: '⬆ Commit changes and build',
+    return { kind: 'build', label: '⬆ Commit and build', dirty: dirty,
              title: dirty ? 'Uncommitted changes are in no build yet; ▶ Run uses '
                + (pf.environment_version != null ? env + '@' + pf.environment_version + ' (HEAD, without them)'
                  : env + '\'s default version') + '. This commits, pushes and builds them for compose-api.'
                : 'Build this commit (' + _short(pf.head) + ') for compose-api: CI, image, version.' };
   }
 
-  // ProgressTrack's stages model for a status: the server's stages, the build stage's soft fill paced by the last
-  // real build (typical_ms, from its run_started_at), its step note (escaped: ProgressTrack inserts it as HTML).
+  // ProgressTrack's stages model for a status: the server's stages, the soft fill of the stage it names `timed`
+  // paced by the last real build (typical_ms, from its run_started_at), its step note (escaped: ProgressTrack inserts
+  // it as HTML).
   function progressModel(st) {
     var stages = (st.stages || []).map(function (s) { return { key: s.key, label: s.label }; });
     var done = [], active = null, failed = null;
@@ -111,7 +162,7 @@
                   note: _esc(st.message || ''), detail: st.commit ? 'commit ' + _short(st.commit) + ' · '
                     + (st.branch || '') : '' };
     var started = st.build && st.build.started_at ? Date.parse(st.build.started_at) : NaN;
-    if (active === 'build' && st.typical_ms && isFinite(started)) {
+    if (active && active === st.timed && st.typical_ms && isFinite(started)) {
       model.soft = { startedAt: started, typicalMs: st.typical_ms, cap: 0.9 };
     }
     return model;
@@ -129,41 +180,54 @@
     }).join(' · ') + '</div>';
   }
 
-  // The card's markup for a view (every server string escaped).
+  // A button that may be disabled: greyed out, its reason as its tooltip. A disabled button gets no pointer events in
+  // some browsers, so its own title may never show: it lets the pointer through (pointer-events: none) to a wrapper
+  // with the same title.
+  function _button(action, label, part, colors, busyLabel) {
+    var on = !!(part && part.enabled) && !busyLabel;
+    var title = _esc(part && part.title || '');
+    var style = 'display:inline-block;padding:2px 10px;border-radius:10px;font-size:12px;font-weight:600;border:1px solid;'
+      + (on ? 'cursor:pointer;' + colors
+        : 'pointer-events:none;background:#f2f4f7;color:#98a2b3;border-color:#e4e7ec;');
+    return '<span title="' + title + '"' + (on ? '' : ' style="cursor:not-allowed"') + '><button type="button" data-action="' + action + '" title="' + title + '"'
+      + (on ? '' : ' disabled aria-disabled="true"') + ' style="' + style + '">' + _esc(busyLabel || label)
+      + '</button></span>';
+  }
+
+  // The card's markup for a view (every server string escaped): Commit and build, where the build is, Run remotely.
   function markup(v, busy) {
     if (v.kind === 'hidden') return '';
-    var pill = 'display:inline-block;margin:4px 0 0 0;padding:2px 10px;border-radius:10px;font-size:12px;font-weight:600;'
+    var pill = 'display:inline-block;padding:2px 10px;border-radius:10px;font-size:12px;font-weight:600;'
       + 'border:1px solid;cursor:pointer;';
-    var ci = _ciLine(v.ci);
-    if (v.kind === 'progress') {
-      return '<div class="pcard-build-track" data-role="compose-build-track" style="max-width:640px"></div>'
-        + (v.url ? '<a href="' + _esc(v.url) + '" target="_blank" rel="noopener" style="font-size:11px">build log ↗</a>' : '')
-        + ci;
-    }
-    if (v.kind === 'ready') {
-      return '<button type="button" data-action="compose-build-run" title="' + _esc(v.title) + '" style="' + pill
-        + 'background:#e7f6ec;color:#1a7f4b;border-color:#a7dcbc">' + _esc(v.label) + '</button>' + ci;
-    }
-    if (v.kind === 'register') {
-      return '<button type="button" data-action="compose-build-register" title="' + _esc(v.title) + '" style="' + pill
+    var middle = '';
+    if (v.kind === 'progress' || (v.kind === 'ready' && v.track)) {
+      middle = '<div class="pcard-build-track" data-role="compose-build-track" style="max-width:640px"></div>'
+        + (v.url ? '<a href="' + _esc(v.url) + '" target="_blank" rel="noopener" style="font-size:11px">build log ↗</a>' : '');
+    } else if (v.kind === 'ready') {
+      middle = '<span style="font-size:12px;color:#1a7f4b">' + _esc(v.title) + '</span>';
+    } else if (v.kind === 'register') {
+      middle = '<button type="button" data-action="compose-build-register" title="' + _esc(v.title) + '" style="' + pill
         + 'background:#fff;color:#1e5fa4;border-color:#9fc2e8">' + _esc(v.label) + '</button>'
-        + (v.image ? ' <code style="font-size:11px">' + _esc(v.image) + '</code>' : '') + ci;
-    }
-    if (v.kind === 'needs-admin') {
-      return '<span title="' + _esc(v.title) + '" style="' + pill + 'cursor:default;background:#fdf0e3;color:#a15c12;'
+        + (v.image ? ' <code style="font-size:11px">' + _esc(v.image) + '</code>' : '');
+    } else if (v.kind === 'needs-admin') {
+      middle = '<span title="' + _esc(v.title) + '" style="' + pill + 'cursor:default;background:#fdf0e3;color:#a15c12;'
         + 'border-color:#f2c99a">' + _esc(v.label) + '</span>'
-        + (v.image ? ' <code style="font-size:11px" title="give an administrator this image">' + _esc(v.image) + '</code>' : '')
-        + ci;
-    }
-    if (v.kind === 'failed') {
-      return '<span style="font-size:12px;color:#b42318">' + _esc(v.label) + '</span> '
+        + (v.image ? ' <code style="font-size:11px" title="give an administrator this image">' + _esc(v.image) + '</code>' : '');
+    } else if (v.kind === 'failed') {
+      middle = '<span style="font-size:12px;color:#b42318">' + _esc(v.label) + '</span> '
         + (v.url ? '<a href="' + _esc(v.url) + '" target="_blank" rel="noopener" style="font-size:11px">where ↗</a> ' : '')
-        + (v.retry ? '<button type="button" data-action="compose-build-' + (v.retry === 'register' ? 'register' : 'start')
-          + '" style="' + pill + 'background:#fff;color:#1e5fa4;border-color:#9fc2e8">Try again</button>' : '') + ci;
+        + (v.retry === 'register' ? '<button type="button" data-action="compose-build-register" style="' + pill
+          + 'background:#fff;color:#1e5fa4;border-color:#9fc2e8">Try again</button>' : '');
+    } else {
+      middle = '<span style="font-size:12px;color:#667085">' + (v.kind === 'build' && v.dirty
+        ? 'Changes not in any build yet' : v.kind === 'build' ? 'Not built yet' : _esc(v.title)) + '</span>';
     }
-    return '<button type="button" data-action="compose-build-start" title="' + _esc(v.title) + '"'
-      + (busy ? ' disabled' : '') + ' style="' + pill + 'background:#e6f0fb;color:#1e5fa4;border-color:#9fc2e8">'
-      + (busy ? 'Committing…' : _esc(v.label)) + '</button>';
+    return '<div class="pcard-build-row" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:4px">'
+      + _button('compose-build-start', '⬆ Commit and build', v.start,
+                'background:#e6f0fb;color:#1e5fa4;border-color:#9fc2e8;', busy ? 'Committing…' : null)
+      + '<div style="flex:1 1 240px;min-width:0">' + middle + '</div>'
+      + _button('compose-build-run', '▶ Run remotely', v.run, 'background:#e7f6ec;color:#1a7f4b;border-color:#a7dcbc;')
+      + '</div>' + _ciLine(v.ci);
   }
 
   // ---- browser ---------------------------------------------------------------------------------------------------
@@ -171,14 +235,14 @@
   var IDLE_AFTER_START_MS = 180000;   // GitHub may list a dispatched run a little after the dispatch answers
   var REREAD_FINAL_MS = 15000;        // a finished or refused status is read again on a later readiness check
   var MAX_BACKOFF_MS = 300000;
-  var state = { pf: null, st: null, timer: null, started: {}, startedAt: {}, registered: {}, registerError: null,
+  var state = { pf: null, st: null, timer: null, started: {}, startedAt: {}, from: {}, registered: {}, registerError: null,
                 busy: false, inflight: false, failures: 0, readAt: 0, lastPhase: null, runClickAt: 0 };
 
   function _base() { return root.__BASE_PATH__ || ''; }
   function _readonly() { return !!(root._uiConfig && root._uiConfig.readonly); }
   function _toast(msg, danger) { if (typeof root._showToast === 'function') root._showToast(msg, { danger: !!danger }); }
   function _opts() {
-    return { readonly: _readonly(), started: state.started, registerError: state.registerError };
+    return { readonly: _readonly(), started: state.started, from: state.from, registerError: state.registerError };
   }
   function _refreshBadges() { if (typeof root._refreshRunTargetBadges === 'function') root._refreshRunTargetBadges(); }
 
@@ -211,7 +275,8 @@
     state.registerError = null;
     return _post('/api/compose-build/register', { commit: commit }).then(function (res) {
       if (!res.ok) {
-        state.registerError = { commit: commit, text: res.body.error || ('HTTP ' + res.status) };
+        state.registerError = { commit: commit, text: res.body.error || ('HTTP ' + res.status),
+                                reason: res.body.reason || null };
         _toast(state.registerError.text, true);
       } else {
         _toast('Registered ' + res.body.environment + '@' + res.body.number + ' from ' + _short(commit));
@@ -284,6 +349,7 @@
             return;
           }
           state.started[res.body.commit] = true;
+          state.from[res.body.commit] = state.pf && state.pf.head;
           state.startedAt[res.body.commit] = Date.now();
           _toast('Committed ' + _short(res.body.commit) + ' to ' + res.body.branch
                  + (res.body.dispatched ? '; the image build started' : '; its build was already going'));
@@ -306,14 +372,30 @@
     state.runClickAt = Date.now();
     var card = btn.closest && btn.closest('.registry-entry-full');
     var frame = card && card.querySelector('iframe.ccard-loom-iframe');
-    var v = view(state.pf, state.st, _opts());
+    // The card may be stale: a commit or an edit made outside this page moves HEAD without a readiness check. HEAD's
+    // status, read now, decides; the run itself is then pinned to HEAD's version at launch, in the server.
+    return _get('/api/compose-build/status').then(function (st) {
+      if (_phaseOf(st)) state.st = st;
+      if (!_phaseOf(st) || st.phase !== 'ready' || st.dirty === true) {
+        render();
+        _refreshBadges();
+        _toast(!_phaseOf(st) ? 'Not run: ' + (st.error || 'the build status could not be read')
+          : 'Not run: HEAD is ' + _short(st.commit) + (st.dirty === true ? ', with uncommitted changes'
+            : ', ' + (st.message || st.phase)), true);
+        return;
+      }
+      _launch(frame, st);
+    });
+  }
+
+  function _launch(frame, st) {
     if (frame && frame.contentWindow) {
       // The loom is served from this origin (/bigraph-loom/); it runs as its own ▶ Run does (loom/src/api.ts onExploreRun)
       // and answers `explore:run-refused` when it cannot (below).
       frame.contentWindow.postMessage({ type: 'explore:run' }, root.location.origin);
       return;
     }
-    _toast('Open the card (its run bar) and press ▶ Run: it runs ' + (state.pf && state.pf.environment) + '@' + v.version);
+    _toast('Open the card (its run bar) and press ▶ Run: it runs ' + st.environment + '@' + st.environment_version);
   }
 
   function render() {
@@ -346,7 +428,7 @@
   if (root.document && root.document.addEventListener) {
     root.document.addEventListener('click', function (ev) {
       var b = ev.target && ev.target.closest && ev.target.closest('[data-action^="compose-build-"]');
-      if (!b) return;
+      if (!b || b.disabled) return;
       ev.preventDefault(); ev.stopPropagation();
       var action = b.getAttribute('data-action');
       if (action === 'compose-build-run') _run(b);

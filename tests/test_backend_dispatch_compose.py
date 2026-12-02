@@ -2828,7 +2828,7 @@ def test_a_version_still_being_made_is_not_named_and_the_default_runs(ws, stub, 
 
 def test_the_card_run_sends_the_version_its_launch_confirmed_or_fails_never_another(ws, stub, backend_env, built_head):
     """Falsified if the detached runner works the version out again (a new process, an empty cache, maybe no GitHub
-    session) and quietly sends the default when the card showed "Run on compose-api · @3"; or sends a version for a
+    session) and quietly sends the default when the card's Run remotely named @3; or sends a version for a
     commit the checkout has moved away from."""
     from vivarium_workbench.lib.backends import COMPOSE
     from vivarium_workbench.lib.backends.provider import Detached
@@ -2868,7 +2868,7 @@ def test_the_preflight_names_heads_version_or_offers_the_build_and_asks_nothing_
     pf = inproc_client(ws).get("/api/remote-dispatch-preflight").json()
     assert pf["environment_version"] is None and pf["build"]["available"] is True
     assert pf["warnings"] == [f"runs {PILOT}'s default version, not this checkout's commit {head[:7]}: "
-                              "'Commit changes and build' makes a version from it"]
+                              "'Commit and build' makes a version from it"]
 
     (ws / ".github" / "workflows" / "compose-image.yml").unlink()
     before = len(stub.calls_to("list-environment-versions"))
@@ -2893,13 +2893,39 @@ def test_register_makes_a_non_default_version_of_heads_image_and_a_non_admin_is_
 
     stub.respond_error("POST", "/registry/environments/{name}/versions", 403, {"detail": "environment admins only"})
     res = inproc_client(ws).post("/api/compose-build/register", json={"commit": head})
-    assert res.status_code == 403 and res.json()["reason"] == "forbidden"
+    assert res.status_code == 403 and res.json()["reason"] == "needs-admin"
     assert f"compose-api environments create {PILOT} --image {ref}" in res.json()["error"]
+    assert "takes no user versions" in res.json()["error"]
 
     other = "e" * 40
     res = inproc_client(ws).post("/api/compose-build/register", json={"commit": other})
     assert (res.status_code, res.json()["reason"]) == (409, "no-image")
     assert inproc_client(ws).post("/api/compose-build/register", json={"commit": "HEAD"}).status_code == 400
+
+
+# compose-api's answers to a user version it refuses (compose_api/api/routers/registry.py, _create_user_version, in
+# biosimulations/compose-api#611): the provenance it could not prove, an image that is another user's version, and too
+# many of the caller's versions building.
+@pytest.mark.parametrize("status, detail, reason, words", [
+    (422, "ghcr.io/vivarium-collective/viva-pde-particle@sha256:ab is not proven to be "
+          "vivarium-collective/viva-pde-particle's: no build provenance attestation for that digest",
+     "refused", "is not proven to be vivarium-collective/viva-pde-particle's: no build provenance attestation"),
+    (409, "this image is another user's version already: an environment administrator can make it the default",
+     "refused", "this image is another user's version already"),
+    (429, "2 of your versions are building (at most 2): ask again once one of them is ready or failed",
+     "too-many-building", "register again once one of them is ready or failed"),
+], ids=["provenance-not-proven", "another-users-version", "too-many-building"])
+def test_compose_apis_refusal_of_a_user_version_reaches_the_person_as_compose_api_gave_it(
+        ws, stub, backend_env, inproc_client, built_head, status, detail, reason, words):
+    """Falsified if a refused user version reads as compose-api failing (a 502 "backend error"), so the person retries
+    what cannot work, or if compose-api's own reason (why the image's provenance is not proven, whose version it is) is
+    lost on the way: the client keeps a 409's and a 422's ``detail``, and a 429 has one meaning for this route."""
+    registry, head, ref = built_head
+    _name(backend_env, stub.url)
+    stub.respond_error("POST", "/registry/environments/{name}/versions", status, {"detail": detail})
+    res = inproc_client(ws).post("/api/compose-build/register", json={"commit": head})
+    assert (res.status_code, res.json()["reason"]) == (status, reason), res.text
+    assert words in res.json()["error"] and res.json()["image"] == ref
 
 
 class _GitHub:
@@ -2937,7 +2963,8 @@ def _runs_for(head: str, *, conclusion: "str | None" = "success") -> dict:
 
 
 @pytest.mark.parametrize("admin, version, phase", [
-    (False, None, "needs-admin"), (True, None, "register"), (True, 3, "ready")])
+    (False, None, "needs-admin"), (True, None, "register"), ("own", None, "register"), (True, 3, "ready")],
+    ids=["no-capability", "administrator", "allowed-user-versions", "ready"])
 def test_the_status_reads_github_the_registry_and_compose_api_into_one_phase(ws, stub, backend_env, inproc_client,
                                                                             built_head, monkeypatch, admin, version,
                                                                             phase):
@@ -2957,9 +2984,12 @@ def test_the_status_reads_github_the_registry_and_compose_api_into_one_phase(ws,
         stub.respond("GET", "/registry/environments/{name}/versions", 200,
                      {"environment": PILOT, "kind": "prebuilt", "default": 2, "versions": []})
     if admin:
+        # A caller allowed user versions (compose-api's user_image_versions on) holds no role, only the capability.
+        own = admin == "own"
         backend_env.setenv(rc.TOKEN_ENV_VAR, "token-for-test")
-        stub.respond("GET", "/auth/me", 200, {"issuer": "i", "subject": "s", "audience": [], "roles": ["admin"],
-                                              "scopes": [], "permissions": [], "capabilities": ["environments:admin"]})
+        stub.respond("GET", "/auth/me", 200, {
+            "issuer": "i", "subject": "s", "audience": [], "roles": [] if own else ["admin"], "scopes": [],
+            "permissions": [], "capabilities": ["environments:register-own"] if own else ["environments:admin"]})
     _name(backend_env, stub.url)
     try:
         res = inproc_client(ws).get("/api/compose-build/status")
@@ -2970,7 +3000,8 @@ def test_the_status_reads_github_the_registry_and_compose_api_into_one_phase(ws,
     assert (st["phase"], st["commit"], st["environment"]) == (phase, head, PILOT)
     assert st["image"]["ref"] == ref and st["image"]["revision"] == head
     assert st["build"]["id"] == 46528356607 and st["typical_ms"] == 603000
-    assert st["can_register"] is admin
+    assert st["can_register"] is bool(admin)
+    assert st["timed"] == "build"   # the stage the page fills with time, named by the server
     assert st["environment_version"] == (3 if phase == "ready" else None)
     assert [x["state"] for x in st["stages"]] == {
         "ready": ["done"] * 5, "register": ["done", "done", "done", "active", "pending"],
@@ -2993,7 +3024,7 @@ def _origin_rewritten_to(ws: Path, bare: Path) -> None:
 
 def test_start_commits_the_confirmed_changes_pushes_the_workstream_branch_and_dispatches_its_build(
         ws, stub, backend_env, inproc_client, built_head, monkeypatch, tmp_path):
-    """Falsified if "Commit changes and build" does not, in one call: commit exactly the confirmed files to the
+    """Falsified if "Commit and build" does not, in one call: commit exactly the confirmed files to the
     workstream branch, push that commit, and dispatch compose-image.yml on that branch asking GitHub to name the run."""
     from vivarium_workbench.lib import github_auth
 
@@ -3029,7 +3060,7 @@ def test_start_commits_the_confirmed_changes_pushes_the_workstream_branch_and_di
 
 def test_start_refuses_a_workspace_without_an_image_environment_before_committing(ws, stub, backend_env,
                                                                                   inproc_client, monkeypatch):
-    """Falsified if "Commit changes and build" commits and pushes for a workspace compose-api runs in an environment
+    """Falsified if "Commit and build" commits and pushes for a workspace compose-api runs in an environment
     it composes from registry entries (no image of its own), where no build could make it runnable."""
     from vivarium_workbench.lib import github_auth
 
@@ -3051,7 +3082,7 @@ def test_start_refuses_a_workspace_without_an_image_environment_before_committin
 
 
 def test_a_landed_run_records_the_commit_its_version_was_built_from(ws, stub, backend_env, dashboard_client):
-    """Falsified if a run in a version "Commit changes and build" registered lands without that commit (the Runs
+    """Falsified if a run in a version "Commit and build" registered lands without that commit (the Runs
     table's Source column then shows only an inferred HEAD), or if the commit leaks into the params a study run's id
     is derived from."""
     commit = "d" * 40

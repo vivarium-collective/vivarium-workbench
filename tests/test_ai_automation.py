@@ -101,7 +101,7 @@ def test_every_module_that_can_push_is_accounted_for():
     Reviewed 2026-09: branch_push/work_push/work_create_pr/work_link_branch are excluded by EXCLUDED_PATHS;
     remote-run-start/remote-run-build by the SMS provider's ``routes.AI_EXCLUDED`` (with providers off those
     routes do not exist at all); ``remote_push_and_sha`` callers listed here are covered by that. 2026-11:
-    compose_build.py (Commit changes and build) pushes from ``/api/compose-build/start``, which EXCLUDED_PATHS covers
+    compose_build.py (Commit and build) pushes from ``/api/compose-build/start``, which EXCLUDED_PATHS covers
     with ``/api/compose-build/register`` (a compose-api version made as the user)."""
     import re
     pat = re.compile(r"""["']push["']\s*[,\]]|remote_push_and_sha|remote_commit_and_push|\bgit\b[^\n]*\bpush\b""")

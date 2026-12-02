@@ -77,7 +77,7 @@ describe('ExploreRunBar Stop control', () => {
   });
 });
 
-describe('ExploreRunBar explore:run (the card\'s "Run on compose-api")', () => {
+describe('ExploreRunBar explore:run (the card\'s "Run remotely")', () => {
   /** Falsifies: the card's message does not start a run, or one from another origin or another window does. */
   it('starts a run on the embedding page\'s message only', async () => {
     const spy = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve({

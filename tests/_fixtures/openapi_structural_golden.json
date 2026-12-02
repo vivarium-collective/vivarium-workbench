@@ -1171,7 +1171,7 @@
             "description": "Successful Response"
           }
         },
-        "summary": "What 'Commit changes and build' would commit now (git only), for the confirmation",
+        "summary": "What 'Commit and build' would commit now (git only), for the confirmation",
         "tags": [
           "Runs"
         ]

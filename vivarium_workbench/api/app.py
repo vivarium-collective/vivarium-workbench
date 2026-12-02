@@ -984,7 +984,7 @@ _THIN_ROUTE_TABLE: tuple[R, ...] = (
       summary='Make a remote run public or private (its backend\'s owner-only change; compose-api)', tags=['Runs'],
       params=(P('req', Union[dict, None], Body(default=None)),),
     ),
-    # ── Commit changes and build (lib/compose_build; docs/backend-compose-api.md, "Building a commit") ─────────────
+    # ── Commit and build (lib/compose_build; docs/backend-compose-api.md, "Building a commit") ─────────────
     R('post', '/api/compose-build/start', (_compose_build, 'start'), 'compose_build_start',
       shape='A', adapter='ws_body_or_empty', status_code=202,
       summary="Commit the workspace's changes to its workstream branch, push, and start the commit's image build",
@@ -992,7 +992,7 @@ _THIN_ROUTE_TABLE: tuple[R, ...] = (
     ),
     R('get', '/api/compose-build/changes', (_compose_build, 'changes'), 'compose_build_changes',
       shape='A', adapter='pos',
-      summary="What 'Commit changes and build' would commit now (git only), for the confirmation", tags=['Runs'],
+      summary="What 'Commit and build' would commit now (git only), for the confirmation", tags=['Runs'],
     ),
     R('get', '/api/compose-build/status', (_compose_build, 'status'), 'compose_build_status',
       shape='A', adapter='pos',

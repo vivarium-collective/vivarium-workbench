@@ -78,7 +78,7 @@ export function ExploreRunBar(props: ExploreRunBarProps) {
     buildOverrides: () => props.overrides,
   });
 
-  // The embedding card's "▶ Run on compose-api" (explore:run) starts a run as this bar's ▶ Run does, when it could.
+  // The embedding card's "▶ Run remotely" (explore:run) starts a run as this bar's ▶ Run does, when it could.
   const runRef = useRef(run);
   runRef.current = run;
   useEffect(() => onExploreRun(() => {

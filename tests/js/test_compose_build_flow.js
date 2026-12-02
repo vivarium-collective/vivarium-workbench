@@ -61,9 +61,9 @@ function page(statusQueue, opts) {
     setTimeout: (fn, ms) => { const id = ++nextId; timers.push({ id, fn, ms }); return id; },
     clearTimeout: (id) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1); } });
   vm.runInContext(SRC, ctx);
-  const click = async (action) => {
-    clickListener({ target: { closest: () => ({ getAttribute: () => action, closest: () => null }) },
-                    preventDefault() {}, stopPropagation() {} });
+  const click = async (action, el) => {
+    const button = Object.assign({ getAttribute: () => action, closest: () => null }, el || {});
+    clickListener({ target: { closest: () => button }, preventDefault() {}, stopPropagation() {} });
     await flush();
   };
   const tick = async () => { const t = timers.shift(); if (t) { t.fn(); await flush(); } return t; };
@@ -74,11 +74,16 @@ const flush = async () => { for (let i = 0; i < 12; i++) await new Promise((r) =
 const PF = (head, over) => Object.assign({ target: 'deployment', ok: true, environment: 'viva-biogears', head,
   environment_version: null, build: { available: true, reason: null, dirty: true } }, over);
 const posts = (p, route) => p.sent.filter((s) => s.method === 'POST' && s.url === '/base' + route);
+// Whether the card's button for `action` is there and clickable (not greyed out).
+const enabled = (html, action) => {
+  const m = html.match(new RegExp('<button[^>]*data-action="' + action + '"[^>]*>'));
+  return !!m && !/\sdisabled[\s>]/.test(m[0]);
+};
 
 (async () => {
   // Falsifies: after its own commit the card loses the build (the readiness check still names the old HEAD and a
-  // dirty tree, so the card went back to "Commit changes and build" while it polled in the background); it does not
-  // register the build it started without a second click; or it never reaches "Run on compose-api".
+  // dirty tree, so the card went back to "Commit and build" while it polled in the background); it does not
+  // register the build it started without a second click; or it never reaches "Run remotely".
   let p = page([
     { commit: OLD, phase: 'idle', stages: STAGES(['done', 'pending', 'pending', 'pending', 'pending']), dirty: true },
     { commit: NEW, phase: 'building', dirty: false, message: 'Compose image: step 4 of 14',
@@ -90,19 +95,27 @@ const posts = (p, route) => p.sent.filter((s) => s.method === 'POST' && s.url ==
   ]);
   p.CB.apply(PF(OLD));
   await flush();
-  assert.ok(p.slot.innerHTML.includes('compose-build-start'), 'nothing built: the build button');
+  assert.ok(enabled(p.slot.innerHTML, 'compose-build-start'), 'nothing built: the build button');
+  assert.ok(p.slot.innerHTML.includes('compose-build-run') && !enabled(p.slot.innerHTML, 'compose-build-run'),
+    'Run remotely is shown, greyed out');
   await p.click('compose-build-start');
   const start = posts(p, '/api/compose-build/start');
   assert.strictEqual(start.length, 1);
   assert.deepStrictEqual(start[0].body, { message: 'change the rate', paths: ['model.py'] }, 'the confirmed files go back');
   assert.ok(p.badges() >= 1, 'the readiness check is asked again after the commit');
-  assert.ok(p.slot.innerHTML.includes('compose-build-track'), 'the build shows as progress, not the build button: '
+  assert.ok(p.slot.innerHTML.includes('compose-build-track'), 'the build shows as progress: '
     + p.slot.innerHTML.slice(0, 120));
+  assert.ok(!enabled(p.slot.innerHTML, 'compose-build-start') && !enabled(p.slot.innerHTML, 'compose-build-run'),
+    'building: neither button is clickable');
   await p.tick();   // → register: a build this page started is registered with no click
   assert.strictEqual(posts(p, '/api/compose-build/register').length, 1);
   assert.deepStrictEqual(posts(p, '/api/compose-build/register')[0].body, { commit: NEW });
-  while (p.timers.length && !p.slot.innerHTML.includes('compose-build-run')) await p.tick();
-  assert.ok(p.slot.innerHTML.includes('▶ Run on compose-api · viva-biogears@3'), p.slot.innerHTML.slice(0, 160));
+  while (p.timers.length && !enabled(p.slot.innerHTML, 'compose-build-run')) {
+    assert.ok(p.slot.innerHTML.includes('compose-build-run'), 'Run remotely stays on the card');
+    await p.tick();
+  }
+  assert.ok(enabled(p.slot.innerHTML, 'compose-build-run') && p.slot.innerHTML.includes('viva-biogears@3'),
+    p.slot.innerHTML.slice(0, 400));
   assert.strictEqual(posts(p, '/api/compose-build/register').length, 1, 'registered once');
   assert.strictEqual(p.timers.length, 0, 'polling stops when ready');
 
@@ -128,8 +141,45 @@ const posts = (p, route) => p.sent.filter((s) => s.method === 'POST' && s.url ==
   assert.strictEqual(posts(p, '/api/compose-build/register').length, 1, 'a failure waits for a click');
   assert.ok(p.slot.innerHTML.includes('registering failed') && p.slot.innerHTML.includes('compose-build-register'));
   const other = p.CB.view(PF(NEW), { commit: 'c'.repeat(40), phase: 'building', stages: [], dirty: false },
-    { started: { ['c'.repeat(40)]: true }, registerError: { commit: NEW, text: 'compose-api failed' } });
+    { started: { ['c'.repeat(40)]: true }, from: { ['c'.repeat(40)]: NEW }, registerError: { commit: NEW, text: 'compose-api failed' } });
   assert.strictEqual(other.kind, 'progress', 'another commit is not shown the old error');
+
+  // Falsifies: compose-api's 403 to a registration (administrators only) reads as a failure to retry: the page's own
+  // answer must turn the card to "needs an administrator", with no Try again.
+  p = page([
+    { commit: NEW, phase: 'register', can_register: true, dirty: false, image: { ref: 'ghcr.io/o/i@sha256:ab' },
+      stages: STAGES(['done', 'done', 'done', 'active', 'pending']) },
+  ], { register: { status: 403, body: { error: 'compose-api takes versions of viva-biogears from environment '
+    + 'administrators only', reason: 'needs-admin', image: 'ghcr.io/o/i@sha256:ab' } } });
+  p.CB.apply(PF(OLD));
+  await flush();
+  await p.click('compose-build-start');
+  await p.tick();
+  assert.ok(p.slot.innerHTML.includes('registering needs a compose-api administrator'), p.slot.innerHTML.slice(0, 300));
+  assert.ok(!p.slot.innerHTML.includes('compose-build-register'), 'no retry for a refusal');
+
+  // Falsifies: a greyed-out button still acts when clicked (a stale handler, a keyboard), or Run remotely runs a
+  // version the card shows while HEAD has moved on outside the page: the click reads HEAD's status again first.
+  p = page([{ commit: OLD, phase: 'building', dirty: false, message: 'step 4',
+              stages: STAGES(['done', 'active', 'pending', 'pending', 'pending']) }]);
+  p.CB.apply(PF(OLD, { build: { available: true, reason: null, dirty: false } }));
+  await flush();
+  const sentBefore = p.sent.length;
+  await p.click('compose-build-start', { disabled: true });
+  assert.strictEqual(p.sent.length, sentBefore, 'a disabled button sends nothing');
+  p = page([
+    { commit: OLD, phase: 'ready', environment: 'viva-biogears', environment_version: 3, dirty: false,
+      stages: STAGES(['done', 'done', 'done', 'done', 'done']) },
+    { commit: NEW, phase: 'idle', environment: 'viva-biogears', dirty: false, message: 'nothing is built for this commit yet',
+      stages: STAGES(['done', 'pending', 'pending', 'pending', 'pending']) },
+  ]);
+  p.CB.apply(PF(OLD, { build: { available: true, reason: null, dirty: false } }));
+  await flush();
+  assert.ok(enabled(p.slot.innerHTML, 'compose-build-run'), 'ready: Run remotely is clickable');
+  await p.click('compose-build-run');   // HEAD moved to NEW meanwhile (a commit in a terminal)
+  assert.ok(p.toasts.some((t) => t.danger && t.m.includes('Not run: HEAD is bbbbbbb')), JSON.stringify(p.toasts));
+  assert.ok(!p.toasts.some((t) => t.m.includes('Open the card')), 'nothing was run');
+  assert.ok(p.badges() >= 1, 'the readiness check is asked again');
 
   // Falsifies: a GitHub refusal (403: no access, a rate limit) is polled every 10 s forever; a 5xx is not retried, or
   // is retried at a fixed rate instead of backing off.

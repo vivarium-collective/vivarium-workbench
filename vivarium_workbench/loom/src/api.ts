@@ -160,7 +160,7 @@ export function postRunRefused(reason: ExploreRunRefusedMsg['reason']) {
 }
 
 /** The embedding card asks this loom to start a run, exactly as the run bar's ▶ Run does: the workbench's
- *  "▶ Run on compose-api" (static/compose-build.js), whose run then names the version built from the checkout's
+ *  "▶ Run remotely" (static/compose-build.js), whose run then names the version built from the checkout's
  *  commit. Taken only from the embedding page (``window.parent``) on this origin. */
 export function onExploreRun(handler: () => void) {
   const listener = (ev: MessageEvent) => {

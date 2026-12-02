@@ -1,11 +1,14 @@
-"""Commit changes and build: make the workspace's own commit runnable on compose-api
+"""Commit and build: make the workspace's own commit runnable on compose-api
 (docs/backend-compose-api.md, "Building a commit").
 
 compose-api runs what it has registered, never the checkout (:func:`remote_run_compose.resolve_environment`). For a
 workspace whose registry entry bundles a prebuilt environment, a commit becomes runnable as a new, non-default
 version of that environment: the workspace's own image workflow builds and pushes the commit's image, and an
 environment administrator registers it by digest (``POST /registry/environments/{name}/versions {image}``; the
-version is never made the default by it). This module drives that chain:
+version is never made the default by it). Where compose-api allows user versions, anyone signed in registers a
+version of an environment that takes them, from an image its repository's CI built and attested; that version is
+runnable by its creator alone until an administrator makes it the default (compose-api's "User versions"). This module
+drives that chain:
 
 1. :func:`start` commits the workspace's changes to its workstream branch (never a protected branch such as main),
    pushes, and dispatches the image workflow on that branch (``return_run_details`` names the run it started);
@@ -16,7 +19,8 @@ version is never made the default by it). This module drives that chain:
    image whose label was checked (and, for 30 s, a miss: :data:`MISS_TTL`) and the last build's duration are kept
    between calls, so a reload or a restart resumes where the commit is;
 3. :func:`register` makes the version, as the workbench's signed-in compose-api caller (an environment
-   administrator; anyone else is told so, with the image to give one);
+   administrator, or anyone allowed user versions: :data:`REGISTER_CAPABILITIES`); compose-api's refusal is passed on,
+   and a caller it refuses is told who can, with the image to give them;
 4. a run then names that version: :func:`head_version` is what ``remote_run_compose`` sends as
    ``environment_version`` while HEAD is the commit, decided exactly as the status decides "ready"
    (:func:`commit_version`): the version whose image is the commit's, ``ready``, its classes read back.
@@ -65,6 +69,16 @@ DEFAULT_MESSAGE = "workbench: commit changes and build"
 #: The progress stages, in order (``static/compose-build.js`` draws them with ``ProgressTrack``).
 STAGES = (("pushed", "Pushed"), ("build", "CI + image build"), ("image", "Image published"),
           ("registered", "Registered"), ("ready", "Ready"))
+#: The phases a status answers (:func:`_phase`): one vocabulary for every route, whose own stages map onto them
+#: (``static/compose-build.js`` reads the phase for what to offer and draws whichever stages the status lists).
+PHASES = ("idle", "building", "register", "needs-admin", "registering", "ready", "failed")
+#: The stage whose bar fills with time, paced by the last real build (``typical_ms``): the status names it (``timed``),
+#: so the page fills whichever stage a route's own list times.
+TIMED_STAGE = "build"
+#: What ``GET /auth/me`` reports for a caller who may make a version (compose-api's ``CAPABILITIES``): an environment
+#: administrator, any version; while compose-api allows user versions, anyone signed in, a version of a prebuilt
+#: environment that takes them (compose-api decides which, so its refusal is what says one does not).
+REGISTER_CAPABILITIES = frozenset({"environments:admin", "environments:register-own"})
 #: The registries the workbench's GitHub session may authenticate to (a private ghcr.io package), as a registry host
 #: and as its token endpoint's host. Every other registry is asked anonymously.
 CREDENTIAL_REGISTRIES = frozenset({"ghcr.io"})
@@ -130,7 +144,7 @@ def workstream_branch(ws_root: Path) -> str:
                                     "reason": "detached"}, 409)
     if work_state.is_protected_branch(branch):
         raise ComposeDispatchError({
-            "error": f"HEAD is on {branch!r}: start a workstream (GitHub panel) first; 'Commit changes and build' "
+            "error": f"HEAD is on {branch!r}: start a workstream (GitHub panel) first; 'Commit and build' "
                      f"never commits to {branch!r}", "reason": "protected-branch", "branch": branch}, 409)
     return branch
 
@@ -194,7 +208,7 @@ def is_pushed(ws_root: Path, branch: str, commit: str) -> bool:
 
 
 def changes(ws_root: Path) -> tuple[dict, int]:
-    """``GET /api/compose-build/changes``: what "Commit changes and build" would commit now, from git alone, for the
+    """``GET /api/compose-build/changes``: what "Commit and build" would commit now, from git alone, for the
     confirmation the person sees (which is sent back to :func:`start`): ``{branch, workstream, reason, changed,
     nested, operation}``."""
     ws_root = Path(ws_root)
@@ -610,7 +624,7 @@ def _can_register(session: "ComposeSession", signed_in: bool) -> bool:
     except Exception:  # noqa: BLE001 - not knowing is "no": register() is still answered by compose-api itself
         return False
     caps = principal.capabilities
-    return isinstance(caps, list) and "environments:admin" in caps
+    return isinstance(caps, list) and not REGISTER_CAPABILITIES.isdisjoint(caps)
 
 
 def _environment(session: "ComposeSession", ws_root: Path) -> dict:
@@ -688,8 +702,8 @@ def start(ws_root: Path, body: dict) -> tuple[dict, int]:
 
 def build_status(ws_root: Path, commit: str | None = None) -> dict:
     """Where ``commit`` (default HEAD) is on its way to a runnable version (module docstring), read fresh:
-    ``{commit, branch, head, dirty, changed, nested, pushed, phase, stages[], ci[], build, image, version, environment,
-    can_register, signed_in, runnable, environment_version, retry, typical_ms, message}`` (``changed``: what a commit
+    ``{commit, branch, head, dirty, changed, nested, pushed, phase, stages[], timed, ci[], build, image, version,
+    environment, can_register, signed_in, runnable, environment_version, retry, typical_ms, message}`` (``changed``: what a commit
     would take, at HEAD). ``phase`` is one of ``idle`` (nothing built for it yet), ``building``, ``register`` (built;
     an administrator's registration makes it a version), ``needs-admin``, ``registering`` (the version is building, or
     its classes are being read back), ``ready`` and ``failed`` (``retry``: ``start``, ``register`` or None)."""
@@ -752,7 +766,7 @@ def _typical_or_none(repo: str, token: str) -> int | None:
 
 
 def _phase(s: dict) -> dict:
-    """``phase``, ``stages`` (each ``{key, label, state}``: done, active, failed or pending), ``runnable``,
+    """``phase``, ``stages`` (each ``{key, label, state}``: done, active, failed or pending), ``timed``, ``runnable``,
     ``environment_version``, ``retry`` and ``message`` from the facts :func:`build_status` read. Runnable only when
     compose-api's version is ``ready`` with its classes read back: what a run then names (:func:`head_version`)."""
     order = [k for k, _ in STAGES]
@@ -810,7 +824,7 @@ def _phase(s: dict) -> dict:
     stages = [{"key": k, "label": label,
                "state": "failed" if k == failed else "done" if k in done else "active" if k == active else "pending"}
               for k, label in STAGES]
-    return {"phase": phase, "stages": stages, "runnable": phase == "ready", "retry": retry,
+    return {"phase": phase, "stages": stages, "timed": TIMED_STAGE, "runnable": phase == "ready", "retry": retry,
             "environment_version": version["number"] if phase == "ready" else None, "message": message}
 
 
@@ -842,9 +856,18 @@ def register(ws_root: Path, body: dict) -> tuple[dict, int]:
     """``POST /api/compose-build/register {commit}``: make the version for the commit's image, as the signed-in caller.
     The image must be the commit's (its revision label). compose-api answers 201 for a new version and 200 with the
     existing one for the same image (a failed one is built again), so a second call makes nothing new.
-    ``({environment, number, state, image}, 201)``; 401 not signed in, 403 not an environment administrator (the image
-    is named, for one to register), 409 no such image for the commit."""
-    from compose_api_client.ext import CliError, ForbiddenError, UncertainOutcomeError
+    ``({environment, number, state, image}, 201)``; 401 not signed in, 403 ``needs-admin`` (neither an environment
+    administrator nor allowed a user version of this environment: the image is named, for an administrator to
+    register), 409 no such image for the commit, or compose-api's 409 (the image is another user's version), 422
+    compose-api's refusal in its own words (for a user version, the image's provenance is not proven), 429 too many of
+    the caller's versions building."""
+    from compose_api_client.ext import (
+        ApiError,
+        CliError,
+        ForbiddenError,
+        RateLimitedError,
+        UncertainOutcomeError,
+    )
 
     from vivarium_workbench.lib.remote_run_compose import _backend_error, _session
 
@@ -865,13 +888,30 @@ def register(ws_root: Path, body: dict) -> tuple[dict, int]:
             try:
                 version = session.create_environment_version(env["name"], image=image["ref"], note=note)
             except ForbiddenError:
-                return {"error": f"registering a version of {env['name']} needs a compose-api environment "
-                                 f"administrator: ask one to run `compose-api environments create {env['name']} "
-                                 f"--image {image['ref']} --note \"{note}\"`", "reason": "forbidden",
+                # compose-api's 403 here has one meaning (its contract): no administrator, and no user version of this
+                # environment (it takes none, or compose-api allows none). The client keeps no text of the answer.
+                return {"error": f"compose-api takes versions of {env['name']} from environment administrators only "
+                                 f"(it takes no user versions of it): ask one to run `compose-api environments create "
+                                 f"{env['name']} --image {image['ref']} --note \"{note}\"`", "reason": "needs-admin",
                         "image": image["ref"]}, 403
             except UncertainOutcomeError:
-                return {"error": "compose-api failed while making the version, so it may exist: the status shows it "
-                                 "if it does", "reason": "uncertain", "image": image["ref"]}, 502
+                return {"error": "compose-api failed while making the version: it may exist (the status shows it if "
+                                 "it does), or, for a user version, GitHub, the image registry or Sigstore could not be "
+                                 "asked and nothing was recorded", "reason": "uncertain", "image": image["ref"]}, 502
+            except RateLimitedError:
+                # For this route compose-api answers 429 only to a user version over its building cap; a proxy's
+                # rate limit reads the same, so both are said.
+                return {"error": "compose-api asked to wait (HTTP 429): for a user version, too many of yours are "
+                                 "building; register again once one of them is ready or failed",
+                        "reason": "too-many-building",
+                        "image": image["ref"]}, 429
+            except ApiError as e:
+                if e.status_code not in (409, 422):
+                    raise
+                # compose-api's own words (the client keeps the answer's ``detail``): for a user version, why its
+                # provenance is not proven, or whose version the image already is.
+                return {"error": f"compose-api refused the version (HTTP {e.status_code}): {e.detail}",
+                        "reason": "refused", "image": image["ref"]}, e.status_code
     except ComposeDispatchError as e:
         return e.body, e.status
     except CliError as e:
