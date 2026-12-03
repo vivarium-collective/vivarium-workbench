@@ -68,24 +68,30 @@ def _workspace_dirty(ws_root) -> bool | None:
         return None
 
 
-def _import_names(dist: str) -> list[str]:
-    """Top-level import names to look for ``dist``'s code under: the conventional one first, then the names its
-    installed files give (a distribution may install a package of another name). Never raises."""
-    conventional = _IMPORT_NAME.get(dist, dist.replace("-", "_"))
+def _own_import_names(dist_obj) -> list[str]:
+    """Top-level import names among the files the distribution installed (its RECORD, and top_level.txt when its
+    build wrote one). An editable install's files hold none of its code, so it usually has none. Never raises."""
+    import inspect
+    names: set[str] = set()
     try:
-        from importlib.metadata import packages_distributions
-        want = dist.replace("_", "-").lower()
-        names = sorted(n for n, dists in packages_distributions().items()
-                       if want in (d.replace("_", "-").lower() for d in dists))
+        for f in dist_obj.files or ():
+            parts = f.parts
+            if parts and ".." not in parts:
+                names.add(parts[0] if len(parts) > 1 else (inspect.getmodulename(parts[0]) or ""))
+        names.update((dist_obj.read_text("top_level.txt") or "").split())
     except Exception:  # noqa: BLE001
-        names = []
-    return [conventional] + [n for n in names if n != conventional]
+        pass
+    return sorted(n for n in names
+                  if n.isidentifier() and n != "__pycache__" and not n.startswith("__editable__"))
 
 
-def _module_origin(dist: str) -> str | None:
-    """The file ``dist``'s code would be imported from, located without running it (``find_spec``), or None."""
+def _module_origin(names) -> str | None:
+    """The file the first of ``names`` that resolves would be imported from, located without running any code
+    (``find_spec`` of a top-level name; a dotted name, whose parent ``find_spec`` would import, is skipped)."""
     import importlib.util
-    for name in _import_names(dist):
+    for name in names:
+        if "." in name:
+            continue
         try:
             spec = importlib.util.find_spec(name)
         except Exception:  # noqa: BLE001
@@ -120,14 +126,15 @@ def _package_git_sha(dist: str) -> str | None:
     """The commit ``dist``'s installed code came from, as its install record says (PEP 610 ``direct_url.json``,
     written by uv and pip), checked against the code an import would run:
 
-    - a git install: the commit its installer resolved (``vcs_info.commit_id``), unless another copy of the package
-      comes first on ``sys.path`` (the workspace root, which the workbench puts first, can hold one): then that copy
-      runs, not the files the record describes, so None;
-    - an editable install: the HEAD of the checkout the record names, when the module is imported from inside it and
-      git tracks it there (an untracked folder inside another repository would get that repository's commit);
+    - a git install: the commit its installer resolved (``vcs_info.commit_id``), unless one of the package's own
+      import names (from its installed files) resolves first to another copy on ``sys.path`` (the workspace root,
+      which the workbench puts first, can hold one): then that copy runs, not the files the record describes, so None;
+    - an editable install: the HEAD of the checkout the record names, when the package (under its own import names,
+      else the conventional one) is imported from inside it and git tracks it there (an untracked folder inside
+      another repository would get that repository's commit);
     - anything else (a wheel from an index, a non-editable build of a local folder, an archive): None.
 
-    Never asks git about the folder a module merely sits in, and never imports the package. Never raises."""
+    Never asks git about the folder a module merely sits in, and runs none of the package's code. Never raises."""
     try:
         from importlib.metadata import distribution
         dist_obj = distribution(dist)
@@ -137,14 +144,17 @@ def _package_git_sha(dist: str) -> str | None:
         return None
     if not isinstance(record, dict):
         return None
-    origin = _module_origin(dist)
+    conventional = _IMPORT_NAME.get(dist, dist.replace("-", "_"))
+    own = sorted(_own_import_names(dist_obj), key=lambda name: name != conventional)  # the conventional name first
     vcs = record.get("vcs_info")
     if isinstance(vcs, dict):
         commit = vcs.get("commit_id")
         if not (vcs.get("vcs") == "git" and isinstance(commit, str) and commit):
             return None
+        origin = _module_origin(own)
         return commit if origin is None or _is_installed_file(dist_obj, origin) else None
     dir_info = record.get("dir_info")
+    origin = _module_origin(own or [conventional])
     if not (isinstance(dir_info, dict) and dir_info.get("editable") is True and origin):
         return None
     checkout = _file_url_path(record.get("url"))

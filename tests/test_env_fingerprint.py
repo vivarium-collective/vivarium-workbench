@@ -78,14 +78,14 @@ def _repo(path):
     return subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
 
 
-def _install(site, dist, *, module=None, module_dir=None, direct_url=None):
+def _install(site, dist, *, module=None, module_dir=None, direct_url=None, init=""):
     """Install ``dist`` into ``site``: its dist-info there, with the RECORD an installer writes; its module (``module``,
     default the dist's name in import form) in ``module_dir`` (default: ``site``, a wheel's layout, the module listed
     in RECORD; a checkout's source directory for an editable install, which reaches sys.path as uv's .pth puts it)."""
     module = module or dist.replace("-", "_")
     pkg = (module_dir or site) / module
     pkg.mkdir(parents=True)
-    (pkg / "__init__.py").write_text("")
+    (pkg / "__init__.py").write_text(init)
     info = site / f"{dist.replace('-', '_')}-1.0.dist-info"
     info.mkdir(parents=True)
     (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {dist}\nVersion: 1.0\n")
@@ -101,15 +101,15 @@ def _install(site, dist, *, module=None, module_dir=None, direct_url=None):
 @pytest.fixture
 def workspace(tmp_path, monkeypatch):
     """A workspace repository and its ``.venv``'s site-packages on sys.path; returns (root, HEAD, site)."""
+    for name in ("GIT_DIR", "GIT_WORK_TREE"):  # before any git call: an exported GIT_DIR would redirect them
+        monkeypatch.delenv(name, raising=False)
     root = tmp_path / "ws"
     head = _repo(root)
     site = root / ".venv" / "lib" / "site-packages"
     site.mkdir(parents=True)
     monkeypatch.syspath_prepend(str(site))
-    for name in ("GIT_DIR", "GIT_WORK_TREE"):
-        monkeypatch.delenv(name, raising=False)
     yield root, head, site
-    for name in [m for m in sys.modules if m.startswith("envfp_")]:
+    for name in [m for m in sys.modules if m.startswith(("envfp_", "envfp."))]:
         del sys.modules[name]
 
 
@@ -210,3 +210,22 @@ def test_an_editable_member_of_a_repository_records_that_repositorys_head(worksp
     monkeypatch.syspath_prepend(str(member / "src"))
     assert _sim_package_info("envfp-member") == {"version": "1.0", "git_sha": monorepo_head}
     assert monorepo_head != head
+
+
+def test_a_git_install_whose_conventional_name_another_package_owns_records_its_commit(workspace):
+    # pbg-superpowers, installed from git, is the package pbg_superpowers_shim; pbg_superpowers belongs to
+    # viva-superpowers. Only the package's own import names can show it shadowed.
+    _root, _head, site = workspace
+    _install(site, "envfp-owner", module="envfp_claimed")
+    _install(site, "envfp-claimed", module="envfp_claimed_shim", direct_url=GIT)
+    assert _sim_package_info("envfp-claimed") == {"version": "1.0", "git_sha": GIT["vcs_info"]["commit_id"]}
+
+
+def test_a_dotted_distribution_name_runs_no_package_code(workspace, tmp_path):
+    # A dotted distribution name (as zope.interface or ruamel.yaml have) read as an import name: find_spec of
+    # envfp_dot.child imports envfp_dot, running its __init__. The lookup must run none of the package's code.
+    _root, _head, site = workspace
+    ran = tmp_path / "package-code-ran"
+    _install(site, "envfp_dot.child", module="envfp_dot", direct_url=GIT, init=f"open({str(ran)!r}, 'w').close()\n")
+    assert _sim_package_info("envfp_dot.child") == {"version": "1.0", "git_sha": GIT["vcs_info"]["commit_id"]}
+    assert not ran.exists()
