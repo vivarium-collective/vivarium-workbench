@@ -101,6 +101,38 @@ def test_a_named_compose_api_gets_exactly_its_arguments_and_the_analyses_note(tm
     assert calls[-1][2]["pinned"] == pin
 
 
+def test_a_compose_api_run_gets_the_launchs_settings_as_pinned(tmp_path, monkeypatch, calls):
+    """Falsified if the settings the launch handed on in ``build_ref["compose"]`` do not reach compose-api's run:
+    the run would then go without them."""
+    _select(monkeypatch, "compose")
+    pin = {"settings": {"V2ECOLI_DNAA_RIDA": "1"}}
+    remote_run.run_remote(tmp_path, "c", **{**KW, "dest": tmp_path / "o"}, build_ref={"compose": pin})
+    assert calls[-1][2]["pinned"] == pin
+
+
+@pytest.mark.parametrize("which", ["viva", "none"])
+def test_settings_are_refused_not_dropped_when_the_run_resolves_to_another_backend(tmp_path, monkeypatch, calls,
+                                                                                 which):
+    """Falsified if a run the launch checked for compose-api, whose backend resolves differently in the detached
+    runner (its probe is shorter than the launch's), goes to that other backend without its settings."""
+    _select(monkeypatch, which)
+    with pytest.raises(RuntimeError, match="settings"):
+        remote_run.run_remote(tmp_path, "c", **{**KW, "dest": tmp_path / "o"},
+                              build_ref={"compose": {"settings": {"V2ECOLI_DNAA_RIDA": "1"}}})
+    assert calls == []
+
+
+def test_a_launch_pin_without_settings_is_not_refused_as_dropped_settings(tmp_path, monkeypatch, calls):
+    """Falsified if the settings check reads the whole ``compose`` part: the version and commit every compose-api
+    launch carries would then refuse a run whose backend resolved elsewhere, though it has no settings to drop."""
+    _select(monkeypatch, "none")
+    try:
+        remote_run.run_remote(tmp_path, "c", **{**KW, "dest": tmp_path / "o"},
+                              build_ref={"compose": {"environment_version": 3, "commit": "c" * 40}})
+    except RuntimeError as e:
+        assert "settings" not in str(e)
+
+
 def test_without_analyses_compose_api_prints_no_note(tmp_path, monkeypatch, calls, capsys):
     _select(monkeypatch, "compose")
     remote_run.run_remote(tmp_path, "c")

@@ -37,21 +37,24 @@ def _build_openapi() -> dict[str, Any]:
     Mirrors how the generated client is produced — the SMS provider's routes are added to the
     app at create time (``_include_provider_routers``), so they are in ``openapi()`` here.
     """
-    # Providers ON (default); no reachable backend needed just to enumerate routes. The variables are put back
-    # afterwards: popping them for good removed the suite's unreachable-backend guard (SMS_API_BASE) for every later
-    # test in the same worker (test_remote_run_endpoints' test_test_suite_cannot_reach_a_live_deployment failed
-    # whenever the shards put it after this file).
-    saved = {k: os.environ.pop(k) for k in ("VIVARIUM_WORKBENCH_BACKEND_PROVIDERS", "VIVA_API_BASE", "SMS_API_BASE")
-             if k in os.environ}
-    try:
-        from vivarium_workbench.lib.backends import provider
+    from unittest import mock
 
+    from vivarium_workbench.lib import backends
+    from vivarium_workbench.lib.backends import provider
+
+    # Providers ON (default); no reachable backend needed just to enumerate routes. The environment is put back and
+    # the providers forgotten afterwards: a pop that outlived this call left every later test on the same worker
+    # without the session's closed-port base (tests/conftest.py ``_isolate_viva_api_base``).
+    with mock.patch.dict(os.environ):
+        for name in ("VIVARIUM_WORKBENCH_BACKEND_PROVIDERS", "VIVA_API_BASE", "SMS_API_BASE"):
+            os.environ.pop(name, None)
         provider.reset()
-        from vivarium_workbench.api.app import create_app
+        try:
+            from vivarium_workbench.api.app import create_app
 
-        return create_app().openapi()
-    finally:
-        os.environ.update(saved)
+            return create_app().openapi()
+        finally:
+            backends.reset_registry()
 
 
 def structural_skeleton(spec: dict[str, Any]) -> dict[str, Any]:
@@ -147,3 +150,15 @@ def test_openapi_structural_contract_golden():
         "paths/methods/operationIds/parameters/requestBody/responses/components.schemas "
         "(only operation descriptions may change). Diff:\n" + _diff_report(golden, actual)
     )
+
+
+def test_building_the_openapi_leaves_the_environment_as_it_found_it(monkeypatch):
+    """Falsifies: ``_build_openapi`` deletes the viva-api base and the providers switch for the rest of the worker's
+    session, so whichever test pytest-split places after it on that worker (``test_remote_run_endpoints``,
+    ``test_provenance_manifest``, ...) finds the isolation fixture's closed port gone."""
+    names = ("VIVA_API_BASE", "SMS_API_BASE", "VIVARIUM_WORKBENCH_BACKEND_PROVIDERS")
+    for name in names:
+        monkeypatch.setenv(name, "http://127.0.0.1:1" if name.endswith("BASE") else "viva")
+    before = {name: os.environ[name] for name in names}
+    _build_openapi()
+    assert {name: os.environ.get(name) for name in names} == before

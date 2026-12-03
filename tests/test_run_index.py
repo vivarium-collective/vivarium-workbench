@@ -337,3 +337,70 @@ def test_replay_params_falls_back_to_legacy_params_json(tmp_path):
     params, n_steps = run_index.replay_params(row)
     assert params == {"X": 1}
     assert n_steps == 3
+
+
+def test_find_matching_run_settings_are_part_of_the_match(tmp_path):
+    """Falsified if Reproduce serves a run made with other compose-api settings (manifest ``environment``), or with
+    none, in place of the one being reproduced: the settings change what the model does."""
+    ws = _ws(tmp_path)
+    db = ws / ".pbg" / "composite-runs.db"
+    on = {"V2ECOLI_DNAA_RIDA": "1"}
+    for run_id, settings in (("plain", None), ("rida-on", on)):
+        manifest = {"params": {"X": 1, "seed": 7, "n_steps": 5}, "seed": 7}
+        if settings:
+            manifest["environment"] = settings
+        _seed_run(db, run_id, spec_id="spec.a", params={"X": 1, "seed": 7}, manifest=manifest,
+                  env_id="env-a", result_fingerprint="fp-" + run_id)
+        _make_artifact(ws, run_id)
+
+    def match(environment):
+        row = run_index.find_matching_run(ws, "spec.a", {"X": 1, "seed": 7}, 7, "env-a", origin="composite",
+                                          environment=environment)
+        return row and row["run_id"]
+
+    assert match(on) == "rida-on"
+    assert match(None) == "plain"
+    assert match({"V2ECOLI_DNAA_RIDA": "0"}) is None
+
+
+def test_reproducing_a_run_with_settings_is_served_by_a_run_with_the_same_settings_only(tmp_path, monkeypatch):
+    """Falsified if ``rerun.run_rerun`` does not hand the run's settings to the lookup: a newer completed run with the
+    same spec, params, seed and environment but NO settings would then be served as the reproduction of the run that
+    had them. The oracle is the whole path: the real rows, ``resolve_rerun_target`` and ``find_matching_run``."""
+    from vivarium_workbench.lib import rerun
+
+    ws = _ws(tmp_path)
+    db = ws / ".pbg" / "composite-runs.db"
+    settings = {"V2ECOLI_DNAA_RIDA": "1"}
+    for run_id, env, started in (("rida-on", settings, 1.0), ("plain", None, 2.0)):  # the plain one is newer
+        manifest = {"origin": "composite", "spec_id": "spec.a", "seed": 7,
+                    "params": {"X": 1, "seed": 7, "n_steps": 5}}
+        if env:
+            manifest["environment"] = env
+        _seed_run(db, run_id, spec_id="spec.a", params={"X": 1, "seed": 7}, manifest=manifest,
+                  env_id="env-a", result_fingerprint="fp-" + run_id)
+        _make_artifact(ws, run_id)
+        conn = cr.connect(str(db))
+        conn.execute("UPDATE runs_meta SET started_at=? WHERE run_id=?", (started, run_id))
+        conn.commit()
+        conn.close()
+    monkeypatch.setattr(rerun, "_current_env_id", lambda ws_root, params=None: "env-a")
+
+    resp, status = rerun.run_rerun(ws, "rida-on")
+    assert (status, resp.get("retrieved"), resp.get("run_id")) == (200, True, "rida-on"), resp
+    resp, status = rerun.run_rerun(ws, "plain")
+    assert (status, resp.get("retrieved"), resp.get("run_id")) == (200, True, "plain"), resp
+
+
+def test_a_runs_settings_are_part_of_its_id():
+    """Falsified if two launches in one second that differ only in their compose-api settings get one run id (a sweep
+    over settings would then overwrite one run's request with the next's), or a run with no settings gets a different
+    id than it did before settings existed."""
+    same_second = 1_000_000_000.0
+    a = cr.generate_run_id("s", {"x": 1}, now=same_second, environment={"V2ECOLI_DNAA_RIDA": "1"})
+    b = cr.generate_run_id("s", {"x": 1}, now=same_second, environment={"V2ECOLI_DNAA_RIDA": "0"})
+    plain = cr.generate_run_id("s", {"x": 1}, now=same_second)
+    assert len({a, b, plain}) == 3
+    assert cr.generate_run_id("s", {"x": 1}, now=same_second, environment={}) == plain
+    assert plain == "s__1000000000__" + __import__("hashlib").sha1(
+        json.dumps({"spec_id": "s", "params": {"x": 1}, "ts": 1000000000}, sort_keys=True).encode()).hexdigest()[:6]

@@ -110,8 +110,8 @@ class RunRequest:
     # flow through unchanged), never a crash.
     declared_results: dict = None  # type: ignore[assignment]
     # A build reference the backend's ``runs.dispatch_composite`` returned
-    # (``Detached.build_ref``, step P2 Builds B2), carried unread through
-    # run_remote to ``runs.run_composite``. (The SMS plugin's: the Environment
+    # (``Detached.build_ref``, step P2 Builds B2), carried through
+    # run_remote (which reads only ``compose["settings"]``) to ``runs.run_composite``. (The SMS plugin's: the Environment
     # picker's selected build {simulator_id, repo_url, commit}, installed instead
     # of the local git tree.) Absent/None = the backend's stock deployment path.
     build_ref: dict = None  # type: ignore[assignment]

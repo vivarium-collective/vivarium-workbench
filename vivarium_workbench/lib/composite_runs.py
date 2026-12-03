@@ -173,11 +173,15 @@ def run_with_division(composite, steps: int, chunk: int = 100) -> int:
 
 
 def generate_run_id(spec_id: str, params: dict | None = None,
-                    now: float | None = None) -> str:
-    """Build a deterministic-shape run id: `<spec_id>__<ts>__<hash6>`."""
+                    now: float | None = None, environment: dict | None = None) -> str:
+    """Build a deterministic-shape run id: `<spec_id>__<ts>__<hash6>`. A run's ``environment`` settings are part of
+    what it is, so a sweep over them launched within one second gets distinct ids; a run with none hashes as it
+    always did."""
     ts = int(now if now is not None else time.time())
-    payload = json.dumps({"spec_id": spec_id, "params": params or {},
-                          "ts": ts}, sort_keys=True)
+    fields = {"spec_id": spec_id, "params": params or {}, "ts": ts}
+    if environment:
+        fields["environment"] = environment
+    payload = json.dumps(fields, sort_keys=True)
     short = hashlib.sha1(payload.encode()).hexdigest()[:6]
     return f"{spec_id}__{ts}__{short}"
 

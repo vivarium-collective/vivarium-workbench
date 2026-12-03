@@ -3071,6 +3071,11 @@ class CompositeTestRunRequest(_Passthrough):
     # OpenAPI schema and generated TS types.
     analyses: Optional[list] = None
     visualizations: Optional[list] = None
+    # Settings the model reads when it is imported (lib.run_environment), for a compose-api run only: its document's
+    # top-level ``environment``. Names are upper-case variable names; values strings, numbers or booleans. Values are
+    # typed Any here so that one check, run_environment.checked, answers every refused value (400
+    # invalid-environment), as it does for a refused name.
+    environment: Optional[dict[str, Any]] = None
 
 
 # ---------------------------------------------------------------------------

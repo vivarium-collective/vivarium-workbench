@@ -80,6 +80,9 @@ tests/test_emitters_run_with_emitter.py::test_run_with_emitter_zarr_fallback_use
 # test_provenance_manifest, test_viva_v1_client_contract, test_remote_dispatch_*).
 # Those leaks are latent on main and unrelated to emitters. Un-quarantine these
 # two once that provider/env test-isolation is hardened (separate follow-up).
+# Since #1842, _build_openapi restores the environment and forgets the providers it built (that pair, and the other
+# victims named above, pass in one process after it). Whether any other leaker remains was not audited, so these two
+# stay quarantined until a full gate with them back in is green.
 
 # ── Template drift (page/tab markup changed; assertions never updated) ────────
 tests/test_spine_present_c_unbury.py::test_discovery_implications_elevated_above_conclusion_text

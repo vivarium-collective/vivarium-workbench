@@ -55,6 +55,8 @@ def resolve_rerun_target(ws_root, run_id):
             "emit_paths": manifest.get("emit_paths"),
             "runtime": manifest.get("runtime"),
             "seed": seed,
+            # A compose-api run's settings (lib.run_environment): a reproduction is sent with them, never without.
+            "environment": manifest.get("environment") or None,
         }
 
     return {
@@ -65,7 +67,7 @@ def resolve_rerun_target(ws_root, run_id):
         # Uniform shape with the manifest branch above; legacy runs simply
         # have no recorded emitter/emit_paths/runtime to replay.
         "emitter": None, "emit_paths": None, "runtime": None,
-        "seed": seed,
+        "seed": seed, "environment": None,
     }
 
 
@@ -151,7 +153,7 @@ def run_rerun(ws_root, run_id):
             # spec_id/config/seed/env_id happen to coincide.
             match = run_index.find_matching_run(
                 ws_root, t["spec_id"], t["params"], t.get("seed"), current_env_id,
-                origin=t["origin"], study=t.get("study"))
+                origin=t["origin"], study=t.get("study"), environment=t.get("environment"))
         except Exception:  # noqa: BLE001 — best-effort; a lookup failure -> recompute
             match = None
         if match:
@@ -172,7 +174,7 @@ def run_rerun(ws_root, run_id):
     else:
         resp, status = cli_runs.run_composite(
             ws_root, t["spec_id"], steps=t["n_steps"], params=t["params"],
-            emit_paths=t.get("emit_paths") or [], detach=True)
+            emit_paths=t.get("emit_paths") or [], detach=True, environment=t.get("environment"))
 
     new_run_id = (resp.get("simulation_id") or resp.get("run_id")) if isinstance(resp, dict) else None
     _flag_env_drift(ws_root, original_run_id=run_id, new_run_id=new_run_id, study=t.get("study"),

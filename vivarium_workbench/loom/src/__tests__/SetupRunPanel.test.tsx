@@ -2,12 +2,12 @@
 // Tests for SetupRunPanel — migrated from ConfigurePanel.test.tsx when
 // ConfigurePanel was merged into SetupRunPanel (Tasks 5+6).
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import {
   SetupRunPanel, _initialValue, _castFormValue,
 } from '../panels/SetupRunPanel';
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
 
 const PARAMS = {
   biomodel_ids: {
@@ -96,6 +96,48 @@ describe('SetupRunPanel', () => {
     expect(screen.getByText(/read-only|live dashboard/i)).toBeTruthy();
     // No network calls happened on render.
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('SetupRunPanel run settings (saved from the run bar)', () => {
+  const posts = (spy: ReturnType<typeof vi.fn>) => spy.mock.calls
+    .filter(([u, i]) => String(u) === '/api/composite-test-run' && (i as RequestInit | undefined)?.method === 'POST')
+    .map(([, i]) => JSON.parse(String((i as RequestInit).body)));
+  const stubFetch = () => {
+    const spy = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(
+      { ok: true, status: 202, json: async () => ({ run_id: 'r-9' }) }));
+    vi.stubGlobal('fetch', spy as unknown as typeof fetch);
+    return spy;
+  };
+  const panel = () => render(<SetupRunPanel {...BASE_PROPS} compositeId="some.composite.id" parameters={{}} overrides={{}} />);
+
+  /** Falsifies: settings saved from the run bar are shown there and quietly left off a Configure & Run run. */
+  it('sends the settings saved for the composite with its run', async () => {
+    localStorage.setItem('loom.runSettings.some.composite.id', 'V2ECOLI_DNAA_RIDA=1');
+    const spy = stubFetch();
+    panel();
+    fireEvent.click(screen.getByRole('button', { name: /^Run$/i }));
+    await waitFor(() => expect(posts(spy).length).toBe(1));
+    expect(posts(spy)[0].environment).toEqual({ V2ECOLI_DNAA_RIDA: '1' });
+  });
+
+  /** Falsifies: saved settings that cannot be read are dropped and the run starts without them. */
+  it('does not start a run whose saved settings do not read', async () => {
+    localStorage.setItem('loom.runSettings.some.composite.id', 'oops');
+    const spy = stubFetch();
+    panel();
+    fireEvent.click(screen.getByRole('button', { name: /^Run$/i }));
+    expect(await screen.findByText(/line 1: expected NAME=value/)).toBeTruthy();
+    expect(posts(spy).length).toBe(0);
+  });
+
+  /** Falsifies: a run with no saved settings carries an `environment` key. */
+  it('sends none when none are saved', async () => {
+    const spy = stubFetch();
+    panel();
+    fireEvent.click(screen.getByRole('button', { name: /^Run$/i }));
+    await waitFor(() => expect(posts(spy).length).toBe(1));
+    expect(posts(spy)[0].environment).toBeUndefined();
   });
 });
 

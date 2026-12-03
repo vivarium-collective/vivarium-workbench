@@ -58,6 +58,9 @@ export interface UseCompositeRunArgs {
   /** Returns the config overrides to run with — evaluated at click time so the
    *  caller can hand over the latest applied/edited values. */
   buildOverrides?: () => Record<string, unknown>;
+  /** Returns the environment settings to run with (compose-api runs: the
+   *  document's `environment`), evaluated at click time like buildOverrides. */
+  buildEnvironment?: () => Record<string, string>;
 }
 
 export function useCompositeRun(args: UseCompositeRunArgs) {
@@ -106,6 +109,8 @@ export function useCompositeRun(args: UseCompositeRunArgs) {
   useEffect(() => { onCompletedRef.current = args.onCompleted; }, [args.onCompleted]);
   useEffect(() => { onRunStateRef.current = args.onRunState; }, [args.onRunState]);
   useEffect(() => { buildOverridesRef.current = args.buildOverrides; }, [args.buildOverrides]);
+  const buildEnvironmentRef = useRef(args.buildEnvironment);
+  useEffect(() => { buildEnvironmentRef.current = args.buildEnvironment; }, [args.buildEnvironment]);
 
   const stopPolling = useCallback(() => {
     if (pollRef.current) {
@@ -252,9 +257,21 @@ export function useCompositeRun(args: UseCompositeRunArgs) {
       return;
     }
     if (startingRef.current) return;
-    startingRef.current = true;
     setStartError(null);
     setStartWarning(null);
+    // Settings that cannot be read (a line that is not NAME=value) throw here, before the
+    // previous run's trajectory and figure are cleared: the run does not start, and it never
+    // runs without settings the person gave. This comes before the start is marked in flight:
+    // nothing is sent, so nothing is left to clear, and the next click (with the settings fixed)
+    // must start a run.
+    let environment: Record<string, string>;
+    try {
+      environment = buildEnvironmentRef.current?.() ?? {};
+    } catch (e: unknown) {
+      setStartError(String(e instanceof Error ? e.message : e));
+      return;
+    }
+    startingRef.current = true;
     setStatus(null);
     setStopping(false);
     onTrajectoryRef.current?.([]);
@@ -270,6 +287,7 @@ export function useCompositeRun(args: UseCompositeRunArgs) {
         emit_paths: Array.from(args.emitSet),
         overrides: Object.keys(overrides).length > 0 ? overrides : undefined,
         seed_state: seedState && Object.keys(seedState).length > 0 ? seedState : undefined,
+        environment: Object.keys(environment).length > 0 ? environment : undefined,
       });
       setRunId(res.run_id);
       if (res.warning) setStartWarning(res.warning);

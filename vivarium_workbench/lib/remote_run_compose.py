@@ -631,7 +631,8 @@ def _find_dispatched(session: "ComposeSession", dispatch_tag: str) -> "int | Non
 def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, params: dict, steps: float,
               emit_paths: "list[str]", *, tags: "list[str]", description: str,
               pinned: "dict | None" = None) -> "tuple[int, dict]":
-    """Export, check and submit one composite: ``(simulation id, environment)``.
+    """Export, check and submit one composite: ``(simulation id, environment)``. The launch's ``settings`` (in
+    ``pinned``, when it had any) become the document's top-level ``environment``.
 
     Raises :class:`ComposeDispatchError` for a run that cannot be sent (409 no environment or a class not in it,
     422 a composite that cannot be exported) and for a submission whose answer was lost and whose run cannot be
@@ -674,6 +675,17 @@ def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, param
             "error": (f"environment {env['name']!r}" if env["name"] else "compose-api")
                      + f" cannot run composite {composite_id!r}: " + "; ".join(problems),
             "reason": "not-in-environment", "violations": problems, "environment": env["name"]}, 409)
+    settings = (pinned or {}).get("settings")
+    if settings:
+        # The launch's settings (lib.run_environment), as the document's top-level ``environment``, beside ``state``:
+        # compose-api's runner sets them before the model is imported. A generator's bare state tree is wrapped as
+        # ``{"state": ...}`` first, as compose-api's ``load_document`` would wrap it, or the mapping would be read as
+        # a node of the state and none applied. Added after workspace_files, so the workbench uploads no file for a
+        # value and rewrites none (compose-api replaces a whole name of a file the archive carries, anywhere).
+        from vivarium_workbench.lib import run_environment
+
+        base = document if "state" in document else {"state": document}
+        document = {**base, "environment": run_environment.checked(settings)}
     dispatch_tag = f"{DISPATCH_TAG_PREFIX}{uuid.uuid4().hex}"
     with tempfile.TemporaryDirectory() as td:
         stem = re.sub(r"[^A-Za-z0-9_.-]", "_", composite_id)
@@ -994,7 +1006,8 @@ def run_composite(ws_root: Path, composite_id: str, *, dest: Path, n_steps: floa
     sent or did not complete, and ``TimeoutError`` past ``poll_timeout`` (the run may still be going). Once the run
     is sent, a credential store that keeps refusing is retried (:func:`_through_store_failures`); if it never yields,
     the error names the run on compose-api, which may finish it all the same. ``pinned`` (the launch's
-    ``{environment_version, commit}``) fixes the version sent (:func:`_dispatch`)."""
+    ``{environment_version, commit}``) fixes the version sent, and its ``settings``, when it has any, the document's
+    (:func:`_dispatch`)."""
     from compose_api_client.ext import CliError
 
     run_id = None
