@@ -91,3 +91,101 @@ def test_watchdog_does_not_fire_while_touched():
         idle.touch()
         time.sleep(0.03)
     assert not fired.is_set(), "watchdog fired despite continuous activity"
+
+
+# ── Tab-presence gating ──────────────────────────────────────────────────────
+
+def _reset_tabs():
+    """Clear the process-global tab registry so each test starts fresh."""
+    with idle._tabs_lock:  # noqa: SLF001 — test-only reset of module state
+        idle._open_tabs.clear()
+        idle._last_tab_ping = time.monotonic()
+
+
+def test_should_shutdown_tabs_pure():
+    GAP, GRACE = 900.0, 180.0
+    # an open tab that pinged recently → stay up
+    assert idle.should_shutdown_tabs(1, 5.0, closed_grace_s=GRACE, heartbeat_gap_s=GAP) is False
+    # an open tab whose pings stopped for longer than the gap (crashed ghost) → reap
+    assert idle.should_shutdown_tabs(1, 1000.0, closed_grace_s=GRACE, heartbeat_gap_s=GAP) is True
+    # all tabs closed, still within the closed-grace → stay up (covers a reload)
+    assert idle.should_shutdown_tabs(0, 60.0, closed_grace_s=GRACE, heartbeat_gap_s=GAP) is False
+    # all tabs closed, past the closed-grace → reap
+    assert idle.should_shutdown_tabs(0, 200.0, closed_grace_s=GRACE, heartbeat_gap_s=GAP) is True
+    # gap <= 0 disables regardless of how long it's been
+    assert idle.should_shutdown_tabs(0, 1e9, closed_grace_s=GRACE, heartbeat_gap_s=0.0) is False
+
+
+def test_resolve_idle_mode_default_loopback_is_tab_gated():
+    assert idle.resolve_idle_mode(None, host="127.0.0.1", base_path="", env={}) == idle.IdleMode("tab", 0.0)
+    assert idle.resolve_idle_mode(None, host="localhost", base_path="", env={}) == idle.IdleMode("tab", 0.0)
+    # a deployment (all-interfaces or base-path) never self-reaps by default
+    assert idle.resolve_idle_mode(None, host="0.0.0.0", base_path="", env={}) == idle.IdleMode("off", 0.0)
+    assert idle.resolve_idle_mode(None, host="127.0.0.1", base_path="/workbench", env={}) == idle.IdleMode("off", 0.0)
+
+
+def test_resolve_idle_mode_explicit_is_time_or_off():
+    # explicit arg (minutes) → fixed-window timer; wins over env + default
+    assert idle.resolve_idle_mode(
+        30.0, host="127.0.0.1", base_path="", env={"VIVARIUM_WORKBENCH_IDLE_TIMEOUT": "5"}
+    ) == idle.IdleMode("time", 30.0 * 60)
+    # explicit 0 disables everything
+    assert idle.resolve_idle_mode(0.0, host="127.0.0.1", base_path="", env={}) == idle.IdleMode("off", 0.0)
+    # env opt-in (no arg) → fixed-window timer, even for a deployment bind
+    assert idle.resolve_idle_mode(
+        None, host="0.0.0.0", base_path="", env={"VIVARIUM_WORKBENCH_IDLE_TIMEOUT": "45"}
+    ) == idle.IdleMode("time", 45.0 * 60)
+    # env 0 disables
+    assert idle.resolve_idle_mode(
+        None, host="127.0.0.1", base_path="", env={"VIVARIUM_WORKBENCH_IDLE_TIMEOUT": "0"}
+    ) == idle.IdleMode("off", 0.0)
+    # malformed env falls through to the loopback tab default
+    assert idle.resolve_idle_mode(
+        None, host="127.0.0.1", base_path="", env={"VIVARIUM_WORKBENCH_IDLE_TIMEOUT": "nonsense"}
+    ) == idle.IdleMode("tab", 0.0)
+
+
+def test_tab_registry_open_and_close():
+    _reset_tabs()
+    assert idle.open_tab_count() == 0
+    idle.tab_ping("a")
+    assert idle.open_tab_count() == 1
+    assert idle.seconds_since_tab_ping() < 1.0
+    idle.tab_ping("a")                       # idempotent — same tab
+    assert idle.open_tab_count() == 1
+    idle.tab_ping("b")
+    assert idle.open_tab_count() == 2
+    idle.tab_close("a")
+    assert idle.open_tab_count() == 1
+    idle.tab_close("a")                      # idempotent — already gone
+    assert idle.open_tab_count() == 1
+    idle.tab_close("b")
+    assert idle.open_tab_count() == 0
+
+
+def test_tab_watchdog_fires_when_no_tabs():
+    _reset_tabs()
+    fired = threading.Event()
+    t = idle.start_tab_watchdog(
+        on_idle=fired.set, closed_grace_s=0.02, heartbeat_gap_s=0.05, check_interval_s=0.01
+    )
+    assert t is not None
+    assert fired.wait(timeout=2.0), "tab watchdog did not reap an empty server"
+
+
+def test_tab_watchdog_stays_up_while_a_tab_pings():
+    _reset_tabs()
+    fired = threading.Event()
+    idle.tab_ping("live")
+    idle.start_tab_watchdog(
+        on_idle=fired.set, closed_grace_s=0.2, heartbeat_gap_s=0.3, check_interval_s=0.02
+    )
+    # keep the tab alive past the gap; it must NOT reap
+    for _ in range(15):
+        idle.tab_ping("live")
+        time.sleep(0.03)
+    assert not fired.is_set(), "tab watchdog reaped a server with an open, pinging tab"
+
+
+def test_tab_watchdog_disabled_returns_none():
+    assert idle.start_tab_watchdog(heartbeat_gap_s=0.0, on_idle=lambda: None) is None
