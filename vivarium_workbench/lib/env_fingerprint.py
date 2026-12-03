@@ -85,20 +85,34 @@ def _own_import_names(dist_obj) -> list[str]:
                   if n.isidentifier() and n != "__pycache__" and not n.startswith("__editable__"))
 
 
-def _module_origin(names) -> str | None:
-    """The file the first of ``names`` that resolves would be imported from, located without running any code
-    (``find_spec`` of a top-level name; a dotted name, whose parent ``find_spec`` would import, is skipped)."""
+def _module_origins(names) -> list[str] | None:
+    """The files the top-level ``names`` that resolve would be imported from, located without running any code
+    (``find_spec`` of a top-level name; a dotted name, whose parent ``find_spec`` would import, is skipped). None when
+    a lookup fails (a module in ``sys.modules`` without a spec, say): then what an import would run is unknown."""
     import importlib.util
+    origins = []
     for name in names:
         if "." in name:
             continue
         try:
             spec = importlib.util.find_spec(name)
         except Exception:  # noqa: BLE001
-            continue
+            return None
         if spec is not None and spec.origin and spec.origin not in ("built-in", "frozen"):
-            return spec.origin
-    return None
+            origins.append(spec.origin)
+    return origins
+
+
+def _git_clean(repo, paths) -> bool:
+    """Whether git reports no change in ``repo`` under ``paths``: nothing modified, staged or untracked (ignored files
+    aside). False when git cannot tell."""
+    try:
+        import subprocess
+        r = subprocess.run(["git", "-C", str(repo), "status", "--porcelain", "--", *map(str, paths)],
+                           capture_output=True, text=True, timeout=5, check=False)
+        return r.returncode == 0 and not r.stdout.strip()
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _is_installed_file(dist_obj, origin: str) -> bool:
@@ -126,13 +140,14 @@ def _package_git_sha(dist: str) -> str | None:
     """The commit ``dist``'s installed code came from, as its install record says (PEP 610 ``direct_url.json``,
     written by uv and pip), checked against the code an import would run:
 
-    - a git install: the commit its installer resolved (``vcs_info.commit_id``), unless one of the package's own
-      import names (from its installed files) resolves first to another copy on ``sys.path`` (the workspace root,
-      which the workbench puts first, can hold one): then that copy runs, not the files the record describes, so None;
-    - an editable install: the HEAD of the checkout the record names, when the package (under its own import names,
-      else the conventional one) is imported from inside it and git tracks it there (an untracked folder inside
-      another repository would get that repository's commit);
-    - anything else (a wheel from an index, a non-editable build of a local folder, an archive): None.
+    - a git install: the commit its installer resolved (``vcs_info.commit_id``), when each of the package's own
+      import names (from its installed files) that resolves points at a file it installed. Another copy earlier on
+      ``sys.path`` (the workspace root, which the workbench puts first, can hold one) runs instead, so then None;
+    - an editable install: the HEAD of the checkout the record names, when the package is imported from inside it,
+      git tracks it there (an untracked folder inside another repository would get that repository's commit), and
+      its files there have no uncommitted change (else HEAD is not the code that runs);
+    - anything else (a wheel from an index, a non-editable build of a local folder, an archive), or a lookup that
+      fails: None.
 
     Never asks git about the folder a module merely sits in, and runs none of the package's code. Never raises."""
     try:
@@ -144,27 +159,31 @@ def _package_git_sha(dist: str) -> str | None:
         return None
     if not isinstance(record, dict):
         return None
-    conventional = _IMPORT_NAME.get(dist, dist.replace("-", "_"))
-    own = sorted(_own_import_names(dist_obj), key=lambda name: name != conventional)  # the conventional name first
+    own = _own_import_names(dist_obj)
     vcs = record.get("vcs_info")
     if isinstance(vcs, dict):
         commit = vcs.get("commit_id")
         if not (vcs.get("vcs") == "git" and isinstance(commit, str) and commit):
             return None
-        origin = _module_origin(own)
-        return commit if origin is None or _is_installed_file(dist_obj, origin) else None
-    dir_info = record.get("dir_info")
-    origin = _module_origin(own or [conventional])
-    if not (isinstance(dir_info, dict) and dir_info.get("editable") is True and origin):
-        return None
-    checkout = _file_url_path(record.get("url"))
-    try:
-        module = Path(origin).resolve()
-        if checkout is None or not module.is_relative_to(checkout):
+        origins = _module_origins(own)
+        if origins is None or not all(_is_installed_file(dist_obj, origin) for origin in origins):
             return None
+        return commit
+    dir_info = record.get("dir_info")
+    if not (isinstance(dir_info, dict) and dir_info.get("editable") is True):
+        return None
+    # An editable install's own files are loaders in site-packages; its code is found under the conventional name.
+    origins = _module_origins(dict.fromkeys([_IMPORT_NAME.get(dist, dist.replace("-", "_")), *own]))
+    checkout = _file_url_path(record.get("url"))
+    if not origins or checkout is None:
+        return None
+    try:
+        inside = [m for m in (Path(origin).resolve() for origin in origins) if m.is_relative_to(checkout)]
     except Exception:  # noqa: BLE001
         return None
-    if _git_out(checkout, "ls-files", "--error-unmatch", "--", str(module)) is None:
+    if not inside or _git_out(checkout, "ls-files", "--error-unmatch", "--", *map(str, inside)) is None:
+        return None
+    if not _git_clean(checkout, [m.parent if m.name == "__init__.py" else m for m in inside]):
         return None
     return _git_out(checkout, "rev-parse", "HEAD")
 

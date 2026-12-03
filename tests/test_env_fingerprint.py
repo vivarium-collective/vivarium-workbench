@@ -8,6 +8,7 @@ that dict into a short, stable, order-independent digest.
 import json
 import subprocess
 import sys
+import types
 
 import pytest
 
@@ -78,20 +79,25 @@ def _repo(path):
     return subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
 
 
-def _install(site, dist, *, module=None, module_dir=None, direct_url=None, init=""):
-    """Install ``dist`` into ``site``: its dist-info there, with the RECORD an installer writes; its module (``module``,
-    default the dist's name in import form) in ``module_dir`` (default: ``site``, a wheel's layout, the module listed
-    in RECORD; a checkout's source directory for an editable install, which reaches sys.path as uv's .pth puts it)."""
-    module = module or dist.replace("-", "_")
-    pkg = (module_dir or site) / module
-    pkg.mkdir(parents=True)
-    (pkg / "__init__.py").write_text(init)
+def _install(site, dist, *, module=None, module_dir=None, direct_url=None, init="", also=()):
+    """Install ``dist`` into ``site``: its dist-info there, with the RECORD an installer writes; its package
+    (``module``, default the dist's name in import form; a name ending in .py is a single-module distribution's file)
+    and any other top-level packages it ships (``also``) in ``module_dir`` (default: ``site``, a wheel's layout, each
+    listed in RECORD; a checkout's source directory for an editable install, which reaches sys.path as uv's .pth puts
+    it)."""
+    base = module_dir or site
+    files = []
+    for name in (module or dist.replace("-", "_"), *also):
+        path = base / name if name.endswith(".py") else base / name / "__init__.py"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(init)
+        files.append(path.relative_to(base).as_posix())
     info = site / f"{dist.replace('-', '_')}-1.0.dist-info"
     info.mkdir(parents=True)
     (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {dist}\nVersion: 1.0\n")
     record = [f"{info.name}/METADATA,,", f"{info.name}/RECORD,,"]
     if module_dir is None:
-        record.append(f"{module}/__init__.py,,")
+        record += [f"{name},," for name in files]
     if direct_url is not None:
         (info / "direct_url.json").write_text(json.dumps(direct_url))
         record.append(f"{info.name}/direct_url.json,,")
@@ -142,6 +148,8 @@ def test_an_editable_install_records_its_own_checkouts_head(workspace, tmp_path,
     monkeypatch.syspath_prepend(str(checkout / "src"))
     assert _sim_package_info("envfp-editable") == {"version": "1.0", "git_sha": checkout_head}
     assert checkout_head != head
+    (checkout / "README.md").write_text("changed")  # a change outside the package leaves its code at HEAD
+    assert _sim_package_info("envfp-editable") == {"version": "1.0", "git_sha": checkout_head}
 
 
 def test_an_editable_record_whose_module_is_imported_from_elsewhere_has_no_git_sha(workspace, tmp_path):
@@ -229,3 +237,80 @@ def test_a_dotted_distribution_name_runs_no_package_code(workspace, tmp_path):
     _install(site, "envfp_dot.child", module="envfp_dot", direct_url=GIT, init=f"open({str(ran)!r}, 'w').close()\n")
     assert _sim_package_info("envfp_dot.child") == {"version": "1.0", "git_sha": GIT["vcs_info"]["commit_id"]}
     assert not ran.exists()
+
+
+def _shadow(tmp_path, monkeypatch, name):
+    """A copy of ``name`` (a package, or a module file when it ends in .py) earlier on sys.path."""
+    shadow = tmp_path / "shadow"
+    path = shadow / name if name.endswith(".py") else shadow / name / "__init__.py"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("")
+    monkeypatch.syspath_prepend(str(shadow))
+
+
+def test_a_git_install_with_several_import_names_one_shadowed_has_no_git_sha(workspace, tmp_path, monkeypatch):
+    # viva-superpowers installs viva_superpowers and pbg_superpowers: a pbg_superpowers folder in the workspace root
+    # would run in place of the installed one, whichever name the check looked at first.
+    _root, _head, site = workspace
+    _install(site, "envfp-multi", direct_url=GIT, also=("envfp_multi_alias",))
+    assert _sim_package_info("envfp-multi") == {"version": "1.0", "git_sha": GIT["vcs_info"]["commit_id"]}
+    _shadow(tmp_path, monkeypatch, "envfp_multi_alias")
+    assert _sim_package_info("envfp-multi") == {"version": "1.0", "git_sha": None}
+
+
+def test_a_single_module_git_install_records_its_commit_unless_shadowed(workspace, tmp_path, monkeypatch):
+    _root, _head, site = workspace
+    _install(site, "envfp-single", module="envfp_single.py", direct_url=GIT)
+    assert _sim_package_info("envfp-single") == {"version": "1.0", "git_sha": GIT["vcs_info"]["commit_id"]}
+    _shadow(tmp_path, monkeypatch, "envfp_single.py")
+    assert _sim_package_info("envfp-single") == {"version": "1.0", "git_sha": None}
+
+
+def test_a_git_install_whose_module_has_no_spec_has_no_git_sha(workspace, monkeypatch):
+    # find_spec raises for a module in sys.modules without a spec: what an import would run is unknown.
+    _root, _head, site = workspace
+    _install(site, "envfp-nospec", direct_url=GIT)
+    module = types.ModuleType("envfp_nospec")
+    module.__spec__ = None
+    monkeypatch.setitem(sys.modules, "envfp_nospec", module)
+    assert _sim_package_info("envfp-nospec") == {"version": "1.0", "git_sha": None}
+
+
+@pytest.mark.parametrize("change", ["modified", "untracked"])
+def test_an_editable_checkout_with_a_change_to_the_package_has_no_git_sha(workspace, tmp_path, monkeypatch, change):
+    # HEAD is not the code that runs.
+    _root, _head, site = workspace
+    checkout = tmp_path / "checkout"
+    _install(site, "envfp-dirty", module_dir=checkout / "src",
+             direct_url={"url": checkout.as_uri(), "dir_info": {"editable": True}})
+    _repo(checkout)
+    monkeypatch.syspath_prepend(str(checkout / "src"))
+    package = checkout / "src" / "envfp_dirty"
+    (package / ("__init__.py" if change == "modified" else "new_module.py")).write_text("VALUE = 1\n")
+    assert _sim_package_info("envfp-dirty") == {"version": "1.0", "git_sha": None}
+
+
+def test_a_non_editable_record_of_the_folder_the_module_imports_from_has_no_git_sha(workspace, tmp_path, monkeypatch):
+    # A non-editable build of a local folder installed a copy and names no commit: the folder's HEAD says nothing
+    # about that copy, even when the folder itself is what imports (it is first on sys.path).
+    _root, _head, site = workspace
+    folder = tmp_path / "folder"
+    _install(site, "envfp-built", module_dir=folder / "src", direct_url={"url": folder.as_uri(), "dir_info": {}})
+    _repo(folder)
+    monkeypatch.syspath_prepend(str(folder / "src"))
+    assert _sim_package_info("envfp-built") == {"version": "1.0", "git_sha": None}
+
+
+def test_an_editable_record_whose_module_imports_from_elsewhere_in_its_repository_has_no_git_sha(
+        workspace, tmp_path, monkeypatch):
+    # The record names one folder of a repository; the module imports from another folder of it.
+    _root, _head, site = workspace
+    monorepo = tmp_path / "monorepo"
+    member = monorepo / "packages" / "member"
+    member.mkdir(parents=True)
+    (member / "pyproject.toml").write_text("")
+    _install(site, "envfp-elsewhere", module_dir=monorepo / "other" / "src",
+             direct_url={"url": member.as_uri(), "dir_info": {"editable": True}})
+    _repo(monorepo)
+    monkeypatch.syspath_prepend(str(monorepo / "other" / "src"))
+    assert _sim_package_info("envfp-elsewhere") == {"version": "1.0", "git_sha": None}
