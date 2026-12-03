@@ -1301,6 +1301,35 @@ def create_app() -> FastAPI:
         from vivarium_workbench.lib.server_version import server_version as _sv
         return _sv()
 
+    @app.post("/api/tab/ping", tags=["System"], summary="Register/refresh an open dashboard tab")
+    def tab_ping(tab: str = "") -> dict[str, object]:
+        """Record that a browser tab is open (and still alive).
+
+        Tab-presence gating (``lib.idle_shutdown``) keeps a loopback server up
+        while any tab is registered — including a backgrounded/frozen one — so an
+        actively-opened dashboard is never reaped. The SPA calls this on load and
+        on each heartbeat; ``tab`` is an opaque per-tab id (``sessionStorage``).
+        Same-origin POST, so it passes the CSRF guard; no workspace state touched.
+        """
+        from vivarium_workbench.lib import idle_shutdown
+        tid = (tab or "").strip()[:128]
+        if tid:
+            idle_shutdown.tab_ping(tid)
+        return {"ok": True, "open_tabs": idle_shutdown.open_tab_count()}
+
+    @app.post("/api/tab/close", tags=["System"], summary="Deregister a closing dashboard tab")
+    def tab_close(tab: str = "") -> dict[str, object]:
+        """Deregister a tab as it closes (sent via ``navigator.sendBeacon`` on
+        ``pagehide``). When the last tab closes, the server reaps itself after a
+        short grace; a tab that crashed without this beacon is caught by the
+        heartbeat-gap fallback instead.
+        """
+        from vivarium_workbench.lib import idle_shutdown
+        tid = (tab or "").strip()[:128]
+        if tid:
+            idle_shutdown.tab_close(tid)
+        return {"ok": True, "open_tabs": idle_shutdown.open_tab_count()}
+
     @app.get(
         "/api/simulations",
         response_model=SimulationsPayload,

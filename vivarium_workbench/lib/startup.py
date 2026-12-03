@@ -339,19 +339,35 @@ def serve_fastapi(workspace: Path, port: int, host: str = "127.0.0.1", base_path
     # (Not the CSRF fix — an AWS ALB omits X-Forwarded-Host, so the allowlist is
     # what actually admits the browser origin; this just keeps request metadata
     # honest for logging and any forwarded-aware code.)
-    # Idle self-shutdown: an ephemeral loopback server reaps itself once nobody
-    # is talking to it, so detached servers stop piling up across sessions. A
+    # Self-shutdown: an ephemeral loopback server reaps itself once nobody is
+    # using it, so detached servers stop piling up across sessions. A
     # non-loopback / base-path (container/ALB) bind stays up unless asked for
-    # explicitly. The request middleware (_idle_activity_mw) keeps it reset.
+    # explicitly.
+    #   - default (loopback): TAB-PRESENCE gating — stays up while any browser
+    #     tab is open (even backgrounded/frozen), reaps when all tabs close or a
+    #     crashed tab stops pinging. The SPA drives it via /api/tab/{ping,close};
+    #     a backgrounded tab is no longer falsely reaped for not polling.
+    #   - explicit --idle-timeout / VIVARIUM_WORKBENCH_IDLE_TIMEOUT: the original
+    #     fixed-window timer, reset by the request middleware (_idle_activity_mw).
+    #   - 0, or a deployment bind: never self-reap.
     from vivarium_workbench.lib import idle_shutdown
-    idle_s = idle_shutdown.resolve_idle_seconds(idle_timeout_minutes, host=host, base_path=base_path)
-    if idle_s > 0:
-        logging.getLogger("vivarium_workbench").info(
+    _log = logging.getLogger("vivarium_workbench")
+    idle_mode = idle_shutdown.resolve_idle_mode(idle_timeout_minutes, host=host, base_path=base_path)
+    if idle_mode.kind == "tab":
+        _log.info(
+            "idle self-shutdown armed: tab-presence gated — stays up while a "
+            "dashboard tab is open; reaps ~%.0f min after the last tab closes "
+            "(--idle-timeout 0 or VIVARIUM_WORKBENCH_IDLE_TIMEOUT=0 to disable)",
+            idle_shutdown.TAB_CLOSED_GRACE_MINUTES,
+        )
+        idle_shutdown.start_tab_watchdog()
+    elif idle_mode.kind == "time":
+        _log.info(
             "idle self-shutdown armed: graceful exit after %.0f min with no requests "
             "(--idle-timeout 0 or VIVARIUM_WORKBENCH_IDLE_TIMEOUT=0 to disable)",
-            idle_s / 60.0,
+            idle_mode.seconds / 60.0,
         )
-        idle_shutdown.start_idle_watchdog(idle_s)
+        idle_shutdown.start_idle_watchdog(idle_mode.seconds)
 
     uvicorn.run(
         served, host=host, port=port, log_level="info",
