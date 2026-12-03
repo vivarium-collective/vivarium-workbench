@@ -68,56 +68,105 @@ def _workspace_dirty(ws_root) -> bool | None:
         return None
 
 
-def _package_git_sha(dist: str, module_file: str | None) -> str | None:
-    """The commit ``dist``'s installed code came from, as its install record says
-    (PEP 610 ``direct_url.json``, written by uv and pip): a git install's
-    ``vcs_info.commit_id``; for an editable install, the HEAD of the checkout the
-    record names, when ``module_file`` is imported from inside it. Anything else (a
-    wheel from an index, a non-editable build of a local directory) records no
-    commit, so None. Never asks git about the directory a module merely sits in: a
-    ``.venv`` inside the workspace's repository would answer with the workspace's
-    commit, which is not the package's."""
+def _import_names(dist: str) -> list[str]:
+    """Top-level import names to look for ``dist``'s code under: the conventional one first, then the names its
+    installed files give (a distribution may install a package of another name). Never raises."""
+    conventional = _IMPORT_NAME.get(dist, dist.replace("-", "_"))
+    try:
+        from importlib.metadata import packages_distributions
+        want = dist.replace("_", "-").lower()
+        names = sorted(n for n, dists in packages_distributions().items()
+                       if want in (d.replace("_", "-").lower() for d in dists))
+    except Exception:  # noqa: BLE001
+        names = []
+    return [conventional] + [n for n in names if n != conventional]
+
+
+def _module_origin(dist: str) -> str | None:
+    """The file ``dist``'s code would be imported from, located without running it (``find_spec``), or None."""
+    import importlib.util
+    for name in _import_names(dist):
+        try:
+            spec = importlib.util.find_spec(name)
+        except Exception:  # noqa: BLE001
+            continue
+        if spec is not None and spec.origin and spec.origin not in ("built-in", "frozen"):
+            return spec.origin
+    return None
+
+
+def _is_installed_file(dist_obj, origin: str) -> bool:
+    """Whether ``origin`` is one of the files the distribution installed (its RECORD)."""
+    try:
+        target = Path(origin).resolve()
+        return any(Path(dist_obj.locate_file(f)).resolve() == target
+                   for f in (dist_obj.files or ()) if f.name == target.name)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _file_url_path(url) -> Path | None:
+    """The local path a ``file:`` URL names (percent-decoded, a Windows drive kept), or None."""
+    try:
+        from urllib.parse import urlsplit
+        from urllib.request import url2pathname
+        parts = urlsplit(str(url or ""))
+        return Path(url2pathname(parts.path)).resolve() if parts.scheme == "file" else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _package_git_sha(dist: str) -> str | None:
+    """The commit ``dist``'s installed code came from, as its install record says (PEP 610 ``direct_url.json``,
+    written by uv and pip), checked against the code an import would run:
+
+    - a git install: the commit its installer resolved (``vcs_info.commit_id``), unless another copy of the package
+      comes first on ``sys.path`` (the workspace root, which the workbench puts first, can hold one): then that copy
+      runs, not the files the record describes, so None;
+    - an editable install: the HEAD of the checkout the record names, when the module is imported from inside it and
+      git tracks it there (an untracked folder inside another repository would get that repository's commit);
+    - anything else (a wheel from an index, a non-editable build of a local folder, an archive): None.
+
+    Never asks git about the folder a module merely sits in, and never imports the package. Never raises."""
     try:
         from importlib.metadata import distribution
-        raw = distribution(dist).read_text("direct_url.json")
+        dist_obj = distribution(dist)
+        raw = dist_obj.read_text("direct_url.json")
         record = json.loads(raw) if raw else None
     except Exception:  # noqa: BLE001 — best-effort provenance, never fatal
         return None
     if not isinstance(record, dict):
         return None
+    origin = _module_origin(dist)
     vcs = record.get("vcs_info")
     if isinstance(vcs, dict):
         commit = vcs.get("commit_id")
-        return commit if vcs.get("vcs") == "git" and isinstance(commit, str) and commit else None
-    dir_info = record.get("dir_info")
-    if not (isinstance(dir_info, dict) and dir_info.get("editable") is True and module_file):
-        return None
-    try:
-        from urllib.parse import unquote, urlsplit
-        url = urlsplit(str(record.get("url") or ""))
-        if url.scheme != "file":
+        if not (vcs.get("vcs") == "git" and isinstance(commit, str) and commit):
             return None
-        checkout = Path(unquote(url.path)).resolve()
-        if not Path(module_file).resolve().is_relative_to(checkout):
+        return commit if origin is None or _is_installed_file(dist_obj, origin) else None
+    dir_info = record.get("dir_info")
+    if not (isinstance(dir_info, dict) and dir_info.get("editable") is True and origin):
+        return None
+    checkout = _file_url_path(record.get("url"))
+    try:
+        module = Path(origin).resolve()
+        if checkout is None or not module.is_relative_to(checkout):
             return None
     except Exception:  # noqa: BLE001
+        return None
+    if _git_out(checkout, "ls-files", "--error-unmatch", "--", str(module)) is None:
         return None
     return _git_out(checkout, "rev-parse", "HEAD")
 
 
 def _sim_package_info(dist: str) -> dict:
-    version = git_sha = None
+    version = None
     try:
         from importlib.metadata import version as _pkg_version
         version = _pkg_version(dist)
     except Exception:  # noqa: BLE001
         version = None
-    try:
-        import importlib
-        mod = importlib.import_module(_IMPORT_NAME.get(dist, dist.replace("-", "_")))
-        git_sha = _package_git_sha(dist, getattr(mod, "__file__", None))
-    except Exception:  # noqa: BLE001
-        git_sha = None
+    git_sha = _package_git_sha(dist)
     return {"version": version, "git_sha": git_sha}
 
 
