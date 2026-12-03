@@ -79,12 +79,12 @@ def _repo(path):
     return subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
 
 
-def _install(site, dist, *, module=None, module_dir=None, direct_url=None, init="", also=()):
+def _install(site, dist, *, module=None, module_dir=None, direct_url=None, init="", also=(), top_level=()):
     """Install ``dist`` into ``site``: its dist-info there, with the RECORD an installer writes; its package
     (``module``, default the dist's name in import form; a name ending in .py is a single-module distribution's file)
     and any other top-level packages it ships (``also``) in ``module_dir`` (default: ``site``, a wheel's layout, each
     listed in RECORD; a checkout's source directory for an editable install, which reaches sys.path as uv's .pth puts
-    it)."""
+    it). ``top_level``: the import names a top_level.txt lists, as setuptools writes one."""
     base = module_dir or site
     files = []
     for name in (module or dist.replace("-", "_"), *also):
@@ -98,6 +98,9 @@ def _install(site, dist, *, module=None, module_dir=None, direct_url=None, init=
     record = [f"{info.name}/METADATA,,", f"{info.name}/RECORD,,"]
     if module_dir is None:
         record += [f"{name},," for name in files]
+    if top_level:
+        (info / "top_level.txt").write_text("\n".join(top_level) + "\n")
+        record.append(f"{info.name}/top_level.txt,,")
     if direct_url is not None:
         (info / "direct_url.json").write_text(json.dumps(direct_url))
         record.append(f"{info.name}/direct_url.json,,")
@@ -229,13 +232,23 @@ def test_a_git_install_whose_conventional_name_another_package_owns_records_its_
     assert _sim_package_info("envfp-claimed") == {"version": "1.0", "git_sha": GIT["vcs_info"]["commit_id"]}
 
 
-def test_a_dotted_distribution_name_runs_no_package_code(workspace, tmp_path):
+@pytest.mark.parametrize("installed", ["git", "editable"])
+def test_a_dotted_distribution_name_runs_no_package_code(workspace, tmp_path, monkeypatch, installed):
     # A dotted distribution name (as zope.interface or ruamel.yaml have) read as an import name: find_spec of
     # envfp_dot.child imports envfp_dot, running its __init__. The lookup must run none of the package's code.
     _root, _head, site = workspace
     ran = tmp_path / "package-code-ran"
-    _install(site, "envfp_dot.child", module="envfp_dot", direct_url=GIT, init=f"open({str(ran)!r}, 'w').close()\n")
-    assert _sim_package_info("envfp_dot.child") == {"version": "1.0", "git_sha": GIT["vcs_info"]["commit_id"]}
+    init = f"open({str(ran)!r}, 'w').close()\n"
+    if installed == "git":
+        _install(site, "envfp_dot.child", module="envfp_dot", direct_url=GIT, init=init)
+        expected = GIT["vcs_info"]["commit_id"]
+    else:  # nothing in its installed files names its package, so only the conventional (dotted) name is left
+        checkout = tmp_path / "checkout"
+        _install(site, "envfp_dot.child", module="envfp_dot", module_dir=checkout / "src", init=init,
+                 direct_url={"url": checkout.as_uri(), "dir_info": {"editable": True}})
+        monkeypatch.syspath_prepend(str(checkout / "src"))
+        expected = None
+    assert _sim_package_info("envfp_dot.child") == {"version": "1.0", "git_sha": expected}
     assert not ran.exists()
 
 
@@ -276,7 +289,7 @@ def test_a_git_install_whose_module_has_no_spec_has_no_git_sha(workspace, monkey
     assert _sim_package_info("envfp-nospec") == {"version": "1.0", "git_sha": None}
 
 
-@pytest.mark.parametrize("change", ["modified", "untracked"])
+@pytest.mark.parametrize("change", ["modified", "untracked", "untracked-status-hides"])
 def test_an_editable_checkout_with_a_change_to_the_package_has_no_git_sha(workspace, tmp_path, monkeypatch, change):
     # HEAD is not the code that runs.
     _root, _head, site = workspace
@@ -286,6 +299,8 @@ def test_an_editable_checkout_with_a_change_to_the_package_has_no_git_sha(worksp
     _repo(checkout)
     monkeypatch.syspath_prepend(str(checkout / "src"))
     package = checkout / "src" / "envfp_dirty"
+    if change == "untracked-status-hides":  # the checkout's own settings hide untracked files from git status
+        subprocess.run(["git", "-C", str(checkout), "config", "status.showUntrackedFiles", "no"], check=True)
     (package / ("__init__.py" if change == "modified" else "new_module.py")).write_text("VALUE = 1\n")
     assert _sim_package_info("envfp-dirty") == {"version": "1.0", "git_sha": None}
 
@@ -314,3 +329,20 @@ def test_an_editable_record_whose_module_imports_from_elsewhere_in_its_repositor
     _repo(monorepo)
     monkeypatch.syspath_prepend(str(monorepo / "other" / "src"))
     assert _sim_package_info("envfp-elsewhere") == {"version": "1.0", "git_sha": None}
+
+
+def test_an_editable_install_is_checked_under_every_import_name_its_files_list(workspace, tmp_path, monkeypatch):
+    # setuptools writes top_level.txt for an editable install. Those names are its import names, whatever its
+    # distribution is called (here another distribution owns the conventional name), and each must import from the
+    # checkout: a copy of one of them earlier on sys.path runs instead.
+    _root, _head, site = workspace
+    _install(site, "envfp-owner2", module="envfp_edother")
+    checkout = tmp_path / "checkout"
+    _install(site, "envfp-edother", module="envfp_ed", also=("envfp_ed_alias",), module_dir=checkout / "src",
+             top_level=("envfp_ed", "envfp_ed_alias"),
+             direct_url={"url": checkout.as_uri(), "dir_info": {"editable": True}})
+    checkout_head = _repo(checkout)
+    monkeypatch.syspath_prepend(str(checkout / "src"))
+    assert _sim_package_info("envfp-edother") == {"version": "1.0", "git_sha": checkout_head}
+    _shadow(tmp_path, monkeypatch, "envfp_ed_alias")
+    assert _sim_package_info("envfp-edother") == {"version": "1.0", "git_sha": None}

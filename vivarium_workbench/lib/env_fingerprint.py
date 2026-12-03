@@ -70,7 +70,8 @@ def _workspace_dirty(ws_root) -> bool | None:
 
 def _own_import_names(dist_obj) -> list[str]:
     """Top-level import names among the files the distribution installed (its RECORD, and top_level.txt when its
-    build wrote one). An editable install's files hold none of its code, so it usually has none. Never raises."""
+    build wrote one). An editable install's files are its loaders, though setuptools' top_level.txt still lists its
+    import names. Never raises."""
     import inspect
     names: set[str] = set()
     try:
@@ -105,10 +106,12 @@ def _module_origins(names) -> list[str] | None:
 
 def _git_clean(repo, paths) -> bool:
     """Whether git reports no change in ``repo`` under ``paths``: nothing modified, staged or untracked (ignored files
-    aside). False when git cannot tell."""
+    aside), whatever the repository's own status settings. Takes no lock in the checkout. False when git cannot
+    tell."""
     try:
         import subprocess
-        r = subprocess.run(["git", "-C", str(repo), "status", "--porcelain", "--", *map(str, paths)],
+        r = subprocess.run(["git", "--no-optional-locks", "-C", str(repo), "status", "--porcelain",
+                            "--untracked-files=normal", "--", *map(str, paths)],
                            capture_output=True, text=True, timeout=5, check=False)
         return r.returncode == 0 and not r.stdout.strip()
     except Exception:  # noqa: BLE001
@@ -143,9 +146,10 @@ def _package_git_sha(dist: str) -> str | None:
     - a git install: the commit its installer resolved (``vcs_info.commit_id``), when each of the package's own
       import names (from its installed files) that resolves points at a file it installed. Another copy earlier on
       ``sys.path`` (the workspace root, which the workbench puts first, can hold one) runs instead, so then None;
-    - an editable install: the HEAD of the checkout the record names, when the package is imported from inside it,
-      git tracks it there (an untracked folder inside another repository would get that repository's commit), and
-      its files there have no uncommitted change (else HEAD is not the code that runs);
+    - an editable install: the HEAD of the checkout the record names, when the package imports from inside that
+      checkout under every import name its installed files list (else under the conventional name), git tracks it
+      there (an untracked folder inside another repository would get that repository's commit), and its files there
+      have no uncommitted change (else HEAD is not the code that runs);
     - anything else (a wheel from an index, a non-editable build of a local folder, an archive), or a lookup that
       fails: None.
 
@@ -172,18 +176,26 @@ def _package_git_sha(dist: str) -> str | None:
     dir_info = record.get("dir_info")
     if not (isinstance(dir_info, dict) and dir_info.get("editable") is True):
         return None
-    # An editable install's own files are loaders in site-packages; its code is found under the conventional name.
-    origins = _module_origins(dict.fromkeys([_IMPORT_NAME.get(dist, dist.replace("-", "_")), *own]))
     checkout = _file_url_path(record.get("url"))
-    if not origins or checkout is None:
+    origins = _module_origins(own)
+    if origins is None or checkout is None:
         return None
+    # An editable install's own files are its loaders (skipped) and, from some build backends (top_level.txt), its
+    # import names. With no import name among them, its code is looked for under the conventional name.
+    code = [origin for origin in origins if not _is_installed_file(dist_obj, origin)]
+    if not code:
+        code = _module_origins([_IMPORT_NAME.get(dist, dist.replace("-", "_"))])
+        if not code:
+            return None
     try:
-        inside = [m for m in (Path(origin).resolve() for origin in origins) if m.is_relative_to(checkout)]
+        modules = [Path(origin).resolve() for origin in code]
+        if not all(module.is_relative_to(checkout) for module in modules):
+            return None
     except Exception:  # noqa: BLE001
         return None
-    if not inside or _git_out(checkout, "ls-files", "--error-unmatch", "--", *map(str, inside)) is None:
+    if _git_out(checkout, "ls-files", "--error-unmatch", "--", *map(str, modules)) is None:
         return None
-    if not _git_clean(checkout, [m.parent if m.name == "__init__.py" else m for m in inside]):
+    if not _git_clean(checkout, [m.parent if m.name == "__init__.py" else m for m in modules]):
         return None
     return _git_out(checkout, "rev-parse", "HEAD")
 
