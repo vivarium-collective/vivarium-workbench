@@ -54,6 +54,31 @@ def test_server_version_shape(client):
     assert client.get("/api/server-version").json()["boot_id"] == body["boot_id"]
 
 
+def test_tab_ping_and_close_track_presence(client):
+    """POST /api/tab/ping registers an open tab; /api/tab/close deregisters it.
+
+    These drive the tab-presence idle gating (lib.idle_shutdown): a loopback
+    server stays up while any tab is registered. Same-origin POSTs (the SPA's
+    fetch/sendBeacon), so they pass the CSRF guard with no Origin header here.
+    """
+    from vivarium_workbench.lib import idle_shutdown
+    with idle_shutdown._tabs_lock:               # start from a clean registry
+        idle_shutdown._open_tabs.clear()
+
+    r = client.post("/api/tab/ping", params={"tab": "tab-xyz"})
+    assert r.status_code == 200
+    assert r.json() == {"ok": True, "open_tabs": 1}
+    # idempotent: pinging the same tab again doesn't double-count
+    assert client.post("/api/tab/ping", params={"tab": "tab-xyz"}).json()["open_tabs"] == 1
+    # a second tab increments
+    assert client.post("/api/tab/ping", params={"tab": "tab-2"}).json()["open_tabs"] == 2
+    # closing removes it
+    assert client.post("/api/tab/close", params={"tab": "tab-xyz"}).json()["open_tabs"] == 1
+    assert client.post("/api/tab/close", params={"tab": "tab-2"}).json()["open_tabs"] == 0
+    # a blank/absent tab id is ignored, not an error
+    assert client.post("/api/tab/ping").json() == {"ok": True, "open_tabs": 0}
+
+
 def test_server_version_available_in_readonly(client, monkeypatch):
     """The endpoint must survive the readonly route filter (it is a pure GET),
     so a published/readonly server can still report its served version."""

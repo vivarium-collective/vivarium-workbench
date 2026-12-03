@@ -28,6 +28,54 @@
   var notified = false;                           // show the prompt at most once
   var timer = null;
 
+  // ── Tab-presence heartbeat ───────────────────────────────────────────────
+  // Tell the server this tab is open so it never idle-reaps a dashboard someone
+  // is viewing. Presence is an explicit open/close signal (not "did a background
+  // timer fire"), so a backgrounded or frozen tab still counts as open — fixing
+  // the old failure where a tab that stopped polling got reaped after 90 min.
+  // The server reaps only after this tab's close beacon (pagehide) or a long
+  // gap with no ping at all (a crashed tab). Independent of the restart-watcher
+  // below so liveness keeps working even after a restart prompt is shown.
+  var TAB_ID = (function () {
+    try {
+      var k = "vw_tab_id", v = sessionStorage.getItem(k);
+      if (!v) {
+        v = (self.crypto && crypto.randomUUID) ? crypto.randomUUID()
+            : String(Date.now()) + "-" + Math.random().toString(36).slice(2);
+        sessionStorage.setItem(k, v);
+      }
+      return v;
+    } catch (e) {
+      return String(Date.now()) + "-" + Math.random().toString(36).slice(2);
+    }
+  })();
+  var PING_URL = BASE + "/api/tab/ping?tab=" + encodeURIComponent(TAB_ID);
+  var CLOSE_URL = BASE + "/api/tab/close?tab=" + encodeURIComponent(TAB_ID);
+
+  function pingTab() {
+    try {
+      fetch(PING_URL, { method: "POST", keepalive: true,
+                        credentials: "same-origin", cache: "no-store" })
+        .catch(function () {});                    // unreachable (likely mid-restart)
+    } catch (e) { /* no-op */ }
+  }
+  function closeTab() {
+    try {
+      if (navigator.sendBeacon) { navigator.sendBeacon(CLOSE_URL); }
+      else {
+        fetch(CLOSE_URL, { method: "POST", keepalive: true,
+                           credentials: "same-origin" }).catch(function () {});
+      }
+    } catch (e) { /* no-op */ }
+  }
+  pingTab();                                        // register this tab immediately on load
+  setInterval(pingTab, POLL_MS);                    // steady 20s heartbeat
+  // Re-ping the instant the tab is foregrounded, closing any throttled-background gap.
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) pingTab();
+  });
+  window.addEventListener("pagehide", closeTab);
+
   function fetchBootId() {
     return fetch(URL, { cache: "no-store", credentials: "same-origin" })
       .then(function (r) { return r.ok ? r.json() : null; })
