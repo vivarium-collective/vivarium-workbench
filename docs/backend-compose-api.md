@@ -207,14 +207,17 @@ mapping in an environment that declares none (`compose_api/environments/runner.p
   Settings are remembered per composite id in this browser, as plain text (in `localStorage`, shared by every
   workspace served from this address): put no secret in them, since they also ride in the run's document and its
   record.
-  - Saved settings are always shown and always sent by the run bar and the panel, so a run started from them goes
-    with the settings or is refused saying why, never quietly without them.
+  - Saved settings are always shown and always sent by the run bar, so a run started from it goes with the settings
+    or is refused saying why, never quietly without them.
   - An empty field is offered only when the readiness check says the workspace's runs go to compose-api
     (`dispatch: "compose-api"`).
   - A line that does not read stops the run and names the line; the previous run's results stay on screen.
-  - The run bar and the Configure & Run panel send them (the panel sends the saved ones; it has no field of its
-    own). Study runs and the older walkthrough card's Run button (`static/walkthrough.js`) do not send them: a
-    compose-api run started from either goes without the saved settings.
+  - Only the run bar sends them. `SetupRunPanel` (the full-window Setup & Run panel) carries the same code: it sends
+    the saved settings and has no field of its own. No loom page mounts it today, so nobody reaches it. Every other
+    launcher posts to `/api/composite-test-run` without them: study runs (the study page's Configure & Run,
+    `static/configure-run.js`), the walkthrough card's Run and Test run (`static/walkthrough.js`, `_runComposite` and
+    `_ceTestRun`), and the composite card's Load initial state (`static/composite-card.js`, `_fetchInitialState`,
+    one step). A compose-api run started from any of them goes without the saved settings.
 - **The request:** `POST /api/composite-test-run` takes `environment` (`{NAME: string | number | boolean}`).
   `lib/run_environment.checked` applies what the runner applies to each name and value, and refuses what it could not
   set: a name that is not an upper-case variable name, a value that is not a string, number or boolean (`null`, a
