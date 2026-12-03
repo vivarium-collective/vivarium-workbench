@@ -45,7 +45,12 @@ def _args(**kw):
 
 def test_investigation_url():
     assert cli._investigation_url("http://x/", None) == "http://x/"
-    assert cli._investigation_url("http://x/", "my-inv") == "http://x/investigations/my-inv"
+    # The SPA routes investigations via a ?investigation= query param, not a
+    # /investigations/<slug> path (which 404s to a blank page).
+    assert cli._investigation_url("http://x/", "my-inv") == "http://x/?investigation=my-inv"
+    assert cli._investigation_url("http://x", "my-inv") == "http://x/?investigation=my-inv"
+    # slug with a URL-unsafe char is encoded
+    assert cli._investigation_url("http://x", "a b") == "http://x/?investigation=a%20b"
 
 
 def test_pid_alive_true_false(tmp_path):

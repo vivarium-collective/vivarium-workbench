@@ -1249,9 +1249,18 @@ def _serve_detached(workspace: Path, args: argparse.Namespace) -> int:
 
 
 def _investigation_url(base_url: str, investigation: str | None) -> str:
+    """Deep-link URL that opens the dashboard focused on an investigation.
+
+    The SPA routes to an investigation via a ``?investigation=<slug>`` query
+    param (read client-side with ``URLSearchParams.get('investigation')``), NOT
+    a ``/investigations/<slug>`` path. There is no such server route, so a path
+    URL 404s and the browser shows a blank page.
+    """
     if not investigation:
         return base_url
-    return base_url.rstrip("/") + f"/investigations/{investigation}"
+    from urllib.parse import quote
+
+    return base_url.rstrip("/") + "/?investigation=" + quote(investigation, safe="")
 
 
 def cmd_server_status(args: argparse.Namespace) -> int:
