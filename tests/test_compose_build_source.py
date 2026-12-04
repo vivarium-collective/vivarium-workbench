@@ -654,3 +654,103 @@ def test_the_whole_loop_from_the_students_click_to_a_run_that_names_their_versio
     assert run.url.params["environment"] == MASH and run.url.params["environment_version"] == str(started["number"])
 
 
+# -- Git LFS ------------------------------------------------------------------------------------------------------------
+
+LFS_RULE = "models/parca/parca_state.pkl.gz filter=lfs diff=lfs merge=lfs -text"
+POINTER = (b"version https://git-lfs.github.com/spec/v1\noid sha256:" + b"0e01a585" * 8 + b"\nsize 41803805\n")
+LFS = "models/parca/parca_state.pkl.gz"
+needs_git_lfs = pytest.mark.skipif(shutil.which("git-lfs") is None, reason="git-lfs is not installed")
+
+
+@pytest.fixture
+def lfs_repo(tmp_path) -> Path:
+    """A repository like the students' at the time (v2ecoli's heads): the LFS rule is in ``.gitattributes`` and the
+    parca state is committed as the 133-byte pointer, next to an ordinary small file and a pointer-like text."""
+    repo = tmp_path / "lfs"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    for k, v in (("user.name", "t"), ("user.email", "t@example.org"), ("commit.gpgsign", "false")):
+        _git(repo, "config", k, v)
+    (repo / LFS).parent.mkdir(parents=True)
+    (repo / LFS).write_bytes(POINTER)
+    (repo / ".gitattributes").write_text(LFS_RULE + "\n")
+    (repo / "models" / "small.txt").write_text("not a pointer\n")
+    (repo / "models" / "looks_like.txt").write_text("version https://git-lfs.github.com/spec/v1\nno oid here\n")
+    (repo / "model.py").write_text("RATE = 1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "base")
+    return repo
+
+
+def test_the_students_pointer_is_133_bytes_as_the_plan_says():
+    assert len(POINTER) == 133
+
+
+def test_a_pointer_in_the_commit_is_found_and_nothing_else_is(lfs_repo):
+    """Falsified if the tracked pointer (the 133-byte file that makes every run die on ``UnpicklingError``) is missed,
+    or an ordinary small file, a text that only starts like a pointer, or a big file is named as one."""
+    (lfs_repo / "big.bin").write_bytes(POINTER + b"x" * 5000)
+    _git(lfs_repo, "add", "big.bin")
+    _git(lfs_repo, "commit", "-q", "-m", "big")
+    assert cb.lfs_pointers(lfs_repo) == [LFS]
+    assert cb.lfs_pointers(lfs_repo / "nothing-here") == []
+
+
+def test_a_path_the_gitattributes_sends_through_lfs_is_named_and_another_is_not(lfs_repo):
+    """Falsified if the exact rule the students' repository has is not read by git's own attribute rules, or if a path
+    it does not cover is named."""
+    assert cb.lfs_filtered(lfs_repo, [LFS, "models/small.txt", "model.py", "models/parca/other.pkl.gz"]) == [LFS]
+    assert cb.lfs_filtered(lfs_repo, []) == []
+
+
+def test_the_warning_gives_both_halves_of_the_fix_for_a_pointer_and_for_a_path_about_to_be_committed(lfs_repo):
+    """Falsified if a tracked pointer or a path matching the rule gets no warning, or a warning that names only one
+    half (commit the real file AND drop the rule from .gitattributes)."""
+    found = cb.lfs_findings(lfs_repo, ["model.py"])
+    assert found["pointers"] == [LFS] and found["will_store_pointer"] == []
+    (text,) = found["warnings"]
+    assert LFS in text and "commit the real file" in text and "filter=lfs rule" in text and ".gitattributes" in text
+    (lfs_repo / LFS).write_bytes(b"the real parca state")  # the person replaced the pointer, rule still in place
+    found = cb.lfs_findings(lfs_repo, [LFS])
+    assert found["pointers"] == [] and found["will_store_pointer"] == [LFS]
+    (text,) = found["warnings"]
+    assert LFS in text and "stores a pointer" in text and "remove the filter=lfs rule" in text
+    assert "commit the real file" in text
+
+
+def test_the_warning_is_gone_when_the_real_file_replaces_the_pointer_and_the_rule_is_dropped(lfs_repo):
+    """Falsified if a person who did both halves is still warned (a warning that never clears is one nobody reads)."""
+    (lfs_repo / LFS).write_bytes(b"the real parca state")
+    (lfs_repo / ".gitattributes").write_text("")
+    assert cb.lfs_findings(lfs_repo, [LFS, ".gitattributes"]) == {"pointers": [], "will_store_pointer": [], "warnings": []}
+
+
+def test_the_confirmation_carries_the_findings_before_anything_is_committed(lfs_repo):
+    """Falsified if ``GET /api/compose-build/changes`` (what the person confirms, before the commit) leaves them out."""
+    (lfs_repo / "model.py").write_text("RATE = 2\n")
+    body, status = cb.changes(lfs_repo)
+    assert status == 200 and body["changed"] == ["model.py"] and body["lfs"]["pointers"] == [LFS]
+    assert len(body["lfs"]["warnings"]) == 1
+
+
+@needs_git_lfs
+def test_with_git_lfs_committing_the_file_does_store_a_pointer_and_dropping_the_rule_stores_the_file(lfs_repo):
+    """The proposition the warning rests on, against real git-lfs: with the rule in place committing the real file
+    stores a 133-byte pointer (what the cluster, which installs from git with no LFS, would build), and after the rule
+    is dropped committing it stores the real bytes. Falsified if either half of the advice is not what git does."""
+    subprocess.run(["git", "-C", str(lfs_repo), "lfs", "install", "--local"], check=True, capture_output=True)
+    real = b"the real parca state, not a pointer " * 100
+    (lfs_repo / LFS).write_bytes(real)
+    assert cb.lfs_filtered(lfs_repo, [LFS]) == [LFS]
+    _git(lfs_repo, "add", LFS)
+    stored = subprocess.run([*GIT, "-C", str(lfs_repo), "cat-file", "blob", f":{LFS}"], check=True,
+                            capture_output=True).stdout
+    assert stored.startswith(b"version https://git-lfs.github.com/spec/v1\n") and len(stored) < 200
+    (lfs_repo / ".gitattributes").write_text("")
+    assert cb.lfs_filtered(lfs_repo, [LFS]) == []
+    _git(lfs_repo, "rm", "--cached", "-q", "-f", LFS)  # a fresh staging: git skips a file whose stat it has cached
+    _git(lfs_repo, "add", LFS)
+    stored = subprocess.run([*GIT, "-C", str(lfs_repo), "cat-file", "blob", f":{LFS}"], check=True,
+                            capture_output=True).stdout
+    assert stored == real
+
+

@@ -53,6 +53,7 @@ from __future__ import annotations
 import base64
 import http.client
 import json
+import os
 import re
 import subprocess
 import time
@@ -98,6 +99,10 @@ SOURCE_STAGES = (("pushed", "Pushed"), ("locking", "Locking"), ("building", "Bui
 SOURCE_BUILD_TIMEOUT = 1800.0
 #: The version states a source Start reuses for a commit rather than asking again: made, being made, or done.
 _REUSABLE = frozenset({"resolving", "building", "ready"})
+#: What starts a Git LFS pointer file (its spec's first line), and how long a file may be and still be one: v2ecoli's
+#: ``parca_state.pkl.gz`` pointer is 133 bytes. compose-api installs from git with no LFS, so a pointer is all a build has.
+LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1\n"
+LFS_POINTER_MAX = 1024
 #: What ``GET /auth/me`` reports for a caller who may make a version (compose-api's ``CAPABILITIES``): an environment
 #: administrator, any version; while compose-api allows user versions, anyone signed in, a version of a prebuilt
 #: environment that takes them (compose-api decides which, so its refusal is what says one does not).
@@ -230,10 +235,84 @@ def is_pushed(ws_root: Path, branch: str, commit: str) -> bool:
                 timeout=10).returncode == 0
 
 
+def lfs_pointers(ws_root: Path) -> list[str]:
+    """The files HEAD tracks that are Git LFS pointers, not the files: a blob of at most :data:`LFS_POINTER_MAX` bytes
+    that starts with the pointer spec's first line and names an ``oid``. compose-api installs a commit from git with no
+    LFS, so a pointer in it is what the build gets (v2ecoli's ``models/parca/parca_state.pkl.gz`` is one on both
+    student heads: the version's runs die with ``UnpicklingError``). One ``git ls-tree`` for the small blobs and one
+    ``git cat-file --batch`` for their bytes, whatever the repository's size. ``[]`` before the first commit."""
+    import io
+
+    tree = _git(ws_root, "ls-tree", "-r", "-l", "-z", "HEAD", timeout=60)
+    if tree.returncode != 0:
+        return []
+    small: dict[str, list[str]] = {}
+    for item in tree.stdout.split("\0"):
+        meta, _, path = item.partition("\t")  # "<mode> <type> <object> <size>\t<path>"
+        mode, kind, sha, size = (meta.split() + [""] * 4)[:4]
+        if kind == "blob" and size.isdigit() and 0 < int(size) <= LFS_POINTER_MAX:
+            small.setdefault(sha, []).append(path)
+    if not small:
+        return []
+    try:
+        blobs = subprocess.run(["git", "-C", str(ws_root), "cat-file", "--batch"], capture_output=True, timeout=60,
+                               input="\n".join(small).encode() + b"\n")
+    except subprocess.TimeoutExpired as e:
+        raise ComposeDispatchError({"error": "git cat-file did not finish within 60 s", "reason": "git-timeout"},
+                                   504) from e
+    out, found = io.BytesIO(blobs.stdout), []
+    for sha in small:  # one answer per request, in order: "<sha> <type> <size>\n<bytes>\n"
+        header = out.readline().split()
+        if len(header) != 3 or header[1] != b"blob":
+            continue
+        content = out.read(int(header[2]))
+        out.read(1)
+        if content.startswith(LFS_POINTER_PREFIX) and b"\noid sha256:" in content:
+            found.extend(small[sha])
+    return sorted(found)
+
+
+def lfs_filtered(ws_root: Path, paths: list[str]) -> list[str]:
+    """Which of ``paths`` the checkout's ``.gitattributes`` passes through the LFS filter (``git check-attr filter`` is
+    ``lfs``): committing one stores a pointer in the commit, not the file, whatever the file holds."""
+    if not paths:
+        return []
+    r = _git(ws_root, "check-attr", "-z", "--stdin", "filter", input_text="\0".join(paths) + "\0", timeout=60)
+    fields = r.stdout.split("\0") if r.returncode == 0 else []
+    return sorted(p for p, attr, value in zip(fields[0::3], fields[1::3], fields[2::3])
+                  if attr == "filter" and value == "lfs")
+
+
+def _listed(paths: list[str], limit: int = 5) -> str:
+    return ", ".join(paths[:limit]) + (f" and {len(paths) - limit} more" if len(paths) > limit else "")
+
+
+def lfs_findings(ws_root: Path, changed: list[str]) -> dict:
+    """What would put a Git LFS pointer in a build, said before the push (the cluster installs from git with no LFS):
+    ``{pointers, will_store_pointer, warnings}``. ``pointers`` are the files the commit will still contain as pointers:
+    those HEAD tracks as pointers and ``changed`` does not replace or delete. ``will_store_pointer`` are the paths about
+    to be committed (``changed``, those still in the working tree) that ``.gitattributes`` sends through LFS, so
+    committing them stores a pointer again. ``warnings`` are the sentences the page shows, each saying what to do."""
+    pointers = [p for p in lfs_pointers(ws_root) if p not in changed]
+    will_store = lfs_filtered(ws_root, [p for p in changed if os.path.lexists(Path(ws_root) / p)])
+    warnings = []
+    if pointers:
+        warnings.append(f"These tracked files are Git LFS pointers, not the real files: {_listed(pointers)}. "
+                        "compose-api installs from git with no LFS, so runs of this build cannot read them. To fix it, "
+                        "commit the real file and also remove the filter=lfs rule for that path from .gitattributes "
+                        "(with the rule in place, committing the file stores a pointer again).")
+    if will_store:
+        warnings.append(f"These files match a Git LFS rule in .gitattributes, so committing them stores a pointer, "
+                        f"not the file: {_listed(will_store)}. compose-api installs from git with no LFS, so runs of "
+                        "this build could not read them. To fix it, remove the filter=lfs rule for that path from "
+                        ".gitattributes and commit the real file.")
+    return {"pointers": pointers, "will_store_pointer": will_store, "warnings": warnings}
+
+
 def changes(ws_root: Path) -> tuple[dict, int]:
     """``GET /api/compose-build/changes``: what "Commit and build" would commit now, from git alone, for the
     confirmation the person sees (which is sent back to :func:`start`): ``{branch, workstream, reason, changed,
-    nested, operation}``."""
+    nested, operation, lfs}`` (``lfs``: :func:`lfs_findings`, shown for the source route, whose build has no LFS)."""
     ws_root = Path(ws_root)
     try:
         entries, nested = _status_entries(ws_root)
@@ -242,9 +321,10 @@ def changes(ws_root: Path) -> tuple[dict, int]:
             workstream_branch(ws_root)
         except ComposeDispatchError as e:
             reason = e.body.get("reason")
+        changed = sorted(p for _, p in entries)
         return {"branch": _branch(ws_root), "workstream": reason is None, "reason": reason,
-                "changed": sorted(p for _, p in entries), "nested": nested,
-                "operation": _operation_in_progress(ws_root)}, 200
+                "changed": changed, "nested": nested, "operation": _operation_in_progress(ws_root),
+                "lfs": lfs_findings(ws_root, changed)}, 200
     except ComposeDispatchError as e:
         return e.body, e.status
 
