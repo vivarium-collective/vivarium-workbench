@@ -296,7 +296,18 @@ body.snapshot #viv-ai-panel{ display:none !important; }
 /* Plugin panels (plugin-loader.js) carry the same edge grip, on the edge facing the main
    area. A faint grip shows while the pointer is over the panel so the edge is findable;
    double-click widens the side, arrow keys resize it when the grip has focus. */
-.viv-plugin-panel{ position:relative; --c-accent:var(--accent, #4f46e5); }
+/* Their frame: plugin panels are .vp-panel, which style.css also styles as the RFC-0007
+   validation box (margin, padding, border, 0.85em). Undo that and lay the panel out like
+   core's docked panels: a column whose body fills the space under the title bar and scrolls. */
+.vp-panel.viv-plugin-panel{ display:flex; flex-direction:column; position:relative; min-width:0; min-height:0;
+  margin:0; padding:0; border:0; border-radius:0; font-size:13px;
+  background:var(--panel, #fff); --c-accent:var(--accent, #4f46e5); }
+.vp-panel.viv-plugin-panel[hidden]{ display:none !important; }
+.vp-panel.viv-plugin-panel[data-dock="left"]{ border-right:1px solid var(--border, #e2e6eb); }
+.vp-panel.viv-plugin-panel[data-dock="right"]{ border-left:1px solid var(--border, #e2e6eb); }
+.vp-panel.viv-plugin-panel[data-dock="bottom"]{ border-top:1px solid var(--border, #e2e6eb); }
+.vp-panel.viv-plugin-panel[data-dock="top"]{ border-bottom:1px solid var(--border, #e2e6eb); }
+.viv-plugin-panel > .viv-plugin-panel-body{ flex:1 1 0; min-height:0; overflow:auto; }
 .viv-plugin-panel[data-dock="left"] > .vp-resize{ left:auto; right:-3px; }
 .viv-plugin-panel[data-dock="bottom"] > .vp-resize{ left:0; right:0; top:-3px; bottom:auto; width:auto; height:6px; cursor:row-resize; }
 .viv-plugin-panel[data-dock="top"] > .vp-resize{ left:0; right:0; top:auto; bottom:-3px; width:auto; height:6px; cursor:row-resize; }
