@@ -18,6 +18,10 @@
 //   ▶ Run remotely      → disabled and greyed out, its reason as its tooltip, until compose-api's version of HEAD is
 //                         ready; then it asks the card's loom to run (postMessage `explore:run`, as its ▶ Run does),
 //                         and the run names that version, pinned at launch.
+// A workspace of a registry entry compose-api builds from source (the readiness check's `build.route` is "source") needs no
+// image workflow: Commit and build pushes the commit and asks compose-api for a version of it (it locks, builds and
+// checks the packages: Pushed, Locking, Building, Compliance, Ready). The caller must be signed in to compose-api, the
+// confirmation warns of Git LFS files (the build has no LFS), and compose-api's refusals are shown in its words.
 // Hidden in read-only mode. No blocking dialogs: _promptModal (confirm-modal.js), _showToast.
 (function (root) {
   'use strict';
@@ -38,6 +42,7 @@
     });
   }
   function _short(sha) { return String(sha || '').slice(0, 7); }
+  function _isSource(pf) { return !!(pf && pf.build && pf.build.route === 'source'); }
 
   // ---- pure (node-testable) ------------------------------------------------------------------------------------
 
@@ -101,6 +106,11 @@
         : String(st.error || st.reason);
       return { kind: 'blocked', label: '⬆ Commit and build', title: why };
     }
+    // The source route builds for a signed-in caller only: a version that already runs HEAD still does.
+    if (_isSource(pf) && pf.signed_in === false && !(pf.environment_version != null && !dirty)) {
+      return { kind: 'blocked', label: '⬆ Commit and build',
+               title: 'Sign in to compose-api to build a commit: it makes the version only for a signed-in account' };
+    }
     if (st && st.phase && current && !dirty) {
       if (st.phase === 'ready') {
         return { kind: 'ready', label: '▶ Run remotely', ci: ci, track: true,
@@ -144,7 +154,34 @@
              title: dirty ? 'Uncommitted changes are in no build yet; ▶ Run uses '
                + (pf.environment_version != null ? env + '@' + pf.environment_version + ' (HEAD, without them)'
                  : env + '\'s default version') + '. This commits, pushes and builds them for compose-api.'
+               : _isSource(pf) ? 'Build this commit (' + _short(pf.head) + ') on compose-api: it locks, builds and checks '
+                 + 'the packages as a version of your own.'
                : 'Build this commit (' + _short(pf.head) + ') for compose-api: CI, image, version.' };
+  }
+
+  // The confirmation the person reads before a commit (a pure function of GET /api/compose-build/changes and the route):
+  // what is committed and, on the source route, each Git LFS warning (the build has no LFS: a pointer stays a pointer).
+  function confirmText(changes, route) {
+    var files = changes.changed || [];
+    var listed = files.length ? files.slice(0, 15).join('\n') + (files.length > 15 ? '\n… and ' + (files.length - 15) + ' more' : '')
+      : '(no uncommitted changes: this commit is built as it is)';
+    var branch = changes.branch || 'the workstream branch';
+    var warnings = route === 'source' && changes.lfs && Array.isArray(changes.lfs.warnings) ? changes.lfs.warnings : [];
+    return (route === 'source'
+      ? 'Commit these changes to ' + branch + ', push, and have compose-api build that commit?'
+      : 'Commit these changes to ' + branch + ', push, and build them for compose-api?')
+      + '\n\n' + listed + (warnings.length ? '\n\n' + warnings.map(function (w) { return '⚠ ' + w; }).join('\n') : '')
+      + '\n\nCommit message:';
+  }
+
+  // The toast after Start answered 202 (a pure function of its body and the route).
+  function startedText(body, route) {
+    var where = 'Committed ' + _short(body.commit) + ' to ' + body.branch;
+    if (route === 'source') {
+      return where + (body.dispatched ? '; compose-api is building ' + body.environment + '@' + body.number
+        : '; ' + body.environment + '@' + body.number + ' already builds this commit (' + (body.state || '') + ')');
+    }
+    return where + (body.dispatched ? '; the image build started' : '; its build was already going');
   }
 
   // ProgressTrack's stages model for a status: the server's stages, the soft fill of the stage it names `timed`
@@ -327,11 +364,8 @@
       return;
     }
     var files = changes.changed || [];
-    var listed = files.length ? files.slice(0, 15).join('\n') + (files.length > 15 ? '\n… and ' + (files.length - 15) + ' more' : '')
-      : '(no uncommitted changes: this commit is built as it is)';
-    ask('Commit these changes to ' + (changes.branch || 'the workstream branch') + ', push, and build them for '
-        + 'compose-api?\n\n' + listed + '\n\nCommit message:',
-        { value: 'workbench: commit changes and build', okLabel: 'Commit and build' })
+    var route = _isSource(state.pf) ? 'source' : 'image';
+    ask(confirmText(changes, route), { value: 'workbench: commit changes and build', okLabel: 'Commit and build' })
       .then(function (message) {
         if (message == null) return;
         state.busy = true;
@@ -351,8 +385,7 @@
           state.started[res.body.commit] = true;
           state.from[res.body.commit] = state.pf && state.pf.head;
           state.startedAt[res.body.commit] = Date.now();
-          _toast('Committed ' + _short(res.body.commit) + ' to ' + res.body.branch
-                 + (res.body.dispatched ? '; the image build started' : '; its build was already going'));
+          _toast(startedText(res.body, route));
           _refreshBadges();   // the readiness check catches up with the new HEAD (and its clean tree)
           return _refresh();
         });
@@ -444,7 +477,8 @@
     });
   }
 
-  var api = { apply: apply, render: render, view: view, progressModel: progressModel, markup: markup };
+  var api = { apply: apply, render: render, view: view, progressModel: progressModel, markup: markup,
+              confirmText: confirmText, startedText: startedText };
   root.ComposeBuild = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

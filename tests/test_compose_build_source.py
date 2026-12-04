@@ -754,3 +754,64 @@ def test_with_git_lfs_committing_the_file_does_store_a_pointer_and_dropping_the_
     assert stored == real
 
 
+# -- the server's real answers, read by the page's real code (node) ----------------------------------------------------
+
+needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+
+
+def _bridge(payload: dict):
+    done = subprocess.run(["node", str(HERE / "js" / "_compose_build_bridge.js")], input=json.dumps(payload),
+                          capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr[-2000:]
+    return json.loads(done.stdout)
+
+
+@needs_client
+@needs_node
+@pytest.mark.parametrize("read_back", [True, False])
+def test_the_page_shows_no_administrator_only_view_for_any_real_status_of_the_source_route(ws, compose, read_back):
+    """Falsified (Alex, 2026-12-04: the student's loop must not wait on an administrator) if the page, given what the
+    server really answers for every state of the version (and for no version), is ever in the image route's
+    ``register`` or ``needs-admin`` view, names an administrator in its label, tooltips or markup, or greys out
+    Commit and build for a state its maker can start again."""
+    pf = rc.dispatch_preflight(ws)
+    assert pf["build"]["route"] == "source"
+    statuses = [_status(ws, compose, [_make_version(3, "d" * 40, restricted=False)])]  # nothing of this commit
+    for version in STATES:
+        statuses.append(_status(ws, compose, [_make_version(3, _head(ws), **version)], read_back=read_back))
+    views = _bridge({"op": "views", "pf": pf, "statuses": statuses})
+    assert len(views) == len(statuses)
+    for st, v in zip(statuses, views):
+        assert v["kind"] in {"build", "progress", "ready", "failed"}, (st["phase"], v["kind"])
+        shown = (json.dumps(v["view"]) + " " + v["html"]).lower()  # every string the page holds for this state
+        assert "admin" not in shown, (st["phase"], shown)
+        if st["retry"] == "start":
+            assert v["view"]["start"]["enabled"] is True, st["message"]
+        if st["runnable"]:
+            assert v["view"]["run"]["enabled"] is True and v["kind"] == "ready"
+
+
+@needs_client
+@needs_node
+def test_a_signed_out_page_says_to_sign_in_and_a_signed_in_one_offers_the_build(ws, compose):
+    """Falsified if the page, given the real readiness check of a signed-out caller, offers a build that is refused
+    for a missing sign-in without saying so (or omits the sign-in once signed in)."""
+    compose.signed_in = False
+    (signed_out,) = _bridge({"op": "views", "pf": rc.dispatch_preflight(ws), "statuses": [None]})
+    assert signed_out["kind"] == "blocked" and signed_out["view"]["title"].startswith("Sign in to compose-api")
+    compose.signed_in = True
+    (signed_in,) = _bridge({"op": "views", "pf": rc.dispatch_preflight(ws), "statuses": [None]})
+    assert signed_in["kind"] == "build" and signed_in["view"]["start"]["enabled"] is True
+
+
+@needs_node
+def test_the_confirmation_the_person_reads_carries_the_real_lfs_warning_with_both_halves(lfs_repo):
+    """Falsified if what the page shows before the commit leaves out the warning the server computed, or only one half
+    of the fix (the real file AND dropping the rule), or shows it for the image route."""
+    (lfs_repo / "model.py").write_text("RATE = 2\n")
+    changes, _ = cb.changes(lfs_repo)
+    text = _bridge({"op": "confirm", "changes": changes, "route": "source"})["text"]
+    assert "⚠ These tracked files are Git LFS pointers" in text and LFS in text
+    assert "commit the real file" in text
+    assert "remove the filter=lfs rule for that path from .gitattributes" in text
+    assert "⚠" not in _bridge({"op": "confirm", "changes": changes, "route": "image"})["text"]
