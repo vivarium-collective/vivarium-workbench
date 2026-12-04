@@ -378,6 +378,67 @@ def test_a_workspace_no_entry_has_is_run_in_an_environment_compose_api_infers(ws
     assert stub.calls_to("get-environment-manifest") == []
 
 
+PARQUET_SINK = "local:viva_emitters.parquet_emitter.ParquetEmitter"
+
+
+def _composite_sinks_to_parquet(ws: Path) -> None:
+    """The workspace's composite records through viva-emitters' ParquetEmitter on a directory of the author's machine,
+    as v2ecoli's ecoli_baseline batch document declares its top-level emitter. Nothing is replaced: the export, and
+    the emitter code under test, run on the real composite."""
+    path = ws / "pbg_ws_increase_demo" / "composites" / "increase-demo.composite.yaml"
+    spec = yaml.safe_load(path.read_text())
+    spec["state"]["emitter"]["address"] = "local:ParquetEmitter"
+    spec["state"]["emitter"]["config"]["out_dir"] = "/Users/someone/ws/.pbg/parquet-runs"
+    path.write_text(yaml.safe_dump(spec))
+
+
+def test_an_inferred_environments_document_does_not_name_an_emitter_nothing_reads(ws, stub, backend_env,
+                                                                               dashboard_client):
+    """compose-api infers the environment from every class the document names, and landing reads the study's
+    emitter by name: a composite's own ParquetEmitter (in no environment compose-api can make) only made the run
+    refused ("the composite names processes this service will not run: ... viva-emitters is not part of ...")."""
+    _live_registry(stub)
+    _with_origin(ws, "git@github.com:someone/unregistered.git")
+    _name(backend_env, stub.url, environment=None)
+    _composite_sinks_to_parquet(ws)
+    res = dashboard_client(ws).post("/api/study-run-baseline", json={"study": "demo", "overrides": {}})
+    assert res.status_code == 202, res.text
+    (call,) = stub.calls_to("run-simulation")
+    doc = json.loads(call.body["uploaded_file"])
+    assert "environment" not in call.query
+    assert not any("viva_emitters" in a for a in rc.document_addresses(doc)), rc.document_addresses(doc)
+    assert rc.top_level_emitters(doc) == [rc.STUDY_EMITTER], "the study's emitter is the record, landing reads it"
+    assert rc._state(doc)[rc.STUDY_EMITTER]["inputs"]["stores"]["level"] == ["stores", "level"]
+
+
+def test_a_named_environment_still_refuses_the_composites_emitter_it_lacks(ws, stub, backend_env, dashboard_client):
+    """A prebuilt environment's manifest answers for the document it is sent, as before: nothing is dropped, so
+    the refusal says which class it lacks."""
+    stub.respond("GET", "/registry/environments/{name}/manifest", 200, _json("viva-pde-particle.manifest.json"))
+    _name(backend_env, stub.url)
+    _composite_sinks_to_parquet(ws)
+    res = dashboard_client(ws).post("/api/study-run-baseline", json={"study": "demo", "overrides": {}})
+    assert res.status_code == 409 and res.json()["reason"] == "not-in-environment", res.text
+    assert PARQUET_SINK.removeprefix("local:") in res.json()["error"]
+    assert stub.calls_to("run-simulation") == []
+
+
+def test_only_an_emitter_nothing_reads_is_dropped():
+    def node(address):
+        return {"_type": "step", "address": address, "config": {}, "inputs": {}}
+
+    engine, sink = "local:process_bigraph.emitter.RAMEmitter", PARQUET_SINK
+    study = {"global_time": 0.0, "batch": {}, "emitter": node(sink), "engine_emitter": node(engine),
+             rc.STUDY_EMITTER: node(engine), "runner": node("local:process_bigraph.composite.Composite")}
+    kept = rc._state(rc.without_unread_emitters({"state": study}))
+    assert sorted(kept) == sorted(set(study) - {"emitter"}), "the engine's emitters and every other node stay"
+    # a generator's bare state tree is handled as a static spec's {state} is
+    assert rc.without_unread_emitters(study) == {k: v for k, v in study.items() if k != "emitter"}
+    # without the study's emitter the composite's own is the record (export_document's single-emitter rule): untouched
+    own = {k: v for k, v in study.items() if k != rc.STUDY_EMITTER}
+    assert rc.without_unread_emitters({"state": own}) == {"state": own}
+
+
 def test_the_registry_entry_is_found_from_the_workspaces_git_origin(ws, stub, backend_env):
     subprocess.run(["git", "init", "-q", str(ws)], check=True)
     subprocess.run(["git", "-C", str(ws), "remote", "add", "origin",
