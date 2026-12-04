@@ -429,6 +429,22 @@ def top_level_emitters(document: dict) -> list[str]:
     return found
 
 
+def without_unread_emitters(document: dict) -> dict:
+    """``document`` without the composite's own top-level emitters that nothing reads, when the study's RAM emitter
+    (:data:`STUDY_EMITTER`) is its record. Landing takes that emitter by name and leaves the others alone
+    (``land_composite_results``), so the others only add classes: compose-api infers an environment from every class a
+    document names, and refuses the run when one of them (``viva_emitters.parquet_emitter.ParquetEmitter``, the
+    composite's default sink, which also writes to the author's own directory) is in no environment it can make.
+    An engine emitter (``process_bigraph.*``) is kept, as every core resolves it. Unchanged without the study's emitter."""
+    emitters = top_level_emitters(document)
+    if STUDY_EMITTER not in emitters:
+        return document
+    state = _state(document)
+    unread = {key for key in emitters if key != STUDY_EMITTER
+              and _split_address(state[key]["address"])[1].split(".", 1)[0] != ENGINE_MODULE_ROOT}
+    return _with_state(document, {key: node for key, node in state.items() if key not in unread})
+
+
 def export_document(ws_root: Path, composite_id: str, params: dict, emit_paths: "list[str]") -> dict:
     """The composite as compose-api runs it: ``local:<module>.<Class>`` addresses, and a RAM emitter recording
     ``emit_paths`` (:data:`STUDY_EMITTER`), whose history landing reads. Without paths, the composite's own
@@ -658,6 +674,8 @@ def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, param
     except Exception as e:  # noqa: BLE001 - the export's own reason (an unregistered process) IS the answer
         raise ComposeDispatchError({"error": f"could not export composite {composite_id!r} as a document: {e}",
                                     "reason": "export-failed"}, 422) from e
+    if env["name"] is None:  # compose-api infers the environment from the classes the document names
+        document = without_unread_emitters(document)
     document, files = workspace_files(document, ws_root)
     if env["name"] is None:
         problems = manifest_violations(document, None, [])
