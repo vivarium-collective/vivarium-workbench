@@ -132,6 +132,15 @@
     var bodyEl = document.createElement('div');
     bodyEl.className = 'viv-plugin-panel-body';
     panel.appendChild(bodyEl);
+    // The edge grip core panels have (Studies, Chat, Code): drag the side wider or
+    // narrower against the main area; the dock engine persists the width per side.
+    var grip = document.createElement('div');
+    grip.className = 'vp-resize viv-plugin-resize';
+    grip.setAttribute('role', 'separator');
+    grip.setAttribute('aria-label', 'Resize ' + (spec.title || 'plugin') + ' panel');
+    grip.setAttribute('title', 'Drag to resize · double-click to widen');
+    grip.tabIndex = 0;
+    panel.appendChild(grip);
     if (layout && layout.appendChild) layout.appendChild(panel);
 
     var ctx = panelContext(plugin.name, bodyEl);
@@ -145,7 +154,7 @@
 
     var ctl = dock.make({
       panel: panel, layout: layout, mainEl: mainEl,
-      key: spec.id, label: spec.title, launcher: launcher,
+      key: spec.id, label: spec.title, launcher: launcher, resizeHandle: grip,
       docks: ['left', 'right', 'bottom', 'top'],
       defaultDock: spec.side || 'left',
       onOpen: function () { renderInto(ctx, spec.entry); },

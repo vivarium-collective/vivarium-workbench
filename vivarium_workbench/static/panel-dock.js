@@ -609,6 +609,38 @@
         }
         document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
       });
+
+      // The same resize without a drag. Double-click toggles the side between its
+      // remembered size and WIDE (60% of the window); with the grip focused, the arrow
+      // keys step it (Shift: bigger steps). Same clamp and persistence as the drag.
+      var WIDE = 0.6;
+      function sideSize() { var r = (STACKS[dock] || panel).getBoundingClientRect(); return isVertical(dock) ? r.height : r.width; }
+      function setSideSize(raw) {
+        if (!STACKS[dock]) return;
+        if (collapsed) setCollapsed(false);
+        var MIN_OPEN = isVertical(dock) ? 120 : 160;
+        var px = C.clampDock(dock, Math.max(MIN_OPEN, Math.round(raw)), innerWidth, innerHeight);
+        STACKS[dock].style.setProperty(isVertical(dock) ? 'height' : 'width', px + 'px');
+        lsSet(K.collapsed, '0'); lsSet(stackSizeKey(dock), String(px));
+        syncVars(); if (opts.onResize) opts.onResize();
+      }
+      h.addEventListener('dblclick', function (ev) {
+        ev.preventDefault();
+        var wide = (isVertical(dock) ? innerHeight : innerWidth) * WIDE;
+        var now = sideSize();
+        if (now < wide - 8) { h.dataset.vpRestore = String(Math.round(now)); setSideSize(wide); }
+        else setSideSize(Number(h.dataset.vpRestore) || defaultSideSize(dock));
+      });
+      h.addEventListener('keydown', function (k) {
+        var GROW = { left: 'ArrowRight', right: 'ArrowLeft', top: 'ArrowDown', bottom: 'ArrowUp' };
+        var SHRINK = { left: 'ArrowLeft', right: 'ArrowRight', top: 'ArrowUp', bottom: 'ArrowDown' };
+        var step = k.shiftKey ? 80 : 20;
+        if (k.key === GROW[dock]) { k.preventDefault(); setSideSize(sideSize() + step); }
+        else if (k.key === SHRINK[dock]) { k.preventDefault(); setSideSize(sideSize() - step); }
+      });
+      function orient() { h.setAttribute('aria-orientation', isVertical(dock) ? 'horizontal' : 'vertical'); }
+      orient();
+      h.addEventListener('focus', orient);   // the panel may have moved sides since
     }
 
     // Set this panel's side + the side's persisted outer size in one step (swap).
