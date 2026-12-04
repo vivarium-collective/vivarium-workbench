@@ -124,7 +124,9 @@ so a reader's re-run is found under the unit's own tag, not the study's `runs.co
 
 - **Which compose-api.** `composeApiUrl` is set when the bundle is published, from the named backend
   (`VIVARIUM_WORKBENCH_BACKEND_BASE_URL`, validated and trailing slash dropped), which publish takes to be a compose-api, as
-  `--make-runs-public` does. A named backend that is not a URL stops the publish with an error. A study shell carries the
+  `--make-runs-public` does. A named backend that is not a URL stops the publish with an error. Only the form of the URL is checked, not its scheme or
+  host: publish with the production address (https), never a local one, since it is written into the public pages. No publish
+  workflow sets the variable for you. A study shell carries the
   address in `__DASH_CONFIG__`; the home page does not need it. A bundle published with re-run units and no named backend says
   so while building, and its pages show no link. The link needs a compose-api with Re-run links (release 0.7.122 or later).
 - **Who owns the run.** A reader who is signed in to compose-api sends a private run they own (`visibility` is left out). A
