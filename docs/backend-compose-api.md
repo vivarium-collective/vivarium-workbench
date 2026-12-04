@@ -465,14 +465,15 @@ As compose-api's maintainer described it on 2026-10-29 (biosimulations/compose-a
    level `tested` or higher (the header of compose-api's `registry/manifest.yaml`). A workspace that only composes
    registered classes needs no entry.
 
-## A published study's re-run (the format; no button yet)
+## A published study's re-run (a link; the page sends nothing)
 
 A published bundle can name the few runs a reader may re-run ([published-study.md](published-study.md)): each carries a
-staged document, an environment **and its version**, `interval_time` and tags. A page would send one to
-`POST /simulation/run` as the signed-in reader, with `environment`, `environment_version`, `interval_time` and `tags`
-(compose-api's `simulation.py`, read on origin/main on 2026-11-30). The run is private to the reader, and compose-api's own
-checks apply as to any run: registry admission, and the long-run role for a long run. The workbench sends nothing of this
-kind yet; the format is fixed first.
+staged document, an environment **and its version**, `interval_time` and tags. The study page shows a **Re-run on
+compose-api** link for each, which opens compose-api's own run page (`<compose-api>/ui/simulations/new?…`) with those
+settings filled in. The reader signs in there and presses Submit, so the run is theirs and private. The workbench sends
+nothing. compose-api's own checks apply as to any run: registry admission, and the long-run role for a long run. The link
+appears only when the publish names a backend (`VIVARIUM_WORKBENCH_BACKEND_BASE_URL`); the query's names and what the
+bundle's host must allow are in [published-study.md](published-study.md), "Re-run links".
 
 ## Tests
 

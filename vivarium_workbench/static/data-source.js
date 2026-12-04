@@ -318,6 +318,14 @@
     referencesBibUrl: _referencesBibUrl,
 
     /**
+     * Load the bundle's snapshot.json: which commit it is, and each study's re-run units (docs/published-study.md).
+     * Snapshot mode only; a live workbench has no such file.
+     */
+    async loadPublishedSnapshot() {
+      return _get(_base() + "/snapshot.json");
+    },
+
+    /**
      * Load the study-detail spec for the given slug.
      * Local mode:    fetches GET /api/study/<slug>
      * Snapshot mode: fetches /api/study/<slug>.json from the static bundle

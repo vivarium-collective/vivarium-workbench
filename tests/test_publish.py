@@ -245,6 +245,93 @@ def test_snapshot_config_injects_provenance():
     assert "empty_field" not in out
 
 
+def test_snapshot_config_injects_the_compose_api_url_only_when_given():
+    """composeApiUrl is what static/rerun-link.js links to; an empty one is left out, so no page offers a link."""
+    from vivarium_workbench.publish import _set_snapshot_config
+
+    html = 'x window.__DASH_CONFIG__ = { mode: "local-server" }; y'
+    assert 'composeApiUrl: "https://compose.example"' in _set_snapshot_config(
+        html, compose_api_url="https://compose.example")
+    assert "composeApiUrl" not in _set_snapshot_config(html)
+
+
+_HOSTILE = '</script><!--"\\  \x00 x'  # what could end the config script, or break its string, or its line
+
+
+def _config_value(html, name):
+    """The value the inlined config gives ``name``, parsed from its JSON text."""
+    config = html.split("window.__DASH_CONFIG__ = ", 1)[1]
+    start = config.index(f"{name}: ") + len(name) + 2
+    return json.JSONDecoder().raw_decode(config, start)[0]
+
+
+@pytest.mark.parametrize("name,keyword", [
+    ("interactiveUrl", "interactive_url"),
+    ("basePath", "base_path"),
+    ("inputsDownloadBase", "inputs_download_base"),
+    ("composeApiUrl", "compose_api_url"),
+])
+def test_no_config_value_can_end_the_script_it_is_inlined_in(name, keyword):
+    """Every value is written into a <script>, so none may hold a `<` (a `</script>` would end the element), and each
+    must still read back exactly as given."""
+    from vivarium_workbench.publish import _set_snapshot_config
+
+    out = _set_snapshot_config('x window.__DASH_CONFIG__ = { mode: "local-server" }; y', **{keyword: _HOSTILE})
+    assert "<" not in out
+    assert _config_value(out, name) == _HOSTILE
+
+
+def test_no_provenance_value_can_end_the_script_it_is_inlined_in():
+    """The branch name comes from git, which allows a `<` in one."""
+    from vivarium_workbench.publish import _set_snapshot_config
+
+    out = _set_snapshot_config(
+        'x window.__DASH_CONFIG__ = { mode: "local-server" }; y', provenance={"branch": _HOSTILE, "commit": "abc"})
+    assert "<" not in out
+    assert _config_value(out, "provenance") == {"branch": _HOSTILE, "commit": "abc"}
+
+
+def test_running_the_module_exits_with_the_status_main_returns(tmp_path):
+    """`python -m vivarium_workbench.publish` hands main()'s status on, as the console script does: a named backend that
+    is not a URL is exit status 2 there, and must not be 0 here."""
+    import os
+    import subprocess
+    import sys
+
+    from vivarium_workbench.lib.backend_config import BACKEND_BASE_ENV
+
+    done = subprocess.run(
+        [sys.executable, "-m", "vivarium_workbench.publish", "--workspace", str(tmp_path), "--out", str(tmp_path / "out")],
+        env={**os.environ, BACKEND_BASE_ENV: "not a url"}, capture_output=True, text=True, timeout=120, check=False,
+    )
+    assert done.returncode == 2, done.stderr
+    assert "ERROR" in done.stderr
+
+
+def test_the_cli_gives_the_named_backend_to_the_build(tmp_path, monkeypatch, capsys):
+    """The compose-api a Re-run link opens is the backend named for this process (VIVARIUM_WORKBENCH_BACKEND_BASE_URL),
+    normalized (no trailing slash); none named gives the build none; a name that is not a URL stops the publish with an
+    error and exit status 2, as every entry that reads the named backend does, never a traceback."""
+    from vivarium_workbench import publish
+    from vivarium_workbench.lib.backend_config import BACKEND_BASE_ENV
+
+    seen = []
+    monkeypatch.setattr(publish, "build_bundle", lambda *a, **kw: seen.append(kw) or {})
+    out = str(tmp_path / "out")
+
+    monkeypatch.setenv(BACKEND_BASE_ENV, "https://compose.example/")
+    publish.main(["--workspace", str(tmp_path), "--out", out])
+    monkeypatch.delenv(BACKEND_BASE_ENV)
+    publish.main(["--workspace", str(tmp_path), "--out", out])
+    assert [kw["compose_api_url"] for kw in seen] == ["https://compose.example", ""]
+
+    monkeypatch.setenv(BACKEND_BASE_ENV, "not a url")
+    assert publish.main(["--workspace", str(tmp_path), "--out", out]) == 2
+    err = capsys.readouterr().err
+    assert "ERROR:" in err and BACKEND_BASE_ENV in err
+    assert len(seen) == 2
+
+
 def test_bundle_home_shell_carries_provenance(tmp_workspace, tmp_path):
     """The published home shell's __DASH_CONFIG__ carries a provenance block so
     the read-only Source panel can show repo/commit/reproduce info."""
