@@ -85,6 +85,7 @@ def test_registry_installs_are_now_reachable_but_pushing_and_rebinding_are_not(t
         assert ("POST", path) in served, f"{path} should be reachable (approval-gated)"
     for path in ("/api/branch/push", "/api/work-push", "/api/work-create-pr",     # the one exception: pushing
                  "/api/work-link-branch", "/api/remote-run-start", "/api/remote-run-build",   # ...also push (the
+                 "/api/compose-build/start", "/api/compose-build/register",   # commit + push; a version as the user
                  # remote-run pair is the SMS provider's declaration, ProviderRouter.ai_excluded; absent if off)
                  "/api/source/switch", "/api/source/build-remote", "/api/source/switch-build", "/api/workspaces/start", "/api/auth/github/start",
                  "/api/ai/credentials", "/api/chat/turn", "/api/events"):
@@ -99,7 +100,9 @@ def test_every_module_that_can_push_is_accounted_for():
     route) or its provider's ``ProviderRouter.ai_excluded`` (a plugin route; step P2 Routes Rt2).
     Reviewed 2026-09: branch_push/work_push/work_create_pr/work_link_branch are excluded by EXCLUDED_PATHS;
     remote-run-start/remote-run-build by the SMS provider's ``routes.AI_EXCLUDED`` (with providers off those
-    routes do not exist at all); ``remote_push_and_sha`` callers listed here are covered by that."""
+    routes do not exist at all); ``remote_push_and_sha`` callers listed here are covered by that. 2026-11:
+    compose_build.py (Commit and build) pushes from ``/api/compose-build/start``, which EXCLUDED_PATHS covers
+    with ``/api/compose-build/register`` (a compose-api version made as the user)."""
     import re
     pat = re.compile(r"""["']push["']\s*[,\]]|remote_push_and_sha|remote_commit_and_push|\bgit\b[^\n]*\bpush\b""")
     # prose mentions only; compose_entry.py runs read-only git and has no route, its messages just tell a person to push
@@ -117,7 +120,7 @@ def test_every_module_that_can_push_is_accounted_for():
                 "remote_pipeline_views.py", "remote_run_jobs.py", "github_auth.py", "study_spec.py",
                 "work_state.py", "remote_link.py", "remote_run.py", "remote_pinned.py",
                 "remote_build_source.py", "source_build_views.py", "iset_close_views.py",
-                "env_worker_provision.py", "composite_test_run_views.py", "run_runner.py"}
+                "env_worker_provision.py", "composite_test_run_views.py", "run_runner.py", "compose_build.py"}
     assert found <= expected, f"new push-capable module(s): {sorted(found - expected)} — decide whether their routes must be excluded"
 
 

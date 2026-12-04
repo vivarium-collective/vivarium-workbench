@@ -21,6 +21,7 @@ import {
 } from '../api';
 import { parseListString, formatListString } from '../parsers';
 import { ConfigFileInput } from './ConfigFileInput';
+import { loadSettings, settingsOrThrow } from '../runEnvironment';
 
 // ---- Form helpers (lifted from ConfigurePanel) ------------------------------
 
@@ -274,6 +275,15 @@ export function SetupRunPanel(props: SetupRunPanelProps) {
       return;
     }
     setStartError(null);
+    // The settings saved from the run bar go with this run too (a model reads them when it is imported); ones that
+    // cannot be read stop it, before the previous run's results are cleared.
+    let environment: Record<string, string>;
+    try {
+      environment = settingsOrThrow(loadSettings(props.compositeId));
+    } catch (e: unknown) {
+      setStartError(String(e instanceof Error ? e.message : e));
+      return;
+    }
     setStatus(null);
     onTrajectoryRef.current?.([]);   // clear previous results
     onVizHtmlRef.current?.(null);
@@ -295,6 +305,7 @@ export function SetupRunPanel(props: SetupRunPanelProps) {
         steps: props.runKind === 'workflow' ? 1 : steps,
         emit_paths: Array.from(props.emitSet),
         overrides: Object.keys(runOverrides).length > 0 ? runOverrides : undefined,
+        environment: Object.keys(environment).length > 0 ? environment : undefined,
       });
       setRunId(res.run_id);
       sessionStorage.setItem(ACTIVE_RUN_KEY, JSON.stringify({

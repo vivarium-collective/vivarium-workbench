@@ -1,0 +1,843 @@
+{
+ "database_id": 38,
+ "environment_id": 78,
+ "environment": "viva-biogears",
+ "number": 2,
+ "state": "ready",
+ "simulator_id": 321,
+ "image": "ghcr.io/vivarium-collective/viva-biogears-compose@sha256:c1e88cda89a5e22bc1c790849a3c079bbe17e729382b8e0a8497409fa5397bdd",
+ "note": "viva-biogears 0.1.1 (1a412b3): runner 0.7.110, entrypoint execs it (#23)",
+ "failure": null,
+ "interfaces": {
+  "errors": [],
+  "$schema": "https://biosimulations.github.io/process-bigraph-lang/schemas/pbg-interfaces-1.schema.json",
+  "components": [
+   {
+    "kind": "step",
+    "name": "ConsoleEmitter",
+    "inputs": null,
+    "module": "process_bigraph.emitter",
+    "address": "local:!process_bigraph.emitter.ConsoleEmitter",
+    "outputs": {
+     "results": "node"
+    },
+    "description": "Print state to console each timestep.",
+    "config_schema": {
+     "emit": "schema"
+    },
+    "dynamic_ports": true
+   },
+   {
+    "kind": "step",
+    "name": "Emitter",
+    "inputs": null,
+    "module": "process_bigraph.emitter",
+    "address": "local:!process_bigraph.emitter.Emitter",
+    "outputs": {
+     "results": "node"
+    },
+    "description": "Base emitter class: defines schema and stub methods.",
+    "config_schema": {
+     "emit": "schema"
+    },
+    "dynamic_ports": true
+   },
+   {
+    "kind": "step",
+    "name": "JSONEmitter",
+    "inputs": null,
+    "module": "process_bigraph.emitter",
+    "address": "local:!process_bigraph.emitter.JSONEmitter",
+    "outputs": {
+     "results": "node"
+    },
+    "description": "Append simulation state to a persistent JSON Lines file each timestep.",
+    "config_schema": {
+     "emit": "schema",
+     "file_path": {
+      "_type": "string",
+      "_default": "./out"
+     },
+     "simulation_id": {
+      "_type": "string",
+      "_default": null
+     }
+    },
+    "dynamic_ports": true
+   },
+   {
+    "kind": "step",
+    "name": "RAMEmitter",
+    "inputs": null,
+    "module": "process_bigraph.emitter",
+    "address": "local:!process_bigraph.emitter.RAMEmitter",
+    "outputs": {
+     "results": "node"
+    },
+    "description": "Store historical states in memory.",
+    "config_schema": {
+     "emit": "schema",
+     "max_len": {
+      "_type": "maybe[integer]",
+      "_default": null
+     },
+     "subsample": {
+      "_type": "integer",
+      "_default": 1
+     }
+    },
+    "dynamic_ports": true
+   },
+   {
+    "kind": "process",
+    "name": "BioGearsProcess",
+    "inputs": {
+     "iv_rate_mL_per_min": "overwrite[float]",
+     "hemorrhage_rate_mL_per_min": "overwrite[float]"
+    },
+    "module": "viva_biogears.processes.biogears",
+    "address": "local:!viva_biogears.processes.biogears.BioGearsProcess",
+    "outputs": {
+     "heart_rate_bpm": "overwrite[float]",
+     "blood_volume_mL": "overwrite[float]",
+     "oxygen_saturation": "overwrite[float]",
+     "irreversible_state": "boolean",
+     "respiration_rate_bpm": "overwrite[float]",
+     "systolic_pressure_mmHg": "overwrite[float]",
+     "diastolic_pressure_mmHg": "overwrite[float]",
+     "cardiac_output_L_per_min": "overwrite[float]",
+     "total_blood_volume_lost_mL": "overwrite[float]",
+     "mean_arterial_pressure_mmHg": "overwrite[float]",
+     "central_venous_pressure_mmHg": "overwrite[float]"
+    },
+    "description": "Time-stepped bridge to the real BioGears 8.2.0 engine.",
+    "config_schema": {
+     "patient": {
+      "_type": "string",
+      "_default": ""
+     },
+     "conditions": {
+      "_type": "map",
+      "_default": {}
+     },
+     "state_file": {
+      "_type": "string",
+      "_default": "StandardMale@0s.xml"
+     },
+     "iv_compound": {
+      "_type": "string",
+      "_default": "Saline"
+     },
+     "runtime_dir": {
+      "_type": "string",
+      "_default": ""
+     },
+     "time_step_s": {
+      "_type": "float",
+      "_default": 0.02
+     },
+     "patient_file": {
+      "_type": "string",
+      "_default": ""
+     },
+     "patient_table": {
+      "_type": "string",
+      "_default": ""
+     },
+     "save_state_dir": {
+      "_type": "string",
+      "_default": ""
+     },
+     "iv_bag_volume_L": {
+      "_type": "float",
+      "_default": 10.0
+     },
+     "save_state_name": {
+      "_type": "string",
+      "_default": "state"
+     },
+     "substance_table": {
+      "_type": "string",
+      "_default": ""
+     },
+     "circuit_additions": {
+      "_type": "map",
+      "_default": {}
+     },
+     "save_state_times_s": {
+      "_type": "list[float]",
+      "_default": []
+     },
+     "hemorrhage_compartment": {
+      "_type": "string",
+      "_default": "RightLeg"
+     }
+    },
+    "dynamic_ports": false
+   },
+   {
+    "kind": "step",
+    "name": "MapFluidController",
+    "inputs": {
+     "mean_arterial_pressure_mmHg": "float"
+    },
+    "module": "viva_biogears.processes.controllers",
+    "address": "local:!viva_biogears.processes.controllers.MapFluidController",
+    "outputs": {
+     "iv_rate_mL_per_min": "overwrite[float]"
+    },
+    "description": "Proportional fluid-resuscitation controller on mean arterial pressure.",
+    "config_schema": {
+     "target_map_mmHg": {
+      "_type": "float",
+      "_default": 90.0
+     },
+     "max_rate_mL_per_min": {
+      "_type": "float",
+      "_default": 250.0
+     },
+     "gain_mL_per_min_per_mmHg": {
+      "_type": "float",
+      "_default": 25.0
+     }
+    },
+    "dynamic_ports": false
+   },
+   {
+    "kind": "step",
+    "name": "TreatmentController",
+    "inputs": {
+     "time": "float",
+     "systolic_pressure_mmHg": "float",
+     "mean_arterial_pressure_mmHg": "float",
+     "mean_urine_output_mL_per_min": "float"
+    },
+    "module": "viva_biogears.processes.controllers",
+    "address": "local:!viva_biogears.processes.controllers.TreatmentController",
+    "outputs": {
+     "branch_h": "overwrite[float]",
+     "protocol_code": "overwrite[float]",
+     "saline_given_mL": "overwrite[float]",
+     "treatment_start_h": "overwrite[float]",
+     "iv_rate_mL_per_min": "overwrite[float]",
+     "vasopressor_rate_ug_per_min": "overwrite[float]"
+    },
+    "description": "McDaniel et al. 2019's sepsis treatment protocols (``viva_biogears.protocols``):\nreads systolic and mean arterial pressure and mean urine output once per update and\nwrites the saline rate and the vasopressor rate setpoints of a\n``BioGearsModularProcess`` with the ``cardiovascular`` and ``treatment`` modules, plus\nthe saline given so far, the protocol's code, the engine hour the run started at and\nthe hour its treatment starts (so figures can tell runs apart and align them).\nThe antibiotic is a static ``treatment_schedule`` event (``TreatmentProtocol.schedule``).",
+    "config_schema": {
+     "start_h": {
+      "_type": "float",
+      "_default": 46.0
+     },
+     "protocol": {
+      "_type": "string",
+      "_default": "none"
+     },
+     "weight_kg": {
+      "_type": "float",
+      "_default": 75.8
+     },
+     "duration_h": {
+      "_type": "float",
+      "_default": 6.0
+     },
+     "interval_s": {
+      "_type": "float",
+      "_default": 60.0
+     },
+     "challenge_h": {
+      "_type": "float",
+      "_default": 44.0
+     },
+     "time_offset_s": {
+      "_type": "float",
+      "_default": 0.0
+     },
+     "bolus_rate_mL_per_min": {
+      "_type": "float",
+      "_default": 50.0
+     }
+    },
+    "dynamic_ports": false
+   },
+   {
+    "kind": "process",
+    "name": "BioGearsCircuitProcess",
+    "inputs": null,
+    "module": "viva_biogears.processes.modular",
+    "address": "local:!viva_biogears.processes.modular.BioGearsCircuitProcess",
+    "outputs": null,
+    "description": "Deprecated name of :class:`BioGearsModularProcess` (it runs the whole engine, not\nonly its circuits); documents with ``address: local:BioGearsCircuitProcess`` still run.",
+    "config_schema": {
+     "modules": {
+      "_type": "list[string]",
+      "_default": []
+     },
+     "patient": {
+      "_type": "string",
+      "_default": ""
+     },
+     "conditions": {
+      "_type": "map",
+      "_default": {}
+     },
+     "state_file": {
+      "_type": "string",
+      "_default": "StandardMale@0s.xml"
+     },
+     "iv_compound": {
+      "_type": "string",
+      "_default": "Saline"
+     },
+     "runtime_dir": {
+      "_type": "string",
+      "_default": ""
+     },
+     "time_step_s": {
+      "_type": "float",
+      "_default": 0.02
+     },
+     "patient_file": {
+      "_type": "string",
+      "_default": ""
+     },
+     "patient_table": {
+      "_type": "string",
+      "_default": ""
+     },
+     "save_state_dir": {
+      "_type": "string",
+      "_default": ""
+     },
+     "tissue_outputs": {
+      "_type": "list",
+      "_default": []
+     },
+     "intubation_type": {
+      "_type": "string",
+      "_default": "Tracheal"
+     },
+     "iv_bag_volume_L": {
+      "_type": "float",
+      "_default": 10.0
+     },
+     "save_state_name": {
+      "_type": "string",
+      "_default": "state"
+     },
+     "substance_table": {
+      "_type": "string",
+      "_default": ""
+     },
+     "circuit_additions": {
+      "_type": "map",
+      "_default": {}
+     },
+     "substance_outputs": {
+      "_type": "list",
+      "_default": []
+     },
+     "infection_location": {
+      "_type": "string",
+      "_default": "Skin"
+     },
+     "nutrition_schedule": {
+      "_type": "list",
+      "_default": []
+     },
+     "save_state_times_s": {
+      "_type": "list[float]",
+      "_default": []
+     },
+     "treatment_readouts": {
+      "_type": "list[string]",
+      "_default": []
+     },
+     "treatment_schedule": {
+      "_type": "list",
+      "_default": []
+     },
+     "vasopressor_substance": {
+      "_type": "string",
+      "_default": "Norepinephrine"
+     },
+     "ventilator_connection": {
+      "_type": "string",
+      "_default": "Tube"
+     },
+     "hemorrhage_compartment": {
+      "_type": "string",
+      "_default": "RightLeg"
+     },
+     "infection_mic_mg_per_L": {
+      "_type": "float",
+      "_default": 16.0
+     },
+     "respiratory_point_nodes": {
+      "_type": "list[string]",
+      "_default": []
+     },
+     "respiratory_point_paths": {
+      "_type": "list[string]",
+      "_default": []
+     },
+     "cardiovascular_point_nodes": {
+      "_type": "list[string]",
+      "_default": []
+     },
+     "cardiovascular_point_paths": {
+      "_type": "list[string]",
+      "_default": []
+     },
+     "vasopressor_concentration_ug_per_mL": {
+      "_type": "float",
+      "_default": 14.0
+     }
+    },
+    "dynamic_ports": true
+   },
+   {
+    "kind": "process",
+    "name": "BioGearsModularProcess",
+    "inputs": null,
+    "module": "viva_biogears.processes.modular",
+    "address": "local:!viva_biogears.processes.modular.BioGearsModularProcess",
+    "outputs": null,
+    "description": "Bridge to one real BioGears 8.2.0 engine, exposing the selected modules (every BioGears\nsystem is simulated every step; a module chooses only which readings and setpoints are ports).",
+    "config_schema": {
+     "modules": {
+      "_type": "list[string]",
+      "_default": []
+     },
+     "patient": {
+      "_type": "string",
+      "_default": ""
+     },
+     "conditions": {
+      "_type": "map",
+      "_default": {}
+     },
+     "state_file": {
+      "_type": "string",
+      "_default": "StandardMale@0s.xml"
+     },
+     "iv_compound": {
+      "_type": "string",
+      "_default": "Saline"
+     },
+     "runtime_dir": {
+      "_type": "string",
+      "_default": ""
+     },
+     "time_step_s": {
+      "_type": "float",
+      "_default": 0.02
+     },
+     "patient_file": {
+      "_type": "string",
+      "_default": ""
+     },
+     "patient_table": {
+      "_type": "string",
+      "_default": ""
+     },
+     "save_state_dir": {
+      "_type": "string",
+      "_default": ""
+     },
+     "tissue_outputs": {
+      "_type": "list",
+      "_default": []
+     },
+     "intubation_type": {
+      "_type": "string",
+      "_default": "Tracheal"
+     },
+     "iv_bag_volume_L": {
+      "_type": "float",
+      "_default": 10.0
+     },
+     "save_state_name": {
+      "_type": "string",
+      "_default": "state"
+     },
+     "substance_table": {
+      "_type": "string",
+      "_default": ""
+     },
+     "circuit_additions": {
+      "_type": "map",
+      "_default": {}
+     },
+     "substance_outputs": {
+      "_type": "list",
+      "_default": []
+     },
+     "infection_location": {
+      "_type": "string",
+      "_default": "Skin"
+     },
+     "nutrition_schedule": {
+      "_type": "list",
+      "_default": []
+     },
+     "save_state_times_s": {
+      "_type": "list[float]",
+      "_default": []
+     },
+     "treatment_readouts": {
+      "_type": "list[string]",
+      "_default": []
+     },
+     "treatment_schedule": {
+      "_type": "list",
+      "_default": []
+     },
+     "vasopressor_substance": {
+      "_type": "string",
+      "_default": "Norepinephrine"
+     },
+     "ventilator_connection": {
+      "_type": "string",
+      "_default": "Tube"
+     },
+     "hemorrhage_compartment": {
+      "_type": "string",
+      "_default": "RightLeg"
+     },
+     "infection_mic_mg_per_L": {
+      "_type": "float",
+      "_default": 16.0
+     },
+     "respiratory_point_nodes": {
+      "_type": "list[string]",
+      "_default": []
+     },
+     "respiratory_point_paths": {
+      "_type": "list[string]",
+      "_default": []
+     },
+     "cardiovascular_point_nodes": {
+      "_type": "list[string]",
+      "_default": []
+     },
+     "cardiovascular_point_paths": {
+      "_type": "list[string]",
+      "_default": []
+     },
+     "vasopressor_concentration_ug_per_mL": {
+      "_type": "float",
+      "_default": 14.0
+     }
+    },
+    "dynamic_ports": true
+   },
+   {
+    "kind": "step",
+    "name": "CohortBloodLoss",
+    "inputs": {
+     "blood_volume": [
+      [
+       3894,
+       3256
+      ],
+      [
+       4136,
+       3482
+      ],
+      [
+       5532,
+       4888
+      ],
+      [
+       5530,
+       5049
+      ],
+      [
+       5533,
+       4691
+      ]
+     ],
+     "hemorrhaged_volume": [
+      [
+       0,
+       685
+      ],
+      [
+       0,
+       697
+      ],
+      [
+       0,
+       679
+      ],
+      [
+       0,
+       512
+      ],
+      [
+       0,
+       886
+      ]
+     ],
+     "mean_arterial_pressure": [
+      [
+       94.8,
+       83.5
+      ],
+      [
+       94.7,
+       83.7
+      ],
+      [
+       95.9,
+       87.9
+      ],
+      [
+       94.6,
+       89.1
+      ],
+      [
+       95.5,
+       85.1
+      ]
+     ]
+    },
+    "module": "viva_biogears.visualizations.cohort_blood_loss",
+    "address": "local:!viva_biogears.visualizations.cohort_blood_loss.CohortBloodLoss",
+    "outputs": {
+     "html": "string"
+    },
+    "description": "Scatter of starting blood volume vs percent lost; hover shows the loss and MAP change.",
+    "config_schema": {
+     "title": {
+      "_type": "string",
+      "_default": ""
+     },
+     "render_mode": {
+      "_type": "string",
+      "_default": "end"
+     },
+     "sample_every": {
+      "_type": "integer",
+      "_default": 1
+     }
+    },
+    "dynamic_ports": false
+   },
+   {
+    "kind": "step",
+    "name": "FluidResuscitationResponse",
+    "inputs": {
+     "time": "list[list[float]]",
+     "iv_rate": "list[list[float]]",
+     "blood_volume": "list[list[float]]",
+     "mean_arterial_pressure": "list[list[float]]"
+    },
+    "module": "viva_biogears.visualizations.fluid_resuscitation_response",
+    "address": "local:!viva_biogears.visualizations.fluid_resuscitation_response.FluidResuscitationResponse",
+    "outputs": {
+     "html": "string"
+    },
+    "description": "MAP, blood volume and commanded infusion over time, untreated vs the two\ntreated arms, with the moment the MAP controller engages.",
+    "config_schema": {
+     "title": {
+      "_type": "string",
+      "_default": ""
+     },
+     "render_mode": {
+      "_type": "string",
+      "_default": "end"
+     },
+     "sample_every": {
+      "_type": "integer",
+      "_default": 1
+     }
+    },
+    "dynamic_ports": false
+   },
+   {
+    "kind": "step",
+    "name": "HemorrhageSeverityResponse",
+    "inputs": {
+     "time": "list[list[float]]",
+     "bleed_rate": "list[list[float]]",
+     "heart_rate": "list[list[float]]",
+     "hemorrhaged_volume": "list[list[float]]",
+     "mean_arterial_pressure": "list[list[float]]"
+    },
+    "module": "viva_biogears.visualizations.hemorrhage_severity_response",
+    "address": "local:!viva_biogears.visualizations.hemorrhage_severity_response.HemorrhageSeverityResponse",
+    "outputs": {
+     "html": "string"
+    },
+    "description": "Small multiples of final blood loss, heart rate and MAP vs initial bleed rate, and MAP vs time.",
+    "config_schema": {
+     "title": {
+      "_type": "string",
+      "_default": ""
+     },
+     "render_mode": {
+      "_type": "string",
+      "_default": "end"
+     },
+     "sample_every": {
+      "_type": "integer",
+      "_default": 1
+     }
+    },
+    "dynamic_ports": false
+   },
+   {
+    "kind": "step",
+    "name": "SepsisProgression",
+    "inputs": {
+     "time": "list[list[float]]",
+     "lactate": "list[list[float]]",
+     "blood_volume": "list[list[float]]",
+     "blood_pathogen": "list[list[float]]",
+     "tissue_integrity": "list[list[float]]",
+     "systolic_pressure": "list[list[float]]",
+     "mean_arterial_pressure": "list[list[float]]"
+    },
+    "module": "viva_biogears.visualizations.sepsis",
+    "address": "local:!viva_biogears.visualizations.sepsis.SepsisProgression",
+    "outputs": {
+     "html": "string"
+    },
+    "description": "Inflammation and clinical signs over 48 h for the uninfected control and the three\ninfection severities (McDaniel et al. 2019, Figs 4-7).",
+    "config_schema": {
+     "title": {
+      "_type": "string",
+      "_default": ""
+     },
+     "render_mode": {
+      "_type": "string",
+      "_default": "end"
+     },
+     "sample_every": {
+      "_type": "integer",
+      "_default": 1
+     }
+    },
+    "dynamic_ports": false
+   },
+   {
+    "kind": "step",
+    "name": "SepsisTreatmentResponse",
+    "inputs": {
+     "time": "list[list[float]]",
+     "branch_h": "list[list[float]]",
+     "saline_given": "list[list[float]]",
+     "protocol_code": "list[list[float]]",
+     "blood_pathogen": "list[list[float]]",
+     "mean_urine_output": "list[list[float]]",
+     "systolic_pressure": "list[list[float]]",
+     "treatment_start_h": "list[list[float]]",
+     "mean_arterial_pressure": "list[list[float]]"
+    },
+    "module": "viva_biogears.visualizations.sepsis",
+    "address": "local:!viva_biogears.visualizations.sepsis.SepsisTreatmentResponse",
+    "outputs": {
+     "html": "string"
+    },
+    "description": "Pressure, urine output, pathogen and saline given for the treatment arms of the\nsevere infection, against hours since each arm's treatment start (McDaniel et al.\n2019, Figs 9-13).",
+    "config_schema": {
+     "title": {
+      "_type": "string",
+      "_default": ""
+     },
+     "render_mode": {
+      "_type": "string",
+      "_default": "end"
+     },
+     "sample_every": {
+      "_type": "integer",
+      "_default": 1
+     }
+    },
+    "dynamic_ports": false
+   },
+   {
+    "kind": "step",
+    "name": "TimestepHemorrhage",
+    "inputs": {
+     "time": "list[list[float]]",
+     "time_step": "list[list[float]]",
+     "heart_rate": "list[list[float]]",
+     "blood_volume": "list[list[float]]",
+     "mean_arterial_pressure": "list[list[float]]"
+    },
+    "module": "viva_biogears.visualizations.timestep",
+    "address": "local:!viva_biogears.visualizations.timestep.TimestepHemorrhage",
+    "outputs": {
+     "html": "string"
+    },
+    "description": "MAP, heart rate and blood volume of one hemorrhage at three BioGears time steps.",
+    "config_schema": {
+     "title": {
+      "_type": "string",
+      "_default": ""
+     },
+     "render_mode": {
+      "_type": "string",
+      "_default": "end"
+     },
+     "sample_every": {
+      "_type": "integer",
+      "_default": 1
+     }
+    },
+    "dynamic_ports": false
+   },
+   {
+    "kind": "step",
+    "name": "TimestepSepsis",
+    "inputs": {
+     "time": "list[list[float]]",
+     "lactate": "list[list[float]]",
+     "time_step": "list[list[float]]",
+     "blood_volume": "list[list[float]]",
+     "mean_arterial_pressure": "list[list[float]]"
+    },
+    "module": "viva_biogears.visualizations.timestep",
+    "address": "local:!viva_biogears.visualizations.timestep.TimestepSepsis",
+    "outputs": {
+     "html": "string"
+    },
+    "description": "MAP, lactate and blood volume of the severe infection at three BioGears time steps.",
+    "config_schema": {
+     "title": {
+      "_type": "string",
+      "_default": ""
+     },
+     "render_mode": {
+      "_type": "string",
+      "_default": "end"
+     },
+     "sample_every": {
+      "_type": "integer",
+      "_default": 1
+     }
+    },
+    "dynamic_ports": false
+   }
+  ],
+  "environment": {
+   "name": "viva-biogears",
+   "image": "ghcr.io/vivarium-collective/viva-biogears-compose@sha256:c1e88cda89a5e22bc1c790849a3c079bbe17e729382b8e0a8497409fa5397bdd",
+   "roots": [
+    "process_bigraph.emitter",
+    "viva_biogears"
+   ],
+   "python": "3.12.3",
+   "packages": {
+    "viva-biogears": "0.1.1",
+    "process-bigraph": "1.11.1"
+   },
+   "generated_by": "process_bigraph_lang/v2/describe_env.py",
+   "bigraph_schema": "1.8.3",
+   "process_bigraph": "1.11.1"
+  },
+  "schema_version": "pbg-interfaces/1"
+ }
+}

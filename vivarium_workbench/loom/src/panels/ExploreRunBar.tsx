@@ -4,11 +4,13 @@
 // last Applied in the Config sidebar (props.overrides). Full parameter editing +
 // richer run feedback live in the full-window Setup & Run tab; this bar is the
 // discrete quick-run. Shares run semantics with SetupRunPanel via useCompositeRun.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useCompositeRun, phaseLabel } from '../hooks/useCompositeRun';
+import { onExploreRun, postRunRefused } from '../api';
 import { TopoTransport } from './TopoTransport';
 import { SavePointsMenu } from './SavePointsMenu';
 import { exportSeries, type SeriesPanel } from '../snapshotSeries';
+import { loadSettings, parseEnvironment, runsOnCompose, saveSettings, settingsOrThrow } from '../runEnvironment';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const fmtTime = (t: number | undefined) =>
@@ -63,6 +65,26 @@ export interface ExploreRunBarProps {
 }
 
 export function ExploreRunBar(props: ExploreRunBarProps) {
+  // Run settings (environment variables the model reads when it loads), for a compose-api run, remembered per
+  // composite. Saved settings are always shown and always sent: a run goes with them or the server refuses it saying
+  // so, never quietly without them (the readiness check below may be slow, fail, or not have answered yet). An empty
+  // field is offered only where that check says the runs go to compose-api.
+  const [onCompose, setOnCompose] = useState(false);
+  useEffect(() => {
+    if (props.readOnly) return;
+    const abort = new AbortController();
+    void runsOnCompose(abort.signal).then((yes) => { if (!abort.signal.aborted) setOnCompose(yes); });
+    return () => abort.abort();
+  }, [props.readOnly]);
+  const [settingsText, setSettingsText] = useState(() => loadSettings(props.compositeId));
+  useEffect(() => { setSettingsText(loadSettings(props.compositeId)); }, [props.compositeId]);
+  const settingsRef = useRef(settingsText);
+  settingsRef.current = settingsText;
+  const showSettings = onCompose || settingsText.trim() !== '';
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settings = parseEnvironment(settingsText);
+  const settingsCount = Object.keys(settings.values).length;
+
   const run = useCompositeRun({
     compositeId: props.compositeId,
     emitSet: props.emitSet,
@@ -75,7 +97,17 @@ export function ExploreRunBar(props: ExploreRunBarProps) {
     onCompleted: props.onCompleted,
     onRunState: props.onRunState,
     buildOverrides: () => props.overrides,
+    buildEnvironment: () => settingsOrThrow(settingsRef.current),
   });
+
+  // The embedding card's "▶ Run remotely" (explore:run) starts a run as this bar's ▶ Run does, when it could.
+  const runRef = useRef(run);
+  runRef.current = run;
+  useEffect(() => onExploreRun(() => {
+    const r = runRef.current;
+    if (r.canRun && !r.isRunning) r.handleRun();
+    else postRunRefused(r.isRunning ? 'running' : 'cannot-run');
+  }), []);
 
   const hasTransport = !!props.transport;
   const isSteps = run.stepMode === 'steps';
@@ -282,6 +314,33 @@ export function ExploreRunBar(props: ExploreRunBarProps) {
             maxWidth: 420, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
           }}
         >⚠ {run.startWarning}</span>
+      )}
+
+      {/* Run settings (compose-api runs): outside the idle-only strip below, so a start the settings stopped
+          still shows them to fix. */}
+      {showSettings && !props.readOnly && !run.inInvestigation && !run.isRunning && (
+        <div className="explore-runbar-emit-wrap">
+          <button type="button" className="explore-runbar-emit-btn"
+            onClick={() => setSettingsOpen((o) => !o)}
+            title="Environment variables the model reads when it loads, sent with the run to compose-api (only the names its environment allows)">
+            settings: {settings.errors.length > 0 ? '⚠ fix' : settingsCount === 0 ? 'none' : settingsCount} ▾
+          </button>
+          {settingsOpen && (
+            <div className="explore-runbar-emit-pop explore-runbar-settings-pop">
+              <div className="explore-runbar-emit-pop-h">Run settings · one NAME=value per line</div>
+              <textarea className="explore-runbar-settings-text" spellCheck={false}
+                aria-label="Run settings, one NAME=value per line"
+                placeholder={'V2ECOLI_DNAA_RIDA=1\nRIDA_RATE_MULTIPLIER=0.5'}
+                value={settingsText}
+                onChange={(e) => { setSettingsText(e.target.value); saveSettings(props.compositeId, e.target.value); }} />
+              <div className={'explore-runbar-settings-note' + (settings.errors.length > 0 ? ' is-error' : '')}>
+                {settings.errors.length > 0
+                  ? settings.errors.join('; ')
+                  : `${settingsCount} setting${settingsCount === 1 ? '' : 's'}; # comments and export lines are fine`}
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       {!run.isRunning && !run.startError && (

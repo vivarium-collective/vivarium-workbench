@@ -210,13 +210,23 @@ def run_remote(
     build or the deployment's pin -- else the named backend); a deployment run that none claims (the opt-in compose
     path) goes to the backend that answers unrouted requests (:func:`backends.unrouted`). With neither, a
     ``RuntimeError``. A run that stopped but kept results raises :class:`RemoteRunStopped` with them.
-    ``analysis_options`` and ``build_ref`` are carried to the backend unread (``RunFacet.run_composite``)."""
+    ``analysis_options`` and ``build_ref`` are carried to the backend (``RunFacet.run_composite``); the core reads only
+    ``build_ref["compose"]["settings"]`` (a run's settings), to refuse it for a backend that would drop them."""
     from vivarium_workbench.lib import backends
 
     ws_root = Path(ws_root).resolve()
     if dest is None:
         dest = ws_root / ".pbg" / "remote-results"
     chosen = backends.select(ws_root)
+    compose_part = build_ref.get("compose") if isinstance(build_ref, dict) else None
+    # Only the settings: the rest of ``compose`` (the version and commit the launch confirmed) is the compose-api
+    # backend's own, which another backend never reads.
+    if isinstance(compose_part, dict) and compose_part.get("settings") and chosen is not backends.COMPOSE:
+        # The launch checked the card's settings for a compose-api run (lib.run_environment), but this process picked
+        # another backend (its probe is shorter than the launch's, so the two can differ): that backend would run
+        # without them. Refused, never run without settings the person gave.
+        raise RuntimeError("this run carries run settings, which only compose-api applies, but its backend resolved "
+                           "to something else here: not run without its settings")
     facet: "backends.RunFacet | backends.UnroutedFacet | None" = chosen.runs if chosen is not None else None
     if facet is None:
         ub = backends.unrouted()  # a deployment run no backend claimed (step P2, Runs a1's facet)

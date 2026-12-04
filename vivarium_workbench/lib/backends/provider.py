@@ -126,7 +126,8 @@ class ProviderRouter:
 class Detached:
     """``runs.dispatch_composite``'s answer when the card's run goes through the detached deployment runner
     (``run_runner`` -> ``remote_run.run_remote`` -> ``runs.run_composite``; step P2 Builds B2). ``build_ref`` is
-    written into the run request and carried unread to ``run_composite``."""
+    written into the run request and carried to ``run_composite`` (``run_remote`` reads only ``compose["settings"]``,
+    to refuse them for another backend)."""
 
     build_ref: "dict | None" = None
 

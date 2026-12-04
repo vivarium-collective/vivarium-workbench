@@ -39,7 +39,7 @@ from pathlib import Path
 import yaml
 
 from vivarium_workbench.lib import composite_runs as cr
-from vivarium_workbench.lib import run_registry
+from vivarium_workbench.lib import run_environment, run_registry
 from vivarium_workbench.lib.path_safety import plain_name
 from vivarium_workbench.lib.workspace_paths import WorkspacePaths
 
@@ -59,6 +59,8 @@ def composite_test_run(ws_root: Path, body: dict) -> tuple[dict, int]:
     ``{id, overrides?, steps?, label?, emit_paths?}``):
 
       * missing ``id``                 → ``({"error": "missing id"}, 400)``
+      * ``environment`` the runner would refuse → ``400`` (``invalid-environment``);
+        on a run that does not go to compose-api → ``409`` (``environment-unsupported``)
       * at concurrency cap             → ``({"error": "too many runs in
         progress — wait for one to finish"}, 429)``
       * spawn failure                  → ``({"error": f"spawn failed: {e}",
@@ -103,6 +105,12 @@ def composite_test_run(ws_root: Path, body: dict) -> tuple[dict, int]:
     }
     if not spec_id:
         return {"error": "missing id"}, 400
+    # Settings the model reads when it is imported (``lib.run_environment``): checked as compose-api's runner checks
+    # them, and refused below unless the run goes to compose-api.
+    try:
+        environment = run_environment.checked(body.get("environment"))
+    except run_environment.InvalidEnvironment as e:
+        return {"error": str(e), "reason": "invalid-environment"}, 400
     # The id becomes the run id, and the run id becomes a directory name under .pbg/runs/.
     plain_name(spec_id, "composite id")
     # A scaffolded study.yaml carries ``composite: replace_me.composites.placeholder``
@@ -143,7 +151,25 @@ def composite_test_run(ws_root: Path, body: dict) -> tuple[dict, int]:
     build_ref = None
     target = "local"
     chosen = backends.select(ws_root)
-    if chosen is None and str(body.get("run_target") or "").strip() == "deployment":
+    unrouted = chosen is None and str(body.get("run_target") or "").strip() == "deployment"
+    if chosen is None and not unrouted:
+        # wb#1630: a backend the operator named that cannot be reached is refused (APIError 502), never
+        # replaced by a local run.
+        chosen = backends.active(ws_root)
+    if environment and (unrouted or chosen is not backends.COMPOSE):
+        # Only compose-api applies them, and only the names its environment declares. A local run would set them in
+        # this machine's own process, which nothing restricts; another backend would drop them. Refused before
+        # anything is written, never run without them. (After the wb#1630 check: a compose-api that cannot be
+        # reached is that refusal, not "a local run".)
+        if unrouted:
+            where = "a run another backend answers"
+        elif chosen is None:
+            where = "a local run"
+        else:
+            where = f"a run on {chosen.name}"
+        return {"error": f"environment settings are sent only to compose-api runs, and this is {where}",
+                "reason": "environment-unsupported"}, 409
+    if unrouted:
         ub = backends.unrouted()
         if ub is None or ub.unrouted is None:
             return {"error": "no remote backend was named (serve --backend-base-url)", "reason": "no-backend",
@@ -151,10 +177,6 @@ def composite_test_run(ws_root: Path, body: dict) -> tuple[dict, int]:
         out = ub.unrouted.dispatch_composite(ws_root, body, spec_id=spec_id, overrides=overrides,
                                              emit_paths=emit_paths, steps=steps)
     else:
-        if chosen is None:
-            # wb#1630: a backend the operator named that cannot be reached is refused (APIError 502), never
-            # replaced by a local run.
-            chosen = backends.active(ws_root)
         out = (chosen.runs.dispatch_composite(ws_root, body, spec_id=spec_id, overrides=overrides,
                                               emit_paths=emit_paths, steps=steps)
                if chosen is not None else None)
@@ -167,7 +189,7 @@ def composite_test_run(ws_root: Path, body: dict) -> tuple[dict, int]:
     try:
         plan = run_core.invoke_run(ws_root, spec_id=spec_id, config=overrides,
                                    db_path=db_file, label=label, n_steps=steps,
-                                   target=target)
+                                   target=target, environment=environment)
     except run_core.RunTargetUnavailable as e:
         return {"error": str(e)}, 409
     run_id = plan.run_id
@@ -201,7 +223,7 @@ def composite_test_run(ws_root: Path, body: dict) -> tuple[dict, int]:
         # deployment (``remote_run.run_remote`` -> the selected backend's ``runs.run_composite``).
         "target": plan.target,
         # A build reference the backend's ``dispatch_composite`` returned (``Detached.build_ref``),
-        # carried unread to ``runs.run_composite``. None on every other path.
+        # carried to ``runs.run_composite``. None where the backend names none.
         "build_ref": build_ref,
     }), encoding="utf-8")
 
@@ -228,6 +250,10 @@ def composite_test_run(ws_root: Path, body: dict) -> tuple[dict, int]:
             from vivarium_workbench.lib import remote_run_compose
 
             remote_run_compose.stamp_manifest(manifest, None)
+    if environment:
+        # The settings the run was sent with: what a reader of its results needs to know it ran with. Not params, which
+        # are the composite's inputs.
+        manifest["environment"] = environment
 
     conn = cr.connect(db_file)
     try:

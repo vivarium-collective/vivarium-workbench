@@ -250,8 +250,8 @@ def _head(ws_root: Path) -> str:
     return out.stdout.strip()
 
 
-def resolve_environment(session: "ComposeSession", ws_root: Path) -> dict:
-    """The environment that runs this workspace: ``{name, simulator, image, entry, module_roots, stale}``.
+def resolve_environment(session: "ComposeSession", ws_root: Path, *, version: bool = True) -> dict:
+    """The environment that runs this workspace: ``{name, simulator, image, entry, module_roots, stale, version}``.
 
     ``VIVARIUM_WORKBENCH_BACKEND_ENVIRONMENT=name:<environment>`` names a prebuilt one outright. Otherwise the
     workspace's git origin is matched to a registry entry's ``source``, and the entry's prebuilt environment is the one.
@@ -263,9 +263,17 @@ def resolve_environment(session: "ComposeSession", ws_root: Path) -> dict:
     workspace that composes other entries' classes needs no entry of its own. compose-api decides each class: it
     refuses one no entry provides, except when it sends the run to a prebuilt image that covers the document's other
     classes, whose own classes it does not look up.
+    ``version`` is the prebuilt environment's version registered for HEAD's commit, which a run then names
+    (``environment_version``; docs/backend-compose-api.md, "Building a commit"), else None and the run gets the
+    environment's default (:func:`compose_build.head_version`; not looked up with ``version=False``).
     Raises :class:`ComposeDispatchError` (409) for a named environment compose-api lacks.
     """
     from vivarium_workbench.lib.env_compat import get_env
+
+    def with_version(env: dict) -> dict:
+        from vivarium_workbench.lib import compose_build
+
+        return {**env, "version": compose_build.head_version(session, ws_root, env) if version else None}
 
     environments = {e.name: e for e in session.environments()}
     entries = session.catalog()
@@ -279,8 +287,8 @@ def resolve_environment(session: "ComposeSession", ws_root: Path) -> dict:
                          f"{', '.join(sorted(n for n, e in environments.items() if e.kind == 'prebuilt')) or 'none'})",
                 "reason": "unknown-environment"}, 409)
         entry = next((x for x in entries if name in (x.bundles or [])), None)
-        return {"name": name, "simulator": env.simulator, "image": env.image, "entry": entry,
-                "module_roots": _module_roots(entries, name), "stale": bool(env.stale)}
+        return with_version({"name": name, "simulator": env.simulator, "image": env.image, "entry": entry,
+                             "module_roots": _module_roots(entries, name), "stale": bool(env.stale)})
 
     origin = _origin(ws_root)
     repo = _canonical_repo(origin) if origin else None
@@ -289,10 +297,10 @@ def resolve_environment(session: "ComposeSession", ws_root: Path) -> dict:
                 if b in environments and environments[b].kind == "prebuilt" and environments[b].simulator] if entry else []
     if not prebuilt:
         return {"name": None, "simulator": None, "image": None, "entry": entry,
-                "module_roots": list(entry.module_roots or []) if entry else [], "stale": False}
+                "module_roots": list(entry.module_roots or []) if entry else [], "stale": False, "version": None}
     env = prebuilt[0]
-    return {"name": env.name, "simulator": env.simulator, "image": env.image, "entry": entry,
-            "module_roots": _module_roots(entries, env.name), "stale": bool(env.stale)}
+    return with_version({"name": env.name, "simulator": env.simulator, "image": env.image, "entry": entry,
+                         "module_roots": _module_roots(entries, env.name), "stale": bool(env.stale)})
 
 
 def _module_roots(entries: "list[Any]", environment: str) -> list[str]:
@@ -621,8 +629,10 @@ def _find_dispatched(session: "ComposeSession", dispatch_tag: str) -> "int | Non
 
 
 def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, params: dict, steps: float,
-              emit_paths: "list[str]", *, tags: "list[str]", description: str) -> "tuple[int, dict]":
-    """Export, check and submit one composite: ``(simulation id, environment)``.
+              emit_paths: "list[str]", *, tags: "list[str]", description: str,
+              pinned: "dict | None" = None) -> "tuple[int, dict]":
+    """Export, check and submit one composite: ``(simulation id, environment)``. The launch's ``settings`` (in
+    ``pinned``, when it had any) become the document's top-level ``environment``.
 
     Raises :class:`ComposeDispatchError` for a run that cannot be sent (409 no environment or a class not in it,
     422 a composite that cannot be exported) and for a submission whose answer was lost and whose run cannot be
@@ -630,7 +640,17 @@ def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, param
     """
     from compose_api_client.ext import NotFoundError, UncertainOutcomeError
 
-    env = resolve_environment(session, ws_root)
+    if pinned is None:
+        env = resolve_environment(session, ws_root)
+    else:
+        # The launch decided the version (the card's readiness check, in the server): send exactly that one. A checkout
+        # that moved since then would export another commit's composite against that commit's version, so it is
+        # refused; a version no longer usable fails below (its classes cannot be read), never a quiet default.
+        if pinned.get("commit") and _head(ws_root) != pinned["commit"]:
+            raise ComposeDispatchError({
+                "error": f"the checkout moved since the run was launched (HEAD was {str(pinned['commit'])[:7]}): "
+                         "launch it again", "reason": "checkout-moved"}, 409)
+        env = {**resolve_environment(session, ws_root, version=False), "version": pinned.get("environment_version")}
     try:
         document = export_document(ws_root, composite_id, params, emit_paths)
     except ComposeDispatchError:
@@ -643,18 +663,29 @@ def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, param
         problems = manifest_violations(document, None, [])
     else:
         try:
-            manifest = session.environment_manifest(env["name"])
+            components = _components(session, env)
         except NotFoundError as e:
             raise ComposeDispatchError({
                 "error": f"compose-api has no interface manifest for environment {env['name']!r}, so composite "
                          f"{composite_id!r} cannot be checked against it ({e})",
                 "reason": "no-manifest", "environment": env["name"]}, 409) from e
-        problems = manifest_violations(document, [c.address for c in manifest.components], env["module_roots"])
+        problems = manifest_violations(document, components, env["module_roots"])
     if problems:
         raise ComposeDispatchError({
             "error": (f"environment {env['name']!r}" if env["name"] else "compose-api")
                      + f" cannot run composite {composite_id!r}: " + "; ".join(problems),
             "reason": "not-in-environment", "violations": problems, "environment": env["name"]}, 409)
+    settings = (pinned or {}).get("settings")
+    if settings:
+        # The launch's settings (lib.run_environment), as the document's top-level ``environment``, beside ``state``:
+        # compose-api's runner sets them before the model is imported. A generator's bare state tree is wrapped as
+        # ``{"state": ...}`` first, as compose-api's ``load_document`` would wrap it, or the mapping would be read as
+        # a node of the state and none applied. Added after workspace_files, so the workbench uploads no file for a
+        # value and rewrites none (compose-api replaces a whole name of a file the archive carries, anywhere).
+        from vivarium_workbench.lib import run_environment
+
+        base = document if "state" in document else {"state": document}
+        document = {**base, "environment": run_environment.checked(settings)}
     dispatch_tag = f"{DISPATCH_TAG_PREFIX}{uuid.uuid4().hex}"
     with tempfile.TemporaryDirectory() as td:
         stem = re.sub(r"[^A-Za-z0-9_.-]", "_", composite_id)
@@ -668,8 +699,8 @@ def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, param
             upload = Path(td) / f"{stem}.pbg"
             upload.write_text(json.dumps(document), encoding="utf-8")
         try:
-            experiment = session.submit(upload, environment=env["name"], interval=steps,
-                                        tags=[*tags, dispatch_tag], description=description)
+            experiment = session.submit(upload, environment=env["name"], environment_version=env.get("version"),
+                                        interval=steps, tags=[*tags, dispatch_tag], description=description)
         except UncertainOutcomeError as e:
             # The answer was lost after the request may have arrived: never resubmit, find the run by its tag.
             found = _find_dispatched(session, dispatch_tag)
@@ -683,6 +714,22 @@ def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, param
     # compose-api's contract (compose_api/api/routers/simulations.py): the id POST /simulation/run returns as
     # simulation_database_id is the simulation_id every other route takes (_find_dispatched reads the same one back).
     return int(experiment.simulation_database_id), env
+
+
+def _components(session: "ComposeSession", env: dict) -> list[str]:
+    """The class addresses the environment that runs the document provides: the read-back of the version HEAD's
+    commit made (``GET …/versions/{n}``, its ``interfaces``) when the run names one, since that commit may add classes
+    the default lacks; otherwise the default version's (``GET …/manifest``, which serves only the default). Raises the
+    client's ``NotFoundError`` when there is none, and also when the named version has no read-back yet."""
+    from compose_api_client.ext import NotFoundError
+    from compose_api_client.models import InterfaceManifest
+
+    if env.get("version") is None:
+        return [c.address for c in session.environment_manifest(env["name"]).components]
+    interfaces = session.environment_version(env["name"], env["version"]).interfaces
+    if not hasattr(interfaces, "to_dict"):
+        raise NotFoundError(404, f"{env['name']}@{env['version']} has no interface read-back yet")
+    return [c.address for c in InterfaceManifest.from_dict(interfaces.to_dict()).components]
 
 
 def check_environment(ws_root: Path, *, timeout: float = SESSION_TIMEOUT) -> dict:
@@ -725,7 +772,18 @@ def dispatch_preflight(ws_root: Path) -> dict:
                            "one from their registry entries' pinned commits: a build needs a signed-in caller"
                            + ("" if signed_in else f" ({_sign_in_advice()})")
                            + ", and later runs reuse it. The checkout is not shipped, so nothing needs pushing."}
-    return {**out, "ok": True, "reason": "environment", "environment": env["name"],
+    from vivarium_workbench.lib import compose_build
+
+    built = env.get("version")
+    ready = {**out, "ok": True, "reason": "environment", "environment": env["name"], "environment_version": built,
+             "head": _head(Path(ws_root)) or None, "build": compose_build.availability(Path(ws_root), env)}
+    if built is not None:
+        return {**ready, "message": f"compose-api runs this workspace in {env['name']}@{built}, the version built "
+                                    "from this checkout's commit (HEAD)."}
+    head = (ready["head"] or "")[:7]
+    note = (f"runs {env['name']}'s default version, not this checkout's commit {head}: 'Commit and build' "
+            "makes a version from it" if ready["build"]["available"] else None)
+    return {**ready, **({"warnings": [note]} if note else {}),
             "message": f"compose-api runs this workspace in environment {env['name']!r} ({env['image']}): "
                        "its image runs, not this checkout, so nothing needs pushing."}
 
@@ -845,11 +903,12 @@ def submit(ws_root: Path, body: dict) -> tuple[dict, int]:
         return _backend_error(e)
     run_id = run_id_of(simulation_id)
     _record_pending(ws_root, study, composite_id, run_id, _named_base())
-    out = {"run_id": run_id, "phase": "running", "backend": BACKEND, "environment": env["name"]}
+    out = {"run_id": run_id, "phase": "running", "backend": BACKEND, "environment": env["name"],
+           "environment_version": env.get("version")}
     if env["stale"]:
         out["manifest_warning"] = (f"compose-api's interface manifest for {env['name']!r} was read from another image "
                                    "than the one it runs, so the class check may be out of date")
-    if head_matches_entry(ws_root, env["entry"]) is False:
+    if env.get("version") is None and head_matches_entry(ws_root, env["entry"]) is False:
         where = (f"the environment's image ({env['image']})" if env["image"]
                  else "the environment compose-api has for that commit")
         out["warning"] = (f"this checkout's HEAD is not commit {env['entry'].commit} that compose-api's registry pins "
@@ -940,12 +999,15 @@ def _stopped_results(session: "ComposeSession", simulation_id: int, archive: Pat
 
 
 def run_composite(ws_root: Path, composite_id: str, *, dest: Path, n_steps: float, overrides: "dict | None",
-                  emit_paths: "list[str] | None", poll_interval: float, poll_timeout: float) -> Path:
+                  emit_paths: "list[str] | None", poll_interval: float, poll_timeout: float,
+                  pinned: "dict | None" = None) -> Path:
     """The Composites-tab remote run on compose-api (``ComposeApiRuns.run_composite``): dispatch the composite,
     wait for it, and save its results archive in ``dest``. Raises ``RuntimeError`` naming why a run could not be
     sent or did not complete, and ``TimeoutError`` past ``poll_timeout`` (the run may still be going). Once the run
     is sent, a credential store that keeps refusing is retried (:func:`_through_store_failures`); if it never yields,
-    the error names the run on compose-api, which may finish it all the same."""
+    the error names the run on compose-api, which may finish it all the same. ``pinned`` (the launch's
+    ``{environment_version, commit}``) fixes the version sent, and its ``settings``, when it has any, the document's
+    (:func:`_dispatch`)."""
     from compose_api_client.ext import CliError
 
     run_id = None
@@ -955,7 +1017,7 @@ def run_composite(ws_root: Path, composite_id: str, *, dest: Path, n_steps: floa
             simulation_id, env = _dispatch(
                 session, Path(ws_root), composite_id, dict(overrides or {}), steps, list(emit_paths or []),
                 tags=["workbench", _tag(f"composite:{composite_id}")],
-                description=f"vivarium-workbench: composite {composite_id}")
+                description=f"vivarium-workbench: composite {composite_id}", pinned=pinned)
             run_id = run_id_of(simulation_id)
             record_submitted(Path(dest), run_id)
             print(f"Submitted to compose-api ({env['name'] or 'environment chosen by compose-api'}). Run id: {run_id}",
@@ -1062,7 +1124,7 @@ def land(ws_root: Path, body: dict) -> tuple[dict, int]:
                 elif _partial_results(session, simulation_id, archive) is None:
                     return {"error": f"run {run_id!r} is {state.status} and kept no results to land",
                             "phase": _phase(state.status), "run_id": run_id}, 409
-                provenance, image = _provenance(session, simulation_id, run_id, state)
+                provenance, image, built = _provenance(session, simulation_id, run_id, state)
                 if not zipfile.is_zipfile(archive):
                     return {"error": f"simulation {simulation_id} served something other than a results archive",
                             "run_id": run_id}, 422
@@ -1085,7 +1147,7 @@ def land(ws_root: Path, body: dict) -> tuple[dict, int]:
     manifest = cr.build_run_manifest(
         spec_id=spec_id, params=provenance, n_steps=n_steps, emitter="sqlite", emit_paths=[], runtime={},
         origin="remote", study=None, generation_id=None, ws_root=None)
-    stamp_manifest(manifest, image)
+    stamp_manifest(manifest, image, built)
     conn = cr.connect(db_file)
     try:
         try:
@@ -1105,27 +1167,36 @@ def land(ws_root: Path, body: dict) -> tuple[dict, int]:
     return ({"run_id": landed} if state.ok else {"run_id": landed, "partial": True, "status": state.status}), 200
 
 
-def _provenance(session: "ComposeSession", simulation_id: int, run_id: str, state: Any) -> "tuple[dict, str | None]":
-    """compose-api's record of one finished run, ``(provenance, image)``: the simulation, the environment version it
-    ran in, that version's image and the SLURM job, under ``compose`` (the deployment is ``source``)."""
+def _provenance(session: "ComposeSession", simulation_id: int, run_id: str,
+                state: Any) -> "tuple[dict, str | None, tuple[str, str] | None]":
+    """compose-api's record of one finished run, ``(provenance, image, built)``: the simulation, the environment
+    version it ran in, that version's image and the SLURM job, under ``compose`` (the deployment is ``source``); and
+    ``(owner/repo, commit)`` the version says it was built from when "Commit and build" registered it
+    (``compose_build.built_from``, its note; written only after the image's revision label was checked). ``built`` is
+    kept out of the provenance dict: a study run's id is derived from its params."""
+    from vivarium_workbench.lib import compose_build
+
     detail = session.simulation(simulation_id)
     version = _version_of(detail)
-    image = _image_of(session, version, _text(detail.simulator))
+    image, note = _image_of(session, version, _text(detail.simulator))
     return {
         "source": _deployment_name(), "backend": BACKEND,
         "compose": {"run_id": run_id, "simulation_id": simulation_id,
                     "experiment_id": detail.experiment_id, "image": image,
                     "environment_version": f"{version[0]}@{version[1]}" if version else None,
                     "slurm_job_id": state.slurm_job},
-    }, image
+    }, image, compose_build.built_from(note)
 
 
-def stamp_manifest(manifest: dict, image: "str | None") -> None:
+def stamp_manifest(manifest: dict, image: "str | None", built: "tuple[str, str] | None" = None) -> None:
     """The code that ran is the image's, named by its digest; the checkout is not what ran, so ``code_version`` and
-    the primary ``environments`` entry carry none of its identity (``image`` is None until the run is landed). The
-    manifest's ``env`` fingerprint is left as launched: it is the local environment a re-run is compared against
-    (``rerun``'s ``env_id`` drift check), not a claim about what ran."""
-    manifest["code_version"] = {"git_sha": None, "package": None, "repo": None, "remote_url": None, "image": image}
+    the primary ``environments`` entry carry none of its identity (``image`` is None until the run is landed). When the
+    version was built from a commit by "Commit and build" (``built``: ``(owner/repo, commit)``), that commit is
+    what ran, so it is ``git_sha`` (with its repository as ``remote_url``), as the SMS path records an image's installed
+    commit; the Runs table's Source column shows it. The manifest's ``env`` fingerprint is left as launched: it is the
+    local environment a re-run is compared against (``rerun``'s ``env_id`` drift check), not a claim about what ran."""
+    sha, url = (built[1], f"https://github.com/{built[0]}") if built else (None, None)
+    manifest["code_version"] = {"git_sha": sha, "package": None, "repo": None, "remote_url": url, "image": image}
     manifest["environments"] = [
         {**e, "repo": None, "commit": None, "remote_url": None, "lockfile_hash": None} if e.get("role") == "primary" else e
         for e in manifest.get("environments") or []]
@@ -1140,13 +1211,13 @@ def record_provenance(conn: Any, run_id: str, archive: Path) -> None:
         return
     simulation_id = simulation_id_of(name)
     with _session() as session:
-        provenance, image = _provenance(session, simulation_id, name, session.status(simulation_id))
+        provenance, image, built = _provenance(session, simulation_id, name, session.status(simulation_id))
     row = conn.execute("SELECT manifest_json FROM runs_meta WHERE run_id = ?", (run_id,)).fetchone()
     if row is None or not row[0]:
         return
     manifest = json.loads(row[0])
     manifest["compose"] = provenance["compose"]
-    stamp_manifest(manifest, image)
+    stamp_manifest(manifest, image, built)
     conn.execute("UPDATE runs_meta SET manifest_json = ? WHERE run_id = ?", (json.dumps(manifest), run_id))
     conn.commit()
 
@@ -1158,23 +1229,26 @@ def _version_of(detail: Any) -> "tuple[str, int] | None":
     return (v.environment, v.number) if hasattr(v, "environment") and hasattr(v, "number") else None
 
 
-def _image_of(session: "ComposeSession", version: "tuple[str, int] | None", simulator: "str | None") -> "str | None":
+def _image_of(session: "ComposeSession", version: "tuple[str, int] | None",
+              simulator: "str | None") -> "tuple[str | None, str | None]":
     """The image a run ran in. The run's own environment version names it exactly (a prebuilt version's image, by
     digest; a composed version has none): the environment's current listing cannot, because its default version
     moves. A run from before versions has no version; its ``simulator`` is a prebuilt simulator's NAME when the
     deployment lists its image (``simulations._simulator_label``), else the image itself, and the name resolves to
-    the image through ``GET /registry/environments``."""
+    the image through ``GET /registry/environments``. ``(image, note)``: the version's ``note`` too (None without a
+    version), which says the commit a version "Commit and build" registered was built from."""
     if version is not None:
         from compose_api_client.ext import NotFoundError
 
         try:
-            return _text(session.environment_version(*version).image)
+            record = session.environment_version(*version)
         except NotFoundError:
-            return None  # the version's record is gone; its label is still the run's provenance
+            return None, None  # the version's record is gone; its label is still the run's provenance
+        return _text(record.image), _text(record.note)
     if simulator is None:
-        return None
+        return None, None
     env = next((e for e in session.environments() if e.simulator == simulator and e.image), None)
-    return env.image if env is not None else simulator
+    return (env.image if env is not None else simulator), None
 
 
 def _named_base() -> str:

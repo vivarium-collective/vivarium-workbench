@@ -34,7 +34,8 @@ EXCLUDED_OPERATIONS = [
     ("POST", "/api/ai/ollama-models"), ("POST", "/api/ai/select"), ("POST", "/api/auth/compose-api/logout"),
     ("POST", "/api/auth/compose-api/start"), ("POST", "/api/auth/github/logout"),
     ("POST", "/api/auth/github/start"), ("POST", "/api/auth/github/token"), ("POST", "/api/branch/push"),
-    ("POST", "/api/chat/turn"), ("POST", "/api/expert-doc"), ("POST", "/api/remote-run-build"),
+    ("POST", "/api/chat/turn"), ("POST", "/api/compose-build/register"), ("POST", "/api/compose-build/start"),
+    ("POST", "/api/expert-doc"), ("POST", "/api/remote-run-build"),
     ("POST", "/api/remote-run-start"), ("POST", "/api/remote-run-visibility"), ("POST", "/api/source/build-remote"), ("POST", "/api/source/materialize-repo"),
     ("POST", "/api/source/switch"), ("POST", "/api/source/switch-build"), ("POST", "/api/work-create-pr"),
     ("POST", "/api/work-link-branch"), ("POST", "/api/work-push"), ("POST", "/api/workspaces/add"),
@@ -45,7 +46,8 @@ EXCLUDED_OPERATIONS = [
 #: ``capabilities(app)["excluded"]`` with providers on.
 CAPABILITIES_EXCLUDED = [
     "tag: AI", "tag: Auth", "tag: Downloads (reads)", "/api/ai/", "/api/chat/", "/api/events", "/api/source/",
-    "/api/workspaces", "/api/branch/push", "/api/composite-run/{run_id}/download", "/api/expert-doc",
+    "/api/workspaces", "/api/branch/push", "/api/compose-build/register", "/api/compose-build/start",
+    "/api/composite-run/{run_id}/download", "/api/expert-doc",
     "/api/remote-run-build", "/api/remote-run-start", "/api/remote-run-visibility", "/api/simulation-run-download", "/api/study-analysis-zip",
     "/api/work-create-pr", "/api/work-link-branch", "/api/work-push",
 ]

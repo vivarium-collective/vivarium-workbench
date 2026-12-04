@@ -43,7 +43,7 @@ class RunPlan:
 
 
 def invoke_run(workspace, *, spec_id, config, db_path,
-               label=None, n_steps=None, target=None, seed=None) -> RunPlan:
+               label=None, n_steps=None, target=None, seed=None, environment=None) -> RunPlan:
     """Resolve the run id + execution target for a composite run.
 
     SP-D2: the ``deployment`` target is now BUILT — it dispatches to
@@ -59,7 +59,9 @@ def invoke_run(workspace, *, spec_id, config, db_path,
     alongside the run's other launch-time facts.
     """
     target = target or run_target_for(Path(workspace))
-    run_id = composite_runs.generate_run_id(spec_id, config)
+    # A run's settings (lib.run_environment) are part of its id, so launches within one second that differ only in
+    # them (a sweep) do not collide on one run directory.
+    run_id = composite_runs.generate_run_id(spec_id, config, **({"environment": environment} if environment else {}))
     return RunPlan(run_id=run_id, spec_id=spec_id, db_path=Path(db_path),
                    config=dict(config or {}), label=label, n_steps=n_steps, target=target,
                    seed=seed)

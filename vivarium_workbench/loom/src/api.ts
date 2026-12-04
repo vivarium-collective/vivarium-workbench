@@ -149,6 +149,29 @@ export function postRemoteDispatchFailed(error?: string) {
     { type: 'explore:remote-dispatch-failed', error } as ExploreRemoteDispatchFailedMsg, '*');
 }
 
+export type ExploreRunMsg = { type: 'explore:run' };
+export type ExploreRunRefusedMsg = { type: 'explore:run-refused'; reason: 'running' | 'cannot-run' };
+
+/** Tell the embedding card that its `explore:run` started nothing: a run is already going, or this bar cannot run
+ *  (no composite, an investigation's run context, read-only). The card says so instead of staying silent. */
+export function postRunRefused(reason: ExploreRunRefusedMsg['reason']) {
+  const target = _embeddingTarget();
+  if (target) target.postMessage({ type: 'explore:run-refused', reason } as ExploreRunRefusedMsg, window.location.origin);
+}
+
+/** The embedding card asks this loom to start a run, exactly as the run bar's ▶ Run does: the workbench's
+ *  "▶ Run remotely" (static/compose-build.js), whose run then names the version built from the checkout's
+ *  commit. Taken only from the embedding page (``window.parent``) on this origin. */
+export function onExploreRun(handler: () => void) {
+  const listener = (ev: MessageEvent) => {
+    if (ev.data?.type !== 'explore:run') return;
+    if (ev.source !== window.parent || ev.origin !== window.location.origin) return;
+    handler();
+  };
+  window.addEventListener('message', listener);
+  return () => window.removeEventListener('message', listener);
+}
+
 export function onCompositeLoad(handler: (msg: CompositeLoadMsg) => void) {
   const listener = (ev: MessageEvent) => {
     if (ev.data?.type === 'composite:load') handler(ev.data as CompositeLoadMsg);
@@ -258,6 +281,9 @@ export interface StartRunArgs {
    *  backend overlays it onto the freshly-built composite). Omitted = a normal
    *  run from the generator's initial state. */
   seed_state?: Record<string, unknown>;
+  /** Settings the model reads when it is imported: a compose-api run's
+   *  document `environment` (the server refuses them for any other run). */
+  environment?: Record<string, string>;
 }
 
 export interface StartRunResponse {

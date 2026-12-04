@@ -1158,6 +1158,166 @@
         ]
       }
     },
+    "/api/compose-build/changes": {
+      "get": {
+        "operationId": "compose_build_changes_api_compose_build_changes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "What 'Commit and build' would commit now (git only), for the confirmation",
+        "tags": [
+          "Runs"
+        ]
+      }
+    },
+    "/api/compose-build/register": {
+      "post": {
+        "operationId": "compose_build_register_api_compose_build_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Register a built commit's image as a new, non-default compose-api environment version",
+        "tags": [
+          "Runs"
+        ]
+      }
+    },
+    "/api/compose-build/start": {
+      "post": {
+        "operationId": "compose_build_start_api_compose_build_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Commit the workspace's changes to its workstream branch, push, and start the commit's image build",
+        "tags": [
+          "Runs"
+        ]
+      }
+    },
+    "/api/compose-build/status": {
+      "get": {
+        "operationId": "compose_build_status_api_compose_build_status_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "commit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Commit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Where a commit is on its way to a runnable compose-api version (CI, image, version)",
+        "tags": [
+          "Runs"
+        ]
+      }
+    },
     "/api/composite-config-persist": {
       "post": {
         "operationId": "composite_config_persist_api_composite_config_persist_post",
@@ -14748,6 +14908,18 @@
             }
           ],
           "title": "Emit Paths"
+        },
+        "environment": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Environment"
         },
         "id": {
           "default": "",
