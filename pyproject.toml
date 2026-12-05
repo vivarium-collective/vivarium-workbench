@@ -151,7 +151,7 @@ dependencies = [
     # lib/workspace_paths.py is now a thin shim re-exporting from here instead of
     # carrying its own duplicated copy. Dependency-light (stdlib + pyyaml), no AI
     # deps. Not on PyPI → bare here, git URL via [tool.uv.sources] below.
-    "viva-workspace",
+    "viva-workspace>=0.2.0",
 ]
 
 [project.optional-dependencies]
