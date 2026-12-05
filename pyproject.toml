@@ -80,7 +80,10 @@ dependencies = [
     # `polars` unconditionally at module level — not lazily like duckdb/xarray.
     # Without this extra, `polars` is absent and discover_generators skips
     # run_reader entirely (ModuleNotFoundError: No module named 'polars').
-    "viva-emitters[sqlite,xarray,parquet]>=0.4.3",
+    # Floor is 0.4.8: earlier versions' [xarray] extra requires `unum`, which has
+    # no PyPI wheel and fails to build on wheel-only installers (e.g. Claude
+    # Science). 0.4.8 makes `unum` optional, so the stack installs from wheels.
+    "viva-emitters[sqlite,xarray,parquet]>=0.4.8",
     "xarray>=2026.04",
     # Uncapped (>= not ~=): ~=3.1.6 excluded 3.2.x — a downgrade for py3.12+ vs
     # the prior version-split. The [test] extra below uses a bare `zarr`, so

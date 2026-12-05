@@ -1266,7 +1266,7 @@ name = "importlib-metadata"
 version = "9.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "zipp" },
+    { name = "zipp", marker = "python_full_version < '3.12'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/6f/7e/1e7e8dc30634b93ebb3d58a3dea569ad146e656218d3960ab04f62047b29/importlib_metadata-9.0.1.tar.gz", hash = "sha256:ab830580bc0ef3db61ce8fae716389e5462b67e033018bab6d8f80ef17172f99", size = 59124, upload-time = "2026-08-28T15:30:34.646Z" }
 wheels = [
@@ -3623,12 +3623,6 @@ wheels = [
 ]
 
 [[package]]
-name = "unum"
-version = "4.2.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/ff/a7/0d0685be80d222f1dcd32d687960e9dba1a2b7f77ea2d6dfc79290de4892/Unum-4.2.1.tar.gz", hash = "sha256:96591615235eb1ef08434c8221fb042c6999a519b0a7d4f57d49cd2d39ef21e5", size = 25656, upload-time = "2022-01-22T17:16:38.514Z" }
-
-[[package]]
 name = "uri-template"
 version = "1.3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -3704,16 +3698,16 @@ wheels = [
 
 [[package]]
 name = "viva-emitters"
-version = "0.4.3"
+version = "0.4.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "bigraph-schema" },
     { name = "numpy" },
     { name = "process-bigraph" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/be/f9/f19bc67a0d7e45ef272b1e59e4e133f99b175c37f0553a089ae3eebca208/viva_emitters-0.4.3.tar.gz", hash = "sha256:f64ce832a5256b1de5f2b48c7f99340afb2ee2344fdc7c7deb123aab59354d04", size = 145688, upload-time = "2026-10-08T03:29:45.812Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/85/40/98bb890750461e0affbca6399db3cfbc7e6a30c70ff1169bd98013e74069/viva_emitters-0.4.8.tar.gz", hash = "sha256:d10d0d662ea7ffbfc2ff8e418abc4d7595275d975ae2e0b00154c21425800091", size = 162079, upload-time = "2026-12-05T19:01:01.216Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/39/c5/67dbc5c40c2f9c438532f1df4b4d726e783232c14e603605a544e8a89d1b/viva_emitters-0.4.3-py3-none-any.whl", hash = "sha256:7c2ce00ebc69af026d6ccf8b3267688caf9fd71219c95484f9e4e6dd2f440c41", size = 116749, upload-time = "2026-10-08T03:29:44.338Z" },
+    { url = "https://files.pythonhosted.org/packages/bf/f9/6d55c3352ca336a3641725d57dbc70157a0676fd3ab32b5b8ae32581f451/viva_emitters-0.4.8-py3-none-any.whl", hash = "sha256:7cb9cf37f6e6afb92bebb66961044bfc3d8fe85c0adf65bbecae74780d488ba2", size = 127938, upload-time = "2026-12-05T19:00:59.88Z" },
 ]
 
 [package.optional-dependencies]
@@ -3728,7 +3722,6 @@ xarray = [
     { name = "bottleneck" },
     { name = "fsspec" },
     { name = "pint" },
-    { name = "unum" },
     { name = "xarray" },
     { name = "zarr" },
     { name = "zarrs" },
@@ -3881,7 +3874,7 @@ requires-dist = [
     { name = "viva-basic-processes", git = "https://github.com/vivarium-collective/viva-basic-processes.git?branch=main" },
     { name = "viva-catalog", git = "https://github.com/vivarium-collective/viva-marketplace.git?rev=4e72e3b7f6c88d9683ae113a58e59bcafc5efb65" },
     { name = "viva-discovery-engine", specifier = ">=0.3,<0.8" },
-    { name = "viva-emitters", extras = ["sqlite", "xarray", "parquet"], specifier = ">=0.4.3" },
+    { name = "viva-emitters", extras = ["sqlite", "xarray", "parquet"], specifier = ">=0.4.8" },
     { name = "viva-superpowers", extras = ["evaluator"], git = "https://github.com/vivarium-collective/viva-superpowers.git?branch=main" },
     { name = "viva-workspace", git = "https://github.com/vivarium-collective/viva-workspace.git?branch=main" },
     { name = "vivarium-workbench", extras = ["compose-api-signin"], marker = "extra == 'dev'" },
