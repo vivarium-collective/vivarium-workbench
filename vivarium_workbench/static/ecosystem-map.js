@@ -409,17 +409,44 @@
       return '<button class="methods-axis-btn' + (a === _methodsAxis ? " active" : "") + '" data-axis="' + a + '">' + esc(AXIS_LABEL[a]) + "</button>";
     }).join("");
   }
-  function showCellDetail(engines, rowLabel, colLabel) {
-    var d = $("methods-detail"); if (!d) return;
-    if (!engines || !engines.length) { d.innerHTML = '<p class="methods-hint">Click a cell to list its engines (install / open from there).</p>'; return; }
-    d.innerHTML = '<div class="methods-detail-head">' + esc(rowLabel) + " · " + esc(colLabel)
-      + ' <span class="methods-count">' + engines.length + "</span></div><div class=\"methods-rows\">"
-      + engines.map(function (r) {
+  function _closeMethodsPop() {
+    var p = $("methods-pop"); if (p && p.parentNode) p.parentNode.removeChild(p);
+    document.removeEventListener("mousedown", _methodsPopOutside, true);
+    document.removeEventListener("keydown", _methodsPopEsc, true);
+  }
+  function _methodsPopOutside(e) {
+    var p = $("methods-pop");
+    if (p && !p.contains(e.target) && !(e.target.closest && e.target.closest(".mm-cell"))) _closeMethodsPop();
+  }
+  function _methodsPopEsc(e) { if (e.key === "Escape") _closeMethodsPop(); }
+  // A popover anchored at the clicked cell listing the engines in that
+  // (formalism × axis-value) combo, each with live Install / Uninstall / Open.
+  function openCellPopover(td, engines, rowLabel, colLabel) {
+    _closeMethodsPop();
+    if (!engines || !engines.length) return;
+    var pop = document.createElement("div");
+    pop.id = "methods-pop"; pop.className = "methods-pop";
+    pop.innerHTML = '<div class="methods-pop-head">' + esc(rowLabel) + " · " + esc(colLabel)
+      + ' <span class="methods-count">' + engines.length + "</span>"
+      + '<button class="methods-pop-x" type="button" aria-label="Close">&times;</button></div>'
+      + '<div class="methods-pop-rows">' + engines.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (r) {
         return '<div class="methods-row"><div class="methods-row-main"><div class="methods-row-title"><b>' + esc(r.name)
-          + '</b></div><div class="methods-row-desc">' + esc((r.description || "").slice(0, 160)) + "</div></div>"
+          + "</b></div><div class=\"methods-row-desc\">" + esc((r.description || "").slice(0, 140)) + "</div></div>"
           + '<div class="methods-row-actions">' + methodsActions(r.name, r.homepage || r.source) + "</div></div>";
       }).join("") + "</div>";
-    wireMethodsActions(d);
+    document.body.appendChild(pop);
+    var rect = td.getBoundingClientRect();
+    var pw = pop.offsetWidth, ph = pop.offsetHeight;
+    var left = Math.max(8, Math.min(rect.left, window.innerWidth - pw - 12));
+    var top = rect.bottom + 6;
+    if (top + ph > window.innerHeight - 8) top = Math.max(8, rect.top - ph - 6);
+    pop.style.left = left + "px"; pop.style.top = top + "px";
+    pop.querySelector(".methods-pop-x").onclick = _closeMethodsPop;
+    wireMethodsActions(pop);
+    setTimeout(function () {
+      document.addEventListener("mousedown", _methodsPopOutside, true);
+      document.addEventListener("keydown", _methodsPopEsc, true);
+    }, 0);
   }
   function drawMatrix() {
     var repos = _mState.repos, axes = _mState.axes;
@@ -450,7 +477,7 @@
     wrap.querySelectorAll(".mm-cell[data-f]").forEach(function (td) {
       td.onclick = function () {
         var f = td.getAttribute("data-f"), c = td.getAttribute("data-c");
-        showCellDetail(cells[f + "|" + c], rowAx.labels[f] || f, colAx.labels[c] || c);
+        openCellPopover(td, cells[f + "|" + c], rowAx.labels[f] || f, colAx.labels[c] || c);
       };
     });
   }
@@ -472,7 +499,7 @@
       + '<div class="methods-tiles" id="methods-tiles"></div>'
       + '<div class="methods-matrix-head"><h3 class="methods-h">Coverage matrix</h3><div class="methods-axis-toggle" id="methods-axis"></div></div>'
       + '<div class="methods-matrix-wrap" id="methods-matrix"><p class="empty-state">Loading…</p></div>'
-      + '<div class="methods-detail" id="methods-detail"><p class="methods-hint">Click a cell to list its engines (install / open from there).</p></div></div>';
+      + '<div class="methods-detail" id="methods-detail"><p class="methods-hint">Click any cell to see its simulators — view or install them.</p></div></div>';
     Promise.all([
       fetchLedger(),
       fetch(apiUrl("/api/marketplace"), { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }),
@@ -491,7 +518,7 @@
       var paint = function () {
         at.innerHTML = renderAxisToggle();
         at.querySelectorAll("[data-axis]").forEach(function (b) {
-          b.onclick = function () { _methodsAxis = b.getAttribute("data-axis"); paint(); drawMatrix(); showCellDetail(null); };
+          b.onclick = function () { _methodsAxis = b.getAttribute("data-axis"); paint(); drawMatrix(); _closeMethodsPop(); };
         });
       };
       paint();

@@ -3345,6 +3345,16 @@ body.pcard-splitting iframe{ pointer-events:none; }
 :root[data-theme="dark"] .methods-matrix th.mm-row { color: #e5e7eb; }
 :root[data-theme="dark"] .methods-row { background: #1f2937; border-color: #374151; }
 :root[data-theme="dark"] .methods-row-title { color: #e5e7eb; }
+/* Cell popover: the engines in a clicked (formalism × axis-value) cell. */
+.methods-pop { position: fixed; z-index: 9999; width: 330px; max-width: 92vw; max-height: 62vh; overflow: auto;
+  background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; box-shadow: 0 12px 34px rgba(15,23,42,0.20); padding: 12px 14px; }
+.methods-pop-head { position: relative; font-size: 0.86em; font-weight: 600; color: #1f2937; margin: 0 0 8px; padding: 0 20px 6px 0; border-bottom: 1px solid #e5e7eb; }
+.methods-pop-x { position: absolute; top: -3px; right: -4px; border: 0; background: none; font-size: 19px; line-height: 1; cursor: pointer; color: #9ca3af; }
+.methods-pop-rows { display: flex; flex-direction: column; gap: 7px; }
+.methods-pop .methods-row { display: block; }
+.methods-pop .methods-row-actions { flex-direction: row; align-items: center; justify-content: flex-start; flex-wrap: wrap; margin-top: 6px; }
+:root[data-theme="dark"] .methods-pop { background: #111827; border-color: #334155; }
+:root[data-theme="dark"] .methods-pop-head { color: #e5e7eb; border-color: #334155; }
 /* Match the registry (Modules) tab bar: spaced underline tabs, same font/size. */
 .market-facets {
   display: flex; flex-wrap: wrap; align-items: center; gap: 24px;
