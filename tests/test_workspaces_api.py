@@ -31,14 +31,17 @@ def _get(url):
         return r.status, json.loads(r.read().decode())
 
 
-@pytest.fixture
-def server(tmp_path):
-    """Spin up the dashboard against the fixture workspace with an isolated VIVA_HOME."""
+@pytest.fixture(scope="module")
+def _server_base(tmp_path_factory):
+    """Spin up the dashboard ONCE per file against the fixture workspace with an
+    isolated VIVA_HOME. The per-test ``server`` fixture wraps this and resets the
+    catalog between tests (see below)."""
     if not FIXTURE_WORKSPACE.is_dir():
         pytest.skip(f"Fixture workspace not present at {FIXTURE_WORKSPACE}")
-    ws = tmp_path / "ws"
+    base = tmp_path_factory.mktemp("ws_api")
+    ws = base / "ws"
     shutil.copytree(FIXTURE_WORKSPACE, ws)
-    pbg_home = tmp_path / "pbg-home"
+    pbg_home = base / "pbg-home"
     pbg_home.mkdir()
     port = _free_port()
     env = os.environ.copy()
@@ -92,6 +95,30 @@ def server(tmp_path):
     except subprocess.TimeoutExpired:
         proc.kill()
         proc.wait()
+
+
+def _reset_catalog(pbg_home: Path) -> None:
+    """Clear the shared VIVA_HOME catalog between tests.
+
+    The workspace switcher state (``workspaces.json`` + the ``servers/`` registry)
+    is the only thing these tests mutate, and several of them assume a *clean*
+    catalog (e.g. ``test_empty_catalog_returns_current_workspace`` asserts exactly
+    one entry). The server reads this directory per request, so wiping it between
+    tests restores that precondition while the server stays booted."""
+    catalog = pbg_home / "workspaces.json"
+    if catalog.exists():
+        catalog.unlink()
+    servers_dir = pbg_home / "servers"
+    if servers_dir.is_dir():
+        shutil.rmtree(servers_dir)
+
+
+@pytest.fixture
+def server(_server_base):
+    """Per-test handle onto the module-scoped server, with the VIVA_HOME catalog
+    reset so each test starts from an empty switcher state."""
+    _reset_catalog(_server_base["pbg_home"])
+    yield _server_base
 
 
 def test_empty_catalog_returns_current_workspace(server):

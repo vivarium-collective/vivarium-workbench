@@ -28,14 +28,21 @@ def _free_port() -> int:
     return p
 
 
-@pytest.fixture
-def server(tmp_path):
-    """Render a tiny fixture workspace and start the dashboard server."""
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    """Render a tiny fixture workspace and start the dashboard server.
+
+    Module-scoped: the server boots ONCE per file rather than once per test.
+    Every test here only *adds* runs to the workspace's runs DB and asserts on
+    rows it filters by its own ``run_id``/``spec_id`` (``>= 1`` / distinct-id
+    checks), so a shared workspace introduces no cross-test contamination and no
+    reset is needed.
+    """
     if not FIXTURE_WORKSPACE.is_dir():
         pytest.skip(f"Fixture workspace not present at {FIXTURE_WORKSPACE}")
     # Copy fixture to tmp so writes (DB, reports) don't pollute the repo
     import shutil
-    ws = tmp_path / "ws"
+    ws = tmp_path_factory.mktemp("ws") / "ws"
     shutil.copytree(FIXTURE_WORKSPACE, ws)
     port = _free_port()
     env = os.environ.copy()

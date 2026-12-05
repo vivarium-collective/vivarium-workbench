@@ -538,6 +538,70 @@ class _Client:
         return self._request("DELETE", path, json_body=json)
 
 
+def spawn_dashboard_server(workspace: Path, *, extra_env=None) -> tuple[str, subprocess.Popen]:
+    """Spawn the live FastAPI app against ``workspace`` and block until it answers
+    ``/health``; return ``(base_url, proc)``.
+
+    This is the shared boot path used by :func:`dashboard_client` (function scope)
+    and by the module-scoped server fixtures in the API test files that boot once
+    per file instead of once per test. It spawns the production server via the
+    ``serve`` CLI (``startup.serve_fastapi``, which writes the
+    ``.pbg/server/server-info`` readiness file) — not the retired stdlib server.py.
+
+    Stop the returned process with :func:`stop_dashboard_server`.
+    """
+    workspace = Path(workspace)
+    port = _free_port()
+    env = os.environ.copy()
+    env["PYTHONPATH"] = os.pathsep.join(
+        [str(_REPO_ROOT), str(workspace), env.get("PYTHONPATH", "")])
+    if extra_env:
+        env.update({k: str(v) for k, v in extra_env.items()})
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "vivarium_workbench.cli", "serve",
+         "--workspace", str(workspace), "--port", str(port)],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        env=env,
+    )
+    base_url = f"http://127.0.0.1:{port}"
+    client = _Client(base_url)
+    # serve_fastapi writes server-info before uvicorn binds the port, so wait
+    # for the app to actually answer /health — not just for the file to exist.
+    # 240 * 0.25s = 60s: CI cold-start + generator discovery can exceed the
+    # old 15s budget, which caused flaky server-fixture TimeoutErrors.
+    for _ in range(240):
+        if proc.poll() is not None:  # process died during startup
+            out, err = proc.communicate(timeout=2)
+            pytest.fail(
+                f"server exited during startup (code {proc.returncode}):\n"
+                f"stdout:\n{out.decode()}\nstderr:\n{err.decode()}"
+            )
+        try:
+            if client.get("/health").status_code == 200:
+                break
+        except Exception:
+            pass
+        time.sleep(0.25)
+    else:
+        proc.terminate()
+        out, err = proc.communicate(timeout=2)
+        pytest.fail(
+            f"server did not answer /health within 60s:\n"
+            f"stdout:\n{out.decode()}\nstderr:\n{err.decode()}"
+        )
+    return base_url, proc
+
+
+def stop_dashboard_server(proc: subprocess.Popen) -> None:
+    """Terminate a server started by :func:`spawn_dashboard_server`."""
+    proc.terminate()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+
+
 @pytest.fixture
 def dashboard_client():
     """Factory: dashboard_client(workspace=path) -> _Client.
@@ -549,57 +613,14 @@ def dashboard_client():
     procs = []
 
     def _make(workspace: Path) -> _Client:
-        workspace = Path(workspace)
-        port = _free_port()
-        env = os.environ.copy()
-        env["PYTHONPATH"] = os.pathsep.join(
-            [str(_REPO_ROOT), str(workspace), env.get("PYTHONPATH", "")])
-        # Spawn the live FastAPI app (via the `serve` CLI -> startup.serve_fastapi,
-        # which writes the .pbg/server/server-info readiness file this fixture waits
-        # on). This exercises the production server, not the retired stdlib server.py.
-        proc = subprocess.Popen(
-            [sys.executable, "-m", "vivarium_workbench.cli", "serve",
-             "--workspace", str(workspace), "--port", str(port)],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            env=env,
-        )
+        base_url, proc = spawn_dashboard_server(workspace)
         procs.append(proc)
-        client = _Client(f"http://127.0.0.1:{port}")
-        # serve_fastapi writes server-info before uvicorn binds the port, so wait
-        # for the app to actually answer /health — not just for the file to exist.
-        # 240 * 0.25s = 60s: CI cold-start + generator discovery can exceed the
-        # old 15s budget, which caused flaky server-fixture TimeoutErrors.
-        for _ in range(240):
-            if proc.poll() is not None:  # process died during startup
-                out, err = proc.communicate(timeout=2)
-                pytest.fail(
-                    f"server exited during startup (code {proc.returncode}):\n"
-                    f"stdout:\n{out.decode()}\nstderr:\n{err.decode()}"
-                )
-            try:
-                if client.get("/health").status_code == 200:
-                    break
-            except Exception:
-                pass
-            time.sleep(0.25)
-        else:
-            proc.terminate()
-            out, err = proc.communicate(timeout=2)
-            pytest.fail(
-                f"server did not answer /health within 15s:\n"
-                f"stdout:\n{out.decode()}\nstderr:\n{err.decode()}"
-            )
-        return client
+        return _Client(base_url)
 
     yield _make
 
     for p in procs:
-        p.terminate()
-        try:
-            p.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            p.kill()
-            p.wait()
+        stop_dashboard_server(p)
 
 
 class _InProcClient:
