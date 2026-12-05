@@ -45,10 +45,10 @@ def test_mobile_tabs_match_the_desktop_rail_order_and_icons():
     # Each panel's icon is the SAME SVG as the desktop rail toggle — pin a distinctive
     # path fragment from each rail launcher and require it to appear in the bar's ICON map.
     rail_signatures = {
-        "studies": 'd="M3 6v4c0 1.1.9 2 2 2h3"',
-        "cycle": 'd="M21 3v5h-5"',
-        "registry": 'd="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71',
-        "code": 'd="m14.5 4-5 16"',
+        "studies": 'd="m15 17 1.5 1.5 2-3"',
+        "cycle": 'd="M3.5 9a9 9 0 0 1 15.5-4',
+        "registry": 'd="M2.5 19h5M5 16.5v5',
+        "code": 'd="m8 6-6 6 6 6m8-12',
     }
     for key, sig in rail_signatures.items():
         assert sig in template, f"rail signature for {key} drifted in the template"
