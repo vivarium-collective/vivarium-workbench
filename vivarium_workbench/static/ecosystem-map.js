@@ -368,19 +368,16 @@
   // Methods facet — simulators grouped by simulation method (formalism).
   // Same ledger + install wiring; a grouped, scannable list rather than a graph.
   // ===========================================================================
-  var FORMALISM_LABEL = {
-    ode: "ODE", fba: "FBA / constraint-based", "flux-balance": "FBA / constraint-based",
-    cpm: "Cellular Potts (CPM)", electrophysiology: "Electrophysiology",
-    pde: "PDE / reaction-diffusion", "reaction-diffusion": "Reaction-diffusion",
-    particle: "Particle / Brownian", agent: "Agent-based", abm: "Agent-based",
-    ssa: "Stochastic (SSA)", stochastic: "Stochastic", boolean: "Boolean / logical",
-    logical: "Boolean / logical", fem: "Finite-element", md: "Molecular dynamics",
-    network: "Network", surrogate: "Surrogate / ML", spatial: "Spatial",
-  };
-  function formalismLabel(k) {
-    return FORMALISM_LABEL[k] || (k ? (k.charAt(0).toUpperCase() + k.slice(1)) : "Other");
+  // Coverage-matrix state: formalism (rows) × a switchable column axis. The axis
+  // vocabularies + labels come from the ledger's method_axes.
+  var _mState = { repos: [], axes: null };
+  var _methodsAxis = "space";   // space | scale | stoch
+  var AXIS_LABEL = { space: "spatial rep.", scale: "biological scale", stoch: "stochasticity" };
+  function shadeCell(n, max) {
+    var t = max > 0 ? n / max : 0;
+    var a = (0.14 + 0.74 * t).toFixed(3);
+    return "background:rgba(37,99,235," + a + ");color:" + (t > 0.55 ? "#fff" : "#1e3a8a") + ";";
   }
-  function mchip(txt) { return '<span class="methods-chip">' + esc(txt) + "</span>"; }
 
   // Install / uninstall / open actions for one repo, mirroring _moduleActionFor.
   function methodsActions(name, homepage) {
@@ -398,31 +395,64 @@
     return '<button class="ecomap-act ecomap-act-install" data-install="' + esc(st.name) + '">Install</button>' + open;
   }
 
-  function renderMethodsGroups(repos, q) {
-    var groups = {};
-    repos.forEach(function (r) {
-      if (q && (r.name + " " + (r.description || "")).toLowerCase().indexOf(q) === -1) return;
-      var fs = (r.methods && r.methods.formalism) || [];
-      if (!fs.length) fs = ["other"];
-      fs.forEach(function (f) { (groups[f] = groups[f] || []).push(r); });
-    });
-    var keys = Object.keys(groups).sort(function (a, b) { return groups[b].length - groups[a].length; });
-    if (!keys.length) return '<p class="empty-state">No matching simulation methods.</p>';
-    return keys.map(function (f) {
-      var items = groups[f].sort(function (a, b) { return a.name.localeCompare(b.name); });
-      return '<section class="methods-group"><h3 class="methods-group-head">' + esc(formalismLabel(f))
-        + ' <span class="methods-count">' + items.length + "</span></h3><div class=\"methods-rows\">"
-        + items.map(function (r) {
-          var m = r.methods || {};
-          var chips = [].concat(m.space || [], m.stoch || [], m.scale || [])
-            .filter(function (x) { return x && x !== "none"; }).map(mchip).join("");
-          return '<div class="methods-row">'
-            + '<div class="methods-row-main"><div class="methods-row-title"><b>' + esc(r.name) + "</b> " + chips + "</div>"
-            + '<div class="methods-row-desc">' + esc((r.description || "").slice(0, 170)) + "</div></div>"
-            + '<div class="methods-row-actions">' + methodsActions(r.name, r.homepage || r.source) + "</div>"
-            + "</div>";
-        }).join("") + "</div></section>";
+  function renderMethodsTiles(repos, axes) {
+    var fc = {};
+    repos.forEach(function (r) { (r.methods.formalism || []).forEach(function (f) { fc[f] = (fc[f] || 0) + 1; }); });
+    var missing = axes.formalism.order.filter(function (f) { return !fc[f]; }).length;
+    var prim = repos.filter(function (r) { return r.kind === "workspace"; }).length;
+    return [[repos.length, "method engines"], [axes.formalism.order.length, "formalism classes"],
+      [prim, "primitives in a workspace"], [missing, "uncovered formalism classes"]]
+      .map(function (t) { return '<div class="methods-tile"><b>' + t[0] + "</b><span>" + esc(t[1]) + "</span></div>"; }).join("");
+  }
+  function renderAxisToggle() {
+    return '<span class="methods-axis-fixed">formalism ×</span>' + ["space", "scale", "stoch"].map(function (a) {
+      return '<button class="methods-axis-btn' + (a === _methodsAxis ? " active" : "") + '" data-axis="' + a + '">' + esc(AXIS_LABEL[a]) + "</button>";
     }).join("");
+  }
+  function showCellDetail(engines, rowLabel, colLabel) {
+    var d = $("methods-detail"); if (!d) return;
+    if (!engines || !engines.length) { d.innerHTML = '<p class="methods-hint">Click a cell to list its engines (install / open from there).</p>'; return; }
+    d.innerHTML = '<div class="methods-detail-head">' + esc(rowLabel) + " · " + esc(colLabel)
+      + ' <span class="methods-count">' + engines.length + "</span></div><div class=\"methods-rows\">"
+      + engines.map(function (r) {
+        return '<div class="methods-row"><div class="methods-row-main"><div class="methods-row-title"><b>' + esc(r.name)
+          + '</b></div><div class="methods-row-desc">' + esc((r.description || "").slice(0, 160)) + "</div></div>"
+          + '<div class="methods-row-actions">' + methodsActions(r.name, r.homepage || r.source) + "</div></div>";
+      }).join("") + "</div>";
+    wireMethodsActions(d);
+  }
+  function drawMatrix() {
+    var repos = _mState.repos, axes = _mState.axes;
+    var axKey = _methodsAxis, rowAx = axes.formalism, colAx = axes[axKey] || { order: [], labels: {} };
+    var cells = {}, maxc = 0;
+    repos.forEach(function (r) {
+      var m = r.methods;
+      (m.formalism || []).forEach(function (f) {
+        (m[axKey] || []).forEach(function (c) {
+          var k = f + "|" + c; (cells[k] = cells[k] || []).push(r);
+          if (cells[k].length > maxc) maxc = cells[k].length;
+        });
+      });
+    });
+    var html = '<table class="methods-matrix"><thead><tr><th class="mm-corner"></th>'
+      + colAx.order.map(function (c) { return "<th>" + esc(colAx.labels[c] || c) + "</th>"; }).join("") + "</tr></thead><tbody>";
+    rowAx.order.forEach(function (f) {
+      html += '<tr><th class="mm-row">' + esc(rowAx.labels[f] || f) + "</th>" + colAx.order.map(function (c) {
+        var arr = cells[f + "|" + c] || [];
+        if (!arr.length) return '<td class="mm-cell mm-empty"></td>';
+        return '<td class="mm-cell" data-f="' + esc(f) + '" data-c="' + esc(c) + '" style="' + shadeCell(arr.length, maxc)
+          + '" title="' + esc(arr.map(function (r) { return r.name; }).join(", ")) + '">' + arr.length + "</td>";
+      }).join("") + "</tr>";
+    });
+    html += "</tbody></table>";
+    var wrap = $("methods-matrix"); if (!wrap) return;
+    wrap.innerHTML = html;
+    wrap.querySelectorAll(".mm-cell[data-f]").forEach(function (td) {
+      td.onclick = function () {
+        var f = td.getAttribute("data-f"), c = td.getAttribute("data-c");
+        showCellDetail(cells[f + "|" + c], rowAx.labels[f] || f, colAx.labels[c] || c);
+      };
+    });
   }
 
   function wireMethodsActions(root) {
@@ -438,31 +468,36 @@
   function renderMethods(host) {
     if (!host) host = document.getElementById("market-results");
     if (!host) return;
-    host.innerHTML = '<div class="methods-view"><div class="methods-bar">'
-      + '<span class="methods-counts" id="methods-counts">Loading simulation methods…</span>'
-      + '<input class="methods-search" id="methods-q" type="search" placeholder="Search simulators…" autocomplete="off" aria-label="Search simulators">'
-      + '</div><div class="methods-groups" id="methods-groups"></div></div>';
+    host.innerHTML = '<div class="methods-view">'
+      + '<div class="methods-tiles" id="methods-tiles"></div>'
+      + '<div class="methods-matrix-head"><h3 class="methods-h">Coverage matrix</h3><div class="methods-axis-toggle" id="methods-axis"></div></div>'
+      + '<div class="methods-matrix-wrap" id="methods-matrix"><p class="empty-state">Loading…</p></div>'
+      + '<div class="methods-detail" id="methods-detail"><p class="methods-hint">Click a cell to list its engines (install / open from there).</p></div></div>';
     Promise.all([
       fetchLedger(),
       fetch(apiUrl("/api/marketplace"), { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }),
     ]).then(function (res) {
       STATUS = indexStatus(res[1]);
-      var repos = (res[0].repos || []).filter(function (r) {
-        return ((r.methods && r.methods.formalism) || []).length || r.kind === "simulator";
-      });
-      var nf = {};
-      repos.forEach(function (r) { ((r.methods && r.methods.formalism) || []).forEach(function (f) { nf[f] = 1; }); });
-      var counts = $("methods-counts"); if (counts) counts.textContent = repos.length + " simulators · " + Object.keys(nf).length + " methods";
-      var draw = function () {
-        var q = (($("methods-q") || {}).value || "").trim().toLowerCase();
-        var g = $("methods-groups"); if (!g) return;
-        g.innerHTML = renderMethodsGroups(repos, q);
-        wireMethodsActions(g);
+      var led = res[0] || {}, axes = led.method_axes;
+      if (!axes || !axes.formalism) {
+        var mm = $("methods-matrix"); if (mm) mm.innerHTML = '<p class="empty-state">The ledger has no method axes (viva_catalog too old?).</p>';
+        return;
+      }
+      var noneng = {}; (led.method_non_engines || []).forEach(function (n) { noneng[n] = 1; });
+      var repos = (led.repos || []).filter(function (r) { return ((r.methods && r.methods.formalism) || []).length && !noneng[r.name]; });
+      _mState.repos = repos; _mState.axes = axes;
+      var tiles = $("methods-tiles"); if (tiles) tiles.innerHTML = renderMethodsTiles(repos, axes);
+      var at = $("methods-axis");
+      var paint = function () {
+        at.innerHTML = renderAxisToggle();
+        at.querySelectorAll("[data-axis]").forEach(function (b) {
+          b.onclick = function () { _methodsAxis = b.getAttribute("data-axis"); paint(); drawMatrix(); showCellDetail(null); };
+        });
       };
-      var q = $("methods-q"); if (q) q.addEventListener("input", draw);
-      draw();
+      paint();
+      drawMatrix();
     }).catch(function () {
-      var c = $("methods-counts"); if (c) c.textContent = "Could not load simulation methods.";
+      var m = $("methods-matrix"); if (m) m.innerHTML = '<p class="empty-state">Could not load simulation methods.</p>';
     });
   }
 
