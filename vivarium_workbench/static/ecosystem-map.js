@@ -14,6 +14,11 @@
   "use strict";
 
   var CYTOSCAPE_SRC = "https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.30.2/cytoscape.min.js";
+  // The canonical, nightly-rebuilt ecosystem ledger (kind + reuses/simulator_refs
+  // + methods). viva-catalog publishes it with CORS open, so the live workbench
+  // reads it directly; the server-side /api/ecosystem-index (a bundled snapshot
+  // that can lag) is the offline fallback.
+  var PUBLISHED_LEDGER = "https://vivarium-collective.github.io/viva-catalog/ecosystem-index.json";
 
   // Fallback reuse/study edges — only used if the ledger hasn't been rebuilt
   // with reuses/simulator_refs yet (per-session, not permanent).
@@ -85,6 +90,20 @@
     return out;
   }
   function statusFor(id) { return STATUS[norm(id)] || null; }
+
+  // Prefer the canonical published ledger (fresh: kind + edges + methods); fall
+  // back to the server snapshot when it is unreachable (offline / published
+  // hiccup). A response with no repos is treated as a miss so the fallback runs.
+  function fetchLedger() {
+    return fetch(PUBLISHED_LEDGER, { cache: "no-cache" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (d) { if (!d || !(d.repos || []).length) throw new Error("empty ledger"); return d; })
+      .catch(function () {
+        return fetch(apiUrl("/api/ecosystem-index"), { cache: "no-cache" })
+          .then(function (r) { return r.ok ? r.json() : { repos: [] }; })
+          .catch(function () { return { repos: [] }; });
+      });
+  }
 
   // ---- theme ----------------------------------------------------------------
   var tok = function (v) {
@@ -318,7 +337,7 @@
     wireControls();
     watchTheme();
     Promise.all([
-      fetch(apiUrl("/api/ecosystem-index"), { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : { repos: [] }; }),
+      fetchLedger(),
       fetch(apiUrl("/api/marketplace"), { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }),
     ]).then(function (res) {
       STATUS = indexStatus(res[1]);
