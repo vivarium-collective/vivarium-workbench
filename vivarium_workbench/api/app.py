@@ -2988,18 +2988,17 @@ def create_app() -> FastAPI:
     )
     def ecosystem_index() -> dict:
         """The viva-marketplace ecosystem ledger: every repo's processes / steps /
-        composites / studies / investigations (name + description), so the
-        Registry can surface artifacts from repos that aren't installed here.
+        composites / studies / investigations (name + description), plus node
+        ``kind``, ``reuses`` / ``simulator_refs`` edges and ``methods`` — so the
+        Registry, the Catalog Map and the Methods view can surface + relate
+        artifacts from repos that aren't installed here.
 
-        Served from the installed ``viva_catalog`` package (best-effort —
-        returns an empty index when it isn't installed). Server-side so the live
-        workbench dodges the cross-origin fetch to github.io.
+        Prefers the canonical published ledger (fetched + TTL-cached server-side,
+        so the live workbench dodges the cross-origin fetch), and falls back to
+        the bundled ``viva_catalog`` snapshot, then an empty index.
         """
-        try:
-            import viva_catalog  # noqa: PLC0415
-            return viva_catalog.load_ecosystem_index()
-        except Exception:  # noqa: BLE001
-            return {"repos": []}
+        from vivarium_workbench.lib.ecosystem_ledger import load_ecosystem_ledger  # noqa: PLC0415
+        return load_ecosystem_ledger()
 
 
     # -----------------------------------------------------------------------

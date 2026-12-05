@@ -3436,7 +3436,7 @@
       registry: (window._registryZoom === 'grid'),
       composites: ((window._compositesZoom || 'cards') === 'cards'),
       modules: ((window._catalogZoom || 'cards') === 'cards'),
-      market: ((window._marketZoom || 'cards') === 'cards'),
+      market: ((window._marketZoom || 'list') === 'cards'),
       isets: ((window._isetZoom || 'cards') === 'cards'),
     };
     Object.keys(show).forEach(function (s) {
@@ -6567,13 +6567,15 @@
   // (only counts are available without an ecosystem index).
   window._marketItems = null;
   window._marketFacet = 'repo';   // land on the Repositories overview
-  window._marketZoom = 'cards';
+  window._marketZoom = 'list';   // default to the dense List view
   // The Registry defaults to THIS repository's own artifacts ('workspace',
   // shown as "Repository"); 'external' ("Other repos") is opt-in. The legacy
   // 'all' scope was retired, so only the two valid values are honored from
   // storage (anything else — incl. a stored 'all' — falls back to the default).
   window._marketOrigin = 'all';   // All | workspace | imported | available
-  try { var _mz = localStorage.getItem('viv.market-zoom'); if (_mz) window._marketZoom = _mz; } catch (e) {}
+  // Only List and Cards remain; the old "Detail" view was removed, so a stored
+  // 'detail' (or anything invalid) falls back to the List default.
+  try { var _mz = localStorage.getItem('viv.market-zoom'); if (_mz === 'list' || _mz === 'cards') window._marketZoom = _mz; } catch (e) {}
   try { var _mo = localStorage.getItem('viv.market-origin'); if (['all', 'workspace', 'imported', 'available'].indexOf(_mo) !== -1) window._marketOrigin = _mo; } catch (e) {}
 
   var _MARKET_TYPES = [
@@ -6828,7 +6830,7 @@
   window._setMarketFacet = _setMarketFacet;
 
   function _setMarketZoom(z) {
-    window._marketZoom = z || 'cards';
+    window._marketZoom = (z === 'list' || z === 'cards') ? z : 'list';
     try { localStorage.setItem('viv.market-zoom', window._marketZoom); } catch (e) {}
     document.querySelectorAll('[data-mkzoom]').forEach(function (b) {
       b.classList.toggle('active', b.dataset.mkzoom === window._marketZoom);
@@ -6957,10 +6959,10 @@
   // has no row in the Processes tab, so opening it there just 404s the search).
   // Use the explicit "Open ↗" button to jump to where an installed item lives.
   function _marketZoomTo(key) {
-    var order = ['list', 'cards', 'detail'];
-    var i = order.indexOf(window._marketZoom || 'cards');
-    if (i < 0) i = 1;
-    var next = order[Math.min(order.length - 1, i + 1)];   // clamp at detail
+    var order = ['list', 'cards'];
+    var i = order.indexOf(window._marketZoom || 'list');
+    if (i < 0) i = 0;
+    var next = order[Math.min(order.length - 1, i + 1)];   // clamp at cards
     if (next !== window._marketZoom) _setMarketZoom(next);   // re-renders the facet
     setTimeout(function () {
       var host = document.getElementById('market-results'); if (!host) return;
@@ -7427,12 +7429,27 @@
     var items = window._marketItems || [];
     var q = ((document.getElementById('market-search') || {}).value || '').trim().toLowerCase();
     var facet = window._marketFacet || 'all';
-    var zoom = window._marketZoom || 'cards';
+    var zoom = window._marketZoom || 'list';
     var cat = window._marketOrigin || 'all';   // All | workspace | imported | available
     var pageMarket = document.getElementById('page-market');
     if (pageMarket) pageMarket.classList.toggle('market-facet-repo', facet === 'repo');
+    if (pageMarket) pageMarket.classList.toggle('market-facet-map', facet === 'map');
+    if (pageMarket) pageMarket.classList.toggle('market-facet-methods', facet === 'methods');
     document.querySelectorAll('[data-mkzoom]').forEach(function (b) { b.classList.toggle('active', b.dataset.mkzoom === zoom); });
     document.querySelectorAll('.market-origin-chip').forEach(function (b) { b.classList.toggle('active', b.dataset.origin === cat); });
+    // Map facet: the ecosystem graph (its own controls); mounts into the results
+    // host and lazy-loads cytoscape + the ledger on first open.
+    if (facet === 'map') {
+      if (window.EcoMap) window.EcoMap.init(host);
+      else host.innerHTML = '<p class="empty-state">Ecosystem map unavailable.</p>';
+      return;
+    }
+    // Methods facet: simulators grouped by simulation method, from the ledger.
+    if (facet === 'methods') {
+      if (window.EcoMethods) window.EcoMethods.render(host);
+      else host.innerHTML = '<p class="empty-state">Methods view unavailable.</p>';
+      return;
+    }
     // Repositories facet: whole-ecosystem repo browse with its own List/Cards/
     // Detail zoom, filtered by the same category toggle. Rendered before the
     // per-artifact filtering below.
