@@ -5,7 +5,7 @@ export const icons = {
   "investigate": <><rect x="7" y="2.5" width="5" height="5" rx="0.7"/><rect x="2.5" y="13" width="5" height="5" rx="0.7"/><path d="M9.5 7.5V10H5v3M9.5 10H15"/><circle cx="16" cy="15" r="4.3"/><path d="m19.1 18.1 3 3"/></>,
   "resources": <><rect x="3" y="5" width="14" height="16" rx="1.1"/><path d="M7 2h12a2 2 0 0 1 2 2v13M7 10h6M7 14h6M7 17h3"/></>,
   "catalog": <><rect x="2" y="2" width="8.5" height="8.5" rx="1.1"/><rect x="13.5" y="2" width="8.5" height="8.5" rx="1.1"/><rect x="2" y="13.5" width="8.5" height="8.5" rx="1.1"/><rect x="13.5" y="13.5" width="8.5" height="8.5" rx="1.1"/><circle cx="6.25" cy="6.25" r="1.4"/><path d="M16 6.25h3.5M6.25 16v3.5"/><circle cx="17.75" cy="17.75" r="1.4"/></>,
-  "process": <><rect x="8" y="6" width="8" height="12" rx="1.1"/><circle cx="3" cy="12" r="2"/><circle cx="21" cy="12" r="2"/><path d="M5 12h3m8 0h3"/></>,
+  "process": <><rect x="8" y="6" width="8" height="12" rx="1.1"/><circle cx="4" cy="12" r="2"/><circle cx="20" cy="12" r="2"/><path d="M6 12h2m8 0h2"/></>,
   "runs-db": <><ellipse cx="12" cy="5" rx="8.5" ry="3"/><path d="M3.5 5v14a8.5 3 0 0 0 17 0V5M3.5 12a8.5 3 0 0 0 17 0"/></>,
   "explore": <><path d="M3 3v18h18M6 12l5-5 4 2 6-6M8 18v-3M13 18v-4M18 18v-7"/></>,
   "studies": <><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2"/><rect x="8" y="2" width="8" height="4" rx="1.1"/><path d="M8 10h8M8 14h4M8 18h4"/><path d="m15 17 1.5 1.5 2-3"/></>,
