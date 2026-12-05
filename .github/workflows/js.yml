@@ -12,11 +12,18 @@ name: js
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
+# Cancel a superseded PR run; main runs each get to finish.
+concurrency:
+  group: js-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   js:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -33,6 +40,7 @@ jobs:
   # suite. It was never wired to CI, so the suite rotted; this runs the typecheck,
   # the production build, and the unit tests so future changes stay covered.
   loom:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:

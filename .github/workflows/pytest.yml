@@ -2,45 +2,56 @@ name: pytest
 
 # The full test suite as a PR gate.
 #
-# Until now CI ran `types.yml` only: mypy, import-linter, and FOUR named test
-# files out of 285. The other ~98% of the suite never ran on a PR, so it rotted
-# silently — switching it on surfaced 77 failures that predated any single
-# change, including a companion-library API drift that had been broken for
-# weeks and a feature that was inert in production.
+# Cost model (GitHub bills each JOB by wall-clock minutes, rounded up):
+#   * `suite` is the full suite (~50 min of tests). It MUST be sharded — a single
+#     xdist job exceeds the 20-min cap. 4 duration-balanced shards (~12-17 min
+#     each) are the irreducible cost of gating the whole suite on a PR.
+#   * `core-only` used to run the ENTIRE suite a SECOND time on every PR and push
+#     (same ~4x14 min), just with the plugin removed. That redundant second run
+#     was ~half of this workflow's spend. It is now a cheap packaging SMOKE on
+#     PRs/pushes (plugin-absent assertion + app/CLI start, ~2 min), and the full
+#     plugin-removed test run moved to a WEEKLY schedule.
+#   * `quarantine watch` is informational/non-blocking; it runs on push-to-main
+#     and the weekly schedule, not on PRs.
 #
-# This gate runs everything except the tests listed in tests/known_failures.txt
-# (see that file: the list is documented, justified, and meant to shrink). A
-# second, non-blocking job runs exactly the quarantined set so that a test which
-# starts passing becomes visible instead of sitting on the list forever.
+# What runs where:
+#   * PR (non-draft):   suite (4 shards) + core-only SMOKE
+#   * push to main:     suite (4 shards) + core-only SMOKE + quarantine watch
+#   * weekly schedule:  core-only FULL (4 shards) + quarantine watch
+#   * draft PR:         nothing (runs when marked ready-for-review)
+#
+# `suite` and `core-only` are the required checks on main; the `*-result` wrapper
+# jobs carry those exact names so branch protection is satisfied regardless of the
+# shard count (and treat a skipped matrix — draft PR / schedule — as a pass).
 
 on:
   pull_request:
+    # ready_for_review is required: marking a draft ready must re-fire the gate,
+    # otherwise the draft-skipped required checks never report and the PR is stuck.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+  schedule:
+    # Mondays 07:00 UTC: the full plugin-removed suite + quarantine watch.
+    - cron: "0 7 * * 1"
 
-# A newer push to the same PR branch supersedes the running suite (each run is 8+ shard jobs). On `main` every push
-# gets its own complete run: a cancelled main run would leave that commit without a `suite` / `core-only` result.
 concurrency:
   group: pytest-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   suite:
-    # 4 shards x 4 cores each = ~16-way parallelism. Two levels, because each
-    # alone leaves time on the table: a single job caps at the runner's 4 cores
-    # (~6 min), while sharding without xdist wastes 3 of every 4 cores. Shards
-    # are duration-balanced via .test_durations — see scripts/pytest_gate.sh.
+    # The blocking gate: the whole suite minus tests/known_failures.txt, sharded
+    # 4 ways (duration-balanced via .test_durations). Not on the weekly schedule —
+    # it already runs on every PR and push.
     name: suite ${{ matrix.group }}/4
+    if: github.event_name != 'schedule' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     strategy:
-      # Run every shard even when one fails: a single red shard should still
-      # tell you about failures in the other three, or you fix them one round
-      # trip at a time.
       fail-fast: false
       matrix:
         group: [1, 2, 3, 4]
     timeout-minutes: 20
-    # Same interpreter pin as types.yml (matches the image's Python 3.12).
     env:
       UV_PYTHON: "3.12.12"
     steps:
@@ -49,27 +60,18 @@ jobs:
         with:
           enable-cache: true
       - name: Install (locked)
-        # --frozen: install straight from uv.lock without re-resolving (the
-        # non-frozen install is the `standalone` workflow's job).
-        #
-        # `test` (polars/pyarrow/zarr) is REQUIRED here, unlike in types.yml:
-        # without it 11 tests fail rather than skip, because the parquet/zarr
-        # readers are missing entirely.
+        # `test` (polars/pyarrow/zarr) is REQUIRED: without it 11 tests fail
+        # rather than skip, because the parquet/zarr readers are missing.
         run: uv sync --frozen --extra dev --extra test --extra chat
       - name: pytest (shard ${{ matrix.group }}/4, quarantine deselected)
-        # Serial single-job was ~14 min, xdist-only ~6 min. Sharding divides the
-        # remaining test time by 4; the ~45s of checkout+sync is paid per shard
-        # but runs concurrently, so it does not add to wall time.
         env:
           PYTEST_SPLITS: "4"
           PYTEST_GROUP: ${{ matrix.group }}
         run: uv run --frozen bash scripts/pytest_gate.sh
 
   suite-result:
-    # Single stable check for branch protection to require. Without this you'd
-    # have to require each `suite N/4` by name, and changing the shard count
-    # would silently un-require the ones that no longer exist — the gate would
-    # look configured while enforcing nothing.
+    # Stable required-check name for branch protection. A skipped matrix (draft PR
+    # or schedule) counts as a pass; only real failures/cancellations fail it.
     name: suite
     needs: suite
     if: always()
@@ -77,56 +79,25 @@ jobs:
     steps:
       - name: Check shard results
         run: |
-          if [[ "${{ needs.suite.result }}" != "success" ]]; then
-            echo "::error::one or more test shards failed (${{ needs.suite.result }})"
-            exit 1
+          r="${{ needs.suite.result }}"
+          if [[ "$r" == "failure" || "$r" == "cancelled" ]]; then
+            echo "::error::one or more test shards failed ($r)"; exit 1
           fi
-          echo "all shards passed"
-
-  quarantined:
-    name: quarantine watch
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    # Non-blocking by design (continue-on-error): this job reports on the
-    # known-failing set and must never red the `pytest` workflow, because a
-    # check that is red on every PR by design teaches everyone to ignore red —
-    # which would defeat the gate above. It surfaces two actionable cases in
-    # its job summary instead: a quarantined test that starts PASSING (can be
-    # deleted from tests/known_failures.txt), and a stale id (names a test that
-    # no longer exists). pytest_gate.sh --only-known exits 1 on the stale case,
-    # but continue-on-error keeps that out of the required-check rollup — note
-    # its isolated collection can even mis-flag a still-present failing test as
-    # stale, so the exit code is advisory, not a gate.
-    continue-on-error: true
-    env:
-      UV_PYTHON: "3.12.12"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-      - name: Install (locked)
-        run: uv sync --frozen --extra dev --extra test --extra chat
-      - name: pytest (quarantined only)
-        run: uv run --frozen bash scripts/pytest_gate.sh --only-known
+          echo "suite: $r"
 
   core-only:
-    # docs/backend-adapters.md step P3 (K1): the suite WITHOUT the SMS plugin, as the core ships without it (the hosted
-    # env-worker pod, a plain `pip install vivarium-workbench`). Since step P4b the plugin is its own distribution
-    # (vivarium-workbench-vivaapi, the uv workspace member packages/vivarium-workbench-vivaapi, installed by the
-    # `plugins` default group), so this job installs like `suite` but with `--no-group plugins`: a real core-only
-    # install, nothing deleted. tests/conftest.py then ignores the test modules that import the plugin at module
-    # level and strict-xfails the tests marked `plugin` (a pass is a failure: the mark is stale). See
-    # tests/test_plugin_test_marking.py. scripts/pytest_core_only.sh is the exact local equivalent.
-    #
-    # BLOCKING since step P3 Z (K3): continue-on-error is gone, so a failing shard fails the `core-only` check below
-    # (it is a required check on main: branch protection set 2026-11-23).
+    # The suite WITHOUT the SMS plugin, as the core ships (plain
+    # `pip install vivarium-workbench`; the plugin is its own distribution,
+    # packages/vivarium-workbench-vivaapi). On PRs and pushes this is the packaging
+    # SMOKE only (cheap). The full plugin-removed test run happens on the weekly
+    # schedule, where its matrix fans out to 4 shards.
     name: core-only ${{ matrix.group }}/4
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        group: [1, 2, 3, 4]
+        group: ${{ fromJSON(github.event_name == 'schedule' && '[1, 2, 3, 4]' || '[1]') }}
     timeout-minutes: 20
     env:
       UV_PYTHON: "3.12.12"
@@ -138,8 +109,9 @@ jobs:
       - name: Install without the plugin (locked, like suite but --no-group plugins)
         run: uv sync --frozen --extra dev --extra test --extra chat --no-group plugins
       - name: The plugin is not installed
-        # Fails the job loudly if the install choice did not take: the package does not resolve, its distribution is
-        # absent, and no distribution declares a provider (step P4b: the core declares none).
+        # Fails loudly if the install choice did not take: the package does not
+        # resolve, its distribution is absent, and no distribution declares a
+        # provider (the core declares none).
         run: |
           .venv/bin/python -c "import importlib.util, sys; spec = importlib.util.find_spec('vivarium_workbench_sms'); print('vivarium_workbench_sms ->', spec); sys.exit(spec is not None)"
           .venv/bin/python -c "
@@ -167,25 +139,45 @@ jobs:
             echo "::error::vivarium-workbench --help lists the plugin's 'run-remote' with the plugin removed"; exit 1
           fi
       - name: pytest (core only, shard ${{ matrix.group }}/4, quarantine deselected)
-        # --no-sync: a plain `uv run` would sync the default `plugins` group back in.
+        # Full plugin-removed test run only on the weekly schedule; on PRs/pushes
+        # the smoke steps above are the core-only gate.
+        if: github.event_name == 'schedule'
         env:
           PYTEST_SPLITS: "4"
           PYTEST_GROUP: ${{ matrix.group }}
+        # --no-sync: a plain `uv run` would sync the default `plugins` group back in.
         run: uv run --frozen --no-sync bash scripts/pytest_gate.sh
 
   core-only-result:
-    # The stable check name for branch protection (like `suite`). Until step P3 Z (K3) the shards ran with
-    # continue-on-error, so this job read their real conclusions from the API (`needs.<job>.result` is `success` under
-    # continue-on-error even when every shard failed); with continue-on-error gone it reads `needs` like `suite`.
     name: core-only
     needs: core-only
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Check core-only shard results
+      - name: Check core-only results
         run: |
-          if [[ "${{ needs.core-only.result }}" != "success" ]]; then
-            echo "::error::one or more core-only shards failed (${{ needs.core-only.result }})"
-            exit 1
+          r="${{ needs.core-only.result }}"
+          if [[ "$r" == "failure" || "$r" == "cancelled" ]]; then
+            echo "::error::one or more core-only shards failed ($r)"; exit 1
           fi
-          echo "all core-only shards passed"
+          echo "core-only: $r"
+
+  quarantined:
+    name: quarantine watch
+    # Informational and non-blocking. On push-to-main and the weekly schedule,
+    # off PRs (it was billed on every PR for a report nobody gates on).
+    if: github.event_name == 'push' || github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    env:
+      UV_PYTHON: "3.12.12"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install (locked)
+        run: uv sync --frozen --extra dev --extra test --extra chat
+      - name: pytest (quarantined only)
+        run: uv run --frozen bash scripts/pytest_gate.sh --only-known

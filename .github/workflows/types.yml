@@ -6,11 +6,19 @@ name: types
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
+# Cancel a superseded PR run; main runs each get to finish.
+concurrency:
+  group: types-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   types:
+    # Skip draft PRs; runs when the PR is marked ready-for-review.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     # Interpreter pinned to 3.12.12 to match the image's Python 3.12. The lock
     # itself is no longer 3.12.12-only (the v2ecoli demo environment that forced
