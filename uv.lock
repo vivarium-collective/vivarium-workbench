@@ -3774,6 +3774,7 @@ dependencies = [
     { name = "jsonschema", extra = ["format-nongpl"] },
     { name = "latex2mathml" },
     { name = "numpy" },
+    { name = "playwright" },
     { name = "process-bigraph" },
     { name = "psutil" },
     { name = "pydantic" },
@@ -3811,9 +3812,6 @@ dev = [
     { name = "pytest-split" },
     { name = "pytest-timeout" },
     { name = "pytest-xdist" },
-]
-loom-render = [
-    { name = "playwright" },
 ]
 test = [
     { name = "polars" },
@@ -3855,7 +3853,7 @@ requires-dist = [
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.8" },
     { name = "numpy" },
     { name = "numpy", marker = "extra == 'viz'" },
-    { name = "playwright", marker = "extra == 'loom-render'", specifier = ">=1.40" },
+    { name = "playwright", specifier = ">=1.40" },
     { name = "polars", marker = "extra == 'test'" },
     { name = "process-bigraph", specifier = ">=1.11.0" },
     { name = "psutil", specifier = ">=5.9" },

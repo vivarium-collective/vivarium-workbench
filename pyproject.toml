@@ -152,6 +152,11 @@ dependencies = [
     # carrying its own duplicated copy. Dependency-light (stdlib + pyyaml), no AI
     # deps. Not on PyPI → bare here, git URL via [tool.uv.sources] below.
     "viva-workspace>=0.2.0",
+    # Headless-browser rendering for loom PNG export + report PDF export. A
+    # hard dependency so full browser parity is the default; the Chromium
+    # binary is a separate one-time download the render paths auto-provision
+    # on first use (lib/investigation_report._ensure_chromium_installed).
+    "playwright>=1.40",
 ]
 
 [project.optional-dependencies]
@@ -168,10 +173,12 @@ vivaapi = ["vivarium-workbench-vivaapi==0.6.12"]
 # compose_api_client.auth.signed_in_session. Without this extra, only COMPOSE_API_TOKEN signs a call in.
 compose-api-signin = ["compose-api-client[auth]>=0.7.100"]
 viz = ["matplotlib", "imageio", "numpy"]
-# `vivarium-workbench render-loom` drives the loom in a headless browser to save
-# each study's composite loom as a PNG. After installing, fetch the browser once:
-#   python -m playwright install chromium
-loom-render = ["playwright>=1.40"]
+# Back-compat alias: Playwright is now a base dependency (full browser parity is
+# the default for loom PNG + report PDF export), so this extra is empty and
+# `vivarium-workbench[loom-render]` resolves to the base install. Kept so existing
+# references (viva-template, v2ecoli, ...) keep working. The render paths auto-fetch
+# Chromium on first use; or do it manually: python -m playwright install chromium
+loom-render = []
 # Built-in AI chat (docs/ai-chat.md): provider-agnostic tool loop + approvals via
 # pydantic-ai, in-process ASGI calls via httpx, key storage via the OS keyring.
 # Optional so the tool stays installable without any LLM SDKs; every chat route

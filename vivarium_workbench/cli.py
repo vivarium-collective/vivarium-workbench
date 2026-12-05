@@ -1430,13 +1430,28 @@ def cmd_render_loom(args: argparse.Namespace) -> int:
         from playwright.sync_api import sync_playwright
     except ImportError:
         print("render-loom needs Playwright:\n"
-              "  pip install 'vivarium-workbench[loom-render]'\n"
+              "  pip install vivarium-workbench\n"
               "  python -m playwright install chromium", file=sys.stderr)
         return 1
 
+    from vivarium_workbench.lib.investigation_report import (
+        _ensure_chromium_installed,
+        _is_missing_chromium,
+    )
+
+    def _launch(pw):
+        try:
+            return pw.chromium.launch()
+        except Exception as exc:  # noqa: BLE001
+            # Chromium is a one-time download separate from the pip package;
+            # provision it on first use so the default export self-heals.
+            if _is_missing_chromium(exc) and _ensure_chromium_installed():
+                return pw.chromium.launch()
+            raise
+
     ok = 0
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = _launch(pw)
         page = browser.new_page(
             viewport={"width": int(args.width), "height": int(args.height)},
             device_scale_factor=float(args.device_scale))
