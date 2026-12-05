@@ -1379,6 +1379,18 @@ a.viv-bs-commit:hover { text-decoration: underline; }
           <button class="market-origin-chip"        data-origin="available" onclick="_setMarketOrigin('available')" title="From ecosystem repos not installed here — available to install">Available</button>
         </span>
       </div>
+      {# Type filter — only shown on the Artifacts (all) tab, to narrow the
+         unified list to one artifact kind. #}
+      <div class="market-facets-row market-type-row">
+        <span class="facet-label">Type</span>
+        <span class="market-type-filter">
+          <button class="market-type-chip active" data-type="all"           onclick="_setMarketType('all')" title="All artifact types">All</button>
+          <button class="market-type-chip"        data-type="process"       onclick="_setMarketType('process')" title="Processes &amp; Steps">Processes</button>
+          <button class="market-type-chip"        data-type="composite"     onclick="_setMarketType('composite')" title="Composites">Composites</button>
+          <button class="market-type-chip"        data-type="study"         onclick="_setMarketType('study')" title="Studies">Studies</button>
+          <button class="market-type-chip"        data-type="investigation" onclick="_setMarketType('investigation')" title="Investigations">Investigations</button>
+        </span>
+      </div>
     </div>
     <div id="market-results" class="market-results"><p class="empty-state">Loading&hellip;</p></div>
     {# Legacy catalog nodes kept (hidden) so older code paths

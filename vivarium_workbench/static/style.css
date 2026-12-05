@@ -3378,6 +3378,19 @@ body.pcard-splitting iframe{ pointer-events:none; }
 }
 .market-origin-chip:hover { color: #334155; border-color: #cbd5e1; }
 .market-origin-chip.active { background: #eef2ff; color: #4338ca; border-color: #c7d2fe; }
+/* Artifacts-tab Type filter — only shown on the Artifacts (all) facet. */
+.market-type-row { display: none; }
+#page-market.market-facet-all .market-type-row { display: flex; }
+.market-type-filter { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.market-type-chip {
+  appearance: none; border: 1px solid #e2e8f0; background: #fff; cursor: pointer;
+  font-size: 0.78em; font-weight: 600; color: #64748b; padding: 3px 10px; border-radius: 9999px;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.market-type-chip:hover { color: #334155; border-color: #cbd5e1; }
+.market-type-chip.active { background: #eef2ff; color: #4338ca; border-color: #c7d2fe; }
+:root[data-theme="dark"] .market-type-chip { background: #1f2937; border-color: #374151; color: #cbd5e1; }
+:root[data-theme="dark"] .market-type-chip.active { background: #312e81; border-color: #4338ca; color: #e0e7ff; }
 .market-group { margin: 0 0 22px; }
 .market-group-head {
   font-size: 0.78em; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
