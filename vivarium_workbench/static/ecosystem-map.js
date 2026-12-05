@@ -91,18 +91,20 @@
   }
   function statusFor(id) { return STATUS[norm(id)] || null; }
 
-  // Prefer the canonical published ledger (fresh: kind + edges + methods); fall
-  // back to the server snapshot when it is unreachable (offline / published
-  // hiccup). A response with no repos is treated as a miss so the fallback runs.
-  function fetchLedger() {
+  function _fetchPublished() {
     return fetch(PUBLISHED_LEDGER, { cache: "no-cache" })
-      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-      .then(function (d) { if (!d || !(d.repos || []).length) throw new Error("empty ledger"); return d; })
-      .catch(function () {
-        return fetch(apiUrl("/api/ecosystem-index"), { cache: "no-cache" })
-          .then(function (r) { return r.ok ? r.json() : { repos: [] }; })
-          .catch(function () { return { repos: [] }; });
-      });
+      .then(function (r) { return r.ok ? r.json() : { repos: [] }; })
+      .catch(function () { return { repos: [] }; });
+  }
+  // Prefer the server endpoint (CORS-free; it now fetches + TTL-caches the
+  // published ledger server-side, falling back to the bundled snapshot). Only if
+  // that comes back empty do we try the published ledger directly from the
+  // browser as a last resort.
+  function fetchLedger() {
+    return fetch(apiUrl("/api/ecosystem-index"), { cache: "no-cache" })
+      .then(function (r) { return r.ok ? r.json() : { repos: [] }; })
+      .then(function (d) { return (d && (d.repos || []).length) ? d : _fetchPublished(); })
+      .catch(_fetchPublished);
   }
 
   // ---- theme ----------------------------------------------------------------
@@ -361,4 +363,108 @@
   }
 
   window.EcoMap = { init: init, destroy: destroy, isBuilt: function () { return built; } };
+
+  // ===========================================================================
+  // Methods facet — simulators grouped by simulation method (formalism).
+  // Same ledger + install wiring; a grouped, scannable list rather than a graph.
+  // ===========================================================================
+  var FORMALISM_LABEL = {
+    ode: "ODE", fba: "FBA / constraint-based", "flux-balance": "FBA / constraint-based",
+    cpm: "Cellular Potts (CPM)", electrophysiology: "Electrophysiology",
+    pde: "PDE / reaction-diffusion", "reaction-diffusion": "Reaction-diffusion",
+    particle: "Particle / Brownian", agent: "Agent-based", abm: "Agent-based",
+    ssa: "Stochastic (SSA)", stochastic: "Stochastic", boolean: "Boolean / logical",
+    logical: "Boolean / logical", fem: "Finite-element", md: "Molecular dynamics",
+    network: "Network", surrogate: "Surrogate / ML", spatial: "Spatial",
+  };
+  function formalismLabel(k) {
+    return FORMALISM_LABEL[k] || (k ? (k.charAt(0).toUpperCase() + k.slice(1)) : "Other");
+  }
+  function mchip(txt) { return '<span class="methods-chip">' + esc(txt) + "</span>"; }
+
+  // Install / uninstall / open actions for one repo, mirroring _moduleActionFor.
+  function methodsActions(name, homepage) {
+    var st = statusFor(name);
+    var open = '<a class="ecomap-act ecomap-act-open" target="_blank" rel="noopener" href="'
+      + esc(homepage || ("https://github.com/vivarium-collective/" + name)) + '">Open ↗</a>';
+    if (!st) return '<span class="ecomap-badge">not in catalog</span>' + open;
+    if (st.kind === "workspace") return '<span class="ecomap-badge ecomap-badge-ok">this workspace</span>' + open;
+    if (st.installed) {
+      var transitive = (st.install_source === "venv" && (st.installed_via || []).length > 0);
+      return '<span class="ecomap-badge ecomap-badge-ok">installed</span>'
+        + (transitive ? "" : '<button class="ecomap-act ecomap-act-uninstall" data-uninstall="' + esc(st.name) + '">Uninstall</button>')
+        + open;
+    }
+    return '<button class="ecomap-act ecomap-act-install" data-install="' + esc(st.name) + '">Install</button>' + open;
+  }
+
+  function renderMethodsGroups(repos, q) {
+    var groups = {};
+    repos.forEach(function (r) {
+      if (q && (r.name + " " + (r.description || "")).toLowerCase().indexOf(q) === -1) return;
+      var fs = (r.methods && r.methods.formalism) || [];
+      if (!fs.length) fs = ["other"];
+      fs.forEach(function (f) { (groups[f] = groups[f] || []).push(r); });
+    });
+    var keys = Object.keys(groups).sort(function (a, b) { return groups[b].length - groups[a].length; });
+    if (!keys.length) return '<p class="empty-state">No matching simulation methods.</p>';
+    return keys.map(function (f) {
+      var items = groups[f].sort(function (a, b) { return a.name.localeCompare(b.name); });
+      return '<section class="methods-group"><h3 class="methods-group-head">' + esc(formalismLabel(f))
+        + ' <span class="methods-count">' + items.length + "</span></h3><div class=\"methods-rows\">"
+        + items.map(function (r) {
+          var m = r.methods || {};
+          var chips = [].concat(m.space || [], m.stoch || [], m.scale || [])
+            .filter(function (x) { return x && x !== "none"; }).map(mchip).join("");
+          return '<div class="methods-row">'
+            + '<div class="methods-row-main"><div class="methods-row-title"><b>' + esc(r.name) + "</b> " + chips + "</div>"
+            + '<div class="methods-row-desc">' + esc((r.description || "").slice(0, 170)) + "</div></div>"
+            + '<div class="methods-row-actions">' + methodsActions(r.name, r.homepage || r.source) + "</div>"
+            + "</div>";
+        }).join("") + "</div></section>";
+    }).join("");
+  }
+
+  function wireMethodsActions(root) {
+    if (!root) return;
+    root.querySelectorAll("[data-install]").forEach(function (b) {
+      b.onclick = function () { if (window._installFromMarketplace) window._installFromMarketplace(b.getAttribute("data-install")); };
+    });
+    root.querySelectorAll("[data-uninstall]").forEach(function (b) {
+      b.onclick = function () { if (window._uninstallFromCatalog) window._uninstallFromCatalog(b.getAttribute("data-uninstall")); };
+    });
+  }
+
+  function renderMethods(host) {
+    if (!host) host = document.getElementById("market-results");
+    if (!host) return;
+    host.innerHTML = '<div class="methods-view"><div class="methods-bar">'
+      + '<span class="methods-counts" id="methods-counts">Loading simulation methods…</span>'
+      + '<input class="methods-search" id="methods-q" type="search" placeholder="Search simulators…" autocomplete="off" aria-label="Search simulators">'
+      + '</div><div class="methods-groups" id="methods-groups"></div></div>';
+    Promise.all([
+      fetchLedger(),
+      fetch(apiUrl("/api/marketplace"), { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }),
+    ]).then(function (res) {
+      STATUS = indexStatus(res[1]);
+      var repos = (res[0].repos || []).filter(function (r) {
+        return ((r.methods && r.methods.formalism) || []).length || r.kind === "simulator";
+      });
+      var nf = {};
+      repos.forEach(function (r) { ((r.methods && r.methods.formalism) || []).forEach(function (f) { nf[f] = 1; }); });
+      var counts = $("methods-counts"); if (counts) counts.textContent = repos.length + " simulators · " + Object.keys(nf).length + " methods";
+      var draw = function () {
+        var q = (($("methods-q") || {}).value || "").trim().toLowerCase();
+        var g = $("methods-groups"); if (!g) return;
+        g.innerHTML = renderMethodsGroups(repos, q);
+        wireMethodsActions(g);
+      };
+      var q = $("methods-q"); if (q) q.addEventListener("input", draw);
+      draw();
+    }).catch(function () {
+      var c = $("methods-counts"); if (c) c.textContent = "Could not load simulation methods.";
+    });
+  }
+
+  window.EcoMethods = { render: renderMethods };
 })();

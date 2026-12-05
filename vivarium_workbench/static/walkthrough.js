@@ -7434,6 +7434,7 @@
     var pageMarket = document.getElementById('page-market');
     if (pageMarket) pageMarket.classList.toggle('market-facet-repo', facet === 'repo');
     if (pageMarket) pageMarket.classList.toggle('market-facet-map', facet === 'map');
+    if (pageMarket) pageMarket.classList.toggle('market-facet-methods', facet === 'methods');
     document.querySelectorAll('[data-mkzoom]').forEach(function (b) { b.classList.toggle('active', b.dataset.mkzoom === zoom); });
     document.querySelectorAll('.market-origin-chip').forEach(function (b) { b.classList.toggle('active', b.dataset.origin === cat); });
     // Map facet: the ecosystem graph (its own controls); mounts into the results
@@ -7441,6 +7442,12 @@
     if (facet === 'map') {
       if (window.EcoMap) window.EcoMap.init(host);
       else host.innerHTML = '<p class="empty-state">Ecosystem map unavailable.</p>';
+      return;
+    }
+    // Methods facet: simulators grouped by simulation method, from the ledger.
+    if (facet === 'methods') {
+      if (window.EcoMethods) window.EcoMethods.render(host);
+      else host.innerHTML = '<p class="empty-state">Methods view unavailable.</p>';
       return;
     }
     // Repositories facet: whole-ecosystem repo browse with its own List/Cards/

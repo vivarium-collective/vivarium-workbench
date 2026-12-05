@@ -3241,7 +3241,11 @@ body.pcard-splitting iframe{ pointer-events:none; }
 #page-market.market-facet-map .market-zoom,
 #page-market.market-facet-map .cols-ctl-slot,
 #page-market.market-facet-map .market-search,
-#page-market.market-facet-map .market-facets-row { display: none; }
+#page-market.market-facet-map .market-facets-row,
+#page-market.market-facet-methods .market-zoom,
+#page-market.market-facet-methods .cols-ctl-slot,
+#page-market.market-facet-methods .market-search,
+#page-market.market-facet-methods .market-facets-row { display: none; }
 .ecomap {
   --em-sim: #2563eb; --em-work: #7c3aed; --em-other: #94a3b8; --em-engine: #059669;
   --em-fg: #1f2937; --em-edge-reuse: #94a3b8; --em-edge-study: #a855f7;
@@ -3301,6 +3305,26 @@ body.pcard-splitting iframe{ pointer-events:none; }
 :root[data-theme="dark"] .ecomap-search,
 :root[data-theme="dark"] .ecomap-act { background: #1f2937; border-color: #374151; color: #e5e7eb; }
 :root[data-theme="dark"] .ecomap-desc { color: #cbd5e1; }
+
+/* ── Methods facet (simulators grouped by formalism) ──────────────────────── */
+.methods-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.methods-counts { font-size: 0.85em; color: #6b7280; margin-right: auto; }
+.methods-search { padding: 6px 10px; border: 1px solid #e5e7eb; border-radius: 6px; font: inherit; font-size: 0.9em; min-width: 220px; }
+.methods-group { margin: 0 0 18px; }
+.methods-group-head { font-size: 0.9em; font-weight: 600; color: #1f2937; margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid #e5e7eb; }
+.methods-count { display: inline-block; margin-left: 6px; font-size: 0.82em; font-weight: 500; color: #6b7280; background: #f1f5f9; border-radius: 999px; padding: 1px 8px; }
+.methods-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 8px; }
+.methods-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px 12px; background: #fff; }
+.methods-row-main { min-width: 0; }
+.methods-row-title { font-size: 0.92em; color: #1f2937; display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.methods-row-desc { font-size: 0.82em; color: #6b7280; margin-top: 3px; }
+.methods-chip { font-size: 0.68em; color: #475569; background: #f1f5f9; border-radius: 4px; padding: 1px 6px; text-transform: lowercase; }
+.methods-row-actions { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+:root[data-theme="dark"] .methods-group-head { color: #e5e7eb; border-color: #334155; }
+:root[data-theme="dark"] .methods-row { background: #1f2937; border-color: #374151; }
+:root[data-theme="dark"] .methods-row-title { color: #e5e7eb; }
+:root[data-theme="dark"] .methods-chip { background: #334155; color: #cbd5e1; }
+:root[data-theme="dark"] .methods-search { background: #1f2937; border-color: #374151; color: #e5e7eb; }
 /* Match the registry (Modules) tab bar: spaced underline tabs, same font/size. */
 .market-facets {
   display: flex; flex-wrap: wrap; align-items: center; gap: 24px;
