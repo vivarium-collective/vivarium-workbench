@@ -14,12 +14,19 @@ name: standalone
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+
+# Cancel a superseded PR run; main runs each get to finish.
+concurrency:
+  group: standalone-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   standalone:
     name: bare clone -> uv sync -> vwb smoke
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -41,6 +48,7 @@ jobs:
     # ships (scripts/check_wheels.py), so a packaging regression fails here and not at tag time. It does not install
     # the wheels: the core's bare git-only dependencies (viva-basic-processes etc.) are not on PyPI.
     name: wheels (core + vivaapi plugin)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
