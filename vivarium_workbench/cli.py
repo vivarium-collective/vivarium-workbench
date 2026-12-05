@@ -364,8 +364,10 @@ def cmd_run_study(args) -> int:
         detach=args.detach, server=args.server)
     _emit(resp, args.json)
     if code < 400 and not args.dry_run and resp.get("run_id"):
-        print(f"\nFollow:  vdash status {resp['run_id']}")
-        print(f"Rerun:   vwb rerun {resp['run_id']}")
+        # Hints go to stderr so `--json` leaves stdout as pure JSON (parsers choke
+        # on trailing prose).
+        print(f"\nFollow:  vwb status {resp['run_id']}", file=sys.stderr)
+        print(f"Rerun:   vwb rerun {resp['run_id']}", file=sys.stderr)
     return 0 if code < 400 else 1
 
 
@@ -388,8 +390,10 @@ def cmd_run_composite(args) -> int:
         dry_run=args.dry_run, detach=args.detach)
     _emit(resp, args.json)
     if code < 400 and not args.dry_run and resp.get("run_id"):
-        print(f"\nFollow:  vdash status {resp['run_id']}")
-        print(f"Rerun:   vwb rerun {resp['run_id']}")
+        # Hints go to stderr so `--json` leaves stdout as pure JSON (parsers choke
+        # on trailing prose).
+        print(f"\nFollow:  vwb status {resp['run_id']}", file=sys.stderr)
+        print(f"Rerun:   vwb rerun {resp['run_id']}", file=sys.stderr)
     return 0 if code < 400 else 1
 
 
