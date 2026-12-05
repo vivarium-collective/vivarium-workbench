@@ -1,6 +1,6 @@
 # Workbench icon system
 
-Standalone SVGs and a React/TypeScript component. All icons use a 24 x 24 viewBox, 1.65 stroke, rounded caps and joins, and currentColor.
+Standalone SVGs and a React/TypeScript component. All icons use a 24 x 24 viewBox, 1.5 stroke, rounded caps and joins, and currentColor.
 
 ```tsx
 import { WorkbenchIcon } from './WorkbenchIcon';
