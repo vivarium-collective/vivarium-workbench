@@ -6573,6 +6573,8 @@
   // 'all' scope was retired, so only the two valid values are honored from
   // storage (anything else — incl. a stored 'all' — falls back to the default).
   window._marketOrigin = 'all';   // All | workspace | imported | available
+  window._marketType = 'all';     // Artifacts-tab type filter: all | process | composite | study | investigation
+  try { var _mt = localStorage.getItem('viv.market-type'); if (['all', 'process', 'composite', 'study', 'investigation'].indexOf(_mt) !== -1) window._marketType = _mt; } catch (e) {}
   // Only List and Cards remain; the old "Detail" view was removed, so a stored
   // 'detail' (or anything invalid) falls back to the List default.
   try { var _mz = localStorage.getItem('viv.market-zoom'); if (_mz === 'list' || _mz === 'cards') window._marketZoom = _mz; } catch (e) {}
@@ -6838,6 +6840,16 @@
     _renderMarket();
   }
   window._setMarketZoom = _setMarketZoom;
+
+  function _setMarketType(t) {
+    window._marketType = t || 'all';
+    try { localStorage.setItem('viv.market-type', window._marketType); } catch (e) {}
+    document.querySelectorAll('.market-type-chip').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.type === window._marketType);
+    });
+    _renderMarket();
+  }
+  window._setMarketType = _setMarketType;
 
   function _setMarketOrigin(o) {
     window._marketOrigin = o || 'all';
@@ -7435,8 +7447,12 @@
     if (pageMarket) pageMarket.classList.toggle('market-facet-repo', facet === 'repo');
     if (pageMarket) pageMarket.classList.toggle('market-facet-map', facet === 'map');
     if (pageMarket) pageMarket.classList.toggle('market-facet-methods', facet === 'methods');
+    if (pageMarket) pageMarket.classList.toggle('market-facet-all', facet === 'all');
+    // Type filter applies only on the Artifacts (all) tab.
+    var typeFilter = (facet === 'all') ? (window._marketType || 'all') : 'all';
     document.querySelectorAll('[data-mkzoom]').forEach(function (b) { b.classList.toggle('active', b.dataset.mkzoom === zoom); });
     document.querySelectorAll('.market-origin-chip').forEach(function (b) { b.classList.toggle('active', b.dataset.origin === cat); });
+    document.querySelectorAll('.market-type-chip').forEach(function (b) { b.classList.toggle('active', b.dataset.type === typeFilter); });
     // Map facet: the ecosystem graph (its own controls); mounts into the results
     // host and lazy-loads cytoscape + the ledger on first open.
     if (facet === 'map') {
@@ -7464,6 +7480,7 @@
     }
     var match = function (it) {
       if (facet !== 'all' && it.type !== facet) return false;
+      if (typeFilter !== 'all' && it.type !== typeFilter) return false;
       if (cat !== 'all' && _marketCatOf(it) !== cat) return false;
       if (!q) return true;
       return (it.name + ' ' + (it.title || '') + ' ' + it.desc + ' ' + it.repo).toLowerCase().indexOf(q) !== -1;
@@ -7478,12 +7495,12 @@
     }
     var html = '';
     if (zoom === 'list') {
-      // One sortable table; a Type column appears only in the All facet.
-      html = _marketTable(filtered, facet === 'all');
+      // One sortable table; a Type column appears only when showing all types.
+      html = _marketTable(filtered, facet === 'all' && typeFilter === 'all');
     } else {
       var render = zoom === 'detail' ? _marketDetail : _marketCard;
       var wrap = function (arr) { return '<div class="market-grid market-grid-' + zoom + '">' + arr.map(render).join('') + '</div>'; };
-      if (facet === 'all') {
+      if (facet === 'all' && typeFilter === 'all') {
         _MARKET_TYPES.forEach(function (t) {
           var group = filtered.filter(function (it) { return it.type === t.key; });
           if (!group.length) return;
