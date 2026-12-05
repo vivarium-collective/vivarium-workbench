@@ -2,46 +2,55 @@ name: pytest
 
 # The full test suite as a PR gate.
 #
-# Cost model (why this file is shaped the way it is): GitHub bills each JOB by
-# wall-clock minutes rounded up. Sharding the suite into a 4-way matrix buys
-# WALL time but multiplies BILLED minutes, because every shard pays its own
-# `uv sync`. The suite runs under pytest-xdist in ~3 min on a single 4-core
-# runner (measured 2m52s, -n4, 3236 tests), so one xdist job is cheap in both
-# dimensions. Sharding is therefore gone.
+# Cost model (GitHub bills each JOB by wall-clock minutes, rounded up):
+#   * `suite` is the full suite (~50 min of tests). It MUST be sharded — a single
+#     xdist job exceeds the 20-min cap. 4 duration-balanced shards (~12-17 min
+#     each) are the irreducible cost of gating the whole suite on a PR.
+#   * `core-only` used to run the ENTIRE suite a SECOND time on every PR and push
+#     (same ~4x14 min), just with the plugin removed. That redundant second run
+#     was ~half of this workflow's spend. It is now a cheap packaging SMOKE on
+#     PRs/pushes (plugin-absent assertion + app/CLI start, ~2 min), and the full
+#     plugin-removed test run moved to a WEEKLY schedule.
+#   * `quarantine watch` is informational/non-blocking; it runs on push-to-main
+#     and the weekly schedule, not on PRs.
 #
 # What runs where:
-#   • PRs (non-draft): `suite` (full, xdist) + `core-only` (packaging SMOKE only).
-#   • push to main: `suite` + `core-only` (full, incl. its own pytest) + the
-#     non-blocking `quarantine watch`.
-#   • draft PRs: nothing — the gate runs when the PR is marked ready-for-review.
+#   * PR (non-draft):   suite (4 shards) + core-only SMOKE
+#   * push to main:     suite (4 shards) + core-only SMOKE + quarantine watch
+#   * weekly schedule:  core-only FULL (4 shards) + quarantine watch
+#   * draft PR:         nothing (runs when marked ready-for-review)
 #
-# `suite` and `core-only` are the two required checks on main (branch protection);
-# the jobs are named exactly that so protection stays satisfied without wrapper
-# jobs. A job skipped by `if` reports a `skipped` conclusion, which GitHub counts
-# as a pass for a required check — so draft-skipping is safe.
+# `suite` and `core-only` are the required checks on main; the `*-result` wrapper
+# jobs carry those exact names so branch protection is satisfied regardless of the
+# shard count (and treat a skipped matrix — draft PR / schedule — as a pass).
 
 on:
   pull_request:
-    # ready_for_review is required: without it, marking a draft ready fires no
-    # run, and the draft-skipped required checks would never report → PR blocked.
+    # ready_for_review is required: marking a draft ready must re-fire the gate,
+    # otherwise the draft-skipped required checks never report and the PR is stuck.
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+  schedule:
+    # Mondays 07:00 UTC: the full plugin-removed suite + quarantine watch.
+    - cron: "0 7 * * 1"
 
-# A newer push to the same PR branch supersedes the running suite. On `main`
-# every push gets its own complete run (a cancelled main run would leave that
-# commit without a `suite` / `core-only` result).
 concurrency:
   group: pytest-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   suite:
-    # The blocking gate: the whole suite minus tests/known_failures.txt, under
-    # xdist (-n auto) in a single job. Required check on main.
-    name: suite
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    # The blocking gate: the whole suite minus tests/known_failures.txt, sharded
+    # 4 ways (duration-balanced via .test_durations). Not on the weekly schedule —
+    # it already runs on every PR and push.
+    name: suite ${{ matrix.group }}/4
+    if: github.event_name != 'schedule' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3, 4]
     timeout-minutes: 20
     env:
       UV_PYTHON: "3.12.12"
@@ -54,22 +63,41 @@ jobs:
         # `test` (polars/pyarrow/zarr) is REQUIRED: without it 11 tests fail
         # rather than skip, because the parquet/zarr readers are missing.
         run: uv sync --frozen --extra dev --extra test --extra chat
-      - name: pytest (quarantine deselected, xdist)
+      - name: pytest (shard ${{ matrix.group }}/4, quarantine deselected)
+        env:
+          PYTEST_SPLITS: "4"
+          PYTEST_GROUP: ${{ matrix.group }}
         run: uv run --frozen bash scripts/pytest_gate.sh
 
+  suite-result:
+    # Stable required-check name for branch protection. A skipped matrix (draft PR
+    # or schedule) counts as a pass; only real failures/cancellations fail it.
+    name: suite
+    needs: suite
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check shard results
+        run: |
+          r="${{ needs.suite.result }}"
+          if [[ "$r" == "failure" || "$r" == "cancelled" ]]; then
+            echo "::error::one or more test shards failed ($r)"; exit 1
+          fi
+          echo "suite: $r"
+
   core-only:
-    # The suite WITHOUT the SMS plugin, as the core ships (a plain
+    # The suite WITHOUT the SMS plugin, as the core ships (plain
     # `pip install vivarium-workbench`; the plugin is its own distribution,
-    # packages/vivarium-workbench-vivaapi). Required check on main.
-    #
-    # On PRs this runs the packaging SMOKE only (plugin-absent assertion + the
-    # app and CLI starting without the plugin) — cheap, and it catches the
-    # packaging regressions that matter most on a PR. The full core-only test
-    # run (every test, plugin removed) runs on push to main, where a regression
-    # would otherwise ship. scripts/pytest_core_only.sh is the local equivalent.
-    name: core-only
+    # packages/vivarium-workbench-vivaapi). On PRs and pushes this is the packaging
+    # SMOKE only (cheap). The full plugin-removed test run happens on the weekly
+    # schedule, where its matrix fans out to 4 shards.
+    name: core-only ${{ matrix.group }}/4
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(github.event_name == 'schedule' && '[1, 2, 3, 4]' || '[1]') }}
     timeout-minutes: 20
     env:
       UV_PYTHON: "3.12.12"
@@ -110,20 +138,35 @@ jobs:
           if grep -q 'run-remote' <<<"$help"; then
             echo "::error::vivarium-workbench --help lists the plugin's 'run-remote' with the plugin removed"; exit 1
           fi
-      - name: pytest (core only, xdist)
-        # Full core-only test run only off PRs (push to main): on a PR the smoke
-        # steps above are the gate; the full run guards main.
-        if: github.event_name != 'pull_request'
+      - name: pytest (core only, shard ${{ matrix.group }}/4, quarantine deselected)
+        # Full plugin-removed test run only on the weekly schedule; on PRs/pushes
+        # the smoke steps above are the core-only gate.
+        if: github.event_name == 'schedule'
+        env:
+          PYTEST_SPLITS: "4"
+          PYTEST_GROUP: ${{ matrix.group }}
         # --no-sync: a plain `uv run` would sync the default `plugins` group back in.
         run: uv run --frozen --no-sync bash scripts/pytest_gate.sh
 
+  core-only-result:
+    name: core-only
+    needs: core-only
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check core-only results
+        run: |
+          r="${{ needs.core-only.result }}"
+          if [[ "$r" == "failure" || "$r" == "cancelled" ]]; then
+            echo "::error::one or more core-only shards failed ($r)"; exit 1
+          fi
+          echo "core-only: $r"
+
   quarantined:
     name: quarantine watch
-    # Informational and non-blocking (continue-on-error): reports on the
-    # known-failing set and surfaces a quarantined test that starts PASSING or a
-    # stale id. Runs on push to main only — off PRs, where it was ~15 billed min
-    # on every run for a report nobody gates on.
-    if: github.event_name == 'push'
+    # Informational and non-blocking. On push-to-main and the weekly schedule,
+    # off PRs (it was billed on every PR for a report nobody gates on).
+    if: github.event_name == 'push' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     continue-on-error: true
