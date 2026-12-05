@@ -760,8 +760,8 @@ body.focus-mode.focus-composite-explore .page.active{
 
 /* Left rail ----------------------------------------------------------------- */
 .viv-rail{
-  width:var(--rail-w, 240px); flex:0 0 var(--rail-w, 240px);
-  max-width: 320px;   /* hard cap matching _RAIL_MAX (walkthrough.js) so no path can widen the rail past the JS clamp, incl. a stale width across collapse/reopen */
+  width:var(--rail-w, 190px); flex:0 0 var(--rail-w, 190px);
+  max-width: 190px;   /* = _RAIL_NORMAL/_RAIL_MAX (walkthrough.js): the default width is also the max, so no path (incl. a stale saved width) can widen the rail past the default — dragging only narrows it toward collapse */
   display:flex; flex-direction:column;
   background:#fafafa; border-right:1px solid #e5e7eb;
   padding:16px 0 8px;
@@ -773,7 +773,8 @@ body.focus-mode.focus-composite-explore .page.active{
    rail tracks the pointer 1:1 instead of lagging behind. */
 .viv-rail.viv-rail-resizing{ transition:none; }
 /* Right-edge drag handle: drag the rail narrower to reclaim space; pulled all the
-   way in it snaps to the collapsed icon bar. Snaps to normal near the default. */
+   way in it collapses to the icon bar. The default is the max width, so the drag
+   only narrows toward collapse — it cannot widen, and there are no snap points. */
 .viv-rail-resize-handle{
   position:absolute; top:0; right:0; bottom:0; width:6px;
   cursor:col-resize; z-index:6; background:transparent;

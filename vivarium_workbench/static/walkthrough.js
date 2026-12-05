@@ -8452,14 +8452,13 @@
   window._vivInitRailFlyoutPositioning = _vivInitRailFlyoutPositioning;
 
   // ---- Rail resize (drag the right edge to NARROW the rail; drag it in past the
-  //      floor to snap into the collapsed icon bar) --------------------------
-  // The handle drags the rail narrower to reclaim space and, pulled all the way in,
-  // collapses it. It can widen a little past normal for long names, but is capped
-  // well short of eating the viewport (the old 560px cap felt "too wide").
-  var _RAIL_NORMAL = 240;      // the "normal" snap width (matches CSS default)
-  var _RAIL_MIN = 160;         // expanded floor (~2/3 of normal) — narrower than this collapses
-  var _RAIL_MAX = 320;         // modest widen cap — keep the rail from getting too wide
-  var _RAIL_SNAP = 28;         // within this of normal → snap to exactly normal
+  //      floor to collapse into the icon bar) ---------------------------------
+  // The default width is ALSO the maximum: the handle only drags the rail narrower
+  // (to reclaim space or, pulled all the way in, to collapse) — it never widens past
+  // the default, and there are no snap points, so the drag is smooth.
+  var _RAIL_NORMAL = 190;      // the default width (matches CSS default) — and the max
+  var _RAIL_MIN = 160;         // expanded floor — narrower than this collapses
+  var _RAIL_MAX = 190;         // max == default: dragging can only narrow, never widen
 
   function _vivRailSavedWidth() {
     var raw = null;
@@ -8515,8 +8514,7 @@
       if (collapsed) {
         _pending = { collapsed: true };
       } else {
-        var w = Math.min(_RAIL_MAX, Math.max(_RAIL_MIN, raw));
-        if (Math.abs(w - _RAIL_NORMAL) <= _RAIL_SNAP) w = _RAIL_NORMAL;  // snap to normal
+        var w = Math.min(_RAIL_MAX, Math.max(_RAIL_MIN, raw));  // clamp to [min, default]; no snap
         lastW = w;
         _pending = { collapsed: false, w: w };
       }
