@@ -1359,16 +1359,13 @@ a.viv-bs-commit:hover { text-decoration: underline; }
                placeholder="Search…" oninput="_renderMarket()">
         {# Column-count control (Auto slider) sits to the LEFT of the zoom icons. #}
         <span class="cols-ctl-slot" data-cols-surface="market" title="Cards columns"></span>
-        {# Three zoom levels, dense → detailed: List → Cards → Detail. #}
+        {# Two zoom levels, dense → detailed: List (default) → Cards. #}
         <span class="registry-zoom market-zoom" role="group" aria-label="View density" title="View density">
-          <button class="reg-zoom-btn" data-mkzoom="list" onclick="_setMarketZoom('list')" title="List — dense &amp; sortable" aria-label="List view">
+          <button class="reg-zoom-btn active" data-mkzoom="list" onclick="_setMarketZoom('list')" title="List — dense &amp; sortable" aria-label="List view">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
           </button>
-          <button class="reg-zoom-btn active" data-mkzoom="cards" onclick="_setMarketZoom('cards')" title="Cards — grid with usage" aria-label="Cards view">
+          <button class="reg-zoom-btn" data-mkzoom="cards" onclick="_setMarketZoom('cards')" title="Cards — grid with usage" aria-label="Cards view">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.4"/></svg>
-          </button>
-          <button class="reg-zoom-btn" data-mkzoom="detail" onclick="_setMarketZoom('detail')" title="Detail — full-row description, ports, usage" aria-label="Detail view">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="17" y2="13"/><line x1="7" y1="16.5" x2="13" y2="16.5"/></svg>
           </button>
         </span>
       </div>
