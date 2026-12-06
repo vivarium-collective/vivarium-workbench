@@ -161,9 +161,28 @@
       key: spec.id, label: spec.title, launcher: launcher, resizeHandle: grip,
       docks: ['left', 'right', 'bottom', 'top'],
       defaultDock: spec.side || 'left',
+      // Pop out into its own window, exactly like core panels (Chat / Code /
+      // Studies …). dock.popout opens the index route with ?popout=<spec.id>; the
+      // branch below reopens this panel full-window in that popped window. Passing
+      // this makes the dock engine render the ↗ control, so a plugin panel is at
+      // parity with core panels instead of being the odd one that can't pop out.
+      popout: function () { if (typeof dock.popout === 'function') dock.popout(spec.id); },
       onOpen: function () { renderInto(ctx, spec.entry); },
     });
     renderInto(ctx, spec.entry);
+
+    // If THIS window IS the popped-out window for this panel (?popout=<spec.id>),
+    // open it full-window. The engine's initPopout() already added body.viv-popout
+    // + .viv-popout-<spec.id> for any kind, but its opener loop only knows the core
+    // kinds, so a plugin opens itself here. The CSS keys the full-window layout off
+    // .viv-plugin-panel.vp-popped.
+    try {
+      var popKind = new URLSearchParams(window.location.search || '').get('popout');
+      if (popKind && popKind === spec.id) {
+        panel.classList.add('vp-popped');
+        if (ctl && ctl.open) ctl.open();
+      }
+    } catch (e) { /* not a popout context */ }
     return ctl;
   }
 
