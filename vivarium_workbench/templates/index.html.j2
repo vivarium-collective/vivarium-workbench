@@ -865,7 +865,7 @@ a.viv-bs-commit:hover { text-decoration: underline; }
            repo/branch/commit, push & build actions. Replaces the old rail
            dropdown and the standalone Branch rail item. -->
       <div class="viv-wsp-trigger" id="viv-workspace-picker-trigger" role="button" tabindex="0"
-           title="Switch workspace — pick from your workspaces">
+           title="{{ workspace_name }} — click to switch workspace">
         <span class="viv-ws-avatar{% if not workspace_avatar %} viv-ws-avatar-mono{% endif %}"
               data-ws-name="{{ workspace_name }}" aria-hidden="true">
           {% if workspace_avatar %}<img class="viv-ws-avatar-img" src="{{ workspace_avatar }}" alt="" loading="lazy"
@@ -1087,7 +1087,7 @@ a.viv-bs-commit:hover { text-decoration: underline; }
             <path d="M3.5 9a9 9 0 0 1 15.5-4L21 8m0-5v5h-5M20.5 15a9 9 0 0 1-15.5 4L3 16m0 5v-5h5"/><rect x="9" y="9" width="6" height="6" rx="0.7"/>
           </svg>
         </span>
-        <span class="viv-rail-link-label">Cycle</span>
+        <span class="viv-rail-link-label">Discovery</span>
       </a>
       <a href="#" id="viv-registry-toggle" class="viv-rail-link" role="button" aria-pressed="false" title="Registry browser — composites, processes, analyses &amp; visualizations">
         <span class="viv-rail-link-icon">
@@ -1120,12 +1120,11 @@ a.viv-bs-commit:hover { text-decoration: underline; }
          (Task 2). Starts data-empty; the loader clears that when it adds rows. -->
     <div class="viv-rail-group viv-plugin-dock-group" data-rail-group="extensions" id="viv-rail-extensions" data-empty>
       <div class="viv-rail-group-head">
-        <span class="viv-rail-group-head-label">EXTENSIONS (PLUGINS)</span>
+        <span class="viv-rail-group-head-label">EXTENSIONS</span>
         <a href="#market" class="viv-rail-ext-add menu-link" data-page="market" role="button" title="Add plugins — open the Catalog" aria-label="Add plugins">+</a>
       </div>
-      <!-- Zero-state: shown only while the group is data-empty (no enabled plugins);
-           plugin-loader.js clears data-empty as it adds rows. -->
-      <div class="viv-plugin-empty-hint">No plugins enabled. <a href="#market" class="menu-link" data-page="market">Browse the Catalog →</a></div>
+      <!-- Zero-state: shown only while the group is data-empty (no enabled plugins). -->
+      <div class="viv-plugin-empty-hint">No plugins yet.</div>
       <!-- plugin rows (one per plugin) are injected here by plugin-loader.js -->
       <!-- Overflow disclosure: rail-customize.js moves rows past the 6th under this
            "⋯ More (n)" toggle so a plugin-heavy rail stays compact. Hidden until needed. -->
@@ -1134,8 +1133,9 @@ a.viv-bs-commit:hover { text-decoration: underline; }
       </button>
     </div>
 
-    <!-- Footer (pinned): Settings · Plugins · About. Settings is an app control
-         (its gear + popover), not a study tool, so it lives here, not in STUDY TOOLS. -->
+    <!-- Footer (pinned): Settings · About. Settings is an app control (its gear +
+         popover), not a study tool, so it lives here, not in STUDY TOOLS. (The
+         old footer "Plugins" link was dropped — the EXTENSIONS [+] opens the Catalog.) -->
     <div class="viv-rail-footer viv-rail-bottom-footer">
       <div class="viv-rail-settings-wrap">
         <a href="#" id="viv-settings-toggle" class="viv-rail-link" role="button"
@@ -1218,14 +1218,6 @@ a.viv-bs-commit:hover { text-decoration: underline; }
           </script>
         </div>
       </div><!-- /.viv-rail-settings-wrap -->
-      <a href="#market" id="viv-rail-plugins" class="viv-rail-link menu-link" data-page="market" title="Plugins — open the Catalog">
-        <span class="viv-rail-link-icon">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="viv-rail-link-svg">
-            <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="M12 12l8-4.5M12 12v9M12 12 4 7.5"/>
-          </svg>
-        </span>
-        <span class="viv-rail-link-label">Plugins</span>
-      </a>
       <a href="#about" id="viv-rail-about" class="viv-rail-link menu-link" data-page="about" title="About Vivarium Workbench">
         <span class="viv-rail-link-icon">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="viv-rail-link-svg">

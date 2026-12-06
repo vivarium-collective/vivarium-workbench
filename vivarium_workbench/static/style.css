@@ -5879,8 +5879,8 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
    flyout, exactly like the primary nav. */
 .viv-rail-dock-group{
   flex:0 0 auto;
-  display:flex; flex-direction:column; gap:2px;
-  margin:8px 7px 2px; padding:4px 0;
+  display:flex; flex-direction:column; gap:1px;
+  margin:4px 7px 2px; padding:3px 0;
   border:1px solid #e5e7eb; border-radius:11px;
   background:#eef0f3;
 }
@@ -5907,8 +5907,8 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
    not one flat list. Hidden when the rail is collapsed to icons. */
 .viv-rail-group{ display:flex; flex-direction:column; }
 .viv-rail-group-head{
-  font-size:0.66em; font-weight:700; letter-spacing:0.06em; text-transform:uppercase;
-  color:#8a93a3; padding:10px 16px 3px; user-select:none;
+  font-size:0.64em; font-weight:700; letter-spacing:0.06em; text-transform:uppercase;
+  color:#8a93a3; padding:6px 14px 2px; user-select:none;
 }
 .viv-rail.viv-rail-collapsed .viv-rail-group-head{ display:none; }
 :root[data-theme="dark"] .viv-rail-group-head{ color:#6b7687; }
@@ -5956,6 +5956,9 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
   font-size:0.76em; color:#8a93a3; text-align:left; background:none;
   border:1px dashed #d7dbe2; border-radius:6px; cursor:pointer;
 }
+/* A class rule beats the UA [hidden] rule, so re-assert display:none when hidden
+   (the JS toggles .hidden to show/hide the overflow disclosure). */
+.viv-rail-ext-more[hidden]{ display:none; }
 .viv-rail-ext-more:hover{ background:#e2e6ec; color:#4a5261; }
 :root[data-theme="dark"] .viv-rail-ext-more{ border-color:#2b3647; color:#6b7687; }
 .viv-rail.viv-rail-collapsed .viv-rail-ext-more{ display:none; }

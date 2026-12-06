@@ -38,7 +38,13 @@ function buildRailStub() {
   ws.appendChild(elem({ dataset: { page: 'resources' }, className: 'viv-rail-link menu-link' }));
   const st = elem({ dataset: { railGroup: 'study-tools' } });
   st.appendChild(elem({ id: 'viv-cycle-toggle', className: 'viv-rail-link' }));
-  rail.appendChild(ws); rail.appendChild(st);
+  // EXTENSIONS group: the [+] add affordance (a .menu-link with data-page=market) must
+  // NOT count as a customizable entry (it was showing up — twice — in the popover), but
+  // a real plugin row must.
+  const ext = elem({ dataset: { railGroup: 'extensions' } });
+  ext.appendChild(elem({ dataset: { page: 'market' }, className: 'viv-rail-ext-add menu-link' }));
+  ext.appendChild(elem({ dataset: { plugin: 'demo' }, className: 'viv-plugin-row' }));
+  rail.appendChild(ws); rail.appendChild(st); rail.appendChild(ext);
   return rail;
 }
 function isVisible(rail, id) {
@@ -59,9 +65,11 @@ assert.deepStrictEqual(C.loadCustomize('wsA').hidden, ['viv-cycle-toggle'], 'A k
 
 // core WORKSPACE page un-hideable; study tool hideable
 const rail = buildRailStub();
-C.applyCustomize(rail, { order: {}, hidden: ['resources', 'viv-cycle-toggle'] });
+C.applyCustomize(rail, { order: {}, hidden: ['resources', 'viv-cycle-toggle', 'market', 'demo'] });
 assert.ok(isVisible(rail, 'resources'), 'core WORKSPACE page cannot be hidden');
 assert.ok(!isVisible(rail, 'viv-cycle-toggle'), 'study tool hidden');
+assert.ok(isVisible(rail, 'market'), 'the [+] add affordance is not a customizable entry');
+assert.ok(!isVisible(rail, 'demo'), 'a real plugin row is hideable');
 
 // re-applying a cleared state un-hides
 C.applyCustomize(rail, { order: {}, hidden: [] });

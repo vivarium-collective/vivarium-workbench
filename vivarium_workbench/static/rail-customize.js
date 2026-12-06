@@ -12,8 +12,13 @@
   'use strict';
 
   var HIDDEN_CLASS = 'viv-rail-hidden';
-  // Rail entries we can show/hide/reorder: nav links and plugin rows.
-  var ENTRY_SEL = '.viv-rail-link, .menu-link, .viv-plugin-row';
+  // Rail entries we can show/hide/reorder: the dock-toggle / page links (.viv-rail-link)
+  // and plugin rows (.viv-plugin-row). NOT bare .menu-link affordances like the
+  // EXTENSIONS [+] (a .viv-rail-ext-add menu-link) — those aren't customizable items,
+  // and including them put a stray "market" entry in the popover (twice, with the old
+  // catalog hint link). WORKSPACE page links are .viv-rail-link too, but the workspace
+  // group is skipped everywhere, so they're never hidden.
+  var ENTRY_SEL = '.viv-rail-link, .viv-plugin-row';
   var KEY = function (ws) { return 'viv.rail.customize.' + (ws || 'default'); };
 
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
