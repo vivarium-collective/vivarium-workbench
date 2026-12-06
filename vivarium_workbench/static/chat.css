@@ -60,14 +60,18 @@ body.snapshot #viv-ai-panel{ display:none !important; }
    keyboard-focus. Orientation follows the dock side (live via [data-dock]). */
 .vp-resize::after{
   content:""; position:absolute; left:50%; top:50%; width:4px; height:36px; margin:-18px 0 0 -2px;
-  border-radius:2px; background:var(--c-accent); opacity:0; transition:opacity .15s ease;
+  /* Grip color is panel-chrome, not panel content — use a dedicated token so a panel
+     that re-themes --c-accent (e.g. plugin panels) can't recolor its own grip. */
+  border-radius:2px; background:var(--vp-grip, #4f46e5); opacity:0; transition:opacity .15s ease;
 }
 [data-dock="top"] .vp-resize::after, [data-dock="bottom"] .vp-resize::after{ width:36px; height:4px; margin:-2px 0 0 -18px; }
 .vp-dockable:hover .vp-resize::after{ opacity:.4; }
-.vp-resize:hover, .vp-resize.dragging{ background:color-mix(in srgb, var(--c-accent) 35%, transparent); }
+.vp-resize:hover, .vp-resize.dragging{ background:color-mix(in srgb, var(--vp-grip, #4f46e5) 35%, transparent); }
 .vp-resize:hover::after, .vp-resize.dragging::after, .vp-resize:focus-visible::after{ opacity:.9; }
-.vp-resize:focus-visible{ outline:none; background:color-mix(in srgb, var(--c-accent) 35%, transparent); }
+.vp-resize:focus-visible{ outline:none; background:color-mix(in srgb, var(--vp-grip, #4f46e5) 35%, transparent); }
 .vp-collapsed .vp-resize::after{ opacity:0; }
+/* A collapsed panel is a thin strip; the whole strip is click-to-expand (panel-dock.js). */
+.vp-dockable.vp-collapsed{ cursor:pointer; }
 
 /* Header: "AI" + close */
 .vp-head{ display:flex; align-items:center; justify-content:space-between; padding:10px 14px;

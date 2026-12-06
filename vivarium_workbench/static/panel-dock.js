@@ -685,6 +685,15 @@
       if (el) initDrag(el);
     });
     initResize();
+    // A collapsed panel is a 16px strip that is easy to wedge — especially when it
+    // shares a side with another panel, where drag-to-expand (solo-only) does not
+    // apply and the strip's grip is nearly impossible to grab. Make the whole strip
+    // click-to-expand so ANY panel (core or plugin) is always recoverable, no grip
+    // hunting required. Guarded on `collapsed`, so an expanded panel's content clicks
+    // pass through untouched; the titlebar × / pop-out stopPropagation, so they win.
+    panel.addEventListener('click', function (ev) {
+      if (collapsed && !justDragged) { ev.stopPropagation(); setCollapsed(false, true); }
+    });
     if (window.ResizeObserver) { var ro = new ResizeObserver(syncVars); ro.observe(panel); }
     window.addEventListener('resize', function () { if (isOpen()) ensureStack(dock); syncVars(); });
 
