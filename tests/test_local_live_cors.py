@@ -69,3 +69,35 @@ def test_preflight_options_answered(inproc_client, ws, monkeypatch):
     assert r.status_code == 204
     assert r.headers.get("access-control-allow-origin") == HUB
     assert "GET" in r.headers.get("access-control-allow-methods", "")
+
+
+def test_preflight_grants_private_network_access(inproc_client, ws, monkeypatch):
+    """Chromium's Private Network Access: a public HTTPS page (the hosted hub)
+    fetching a loopback address sends ``Access-Control-Request-Private-Network``
+    on the preflight; without the matching grant the browser blocks the GET."""
+    monkeypatch.setenv("VIVARIUM_WORKBENCH_HUB_ORIGINS", HUB)
+    r = inproc_client(ws)._tc.options(
+        "/api/workspace",
+        headers={
+            "Origin": HUB,
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Private-Network": "true",
+        },
+    )
+    assert r.status_code == 204
+    assert r.headers.get("access-control-allow-private-network") == "true"
+
+
+def test_preflight_omits_private_network_grant_when_not_requested(
+    inproc_client, ws, monkeypatch
+):
+    """The grant rides only when the browser asks for it (never volunteered)."""
+    monkeypatch.setenv("VIVARIUM_WORKBENCH_HUB_ORIGINS", HUB)
+    r = inproc_client(ws)._tc.options(
+        "/api/workspace",
+        headers={"Origin": HUB, "Access-Control-Request-Method": "GET"},
+    )
+    assert r.status_code == 204
+    assert "access-control-allow-private-network" not in {
+        k.lower() for k in r.headers
+    }
