@@ -47,29 +47,34 @@ body.snapshot #viv-ai-panel{ display:none !important; }
 #viv-ai-toggle.viv-ai-on{ background:var(--hover, #eef2ff); color:#4338ca; }
 :root[data-theme="dark"] #viv-ai-toggle.viv-ai-on{ background:var(--active, #20304f); color:var(--link, #8ab4ff); }
 
-/* Resize handle — ONE grip for every dockable panel (core + plugin). The dock
-   engine (panel-dock.js) wires drag / double-click-to-widen / arrow-key resize to
-   it; positioning follows the panel wrapper's [data-dock] and stays live on re-dock.
-   Panels that want it just add class="vp-resize" (+ tabindex for keyboard). */
+/* Drag grips — ONE look + behavior for EVERY dock bar: the edge grips that resize a
+   whole side (.vp-resize) AND the split sizers between panels/lanes (.vp-stack-sizer /
+   .vp-lane-sizer). The dock engine (panel-dock.js) adds the shared .vp-grip class to
+   all of them and wires drag + double-click + arrow-key resize. */
+
+/* .vp-resize — edge grip: absolutely placed on the side facing the main content,
+   positioned live by the panel wrapper's [data-dock]. */
 .vp-resize{ position:absolute; left:-3px; top:0; bottom:0; width:6px; cursor:col-resize; z-index:6; }
-/* Grip sits on the edge facing the main content area, per the wrapper's dock side. */
 [data-dock="left"] .vp-resize{ left:auto; right:-3px; }
 [data-dock="bottom"] .vp-resize{ left:0; right:0; top:-3px; bottom:auto; width:auto; height:6px; cursor:row-resize; }
 [data-dock="top"] .vp-resize{ left:0; right:0; top:auto; bottom:-3px; width:auto; height:6px; cursor:row-resize; }
-/* Affordance: a centered accent bar — faint on panel-hover, bright on hover / drag /
-   keyboard-focus. Orientation follows the dock side (live via [data-dock]). */
-.vp-resize::after{
+
+/* .vp-grip — shared affordance on every bar: a centered accent bar, faint on
+   panel-hover and bright on hover / drag / keyboard-focus. Color is a dedicated
+   --vp-grip token so a panel that re-themes --c-accent (plugin panels) can't recolor
+   its own grip. Orientation: vertical bar by default; horizontal for top/bottom edge
+   grips (live via [data-dock]) and for row-resize sizers (marked .vp-grip-h). */
+.vp-grip::after{
   content:""; position:absolute; left:50%; top:50%; width:4px; height:36px; margin:-18px 0 0 -2px;
-  /* Grip color is panel-chrome, not panel content — use a dedicated token so a panel
-     that re-themes --c-accent (e.g. plugin panels) can't recolor its own grip. */
-  border-radius:2px; background:var(--vp-grip, #4f46e5); opacity:0; transition:opacity .15s ease;
+  border-radius:2px; background:var(--vp-grip, #4f46e5); opacity:0; transition:opacity .15s ease; pointer-events:none;
 }
-[data-dock="top"] .vp-resize::after, [data-dock="bottom"] .vp-resize::after{ width:36px; height:4px; margin:-2px 0 0 -18px; }
-.vp-dockable:hover .vp-resize::after{ opacity:.4; }
-.vp-resize:hover, .vp-resize.dragging{ background:color-mix(in srgb, var(--vp-grip, #4f46e5) 35%, transparent); }
-.vp-resize:hover::after, .vp-resize.dragging::after, .vp-resize:focus-visible::after{ opacity:.9; }
-.vp-resize:focus-visible{ outline:none; background:color-mix(in srgb, var(--vp-grip, #4f46e5) 35%, transparent); }
-.vp-collapsed .vp-resize::after{ opacity:0; }
+[data-dock="top"] .vp-grip::after, [data-dock="bottom"] .vp-grip::after,
+.vp-grip.vp-grip-h::after{ width:36px; height:4px; margin:-2px 0 0 -18px; }
+.vp-dockable:hover .vp-grip::after{ opacity:.4; }
+.vp-grip:hover, .vp-grip.dragging{ background:color-mix(in srgb, var(--vp-grip, #4f46e5) 22%, transparent); }
+.vp-grip:hover::after, .vp-grip.dragging::after, .vp-grip:focus-visible::after{ opacity:.9; }
+.vp-grip:focus-visible{ outline:none; background:color-mix(in srgb, var(--vp-grip, #4f46e5) 35%, transparent); }
+.vp-collapsed .vp-grip::after{ opacity:0; }
 /* A collapsed panel is a thin strip; the whole strip is click-to-expand (panel-dock.js). */
 .vp-dockable.vp-collapsed{ cursor:pointer; }
 
@@ -417,16 +422,15 @@ body.vp-dragging .vp-titlebar{ cursor:grabbing; }
    width / height rules (flex:0 0 var(--viv-*-w|h), width:var(...), etc.). flex-grow
    is set inline per panel to carry the split ratio. */
 .vp-stack-lane > .vp-dockable{ flex:var(--vp-grow, 1) 1 0 !important; width:auto !important; height:auto !important; min-width:0; min-height:0; }
-/* Split handle between two stacked panels within a lane (main axis). */
-.vp-stack-sizer{ flex:0 0 6px; align-self:stretch; background:transparent; z-index:6; }
+/* Split handles between stacked panels (main axis) and between LANES (cross axis).
+   position:relative anchors the shared .vp-grip accent bar; the fill + bar + focus
+   come from the .vp-grip rules above — the engine adds .vp-grip to every sizer. */
+.vp-stack-sizer{ position:relative; flex:0 0 6px; align-self:stretch; background:transparent; z-index:6; }
 .vp-stack-left .vp-stack-sizer, .vp-stack-right .vp-stack-sizer{ cursor:row-resize; }
 .vp-stack-top .vp-stack-sizer, .vp-stack-bottom .vp-stack-sizer{ cursor:col-resize; }
-.vp-stack-sizer:hover, .vp-stack-sizer.dragging{ background:color-mix(in srgb, var(--c-accent,#4f46e5) 35%, transparent); }
-/* Split handle between two LANES (cross axis → a new column / row). */
-.vp-lane-sizer{ flex:0 0 6px; align-self:stretch; background:transparent; z-index:6; }
+.vp-lane-sizer{ position:relative; flex:0 0 6px; align-self:stretch; background:transparent; z-index:6; }
 .vp-stack-left > .vp-lane-sizer, .vp-stack-right > .vp-lane-sizer{ cursor:col-resize; }
 .vp-stack-top > .vp-lane-sizer, .vp-stack-bottom > .vp-lane-sizer{ cursor:row-resize; }
-.vp-lane-sizer:hover, .vp-lane-sizer.dragging{ background:color-mix(in srgb, var(--c-accent,#4f46e5) 50%, transparent); }
 
 /* ── marimo-style model picker: providers → submenu of models → info card ── */
 .vp-mm{ padding:4px; }

@@ -264,6 +264,41 @@
       }
       document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
     });
+    // Shared grip treatment so a split sizer looks + behaves like an edge grip:
+    // the same accent bar, keyboard focus + arrow-key nudge, and double-click to even
+    // the split. (A split sizer sits between two open panels, so there is no
+    // collapse/expand here — that lives on the edge grip.)
+    z.classList.add('vp-grip');
+    if (dragVertical) z.classList.add('vp-grip-h');   // horizontal bar (row-resize)
+    z.setAttribute('role', 'separator');
+    z.setAttribute('aria-orientation', dragVertical ? 'horizontal' : 'vertical');
+    z.setAttribute('aria-label', cross ? 'Resize columns' : 'Resize panels');
+    z.title = 'Drag to resize · double-click to even';
+    z.tabIndex = 0;
+    function splitEnds() {
+      var prev = z.previousElementSibling, next = z.nextElementSibling;
+      if (!prev || !next) return null;
+      var gP = parseFloat(prev.style.getPropertyValue(growVar)) || 1,
+          gN = parseFloat(next.style.getPropertyValue(growVar)) || 1;
+      return { prev: prev, next: next, gP: gP, gN: gN, gSum: gP + gN };
+    }
+    function splitCommit(e, frac) {
+      e.prev.style.setProperty(growVar, String(e.gSum * frac));
+      e.next.style.setProperty(growVar, String(e.gSum * (1 - frac)));
+      if (cross) persistLaneGrows(side); else persistGrows(side);
+      REGISTRY.forEach(function (r) { if (r.isOpen() && r.getDock() === side && r.syncVars) r.syncVars(); });
+    }
+    z.addEventListener('dblclick', function (ev) {
+      ev.preventDefault(); var e = splitEnds(); if (e) splitCommit(e, 0.5);   // even the split
+    });
+    z.addEventListener('keydown', function (k) {
+      var inc = dragVertical ? { ArrowDown: 1, ArrowUp: -1 } : { ArrowRight: 1, ArrowLeft: -1 };
+      if (inc[k.key] === undefined) return;
+      k.preventDefault();
+      var e = splitEnds(); if (!e) return;
+      var frac = Math.max(0.1, Math.min(0.9, e.gP / e.gSum + inc[k.key] * (k.shiftKey ? 0.1 : 0.04)));
+      splitCommit(e, frac);
+    });
   }
 
   // opts: {
@@ -577,6 +612,7 @@
     function initResize() {
       var h = typeof opts.resizeHandle === 'string' ? document.getElementById(opts.resizeHandle) : opts.resizeHandle;
       if (!h) return;
+      h.classList.add('vp-grip');   // shared grip appearance (edge grips + sizers)
       h.addEventListener('mousedown', function (ev) {
         ev.preventDefault(); h.classList.add('dragging'); document.body.classList.add('vp-dragging');
         var st = STACKS[dock] || panel;
