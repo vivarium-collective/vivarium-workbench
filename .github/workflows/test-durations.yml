@@ -40,8 +40,13 @@ jobs:
   refresh:
     name: regenerate and open PR
     runs-on: ubuntu-latest
-    # Serial full suite is ~14 min; headroom for a slow runner.
-    timeout-minutes: 30
+    # The full gate suite run SERIALLY on one runner is ~65-70 min (the four
+    # parallel pytest shards are ~15-18 min *each*; serial ≈ their sum). The old
+    # 30-min cap silently killed this step on EVERY run — scheduled and manual —
+    # for months (the step hit the timeout mid-suite, GitHub marked the run
+    # "cancelled", and "Open PR" was skipped), which is why .test_durations went
+    # 5 months stale despite the weekly schedule. 120 gives real headroom.
+    timeout-minutes: 120
     permissions:
       # create-pull-request needs to push the branch and open the PR.
       contents: write
