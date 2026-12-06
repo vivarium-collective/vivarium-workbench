@@ -29,11 +29,19 @@ def _free_port() -> int:
     return p
 
 
-@pytest.fixture
-def server(tmp_path):
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    # Module-scoped: boot the server ONCE per file. Each test only adds runs
+    # (filtered by run_id/spec_id in its assertions) or deletes a run by its own
+    # unique id, so a shared workspace stays isolated without a per-test reset.
+    # The one subtlety the shared server introduces: /api/simulations is served
+    # from a 15s stale-while-revalidate cache (build_simulations_data_cached),
+    # so a test that WRITES a run DB and then reads the listing must pass
+    # ?refresh=true to force a live rebuild (see those call sites below). With a
+    # per-test server the cache was always cold, which hid this.
     if not FIXTURE_WORKSPACE.is_dir():
         pytest.skip(f"Fixture workspace not present at {FIXTURE_WORKSPACE}")
-    ws = tmp_path / "ws"
+    ws = tmp_path_factory.mktemp("ws") / "ws"
     shutil.copytree(FIXTURE_WORKSPACE, ws)
     port = _free_port()
     env = os.environ.copy()
@@ -116,7 +124,9 @@ def test_get_simulations_lists_a_completed_run(server):
     run_id = body["run_id"]
     _poll_until_terminal(base, run_id)
 
-    status, body = _get(f"{base}/api/simulations")
+    # ?refresh=true: force a live rebuild rather than the 15s SWR cache, so this
+    # just-completed run is guaranteed to be in the listing under a shared server.
+    status, body = _get(f"{base}/api/simulations?refresh=true")
     assert status == 200
     sims = body["simulations"]
     matching = [s for s in sims if s["run_id"] == run_id]
@@ -150,7 +160,10 @@ def test_get_simulations_includes_current_and_emitter_type(server):
     finally:
         conn.close()
 
-    status, body = _get(f"{base}/api/simulations")
+    # ?refresh=true: the seeded runs.db was just written; bypass the 15s SWR
+    # cache so the shared server rediscovers it (a per-test server was always
+    # cold, which is why this read used to be implicitly live).
+    status, body = _get(f"{base}/api/simulations?refresh=true")
     assert status == 200
     assert "simulations" in body
     assert "current" in body  # may be None depending on the fixture's branch

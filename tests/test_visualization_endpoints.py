@@ -1,12 +1,15 @@
 """Tests for /api/visualization-generate, /api/visualization-accept,
 /api/investigation-composites, and /api/investigation-state-tree endpoints."""
 import json
+import shutil
 import urllib.request
 import urllib.error
 from pathlib import Path
 
 import pytest
 import yaml
+
+from conftest import spawn_dashboard_server, stop_dashboard_server
 
 try:
     from process_bigraph.visualization import as_visualization  # noqa: F401
@@ -16,37 +19,100 @@ except ImportError:
 
 
 # ---------------------------------------------------------------------------
-# Local fixture — spins up the live FastAPI app (via the shared dashboard_client
-# factory) against a minimal temp workspace.
+# Server fixture — the live FastAPI app booted ONCE per module (not per test)
+# against a minimal workspace, with each test's workspace mutations reset to a
+# pristine baseline before it runs.
+#
+# The old per-test ``workspace_server`` booted a fresh ``uvicorn`` subprocess
+# for every one of the ~63 tests in this file (~6.75s boot each). The server
+# reads the workspace off disk per request, so a single long-lived server can
+# serve a workspace whose contents each test rewrites — as long as every test
+# starts from the same clean tree. Mutating tests (they create
+# ``investigations/demo``/``studies/``, edit ``workspace.yaml``, ``git init`` the
+# root, write a ``.venv`` symlink, drop ``scratch*`` files, extend the package
+# with ``composites``/``visualizations``, …) are isolated by resetting the tree
+# between tests rather than by re-booting.
 # ---------------------------------------------------------------------------
 
-@pytest.fixture
-def workspace_server(tmp_path, dashboard_client):
-    """Spin up the live FastAPI app against a minimal temp workspace."""
-    ws_root = tmp_path
+_WORKSPACE_YAML = yaml.dump({
+    "name": "testws",
+    "package_path": "pbg_testws",
+    "visualizations": [],
+    "observables": [],
+    "simulations": [],
+}, sort_keys=False)
 
-    # Minimal workspace.yaml
-    (ws_root / "workspace.yaml").write_text(yaml.dump({
-        "name": "testws",
-        "package_path": "pbg_testws",
-        "visualizations": [],
-        "observables": [],
-        "simulations": [],
-    }, sort_keys=False))
+_CORE_PY = (
+    "from bigraph_schema import allocate_core\n"
+    "def build_core(): return allocate_core()\n"
+)
 
-    # Minimal package skeleton
+#: Top-level entries the pristine workspace carries. The live server also owns
+#: ``.pbg/`` (its ``server/`` readiness file lives there), so that is preserved;
+#: everything else a test creates at the top level is removed on reset.
+_PRISTINE_TOP = {"workspace.yaml", "pbg_testws", ".pbg"}
+
+
+def _write_pristine(ws_root: Path) -> None:
+    """(Re)materialise the minimal workspace: a clean ``workspace.yaml`` and a
+    bare ``pbg_testws`` package."""
+    (ws_root / "workspace.yaml").write_text(_WORKSPACE_YAML)
     pkg_dir = ws_root / "pbg_testws"
+    if pkg_dir.exists():
+        shutil.rmtree(pkg_dir)
     pkg_dir.mkdir()
     (pkg_dir / "__init__.py").write_text("")
-    (pkg_dir / "core.py").write_text(
-        "from bigraph_schema import allocate_core\n"
-        "def build_core(): return allocate_core()\n"
-    )
+    (pkg_dir / "core.py").write_text(_CORE_PY)
 
-    client = dashboard_client(ws_root)
+
+def _reset_workspace(ws_root: Path) -> None:
+    """Restore the workspace to its pristine baseline between tests.
+
+    Removes every top-level entry a test added (``investigations/``, ``studies/``,
+    ``scripts/``, ``external/``, ``.git/``, ``.venv/``, stray ``scratch*`` files,
+    …), rewrites ``workspace.yaml`` and the ``pbg_testws`` package, and clears the
+    per-test scratch under ``.pbg/`` (``viz-requests``, ``state.json``) while
+    keeping the running server's ``.pbg/server/`` readiness files intact.
+    """
+    for child in ws_root.iterdir():
+        if child.name in _PRISTINE_TOP:
+            continue
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
+    pbg = ws_root / ".pbg"
+    if pbg.is_dir():
+        for leftover in ("viz-requests", "state.json"):
+            target = pbg / leftover
+            if target.is_dir():
+                shutil.rmtree(target)
+            elif target.exists():
+                target.unlink()
+    _write_pristine(ws_root)
+
+
+@pytest.fixture(scope="module")
+def _workspace_server_base(tmp_path_factory):
+    """Boot the live FastAPI app once for this module against a minimal workspace."""
+    ws_root = tmp_path_factory.mktemp("viz_ws")
+    _write_pristine(ws_root)
+    base_url, proc = spawn_dashboard_server(ws_root)
+    try:
+        yield base_url, ws_root
+    finally:
+        stop_dashboard_server(proc)
+
+
+@pytest.fixture
+def workspace_server(_workspace_server_base):
+    """Per-test handle onto the module-scoped server, with the workspace reset to
+    a pristine baseline so tests stay isolated despite sharing one server."""
+    base_url, ws_root = _workspace_server_base
+    _reset_workspace(ws_root)
 
     class _WS:
-        url = client.base_url
+        url = base_url
         root = ws_root
 
     yield _WS()
@@ -1854,27 +1920,24 @@ def test_get_catalog_no_drift_when_sync_helper_returns_none(workspace_server, mo
 # /api/workspace-manifest and /api/open-window — agentic situational awareness
 # ---------------------------------------------------------------------------
 
-def test_get_workspace_manifest_returns_all_sections(workspace_server):
-    """Fresh workspace: manifest has all six top-level sections."""
-    code, body = _get(workspace_server.url + "/api/workspace-manifest")
-    assert code == 200, body
-    for key in ("workspace", "composites", "studies",
-                "registry", "health", "skills"):
-        assert key in body, f"missing section {key!r}: {body}"
-    ws = body["workspace"]
-    assert ws["name"] == "testws"
-    assert ws["package_path"] == "pbg_testws"
-    # Composites/studies/skills are lists; registry/health/workspace are dicts.
-    assert isinstance(body["composites"], list)
-    assert isinstance(body["studies"], list)
-    assert isinstance(body["skills"], list)
-    assert isinstance(body["registry"], dict)
-    assert isinstance(body["health"], dict)
+def test_get_workspace_manifest_sections_studies_and_health(workspace_server):
+    """One manifest response covers three concerns that used to be three separate
+    tests (each paying a full server boot for the same expensive call):
 
+    1. all six top-level sections are present with the right shapes + workspace id;
+    2. a v3 study under investigations/ surfaces in the ``studies`` section; and
+    3. ``health`` reports uncommitted files after a ``git init``.
 
-def test_get_workspace_manifest_studies_section_lists_specs(workspace_server):
-    """A v3 study under investigations/ surfaces in the manifest's studies section."""
-    inv_dir = workspace_server.root / "investigations" / "demo"
+    They are folded into one because they all assert different fields of the SAME
+    ``/api/workspace-manifest`` response; the setup for (2) and (3) does not
+    conflict, so a single fetch exercises every field.
+    """
+    root = workspace_server.root
+    # (3) a clean repo, then an untracked scratch file so health has something dirty.
+    _git_init_clean(root)
+    (root / "scratch.txt").write_text("hello")
+    # (2) a v3 study under investigations/.
+    inv_dir = root / "investigations" / "demo"
     inv_dir.mkdir(parents=True)
     (inv_dir / "spec.yaml").write_text(yaml.safe_dump({
         "schema_version": 3,
@@ -1892,6 +1955,21 @@ def test_get_workspace_manifest_studies_section_lists_specs(workspace_server):
 
     code, body = _get(workspace_server.url + "/api/workspace-manifest")
     assert code == 200, body
+
+    # (1) all six sections, right shapes, right workspace id.
+    for key in ("workspace", "composites", "studies",
+                "registry", "health", "skills"):
+        assert key in body, f"missing section {key!r}: {body}"
+    ws = body["workspace"]
+    assert ws["name"] == "testws"
+    assert ws["package_path"] == "pbg_testws"
+    assert isinstance(body["composites"], list)
+    assert isinstance(body["studies"], list)
+    assert isinstance(body["skills"], list)
+    assert isinstance(body["registry"], dict)
+    assert isinstance(body["health"], dict)
+
+    # (2) studies section lists the v3 study.
     studies = body["studies"]
     assert len(studies) == 1, studies
     s = studies[0]
@@ -1904,16 +1982,7 @@ def test_get_workspace_manifest_studies_section_lists_specs(workspace_server):
     assert s["n_runs"] == 0
     assert s["conclusions_len"] > 0
 
-
-def test_get_workspace_manifest_health_reports_dirty_count(workspace_server):
-    """Newly added file shows up in dirty_files cap (after git init)."""
-    # Skip if git not available — _dirty_workspace will raise, manifest copes
-    # by returning zero, but we can't assert dirty unless we set up a repo.
-    _git_init_clean(workspace_server.root)
-    # Touch a new file
-    (workspace_server.root / "scratch.txt").write_text("hello")
-    code, body = _get(workspace_server.url + "/api/workspace-manifest")
-    assert code == 200, body
+    # (3) health reports the untracked file(s).
     health = body["health"]
     assert health["dirty_count"] >= 1, health
     assert any("scratch.txt" in p for p in health["dirty_files"]), health
