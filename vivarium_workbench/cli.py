@@ -125,6 +125,10 @@ def cmd_serve(args: argparse.Namespace) -> int:
     if allowed_hosts:
         os.environ["VIVARIUM_WORKBENCH_ALLOWED_HOSTS"] = ",".join(allowed_hosts)
 
+    hub_origins = getattr(args, "hub_origin", None) or []
+    if hub_origins:
+        os.environ["VIVARIUM_WORKBENCH_HUB_ORIGINS"] = ",".join(hub_origins)
+
     # Render the dashboard HTML once before serving.
     try:
         from vivarium_workbench.lib.report import render_dashboard
@@ -1336,6 +1340,8 @@ def _serve_detached(workspace: Path, args: argparse.Namespace) -> int:
         cmd += ["--base-path", args.base_path]
     for h in getattr(args, "allowed_host", None) or []:
         cmd += ["--allowed-host", h]
+    for o in getattr(args, "hub_origin", None) or []:
+        cmd += ["--hub-origin", o]
     if getattr(args, "backend_base_url", None):
         cmd += ["--backend-base-url", args.backend_base_url]
     if getattr(args, "no_chat", False):
@@ -1746,6 +1752,13 @@ def _build_parser(commands: "Sequence[Command] | None" = None) -> argparse.Argum
         help="Add a Host name (no port) that a loopback-bound server accepts besides localhost / "
              "127.0.0.1 / [::1] — for a tunnel or port-forward that keeps its public Host "
              "(sets VIVARIUM_WORKBENCH_ALLOWED_HOSTS). Repeatable. Without it such requests get 400.",
+    )
+    p_serve.add_argument(
+        "--hub-origin", action="append", metavar="ORIGIN",
+        help="Allow this absolute origin (e.g. https://vivaworkbench.org) to READ this server "
+             "cross-origin, so the hosted hub frontend can render your running workspace "
+             "(open vivaworkbench.org/app/?api=http://localhost:<port>). Read-only: writes stay "
+             "same-origin. Repeatable; sets VIVARIUM_WORKBENCH_HUB_ORIGINS. Off by default.",
     )
     p_serve.add_argument(
         "--backend-base-url", default=None, metavar="URL",

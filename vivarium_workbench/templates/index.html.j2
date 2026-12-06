@@ -3057,6 +3057,32 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
     }
   } catch (e) { /* no URLSearchParams / bad input — keep the local-server default */ }
   window.__DASH_CONFIG__ = C;
+
+  // Local-live (?api=<origin>): route the SPA's same-origin server requests to that
+  // absolute origin so this ONE hosted frontend can read a LOCAL `vwb serve` (e.g.
+  // ?api=http://localhost:8765). Patches fetch / EventSource / XMLHttpRequest at the
+  // choke point — the SPA builds many raw "/api/…" requests that don't go through
+  // DataSource. Assets stay on the hub (NOT in the prefix list); only server/data
+  // paths move. Reads work once the local server opts into CORS
+  // (`vwb serve --hub-origin <this-origin>`); writes stay same-origin (the local
+  // server's CSRF guard rejects a cross-origin Origin on POST/DELETE) — author via a
+  // same-origin `vwb serve`. Confined to the hub shell → no effect on any other build.
+  if (C.apiBase && /^https?:\/\//i.test(C.apiBase)) {
+    (function (B) {
+      var P = ["/api/", "/bigraph-loom/", "/loom-explore", "/studies/", "/health", "/plugins/", "/reports/"];
+      function fix(u) {
+        if (typeof u !== "string" || u.charAt(0) !== "/" || u.charAt(1) === "/") return u;
+        for (var i = 0; i < P.length; i++) { if (u.indexOf(P[i]) === 0) return B + u; }
+        return u;
+      }
+      var of = window.fetch;
+      if (of) window.fetch = function (x, o) { return of.call(this, typeof x === "string" ? fix(x) : x, o); };
+      var OE = window.EventSource;
+      if (OE) { var NE = function (u, c) { return new OE(fix(u), c); }; NE.prototype = OE.prototype; window.EventSource = NE; }
+      var xo = XMLHttpRequest.prototype.open;
+      XMLHttpRequest.prototype.open = function (m, u) { var a = [].slice.call(arguments); if (arguments.length > 1) a[1] = fix(u); return xo.apply(this, a); };
+    })(C.apiBase);
+  }
 })();
 </script>
 {% else %}
