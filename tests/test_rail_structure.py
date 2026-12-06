@@ -23,3 +23,10 @@ def test_settings_is_in_footer_not_study_tools():
 def test_toggle_ids_preserved():
     for i in ("viv-studies-toggle", "viv-cycle-toggle", "viv-registry-toggle", "viv-ai-toggle", "viv-code-toggle"):
         assert f'id="{i}"' in TPL
+
+
+def test_extensions_group_has_add_affordance_and_hint():
+    ext = TPL.split('data-rail-group="extensions"', 1)[1].split('viv-rail-footer', 1)[0]
+    assert 'viv-rail-ext-add' in ext            # a [+] to add plugins lives in the EXTENSIONS group
+    assert 'data-page="market"' in ext           # ...and it opens the Catalog
+    assert 'viv-plugin-empty-hint' in ext        # a zero-state hint for when no plugins are enabled

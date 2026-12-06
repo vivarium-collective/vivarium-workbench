@@ -80,30 +80,51 @@
       + inner + '</svg>';
   }
 
-  // One dockable-panel group (its own rail well) per plugin panel group, styled like
-  // core's Studies/Chat/Code group so plugin launchers read as native rail items.
-  function railGroup(group) {
-    var rail = document.querySelector('.viv-rail') || document.getElementById('viv-rail');
-    if (!rail || !rail.appendChild) return null;
-    var id = 'viv-plugin-dockgroup-' + String(group || 'plugins').toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    var nav = document.getElementById(id);
-    if (!nav) {
-      nav = document.createElement('nav');
-      nav.id = id;
-      nav.className = 'viv-rail-dock-group viv-plugin-dock-group';
-      nav.setAttribute('role', 'group');
-      if (group) nav.setAttribute('aria-label', group);
-      // Plugin groups sit ABOVE the core dockable-panels well (Studies / Chat /
-      // Code …) and below the scrolling primary nav — not after the About footer.
-      var coreDock = rail.querySelector('.viv-rail-dock-group:not(.viv-plugin-dock-group)');
-      if (coreDock && coreDock.parentNode === rail) rail.insertBefore(nav, coreDock);
-      else rail.appendChild(nav);
-    }
-    return nav;
+  // The EXTENSIONS (PLUGINS) rail group — one ROW per plugin (not per panel). The
+  // row carries a status dot + the plugin's panel launchers nested inside, so the
+  // rail shows plugins as a first-class list: "<plugin> ● [panels]". The group
+  // container (#viv-rail-extensions) is in the template (Task 1); it ships
+  // data-empty, which we clear once the first row lands.
+  function extensionsGroup() {
+    return document.getElementById('viv-rail-extensions')
+      || document.querySelector('[data-rail-group="extensions"]');
   }
 
-  function makeLauncher(spec) {
-    var group = railGroup(spec.group);
+  // Find-or-create the row for one plugin and return its launchers container. We
+  // scan the group's own children (not getElementById) so a second panel of the
+  // same plugin reuses the existing row instead of making a duplicate.
+  function pluginRow(plugin) {
+    var grp = extensionsGroup();
+    if (!grp || !grp.appendChild) return null;
+    if (grp.removeAttribute) grp.removeAttribute('data-empty');   // it has a row now
+    var name = (plugin && plugin.name) || 'plugin';
+    var kids = grp.children || [];
+    for (var i = 0; i < kids.length; i++) {
+      if (kids[i].dataset && kids[i].dataset.plugin === name) return kids[i]._panels || kids[i];
+    }
+    var row = document.createElement('div');
+    row.className = 'viv-plugin-row';
+    row.dataset.plugin = name;
+    var status = document.createElement('span');
+    status.className = 'viv-plugin-status';
+    // Only ENABLED plugins reach the client (the manifest serves enabled ones),
+    // so a present row is an active plugin — the dot states that.
+    if (status.setAttribute) status.setAttribute('title', name + ' — active');
+    var nameEl = document.createElement('span');
+    nameEl.className = 'viv-plugin-row-name';
+    nameEl.textContent = (plugin && plugin.label) || name;     // plugin text → textContent
+    var panels = document.createElement('div');
+    panels.className = 'viv-plugin-row-panels';
+    row.appendChild(status);
+    row.appendChild(nameEl);
+    row.appendChild(panels);
+    row._panels = panels;
+    grp.appendChild(row);
+    return panels;
+  }
+
+  function makeLauncher(plugin, spec) {
+    var group = pluginRow(plugin);
     if (!group) return null;
     var a = document.createElement('a');
     a.href = '#';
@@ -148,7 +169,7 @@
     if (layout && layout.appendChild) layout.appendChild(panel);
 
     var ctx = panelContext(plugin.name, bodyEl);
-    var launcher = makeLauncher(spec);
+    var launcher = makeLauncher(plugin, spec);
     if (launcher && launcher.addEventListener) {
       launcher.addEventListener('click', function (e) {
         if (e && e.preventDefault) e.preventDefault();

@@ -1119,7 +1119,14 @@ a.viv-bs-commit:hover { text-decoration: underline; }
     <!-- EXTENSIONS (PLUGINS) group: one row per plugin, populated by plugin-loader.js
          (Task 2). Starts data-empty; the loader clears that when it adds rows. -->
     <div class="viv-rail-group viv-plugin-dock-group" data-rail-group="extensions" id="viv-rail-extensions" data-empty>
-      <div class="viv-rail-group-head">EXTENSIONS (PLUGINS)</div>
+      <div class="viv-rail-group-head">
+        <span class="viv-rail-group-head-label">EXTENSIONS (PLUGINS)</span>
+        <a href="#market" class="viv-rail-ext-add menu-link" data-page="market" role="button" title="Add plugins — open the Catalog" aria-label="Add plugins">+</a>
+      </div>
+      <!-- Zero-state: shown only while the group is data-empty (no enabled plugins);
+           plugin-loader.js clears data-empty as it adds rows. -->
+      <div class="viv-plugin-empty-hint">No plugins enabled. <a href="#market" class="menu-link" data-page="market">Browse the Catalog →</a></div>
+      <!-- plugin rows (one per plugin) are injected here by plugin-loader.js -->
     </div>
 
     <!-- Footer (pinned): Settings · Plugins · About. Settings is an app control
