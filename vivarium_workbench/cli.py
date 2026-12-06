@@ -557,7 +557,12 @@ def _load_manifest(source: str) -> dict:
 
     if source.startswith(("http://", "https://")):
         url = source.rstrip("/")
-        if not url.endswith("/api/source/manifest"):
+        # A direct manifest DOCUMENT (the static read-only bundle serves one at
+        # ``<base>/manifest.json``) is fetched verbatim; a dashboard BASE url has
+        # the live ``/api/source/manifest`` route appended. Without the ``.json``
+        # check, ``vwb sync https://org.github.io/ws/manifest.json`` would wrongly
+        # become ``…/manifest.json/api/source/manifest`` and 404 on gh-pages.
+        if not url.endswith(".json") and not url.endswith("/api/source/manifest"):
             url = url + "/api/source/manifest"
         with urllib.request.urlopen(url, timeout=30) as resp:
             return json.loads(resp.read().decode())

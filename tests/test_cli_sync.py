@@ -63,6 +63,49 @@ def test_synthesize_manifest_skips_lockfile_gate():
                  "commit": "05df498", "lockfile": None, "workspace": "v2ecoli"}
 
 
+class _FakeResp:
+    def __init__(self, body: bytes):
+        self._body = body
+    def read(self):
+        return self._body
+    def __enter__(self):
+        return self
+    def __exit__(self, *a):
+        return False
+
+
+def _patch_urlopen(monkeypatch, body: dict):
+    import urllib.request
+    seen = {}
+
+    def fake_urlopen(url, timeout=None):
+        seen["url"] = url
+        return _FakeResp(json.dumps(body).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    return seen
+
+
+def test_load_manifest_direct_json_url_fetched_verbatim(monkeypatch):
+    """A static bundle serves manifest.json directly — the `.json` URL must NOT
+    get `/api/source/manifest` appended (that would 404 on gh-pages)."""
+    payload = {"repo": "https://github.com/org/ws", "commit": "abc1234",
+               "workspace": "ws", "lockfile": "uv.lock@deadbeef"}
+    seen = _patch_urlopen(monkeypatch, payload)
+    m = cli._load_manifest("https://org.github.io/ws/manifest.json")
+    assert seen["url"] == "https://org.github.io/ws/manifest.json"
+    assert m == payload
+
+
+def test_load_manifest_base_url_appends_live_route(monkeypatch):
+    """A dashboard BASE url (no manifest doc) still gets the live route appended."""
+    payload = {"repo": "r", "commit": "c", "workspace": "w", "lockfile": None}
+    seen = _patch_urlopen(monkeypatch, payload)
+    m = cli._load_manifest("https://host.example/dashboard/")
+    assert seen["url"] == "https://host.example/dashboard/api/source/manifest"
+    assert m == payload
+
+
 def test_cmd_sync_repo_at_commit_reproduces_any_commit(tmp_path, monkeypatch):
     """`sync <repo>@<ref>` materializes an arbitrary commit with no published
     bundle — the manifest is synthesized and the (moot) lockfile gate skipped."""

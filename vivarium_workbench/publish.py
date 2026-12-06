@@ -920,6 +920,18 @@ def _do_build(
         print("  warn: the snapshot has re-run units but no backend is named (VIVARIUM_WORKBENCH_BACKEND_BASE_URL), "
               "so the study pages will not offer a Re-run link")
 
+    # manifest.json — the "Run this workspace locally" sync handoff. The exact
+    # dict GET /api/source/manifest returns (lib.provenance_manifest.build_manifest),
+    # written at the bundle ROOT so a reader of the published read-only site can
+    #   vwb sync <bundle-url>/manifest.json
+    # to clone + fidelity-pin this exact workspace onto their own machine and run
+    # the full interactive workbench there (docs/published-study.md, "Run locally").
+    try:
+        from vivarium_workbench.lib.provenance_manifest import build_manifest
+        _write_json(out_dir / "manifest.json", build_manifest(ws_root))
+    except Exception as exc:  # noqa: BLE001 — a missing manifest must never abort the publish
+        print(f"  warn: manifest.json not written ({exc}); the 'Run locally' handoff will be unavailable")
+
     # ------------------------------------------------------------------
     # 2. Write per-resource API JSON files
     # ------------------------------------------------------------------

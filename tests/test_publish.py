@@ -161,6 +161,27 @@ def test_build_bundle_workspace_json(tmp_workspace, tmp_path):
     assert ws_data == expected, "workspace JSON parity failed"
 
 
+def test_build_bundle_writes_sync_manifest(tmp_workspace, tmp_path):
+    """build_bundle writes manifest.json at the bundle ROOT (the 'Run locally'
+    handoff), matching lib.provenance_manifest.build_manifest — the same dict
+    GET /api/source/manifest returns, so `vwb sync <bundle>/manifest.json` works."""
+    from vivarium_workbench import publish
+    from vivarium_workbench.lib.provenance_manifest import build_manifest
+
+    out = tmp_path / "bundle"
+    publish.build_bundle(tmp_workspace, out)
+
+    mfile = out / "manifest.json"
+    assert mfile.is_file(), "manifest.json missing from bundle root"
+    data = json.loads(mfile.read_text())
+    # The keys vwb sync consumes (lib/sync_workspace.sync_from_manifest).
+    for key in ("repo", "commit", "workspace", "lockfile"):
+        assert key in data, f"manifest.json missing {key!r}"
+    expected = json.loads(json.dumps(
+        build_manifest(tmp_workspace), default=_json_default))
+    assert data == expected, "manifest.json parity with build_manifest failed"
+
+
 def test_build_bundle_summary_keys(tmp_workspace, tmp_path):
     """summary dict has investigations, studies, out keys."""
     from vivarium_workbench import publish
