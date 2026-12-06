@@ -1151,6 +1151,12 @@ a.viv-bs-commit:hover { text-decoration: underline; }
               <span id="viv-rail-toggle-text">Expand</span>
             </button>
           </div>
+          <div class="viv-settings-row">
+            <span class="viv-settings-row-label">Panels</span>
+            <button class="viv-settings-sidebar-btn" type="button"
+                    title="Reset all docked panels to their default layout"
+                    onclick="_vivResetPanels && _vivResetPanels()">Reset layout</button>
+          </div>
         </div>
       </div>
     </nav>
@@ -2449,7 +2455,7 @@ vwb serve --open</code><button class="srl-copy" type="button" data-copy-from="sr
      chat into #viv-ai; the settings sheet below is what the gear opens (static/ai-login.js).
      Live-only — hidden in the read-only snapshot. -->
 <aside id="viv-ai-panel" class="viv-ai-panel" hidden aria-label="Chat">
-  <div class="vp-resize" id="viv-ai-resize" title="Drag to resize"></div>
+  <div class="vp-resize" id="viv-ai-resize" role="separator" tabindex="0" aria-label="Resize chat panel" title="Drag to resize · double-click to widen"></div>
   <div class="vp-root" id="viv-ai"></div>
   <div id="viv-ai-card" class="vp-settings" hidden>
     <div class="vp-settings-head">
@@ -2491,9 +2497,9 @@ vwb serve --open</code><button class="srl-copy" type="button" data-copy-from="sr
        and hidden until opened. -->
   <aside id="viv-code-rail" class="viv-code-rail" aria-label="Process code" hidden>
     <div class="viv-code-panel">
-      <div class="viv-code-resize-handle" id="viv-code-resize-handle"
+      <div class="vp-resize" id="viv-code-resize-handle" tabindex="0"
            role="separator" aria-orientation="vertical" aria-label="Resize code panel"
-           title="Drag to resize"></div>
+           title="Drag to resize · double-click to widen"></div>
       <!-- Header doubles as the drag handle; the icon controls mirror the chat panel's
            header (same .vp-head / .vp-icon chrome + identical pop-out / dock / close icons)
            so the two tool panels read as one system. -->
@@ -2559,9 +2565,9 @@ vwb serve --open</code><button class="srl-copy" type="button" data-copy-from="sr
        Code panels — docks left / right / bottom / top, resizes, pops out. -->
   <aside id="viv-graph-panel" class="viv-graph-panel" aria-label="Investigation graph" hidden>
     <div class="viv-graph-panel-inner">
-      <div class="viv-graph-resize-handle" id="viv-graph-resize-handle"
+      <div class="vp-resize" id="viv-graph-resize-handle" tabindex="0"
            role="separator" aria-orientation="vertical" aria-label="Resize graph panel"
-           title="Drag to resize"></div>
+           title="Drag to resize · double-click to widen"></div>
       <!-- No separate panel header: the hosted graph's own toolbar is the single
            bar, and it carries the dock controls + acts as the drag-to-dock handle. -->
       <!-- Expand handle: the only thing visible when the panel is collapsed to a
@@ -2579,9 +2585,9 @@ vwb serve --open</code><button class="srl-copy" type="button" data-copy-from="sr
        bottom/top, resizes, pops out), INDEPENDENT of the investigation graph
        above it. One reusable panel: each open retargets its iframe. -->
   <aside id="viv-study-panel" class="viv-study-panel" aria-label="Study" hidden>
-    <div class="viv-study-resize-handle" id="viv-study-resize-handle"
+    <div class="vp-resize" id="viv-study-resize-handle" tabindex="0"
          role="separator" aria-orientation="horizontal" aria-label="Resize study panel"
-         title="Drag to resize"></div>
+         title="Drag to resize · double-click to widen"></div>
     <div class="viv-study-head vp-head" title="Drag to dock left / right / bottom / top">
       <div class="viv-study-title">
         <strong id="viv-study-name">Study</strong>
@@ -2619,9 +2625,9 @@ vwb serve --open</code><button class="srl-copy" type="button" data-copy-from="sr
        default when the workspace has studies; toggled from the rail "Studies" tab. -->
   <aside id="viv-studies-panel" class="viv-studies-panel" aria-label="Studies" hidden>
     <div class="viv-studies-panel-inner">
-      <div class="viv-studies-resize-handle" id="viv-studies-resize-handle"
+      <div class="vp-resize" id="viv-studies-resize-handle" tabindex="0"
            role="separator" aria-orientation="vertical" aria-label="Resize studies panel"
-           title="Drag to resize"></div>
+           title="Drag to resize · double-click to widen"></div>
       <!-- A thin drag-to-dock strip carrying only the move / close controls (no
            "Studies" title banner — the rail tab already names it). The icon
            controls mirror the Code / Chat panel header (.vp-head / .vp-icon). -->
@@ -2651,9 +2657,9 @@ vwb serve --open</code><button class="srl-copy" type="button" data-copy-from="sr
        shape as the Studies panel. -->
   <aside id="viv-registry-panel" class="viv-registry-panel" aria-label="Registry" hidden>
     <div class="viv-registry-panel-inner">
-      <div class="viv-registry-resize-handle" id="viv-registry-resize-handle"
+      <div class="vp-resize" id="viv-registry-resize-handle" tabindex="0"
            role="separator" aria-orientation="vertical" aria-label="Resize processes panel"
-           title="Drag to resize"></div>
+           title="Drag to resize · double-click to widen"></div>
       <div class="viv-registry-head vp-head" title="Drag to dock left / right / bottom / top">
         <span class="vp-spacer"></span>
         <button class="vp-icon" type="button" data-act="dock" title="Move or pop out panel" aria-label="Move or pop out panel"
@@ -2679,9 +2685,9 @@ vwb serve --open</code><button class="srl-copy" type="button" data-copy-from="sr
        static/discovery-cycle.js (mounts into #viv-cycle-body). -->
   <aside id="viv-cycle-panel" class="viv-cycle-panel" aria-label="Discovery cycle" hidden>
     <div class="viv-cycle-panel-inner">
-      <div class="viv-cycle-resize-handle" id="viv-cycle-resize-handle"
+      <div class="vp-resize" id="viv-cycle-resize-handle" tabindex="0"
            role="separator" aria-orientation="vertical" aria-label="Resize discovery cycle panel"
-           title="Drag to resize"></div>
+           title="Drag to resize · double-click to widen"></div>
       <div class="viv-cycle-head vp-head" title="Drag to dock left / right / bottom / top">
         <span class="vp-title">Discovery cycle</span>
         <span class="vp-spacer"></span>

@@ -93,7 +93,11 @@
       nav.className = 'viv-rail-dock-group viv-plugin-dock-group';
       nav.setAttribute('role', 'group');
       if (group) nav.setAttribute('aria-label', group);
-      rail.appendChild(nav);
+      // Plugin groups sit ABOVE the core dockable-panels well (Studies / Chat /
+      // Code …) and below the scrolling primary nav — not after the About footer.
+      var coreDock = rail.querySelector('.viv-rail-dock-group:not(.viv-plugin-dock-group)');
+      if (coreDock && coreDock.parentNode === rail) rail.insertBefore(nav, coreDock);
+      else rail.appendChild(nav);
     }
     return nav;
   }
@@ -132,6 +136,15 @@
     var bodyEl = document.createElement('div');
     bodyEl.className = 'viv-plugin-panel-body';
     panel.appendChild(bodyEl);
+    // The edge grip core panels have (Studies, Chat, Code): drag the side wider or
+    // narrower against the main area; the dock engine persists the width per side.
+    var grip = document.createElement('div');
+    grip.className = 'vp-resize';
+    grip.setAttribute('role', 'separator');
+    grip.setAttribute('aria-label', 'Resize ' + (spec.title || 'plugin') + ' panel');
+    grip.setAttribute('title', 'Drag to resize · double-click to widen');
+    grip.tabIndex = 0;
+    panel.appendChild(grip);
     if (layout && layout.appendChild) layout.appendChild(panel);
 
     var ctx = panelContext(plugin.name, bodyEl);
@@ -145,12 +158,31 @@
 
     var ctl = dock.make({
       panel: panel, layout: layout, mainEl: mainEl,
-      key: spec.id, label: spec.title, launcher: launcher,
+      key: spec.id, label: spec.title, launcher: launcher, resizeHandle: grip,
       docks: ['left', 'right', 'bottom', 'top'],
       defaultDock: spec.side || 'left',
+      // Pop out into its own window, exactly like core panels (Chat / Code /
+      // Studies …). dock.popout opens the index route with ?popout=<spec.id>; the
+      // branch below reopens this panel full-window in that popped window. Passing
+      // this makes the dock engine render the ↗ control, so a plugin panel is at
+      // parity with core panels instead of being the odd one that can't pop out.
+      popout: function () { if (typeof dock.popout === 'function') dock.popout(spec.id); },
       onOpen: function () { renderInto(ctx, spec.entry); },
     });
     renderInto(ctx, spec.entry);
+
+    // If THIS window IS the popped-out window for this panel (?popout=<spec.id>),
+    // open it full-window. The engine's initPopout() already added body.viv-popout
+    // + .viv-popout-<spec.id> for any kind, but its opener loop only knows the core
+    // kinds, so a plugin opens itself here. The CSS keys the full-window layout off
+    // .viv-plugin-panel.vp-popped.
+    try {
+      var popKind = new URLSearchParams(window.location.search || '').get('popout');
+      if (popKind && popKind === spec.id) {
+        panel.classList.add('vp-popped');
+        if (ctl && ctl.open) ctl.open();
+      }
+    } catch (e) { /* not a popout context */ }
     return ctl;
   }
 

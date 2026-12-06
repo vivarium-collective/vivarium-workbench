@@ -49,6 +49,20 @@
     }
   } catch (e) { /* private mode — the right/closed defaults already apply */ }
 
+  // User-facing recovery: clear ALL remembered panel state (open / dock side /
+  // size / lane geometry) and reload, returning every docked panel to its default
+  // layout. For escaping a wedged or confusing arrangement (e.g. an empty panel or
+  // leftover space). Wired to the "Reset panel layout" button in Settings. The
+  // viv.panels.reset.* flags are kept so the one-time migrations don't re-run.
+  global._vivResetPanels = function () {
+    try {
+      Object.keys(localStorage).forEach(function (k) {
+        if (k.indexOf('viv.') === 0 && k.indexOf('viv.panels.reset.') !== 0) localStorage.removeItem(k);
+      });
+    } catch (e) { /* private mode — nothing persisted to clear */ }
+    location.reload();
+  };
+
   function svg(inner) {
     return '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" ' +
       'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>';
@@ -183,6 +197,13 @@
     Array.prototype.slice.call(s.querySelectorAll(':scope > .vp-stack-lane, :scope > .vp-lane-sizer')).forEach(function (el) { el.remove(); });
     var grows = stackGrows(side), laneGrows = stackLaneGrows(side);
     lanes.forEach(function (lane, li) {
+      // Only ONE lane per side touches the main content area — that lane's panels
+      // carry the side-edge grip (resize the whole side). Interior lanes would put
+      // their edge grip right next to the lane sizer (two bars, two meanings), so
+      // they hide it and rebalance via the lane sizer instead. Lanes flow in DOM
+      // order (row/column, not reversed): main-facing is lane 0 for right/bottom
+      // (main is to the left/above), the last lane for left/top.
+      var mainFacing = (side === 'right' || side === 'bottom') ? (li === 0) : (li === lanes.length - 1);
       if (li > 0) {
         var lz = document.createElement('div');
         lz.className = 'vp-lane-sizer'; lz.dataset.side = side;
@@ -199,6 +220,7 @@
         }
         var e = openByKey[k];
         e.panel.dataset.dock = side;
+        e.panel.classList.toggle('vp-interior-lane', !mainFacing);   // hides the edge grip off the main-facing lane
         e.panel.style.flex = '';   // let the CSS (flex:var(--vp-grow) 1 0 !important) drive it
         e.panel.style.setProperty('--vp-grow', String(grows[k] > 0 ? grows[k] : 1));
         laneEl.appendChild(e.panel);                    // moves it here from wherever it was
@@ -263,6 +285,41 @@
         REGISTRY.forEach(function (e) { if (e.isOpen() && e.getDock() === side && e.syncVars) e.syncVars(); });
       }
       document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+    });
+    // Shared grip treatment so a split sizer looks + behaves like an edge grip:
+    // the same accent bar, keyboard focus + arrow-key nudge, and double-click to even
+    // the split. (A split sizer sits between two open panels, so there is no
+    // collapse/expand here — that lives on the edge grip.)
+    z.classList.add('vp-grip');
+    if (dragVertical) z.classList.add('vp-grip-h');   // horizontal bar (row-resize)
+    z.setAttribute('role', 'separator');
+    z.setAttribute('aria-orientation', dragVertical ? 'horizontal' : 'vertical');
+    z.setAttribute('aria-label', cross ? 'Resize columns' : 'Resize panels');
+    z.title = 'Drag to resize · double-click to even';
+    z.tabIndex = 0;
+    function splitEnds() {
+      var prev = z.previousElementSibling, next = z.nextElementSibling;
+      if (!prev || !next) return null;
+      var gP = parseFloat(prev.style.getPropertyValue(growVar)) || 1,
+          gN = parseFloat(next.style.getPropertyValue(growVar)) || 1;
+      return { prev: prev, next: next, gP: gP, gN: gN, gSum: gP + gN };
+    }
+    function splitCommit(e, frac) {
+      e.prev.style.setProperty(growVar, String(e.gSum * frac));
+      e.next.style.setProperty(growVar, String(e.gSum * (1 - frac)));
+      if (cross) persistLaneGrows(side); else persistGrows(side);
+      REGISTRY.forEach(function (r) { if (r.isOpen() && r.getDock() === side && r.syncVars) r.syncVars(); });
+    }
+    z.addEventListener('dblclick', function (ev) {
+      ev.preventDefault(); var e = splitEnds(); if (e) splitCommit(e, 0.5);   // even the split
+    });
+    z.addEventListener('keydown', function (k) {
+      var inc = dragVertical ? { ArrowDown: 1, ArrowUp: -1 } : { ArrowRight: 1, ArrowLeft: -1 };
+      if (inc[k.key] === undefined) return;
+      k.preventDefault();
+      var e = splitEnds(); if (!e) return;
+      var frac = Math.max(0.1, Math.min(0.9, e.gP / e.gSum + inc[k.key] * (k.shiftKey ? 0.1 : 0.04)));
+      splitCommit(e, frac);
     });
   }
 
@@ -577,6 +634,12 @@
     function initResize() {
       var h = typeof opts.resizeHandle === 'string' ? document.getElementById(opts.resizeHandle) : opts.resizeHandle;
       if (!h) return;
+      // Guarantee BOTH the positioning class (.vp-resize: absolute, on the panel's
+      // main-facing edge) and the shared appearance (.vp-grip). The engine owns this
+      // so an edge grip works regardless of what the template named its handle div —
+      // a panel that still ships a bespoke handle class (e.g. after a merge where the
+      // vp-resize rename didn't reach every div) is no longer left unpositioned.
+      h.classList.add('vp-resize', 'vp-grip');
       h.addEventListener('mousedown', function (ev) {
         ev.preventDefault(); h.classList.add('dragging'); document.body.classList.add('vp-dragging');
         var st = STACKS[dock] || panel;
@@ -609,6 +672,38 @@
         }
         document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
       });
+
+      // The same resize without a drag. Double-click toggles the side between its
+      // remembered size and WIDE (60% of the window); with the grip focused, the arrow
+      // keys step it (Shift: bigger steps). Same clamp and persistence as the drag.
+      var WIDE = 0.6;
+      function sideSize() { var r = (STACKS[dock] || panel).getBoundingClientRect(); return isVertical(dock) ? r.height : r.width; }
+      function setSideSize(raw) {
+        if (!STACKS[dock]) return;
+        if (collapsed) setCollapsed(false);
+        var MIN_OPEN = isVertical(dock) ? 120 : 160;
+        var px = C.clampDock(dock, Math.max(MIN_OPEN, Math.round(raw)), innerWidth, innerHeight);
+        STACKS[dock].style.setProperty(isVertical(dock) ? 'height' : 'width', px + 'px');
+        lsSet(K.collapsed, '0'); lsSet(stackSizeKey(dock), String(px));
+        syncVars(); if (opts.onResize) opts.onResize();
+      }
+      h.addEventListener('dblclick', function (ev) {
+        ev.preventDefault();
+        var wide = (isVertical(dock) ? innerHeight : innerWidth) * WIDE;
+        var now = sideSize();
+        if (now < wide - 8) { h.dataset.vpRestore = String(Math.round(now)); setSideSize(wide); }
+        else setSideSize(Number(h.dataset.vpRestore) || defaultSideSize(dock));
+      });
+      h.addEventListener('keydown', function (k) {
+        var GROW = { left: 'ArrowRight', right: 'ArrowLeft', top: 'ArrowDown', bottom: 'ArrowUp' };
+        var SHRINK = { left: 'ArrowLeft', right: 'ArrowRight', top: 'ArrowUp', bottom: 'ArrowDown' };
+        var step = k.shiftKey ? 80 : 20;
+        if (k.key === GROW[dock]) { k.preventDefault(); setSideSize(sideSize() + step); }
+        else if (k.key === SHRINK[dock]) { k.preventDefault(); setSideSize(sideSize() - step); }
+      });
+      function orient() { h.setAttribute('aria-orientation', isVertical(dock) ? 'horizontal' : 'vertical'); }
+      orient();
+      h.addEventListener('focus', orient);   // the panel may have moved sides since
     }
 
     // Set this panel's side + the side's persisted outer size in one step (swap).
@@ -653,6 +748,15 @@
       if (el) initDrag(el);
     });
     initResize();
+    // A collapsed panel is a 16px strip that is easy to wedge — especially when it
+    // shares a side with another panel, where drag-to-expand (solo-only) does not
+    // apply and the strip's grip is nearly impossible to grab. Make the whole strip
+    // click-to-expand so ANY panel (core or plugin) is always recoverable, no grip
+    // hunting required. Guarded on `collapsed`, so an expanded panel's content clicks
+    // pass through untouched; the titlebar × / pop-out stopPropagation, so they win.
+    panel.addEventListener('click', function (ev) {
+      if (collapsed && !justDragged) { ev.stopPropagation(); setCollapsed(false, true); }
+    });
     if (window.ResizeObserver) { var ro = new ResizeObserver(syncVars); ro.observe(panel); }
     window.addEventListener('resize', function () { if (isOpen()) ensureStack(dock); syncVars(); });
 
