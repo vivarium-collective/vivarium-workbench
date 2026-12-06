@@ -8469,6 +8469,22 @@ def create_app() -> FastAPI:
         logging.getLogger(__name__).warning("plugin loading failed: %s", exc)
 
     # -----------------------------------------------------------------------
+    # Bare /investigations/<slug> -> SPA deep-link redirect (MUST precede the
+    # catch-all). Unlike ``/studies/<slug>`` (which has its own server-rendered
+    # detail page above), investigations have no path route: the SPA is served
+    # only at ``/`` and selects the investigation from ``?investigation=<slug>``.
+    # So a bare path (built by cli.py's ``server-open`` and by shared links)
+    # would otherwise fall to the catch-all and 404. Redirect it to the query
+    # form the frontend reads. Single-segment only, so asset sub-paths
+    # (``/investigations/<i>/studies/<s>/x.html``) still reach the catch-all.
+    # -----------------------------------------------------------------------
+    @app.get("/investigations/{slug}", tags=["Static & shell"], include_in_schema=False,
+             summary="Redirect a bare investigation path to its SPA deep-link query")
+    def redirect_investigation(slug: str) -> Response:
+        from urllib.parse import quote
+        return RedirectResponse(url=f"/?investigation={quote(slug, safe='')}", status_code=307)
+
+    # -----------------------------------------------------------------------
     # CATCH-ALL — MUST stay registered LAST (immediately before ``return app``)
     # so Starlette, which matches routes in registration order, resolves every
     # specific route first (all ``/api/*``, ``/``, the loom + contributed viewers,
