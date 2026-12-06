@@ -77,6 +77,10 @@ body.snapshot #viv-ai-panel{ display:none !important; }
 .vp-collapsed .vp-grip::after{ opacity:0; }
 /* A collapsed panel is a thin strip; the whole strip is click-to-expand (panel-dock.js). */
 .vp-dockable.vp-collapsed{ cursor:pointer; }
+/* Only the lane touching the main area resizes the whole side. A panel on an interior
+   lane hides its edge grip so it doesn't sit right beside the lane sizer (the engine
+   adds .vp-interior-lane to off-main-facing panels); the lane sizer rebalances them. */
+.vp-interior-lane .vp-resize{ display:none !important; }
 
 /* Header: "AI" + close */
 .vp-head{ display:flex; align-items:center; justify-content:space-between; padding:10px 14px;

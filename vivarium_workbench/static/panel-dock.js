@@ -183,6 +183,13 @@
     Array.prototype.slice.call(s.querySelectorAll(':scope > .vp-stack-lane, :scope > .vp-lane-sizer')).forEach(function (el) { el.remove(); });
     var grows = stackGrows(side), laneGrows = stackLaneGrows(side);
     lanes.forEach(function (lane, li) {
+      // Only ONE lane per side touches the main content area — that lane's panels
+      // carry the side-edge grip (resize the whole side). Interior lanes would put
+      // their edge grip right next to the lane sizer (two bars, two meanings), so
+      // they hide it and rebalance via the lane sizer instead. Lanes flow in DOM
+      // order (row/column, not reversed): main-facing is lane 0 for right/bottom
+      // (main is to the left/above), the last lane for left/top.
+      var mainFacing = (side === 'right' || side === 'bottom') ? (li === 0) : (li === lanes.length - 1);
       if (li > 0) {
         var lz = document.createElement('div');
         lz.className = 'vp-lane-sizer'; lz.dataset.side = side;
@@ -199,6 +206,7 @@
         }
         var e = openByKey[k];
         e.panel.dataset.dock = side;
+        e.panel.classList.toggle('vp-interior-lane', !mainFacing);   // hides the edge grip off the main-facing lane
         e.panel.style.flex = '';   // let the CSS (flex:var(--vp-grow) 1 0 !important) drive it
         e.panel.style.setProperty('--vp-grow', String(grows[k] > 0 ? grows[k] : 1));
         laneEl.appendChild(e.panel);                    // moves it here from wherever it was
