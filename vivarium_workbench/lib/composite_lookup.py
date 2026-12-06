@@ -69,14 +69,29 @@ def resolve_generator_entry(spec_id: str, pkg: Optional[str] = None):
         from process_bigraph.composite_generator import _REGISTRY, discover_generators
     except Exception:
         return None
-    if not _REGISTRY:
-        try:
-            discover_generators()
-        except Exception:
-            pass
-    entry = _REGISTRY.get(spec_id)
+
+    def _lookup():
+        # _REGISTRY is keyed by entry.id (the fully-qualified module path), but
+        # spec_id is usually the short entry.name -- match either.
+        hit = _REGISTRY.get(spec_id)
+        if hit is not None:
+            return hit
+        for candidate in _REGISTRY.values():
+            if getattr(candidate, "name", None) == spec_id:
+                return candidate
+        return None
+
+    # 1) Already registered (warm process, or imported earlier this process).
+    entry = _lookup()
     if entry is not None:
         return entry
+
+    # 2) Targeted import FIRST. A workspace-local @composite_generator registers
+    # simply by importing its package, so try that before the global
+    # discover_generators() walk in step 3 -- that walk imports every installed
+    # pbg-*/process distribution (minutes cold), and a run of the workspace's own
+    # composite must not have to pay it. (Previously the walk ran first whenever
+    # _REGISTRY was empty -- i.e. on every cold detached run worker.)
     if pkg:
         try:
             __import__(pkg)
@@ -88,15 +103,17 @@ def resolve_generator_entry(spec_id: str, pkg: Optional[str] = None):
                 pass
         except Exception:
             pass
-        entry = _REGISTRY.get(spec_id)
+        entry = _lookup()
         if entry is not None:
             return entry
-    # Short-name fallback: _REGISTRY is keyed by the full module path (entry.id),
-    # but spec_id is the short entry.name.
-    for candidate in _REGISTRY.values():
-        if getattr(candidate, "name", None) == spec_id:
-            return candidate
-    return None
+
+    # 3) Global discovery walk -- only when the targeted import did not resolve it
+    # (an installed-package composite outside `pkg`, or no `pkg` given).
+    try:
+        discover_generators()
+    except Exception:
+        pass
+    return _lookup()
 
 
 def _spec_record(spec: dict, package: str, stem: str, path: Path,
