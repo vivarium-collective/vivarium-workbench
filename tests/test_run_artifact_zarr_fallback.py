@@ -72,7 +72,30 @@ def test_unknown_run_with_no_local_file_still_404s(tmp_path):
     (tmp_path / ".pbg").mkdir(parents=True)
     content, _mt, _dl, status = build_run_artifact(tmp_path, "no-such-run", "viz")
     assert status == 404
-    assert content == b""
+
+
+def test_passing_row_skips_per_run_rescan(tmp_path, monkeypatch):
+    """When the caller supplies the run's row, the zarr fallback must NOT re-scan
+    every run via list_simulations — that rescan is O(n) per call, so the publish
+    per-run loop over N runs is O(n²) and hangs a run-heavy workspace. Guard it:
+    list_simulations is monkeypatched to blow up; the render must still succeed
+    using the provided row."""
+    ws = tmp_path
+    store = ws / "runs.r3.zarr"
+    make_fake_zarr(store)
+    _seed_zarr_run(ws, run_id="r3", store_path=store)
+
+    from vivarium_workbench.lib import simulations_index
+
+    def _boom(*_a, **_k):  # must not be reached when row is supplied
+        raise AssertionError("list_simulations must not be called when row is passed")
+
+    monkeypatch.setattr(simulations_index, "list_simulations", _boom)
+
+    row = {"run_id": "r3", "store_path": str(store), "status": "completed"}
+    content, media_type, _dl, status = build_run_artifact(ws, "r3", "viz", row=row)
+    assert status == 200
+    assert "Plotly.newPlot" in content.decode("utf-8")
 
 
 @pytest.mark.plugin

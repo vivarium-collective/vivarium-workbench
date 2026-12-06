@@ -1353,8 +1353,11 @@ def _do_build(
             if not run_id or str(row.get("status") or "").lower() != "completed":
                 continue
             try:
+                # Pass the row we already have so the zarr fallback does not
+                # re-scan every run per call (O(n²) → a run-heavy workspace hangs
+                # the publish; see composite_run_views.build_run_artifact).
                 content, media_type, _download, code = build_run_artifact(
-                    ws_root, run_id, "viz")
+                    ws_root, run_id, "viz", row=row)
             except Exception:  # noqa: BLE001 — one run never aborts the publish
                 continue
             if code != 200 or not content:

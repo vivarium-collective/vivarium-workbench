@@ -333,7 +333,7 @@ _RUN_ARTIFACTS = {
 }
 
 
-def _zarr_fallback_viz(ws_root, run_id: str, name: str) -> "str | None":
+def _zarr_fallback_viz(ws_root, run_id: str, name: str, *, row: "dict | None" = None) -> "str | None":
     """Best-effort zarr-native render for a run with no local viz.json/report.html.
 
     Returns the rendered HTML, or ``None`` when the run isn't found, its store
@@ -341,16 +341,22 @@ def _zarr_fallback_viz(ws_root, run_id: str, name: str) -> "str | None":
     (parquet/sqlite runs already have viz.json written by a local execution —
     this fallback only exists for the never-executed-locally, zarr-only case).
     Never raises.
+
+    ``row`` is the run's ``list_simulations`` row; pass it when the caller
+    already has it (the publish loop iterates those rows) to avoid re-scanning
+    every run per call — ``list_simulations`` is O(n) over all runs, so a
+    per-run rescan is O(n²) and makes publishing a run-heavy workspace hang.
     """
     from vivarium_workbench.lib import emitters
     from vivarium_workbench.lib import simulations_index
     from vivarium_workbench.lib import zarr_default_viz
 
     ws_root = Path(ws_root)
-    row = next(
-        (r for r in simulations_index.list_simulations(ws_root) if r.get("run_id") == run_id),
-        None,
-    )
+    if row is None:
+        row = next(
+            (r for r in simulations_index.list_simulations(ws_root) if r.get("run_id") == run_id),
+            None,
+        )
     if row is None:
         return None
 
@@ -383,7 +389,7 @@ def _zarr_fallback_viz(ws_root, run_id: str, name: str) -> "str | None":
             tmp.cleanup()
 
 
-def build_run_artifact(ws_root, run_id: str, name: str) -> tuple[bytes, str, "str | None", int]:
+def build_run_artifact(ws_root, run_id: str, name: str, *, row: "dict | None" = None) -> tuple[bytes, str, "str | None", int]:
     """Serve one named run artifact. Returns ``(content, media_type, download_name, status)``.
 
     ``viz`` is rendered into a standalone HTML page embedding each declared
@@ -397,6 +403,10 @@ def build_run_artifact(ws_root, run_id: str, name: str) -> tuple[bytes, str, "st
     :func:`lib.simulations_index.resolve_or_fetch_store`) to a zarr/XArray
     store — the shape every GovCloud/Ray-dispatched run actually uses, for
     which no local composite execution ever wrote a viz.json/report.html.
+
+    ``row`` is the run's ``list_simulations`` row; pass it when already known
+    (the publish per-run loop) so the zarr fallback does not re-scan all runs
+    per call (O(n²) — see :func:`_zarr_fallback_viz`).
     """
     spec = _RUN_ARTIFACTS.get(name)
     if spec is None:
@@ -406,7 +416,7 @@ def build_run_artifact(ws_root, run_id: str, name: str) -> tuple[bytes, str, "st
     path = run_dir / filename
     if not path.is_file():
         if name in ("viz", "report"):
-            rendered = _zarr_fallback_viz(ws_root, run_id, name)
+            rendered = _zarr_fallback_viz(ws_root, run_id, name, row=row)
             if rendered is not None:
                 return rendered.encode("utf-8"), "text/html", None, 200
         return b"", media_type, None, 404
