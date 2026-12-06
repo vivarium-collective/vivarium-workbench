@@ -1172,11 +1172,29 @@ a.viv-bs-commit:hover { text-decoration: underline; }
             </button>
           </div>
           <div class="viv-settings-row">
+            <span class="viv-settings-row-label">Auto-collapse</span>
+            <label class="viv-settings-check" title="Collapse a tool panel when you leave its page; one click, or returning to its page, restores it. Studies/Cycle → Investigations, Registry → Modules.">
+              <input type="checkbox" id="viv-autocollapse-toggle" checked
+                     onchange="try{localStorage.setItem('viv.rail.autocollapse', this.checked ? '1' : '0')}catch(e){}">
+              <span>Collapse inactive panels</span>
+            </label>
+          </div>
+          <div class="viv-settings-row">
             <span class="viv-settings-row-label">Panels</span>
             <button class="viv-settings-sidebar-btn" type="button"
                     title="Reset all docked panels to their default layout"
                     onclick="_vivResetPanels && _vivResetPanels()">Reset layout</button>
           </div>
+          <script>
+            /* Reflect the stored auto-collapse preference (default on) into the checkbox
+               at parse time; the onchange handler above writes it back. */
+            (function () {
+              try {
+                var _ac = document.getElementById('viv-autocollapse-toggle');
+                if (_ac) _ac.checked = (localStorage.getItem('viv.rail.autocollapse') !== '0');
+              } catch (e) { /* private mode — default stays on */ }
+            })();
+          </script>
         </div>
       </div><!-- /.viv-rail-settings-wrap -->
       <a href="#market" id="viv-rail-plugins" class="viv-rail-link menu-link" data-page="market" title="Plugins — open the Catalog">

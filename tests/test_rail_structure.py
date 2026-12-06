@@ -25,6 +25,12 @@ def test_toggle_ids_preserved():
         assert f'id="{i}"' in TPL
 
 
+def test_settings_popover_has_autocollapse_toggle():
+    pop = TPL.split('id="viv-settings-popover"', 1)[1]
+    assert 'viv-autocollapse-toggle' in pop         # the auto-collapse-inactive setting lives in Settings
+    assert 'viv.rail.autocollapse' in pop            # ...persisted under the key the dock engine reads
+
+
 def test_extensions_group_has_add_affordance_and_hint():
     ext = TPL.split('data-rail-group="extensions"', 1)[1].split('viv-rail-footer', 1)[0]
     assert 'viv-rail-ext-add' in ext            # a [+] to add plugins lives in the EXTENSIONS group

@@ -718,6 +718,13 @@
       isOpen: isOpen, allows: isAllowed, syncVars: syncVars,
       sizeStr: function (side) { return lsGet(stackSizeKey(side), ''); },
       setSideAndSize: setSideAndSize,
+      // Auto-collapse-inactive (route-aware): the hash route this panel belongs to
+      // (e.g. 'investigations'), whether the engine auto-collapsed it, and the
+      // collapse/expand/isCollapsed hooks the hashchange layer drives.
+      route: opts.route || null, autoCollapsed: false,
+      isCollapsed: function () { return collapsed; },
+      collapse: function () { setCollapsed(true, true); },
+      expand: function () { setCollapsed(false, true); },
     });
     panel.classList.add('vp-dockable');
     panel.dataset.vpKey = key;
@@ -867,7 +874,54 @@
     })();
   }
 
-  global.VivPanelDock = { make: make, popout: popout, initPopout: initPopout };
+  // ── Auto-collapse-inactive (route-aware) ───────────────────────────────────
+  // A thin layer over the panel registry: when the SPA route changes (hashchange),
+  // a route-bound panel that is open and expanded but not on the current route
+  // collapses to its 16px strip, so a page browse isn't crowded by a tool panel
+  // that belongs to a different page. The panel stays open and one click (or a
+  // return to its route) brings it back — nothing is closed or lost. Only panels
+  // the ENGINE auto-collapsed re-expand on return, so a user's manual collapse is
+  // respected. Opt-out via the Settings toggle (viv.rail.autocollapse='0'); skipped
+  // in a pop-out window and on phones (panels are full-screen sheets there).
+  function routeFromHash() {
+    try {
+      var h = (global.location && global.location.hash) || '';
+      return h.replace(/^#/, '').split(/[?&]/)[0];
+    } catch (e) { return ''; }
+  }
+  function autoCollapseEnabled() { return lsGet('viv.rail.autocollapse', '1') !== '0'; }
+  function inPopoutOrMobile() {
+    try {
+      if (typeof document !== 'undefined' && document.body && document.body.classList
+          && document.body.classList.contains('viv-popout')) return true;
+    } catch (e) { /* ignore */ }
+    try {
+      if (global.matchMedia && global.matchMedia('(max-width:640px)').matches) return true;
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+  // Pure: collapse off-route panels we may auto-collapse; re-expand the ones we did.
+  function routeCollapse(entries, currentRoute) {
+    (entries || []).forEach(function (e) {
+      if (!e || !e.route || typeof e.isOpen !== 'function') return;
+      if (e.route === currentRoute) {
+        if (e.autoCollapsed && typeof e.expand === 'function') { e.expand(); e.autoCollapsed = false; }
+      } else if (e.isOpen() && typeof e.isCollapsed === 'function' && !e.isCollapsed()
+                 && typeof e.collapse === 'function') {
+        e.collapse(); e.autoCollapsed = true;
+      }
+    });
+  }
+  function onHashChange(evt, entriesOverride) {
+    if (!autoCollapseEnabled() || inPopoutOrMobile()) return;
+    routeCollapse(entriesOverride || REGISTRY, routeFromHash());
+  }
+  if (global.addEventListener) global.addEventListener('hashchange', onHashChange);
+
+  global.VivPanelDock = {
+    make: make, popout: popout, initPopout: initPopout,
+    _onHashChange: onHashChange, _routeCollapse: routeCollapse,
+  };
 
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initPopout);

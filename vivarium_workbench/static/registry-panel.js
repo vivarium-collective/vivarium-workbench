@@ -293,6 +293,7 @@
     ctl = global.VivPanelDock.make({
       panel: panel, layout: layout, mainEl: mainEl, key: 'registry',
       label: 'Registry',
+      route: 'modules',                        // auto-collapse when off the Modules/Registry page
       launcher: el(TOGGLE_ID),
       docks: ['left', 'right', 'bottom', 'top'],
       resizeHandle: 'viv-registry-resize-handle',
