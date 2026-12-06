@@ -1316,7 +1316,14 @@ def create_app() -> FastAPI:
             and allowed
             and request.headers.get("access-control-request-method")
         ):
-            return Response(status_code=204, headers=_hub_cors_headers(origin))
+            headers = _hub_cors_headers(origin)
+            # Private Network Access (Chromium): a request from a public HTTPS page
+            # (the hosted hub) to a local/loopback address is gated behind a
+            # preflight that carries ``Access-Control-Request-Private-Network: true``;
+            # the browser blocks the actual GET unless the server grants it here.
+            if request.headers.get("access-control-request-private-network") == "true":
+                headers["Access-Control-Allow-Private-Network"] = "true"
+            return Response(status_code=204, headers=headers)
         resp = await call_next(request)
         if allowed:
             for k, v in _hub_cors_headers(origin).items():
