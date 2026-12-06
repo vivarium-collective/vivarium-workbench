@@ -32,6 +32,22 @@ def client(tmp_path) -> TestClient:
     return TestClient(app)
 
 
+def test_investigations_path_redirects_to_query(client):
+    """A bare /investigations/<slug> path redirects to the SPA deep-link query
+    the frontend actually reads (?investigation=<slug>), instead of 404ing."""
+    r = client.get("/investigations/dictyostelium", follow_redirects=False)
+    assert r.status_code == 307
+    assert r.headers["location"] == "/?investigation=dictyostelium"
+
+
+def test_investigation_subpath_still_served_not_redirected(client):
+    """A multi-segment path under /investigations/ (e.g. a study's viz file) is
+    NOT caught by the single-segment redirect — it falls through to the catch-all
+    (which 404s here since the empty tmp workspace has no such file)."""
+    r = client.get("/investigations/x/studies/s/scene.html", follow_redirects=False)
+    assert r.status_code == 404
+
+
 def test_health(client):
     r = client.get("/health")
     assert r.status_code == 200
