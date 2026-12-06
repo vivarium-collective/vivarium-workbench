@@ -802,7 +802,7 @@ def _render_home_html(ws_root: Path, *, hub_shell: bool = False) -> str:
 # Core builder
 # ---------------------------------------------------------------------------
 
-def build_shell(out_dir) -> dict:
+def build_shell(out_dir, *, base_path: str = "/app") -> dict:
     """Build the **hub shell**: the frontend assets + a workspace-agnostic
     ``index.html`` whose ``__DASH_CONFIG__`` is chosen from the URL at runtime.
 
@@ -813,11 +813,19 @@ def build_shell(out_dir) -> dict:
     ``api/``, no per-study shells, no ``snapshot.json``): the data comes from
     whichever source the URL selects, fetched cross-origin at runtime.
 
+    ``base_path`` is the URL path the shell is served under (default ``/app`` —
+    the hub deploys it at ``vivaworkbench.org/app/``). Its ``/assets/`` and
+    ``/bigraph-loom/`` refs are prefixed with it so they resolve from that
+    subdirectory rather than the domain root. It does NOT affect the data source
+    (``/api/…`` is prefixed at runtime by ``data-source.js`` from the URL param).
+    Pass ``""`` to serve the shell at the domain root.
+
     Returns a small summary dict (``{shell, assets, files}``).
     """
     import shutil
     from vivarium_workbench.lib.static_serving import STATIC_DIR
 
+    base_path = _normalize_base_path(base_path)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -845,10 +853,13 @@ def build_shell(out_dir) -> dict:
         print(f"  warn: loom _dist not found — did you run scripts/build_loom.sh? ({exc})")
 
     # 3. Render the hub-shell index.html (URL-param __DASH_CONFIG__; no baked
-    #    workspace). Assets are referenced relatively ("assets/…"), so the shell
-    #    works at any hosting path (e.g. the apex or /app/) — no base-path needed.
+    #    workspace). _normalize_asset_urls rewrites refs to root-absolute
+    #    /assets/… ; _apply_base_path then prefixes base_path so they resolve from
+    #    the shell's own subdirectory (e.g. /app/assets/…) instead of the domain
+    #    root — the same two-step the per-workspace bundle uses.
     html = _render_home_html(out_dir, hub_shell=True)
     html = _normalize_asset_urls(html)
+    html = _apply_base_path(html, base_path)
     (out_dir / "index.html").write_text(html, encoding="utf-8")
 
     return {
