@@ -709,12 +709,18 @@ def _snapshot_provenance(ws_root: Path) -> dict:
     }
 
 
-def _render_home_html(ws_root: Path) -> str:
+def _render_home_html(ws_root: Path, *, hub_shell: bool = False) -> str:
     """Render the home SPA shell from ``index.html.j2`` with a minimal context.
 
     All dynamic content (investigations list, registry, datasets …) is loaded
     by JS at runtime via ``DataSource.loadWorkspace()``; the template only
     needs scalar branding variables.
+
+    ``hub_shell`` renders the template's hub-shell variant: ``__DASH_CONFIG__``
+    is chosen from the URL (``?ws=``/``?data=``/``?api=``) at runtime instead of
+    being baked, so one hosted frontend renders any workspace. Used by
+    :func:`build_shell` for the vivaworkbench.org hub; never set for a
+    per-workspace bundle (whose config is baked by :func:`_set_snapshot_config`).
     """
     import yaml
     import jinja2
@@ -771,7 +777,8 @@ def _render_home_html(ws_root: Path) -> str:
 
     tpl = env.get_template("index.html.j2")
     return tpl.render(
-        workspace_name=ws.get("name", ws_root.name),
+        hub_shell=hub_shell,
+        workspace_name=ws.get("name", "Vivarium Workbench" if hub_shell else ws_root.name),
         workspace_branch=_branch,
         repo_url=(f"https://github.com/{_repo_slug}" if _repo_slug else ""),
         workspace_avatar=_ws_avatar,
@@ -794,6 +801,62 @@ def _render_home_html(ws_root: Path) -> str:
 # ---------------------------------------------------------------------------
 # Core builder
 # ---------------------------------------------------------------------------
+
+def build_shell(out_dir) -> dict:
+    """Build the **hub shell**: the frontend assets + a workspace-agnostic
+    ``index.html`` whose ``__DASH_CONFIG__`` is chosen from the URL at runtime.
+
+    This is the single always-latest frontend for the vivaworkbench.org hub —
+    hosted once and pointed at any workspace's data by URL param
+    (``?ws=<name>`` → ``https://<name>.vivaworkbench.org``, ``?data=<url>``, or
+    ``?api=<url>`` for a live backend). It carries NO workspace data (no
+    ``api/``, no per-study shells, no ``snapshot.json``): the data comes from
+    whichever source the URL selects, fetched cross-origin at runtime.
+
+    Returns a small summary dict (``{shell, assets, files}``).
+    """
+    import shutil
+    from vivarium_workbench.lib.static_serving import STATIC_DIR
+
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1. Copy the bundled static assets → <out>/assets/ (same set a bundle ships).
+    assets_dir = out_dir / "assets"
+    assets_dir.mkdir(parents=True, exist_ok=True)
+    n_assets = 0
+    for src in STATIC_DIR.iterdir():
+        if src.is_file():
+            shutil.copy2(src, assets_dir / src.name)
+            n_assets += 1
+
+    # 2. Copy the bigraph-loom dist (read-only Explorer), best-effort — the shell
+    #    is still useful without it, exactly as a bundle is.
+    try:
+        from vivarium_workbench.loom_assets import asset_dir as _loom_asset_dir
+        loom_src = Path(_loom_asset_dir())
+        if not loom_src.is_dir():
+            raise FileNotFoundError(loom_src)
+        loom_dst = out_dir / "bigraph-loom"
+        if loom_dst.exists():
+            shutil.rmtree(loom_dst)
+        shutil.copytree(str(loom_src), str(loom_dst))
+    except Exception as exc:  # noqa: BLE001 — optional Explorer, never fatal
+        print(f"  warn: loom _dist not found — did you run scripts/build_loom.sh? ({exc})")
+
+    # 3. Render the hub-shell index.html (URL-param __DASH_CONFIG__; no baked
+    #    workspace). Assets are referenced relatively ("assets/…"), so the shell
+    #    works at any hosting path (e.g. the apex or /app/) — no base-path needed.
+    html = _render_home_html(out_dir, hub_shell=True)
+    html = _normalize_asset_urls(html)
+    (out_dir / "index.html").write_text(html, encoding="utf-8")
+
+    return {
+        "shell": str(out_dir / "index.html"),
+        "assets": str(assets_dir),
+        "files": n_assets + 1,
+    }
+
 
 def build_bundle(
     ws_root,
@@ -1890,6 +1953,16 @@ def main(argv=None):
         ),
     )
     parser.add_argument(
+        "--shell", action="store_true",
+        help=(
+            "Build the HUB SHELL instead of a workspace bundle: the frontend assets "
+            "+ a workspace-agnostic index.html whose data source is chosen from the "
+            "URL at runtime (?ws=<name> / ?data=<url> / ?api=<url>). This is the "
+            "single always-latest frontend for the vivaworkbench.org hub. Ignores "
+            "--workspace/--interactive-url/--base-path/--strict."
+        ),
+    )
+    parser.add_argument(
         "--strict", action="store_true",
         help=(
             "Treat study-completeness findings (a study that looks done but is "
@@ -1913,6 +1986,14 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.yes and not args.make_runs_public:
         parser.error("--yes only goes with --make-runs-public")
+    if args.shell:
+        # The hub shell carries no workspace data and talks to no backend at
+        # build time, so skip the workspace + named-backend resolution entirely.
+        if args.make_runs_public:
+            parser.error("--make-runs-public has no meaning with --shell")
+        summary = build_shell(Path(args.out))
+        print(json.dumps(summary, indent=2))
+        return 0
     from vivarium_workbench.lib.backend_config import (
         BackendConfigError, named_backend, normalize_backend_base_url,
     )

@@ -3026,7 +3026,36 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
      DataSource global that renderers call to fetch narrative data.
      local-server mode (default) fetches from the same-origin /api/* endpoints.
      Hosted mode (sub-projects #2/#3) will set a different config here. -->
+{% if hub_shell %}
+<script>
+/* Hub shell (the single always-latest frontend, e.g. vivaworkbench.org/app):
+   the data source is chosen from the URL at runtime, so ONE hosted frontend
+   renders ANY workspace — no per-workspace frontend copy, no frontend drift.
+     ?ws=<name>   → read-only snapshot, basePath = https://<name>.vivaworkbench.org
+     ?data=<url>  → read-only snapshot, basePath = <url> (any CORS-enabled origin)
+     ?api=<url>   → live against an absolute API base, e.g. http://localhost:8765
+   Set BEFORE data-source.js loads below so DataSource picks it up; defaults to
+   local-server when no recognised param is present. */
+(function () {
+  function clean(u) { return String(u || "").replace(/\/+$/, ""); }
+  var C = { mode: "local-server" };
+  try {
+    var p = new URLSearchParams(window.location.search || "");
+    var ws = p.get("ws"), data = p.get("data"), api = p.get("api");
+    if (api) {
+      C = { mode: "local-server", apiBase: clean(api) };
+    } else if (data) {
+      C = { mode: "snapshot", basePath: clean(data) };
+    } else if (ws && /^[A-Za-z0-9-]+$/.test(ws)) {
+      C = { mode: "snapshot", basePath: "https://" + ws + ".vivaworkbench.org" };
+    }
+  } catch (e) { /* no URLSearchParams / bad input — keep the local-server default */ }
+  window.__DASH_CONFIG__ = C;
+})();
+</script>
+{% else %}
 <script>window.__DASH_CONFIG__ = { mode: "local-server" };</script>
+{% endif %}
 <!-- Derive the global URL prefix from the (possibly publish-injected) config.
      Many renderers prefix workspace-root-absolute links (/studies/, /api/)
      with window.__BASE_PATH__ so they resolve when the read-only bundle is
