@@ -31,6 +31,15 @@ def test_settings_popover_has_autocollapse_toggle():
     assert 'viv.rail.autocollapse' in pop            # ...persisted under the key the dock engine reads
 
 
+def test_customize_trigger_overflow_and_distinct_reset():
+    assert 'viv-rail-customize-trigger' in TPL        # a Customize-sidebar trigger
+    assert 'viv-rail-ext-more' in TPL                  # the "⋯ More" overflow container in EXTENSIONS
+    # The customize reset is DISTINCT from the dock panels' "Reset layout".
+    assert 'viv-rail-customize-reset' in TPL
+    assert 'Reset sidebar' in TPL                       # customize reset label
+    assert 'Reset layout' in TPL                        # ...and the separate dock-panels reset still exists
+
+
 def test_extensions_group_has_add_affordance_and_hint():
     ext = TPL.split('data-rail-group="extensions"', 1)[1].split('viv-rail-footer', 1)[0]
     assert 'viv-rail-ext-add' in ext            # a [+] to add plugins lives in the EXTENSIONS group

@@ -1,0 +1,81 @@
+// tests/js/test_rail_customize.js — run with: node tests/js/test_rail_customize.js
+// Sidebar customize: per-workspace show/hide/reorder of rail entries, with WORKSPACE
+// pages un-hideable, plus the EXTENSIONS overflow split. Pure functions tested with a
+// tiny DOM stub (only the selectors applyCustomize uses are implemented).
+const assert = require('assert');
+
+const store = {};
+globalThis.localStorage = {
+  getItem(k) { return k in store ? store[k] : null; },
+  setItem(k, v) { store[k] = String(v); },
+  removeItem(k) { delete store[k]; },
+};
+
+// --- minimal element/rail stub ---
+function elem(opts) {
+  opts = opts || {};
+  const classes = new Set(String(opts.className || '').split(/\s+/).filter(Boolean));
+  const el = {
+    id: opts.id || '', dataset: opts.dataset || {}, className: opts.className || '',
+    children: [], parentNode: null,
+    classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) },
+    appendChild(c) { c.parentNode = this; const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); this.children.push(c); return c; },
+    querySelectorAll(sel) { return matchAll(this, sel); },
+  };
+  return el;
+}
+function walk(node, acc) { (node.children || []).forEach((c) => { acc.push(c); walk(c, acc); }); return acc; }
+function matches(el, sel) {
+  sel = sel.trim();
+  if (sel === '[data-rail-group]') return el.dataset && el.dataset.railGroup != null;
+  return sel.split(',').map((s) => s.trim()).some((p) => p[0] === '.' && el.classList.contains(p.slice(1)));
+}
+function matchAll(root, sel) { return walk(root, []).filter((el) => matches(el, sel)); }
+
+function buildRailStub() {
+  const rail = elem({});
+  const ws = elem({ dataset: { railGroup: 'workspace' } });
+  ws.appendChild(elem({ dataset: { page: 'resources' }, className: 'viv-rail-link menu-link' }));
+  const st = elem({ dataset: { railGroup: 'study-tools' } });
+  st.appendChild(elem({ id: 'viv-cycle-toggle', className: 'viv-rail-link' }));
+  rail.appendChild(ws); rail.appendChild(st);
+  return rail;
+}
+function isVisible(rail, id) {
+  const all = rail.querySelectorAll('.viv-rail-link, .menu-link, .viv-plugin-row');
+  for (let i = 0; i < all.length; i++) {
+    const el = all[i]; const k = el.id || el.dataset.page || el.dataset.plugin;
+    if (k === id) return !el.classList.contains('viv-rail-hidden');
+  }
+  return false;
+}
+
+const C = require('../../vivarium_workbench/static/rail-customize.js');
+
+// per-workspace isolation
+C.saveCustomize('wsA', { order: {}, hidden: ['viv-cycle-toggle'] });
+assert.deepStrictEqual(C.loadCustomize('wsB').hidden, [], "A's state is not seen in B");
+assert.deepStrictEqual(C.loadCustomize('wsA').hidden, ['viv-cycle-toggle'], 'A keeps its own state');
+
+// core WORKSPACE page un-hideable; study tool hideable
+const rail = buildRailStub();
+C.applyCustomize(rail, { order: {}, hidden: ['resources', 'viv-cycle-toggle'] });
+assert.ok(isVisible(rail, 'resources'), 'core WORKSPACE page cannot be hidden');
+assert.ok(!isVisible(rail, 'viv-cycle-toggle'), 'study tool hidden');
+
+// re-applying a cleared state un-hides
+C.applyCustomize(rail, { order: {}, hidden: [] });
+assert.ok(isVisible(rail, 'viv-cycle-toggle'), 'clearing hidden restores the entry');
+
+// overflow split
+assert.deepStrictEqual(C.computeOverflow(['a', 'b', 'c'], 2), { visible: ['a', 'b'], hidden: ['c'] });
+assert.deepStrictEqual(C.computeOverflow(['a', 'b'], 5), { visible: ['a', 'b'], hidden: [] });
+
+// resetCustomize removes only this workspace's key
+C.saveCustomize('wsA', { order: {}, hidden: ['viv-cycle-toggle'] });
+C.saveCustomize('wsB', { order: {}, hidden: ['viv-registry-toggle'] });
+C.resetCustomize('wsA');
+assert.deepStrictEqual(C.loadCustomize('wsA').hidden, [], 'A reset');
+assert.deepStrictEqual(C.loadCustomize('wsB').hidden, ['viv-registry-toggle'], 'B untouched by A reset');
+
+console.log('ok test_rail_customize');

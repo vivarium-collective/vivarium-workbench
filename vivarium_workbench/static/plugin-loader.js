@@ -234,6 +234,13 @@
             .catch(function () { /* isolate this plugin's failure from the next */ });
         }, Promise.resolve());
       })
+      .then(function () {
+        // Rows now exist: let rail-customize recompute the EXTENSIONS overflow and
+        // re-apply this workspace's show/hide/order over the freshly-added rows.
+        try {
+          if (global.VivRailCustomize && global.VivRailCustomize.refresh) global.VivRailCustomize.refresh();
+        } catch (e) { /* customize is optional */ }
+      })
       .catch(function () { /* manifest unreachable (e.g. static bundle) → no-op */ });
   }
 

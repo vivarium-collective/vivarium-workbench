@@ -1127,6 +1127,11 @@ a.viv-bs-commit:hover { text-decoration: underline; }
            plugin-loader.js clears data-empty as it adds rows. -->
       <div class="viv-plugin-empty-hint">No plugins enabled. <a href="#market" class="menu-link" data-page="market">Browse the Catalog →</a></div>
       <!-- plugin rows (one per plugin) are injected here by plugin-loader.js -->
+      <!-- Overflow disclosure: rail-customize.js moves rows past the 6th under this
+           "⋯ More (n)" toggle so a plugin-heavy rail stays compact. Hidden until needed. -->
+      <button type="button" id="viv-rail-ext-more" class="viv-rail-ext-more" hidden>
+        <span class="viv-rail-ext-more-label">⋯ More</span>
+      </button>
     </div>
 
     <!-- Footer (pinned): Settings · Plugins · About. Settings is an app control
@@ -1180,10 +1185,26 @@ a.viv-bs-commit:hover { text-decoration: underline; }
             </label>
           </div>
           <div class="viv-settings-row">
+            <span class="viv-settings-row-label">Sidebar items</span>
+            <button id="viv-rail-customize-trigger" class="viv-settings-sidebar-btn" type="button"
+                    title="Show, hide, or reorder sidebar tools and plugins (per workspace)">Customize…</button>
+          </div>
+          <div class="viv-settings-row">
             <span class="viv-settings-row-label">Panels</span>
             <button class="viv-settings-sidebar-btn" type="button"
                     title="Reset all docked panels to their default layout"
                     onclick="_vivResetPanels && _vivResetPanels()">Reset layout</button>
+          </div>
+          <!-- Sidebar-customize popover: checkboxes to show/hide each STUDY TOOLS /
+               EXTENSIONS entry (WORKSPACE pages are not listed — they can't be hidden),
+               plus a reset DISTINCT from the dock panels' "Reset layout" above. -->
+          <div id="viv-rail-customize-pop" class="viv-rail-customize-pop" role="dialog" aria-label="Customize sidebar" hidden>
+            <div class="viv-settings-pop-title">Customize sidebar</div>
+            <div class="viv-rail-customize-list"></div>
+            <div class="viv-rail-customize-actions">
+              <button id="viv-rail-customize-reset" class="viv-settings-sidebar-btn" type="button"
+                      title="Restore all sidebar items for this workspace">Reset sidebar</button>
+            </div>
           </div>
           <script>
             /* Reflect the stored auto-collapse preference (default on) into the checkbox
@@ -3190,6 +3211,9 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
 <script src="assets/workspace-picker.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <!-- Plugin loader: registers enabled plugins' panels/assets from /api/plugins/manifest. Generic; never edited per-plugin. -->
 <script src="assets/plugin-loader.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* plugins unavailable */"></script>
+<!-- Rail customize: per-workspace show/hide/reorder of rail entries + EXTENSIONS
+     overflow. Loads AFTER plugin-loader.js so plugin rows exist when overflow is computed. -->
+<script src="assets/rail-customize.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail customize unavailable */"></script>
 <!-- Inline expert-feedback for the SPA investigation view: the shared engine
      (static/study-feedback.js) decorates the investigation brief's tab panels
      (Overview/Verdict/Background/Narrative/Decisions…) with a hover-corner 💬.

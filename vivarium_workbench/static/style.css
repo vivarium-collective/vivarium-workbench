@@ -5944,6 +5944,30 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
 .viv-rail-group[data-empty] .viv-plugin-empty-hint{ display:block; }
 .viv-rail.viv-rail-collapsed .viv-plugin-empty-hint{ display:none; }
 
+/* ── Rail customize (show/hide/reorder) + EXTENSIONS overflow ──────────────── */
+/* A customized-away entry: hidden hard (rail links are display:flex, so [hidden]
+   alone wouldn't take). WORKSPACE pages never receive this class (rail-customize.js). */
+.viv-rail-hidden{ display:none !important; }
+/* Overflow: rows past the 6th are hidden until "⋯ More" toggles the group open. */
+#viv-rail-extensions .viv-rail-ext-overflowed{ display:none; }
+#viv-rail-extensions.viv-rail-ext-show-overflow .viv-rail-ext-overflowed{ display:flex; }
+.viv-rail-ext-more{
+  display:block; width:calc(100% - 22px); margin:2px 11px 4px; padding:3px 6px;
+  font-size:0.76em; color:#8a93a3; text-align:left; background:none;
+  border:1px dashed #d7dbe2; border-radius:6px; cursor:pointer;
+}
+.viv-rail-ext-more:hover{ background:#e2e6ec; color:#4a5261; }
+:root[data-theme="dark"] .viv-rail-ext-more{ border-color:#2b3647; color:#6b7687; }
+.viv-rail.viv-rail-collapsed .viv-rail-ext-more{ display:none; }
+
+.viv-rail-customize-pop{ margin-top:8px; padding-top:8px; border-top:1px solid #ececec; }
+:root[data-theme="dark"] .viv-rail-customize-pop{ border-top-color:#2b3647; }
+.viv-rail-customize-list{ display:flex; flex-direction:column; gap:3px; max-height:220px; overflow:auto; }
+.viv-rail-customize-item{ display:flex; align-items:center; gap:6px; font-size:0.82em; color:#4a5261; cursor:pointer; }
+.viv-rail-customize-item input{ margin:0; }
+:root[data-theme="dark"] .viv-rail-customize-item{ color:#aeb6c4; }
+.viv-rail-customize-actions{ display:flex; justify-content:flex-end; margin-top:8px; }
+
 /* ── Settings popover (opened by the rail gear) ──────────────────────────────
    position:fixed + JS-anchored to the gear so it escapes the rail's overflow
    clip in the expanded state. The theme switch inside keeps its own styling. */
