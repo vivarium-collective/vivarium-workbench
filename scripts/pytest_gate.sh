@@ -119,8 +119,31 @@ if [[ -n "$splits" && -n "$group" ]]; then
 fi
 
 if [[ "${1:-}" == "--store-durations" ]]; then
-  echo "recording per-test durations -> .test_durations (serial, for accuracy)"
-  exec python -m pytest -q --store-durations --clean-durations "${args[@]}"
+  # Record per-test wall-times SERIALLY (xdist contention would pollute them).
+  #
+  # Sharded store (PYTEST_SPLITS + PYTEST_GROUP + STORE_DURATIONS_PATH): record
+  # only this shard's quarter to its own file, so the four shards measure in
+  # parallel on separate runners (each ~1/4 of the serial time — no single long
+  # job that times out, which is exactly how the old all-in-one job silently died
+  # at the 30-min cap). A merge step then unions the four files back into
+  # .test_durations. Driven by .github/workflows/test-durations.yml.
+  #
+  # Unsharded store (legacy / local): record the whole suite to .test_durations.
+  #
+  # store_path is BOTH the read path (to duration-balance the split — seed it by
+  # copying the current .test_durations there first) and the write path;
+  # --clean-durations then leaves only this shard's tests in it.
+  store_path="${STORE_DURATIONS_PATH:-${repo_root}/.test_durations}"
+  sargs=()
+  for id in "${ids[@]}"; do sargs+=(--deselect "$id"); done
+  if [[ -n "$splits" && -n "$group" ]]; then
+    sargs+=(--splits "$splits" --group "$group" --splitting-algorithm least_duration)
+    echo "recording durations for shard ${group}/${splits} -> ${store_path} (serial)"
+  else
+    echo "recording per-test durations -> ${store_path} (serial, full suite)"
+  fi
+  sargs+=(--durations-path "$store_path")
+  exec python -m pytest -q --store-durations --clean-durations "${sargs[@]}"
 fi
 
 workers="${PYTEST_WORKERS:-auto}"
