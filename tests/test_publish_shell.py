@@ -27,6 +27,33 @@ def test_build_shell_emits_index_and_assets(tmp_path: Path):
     assert not (out / "snapshot.json").exists()
 
 
+def test_shell_assets_prefixed_with_base_path(tmp_path: Path):
+    """The shell is served from a subdirectory (default /app/), so its own
+    asset refs must be prefixed with the base path — a bare /assets/… (domain
+    root) 404s under /app/ and the page renders unstyled (regression guard)."""
+    import re
+
+    out = tmp_path / "hub"
+    publish.build_shell(out)  # default base_path="/app"
+    html = (out / "index.html").read_text(encoding="utf-8")
+
+    css_js = re.findall(r'(?:src|href)="([^"]*\.(?:css|js)[^"]*)"', html)
+    local = [u for u in css_js if not u.startswith(("http://", "https://"))]
+    assert local, "expected local asset refs in the shell"
+    for u in local:
+        assert u.startswith("/app/assets/"), f"asset ref not under /app/: {u!r}"
+    # No bare domain-root asset refs survive.
+    assert 'href="/assets/' not in html and 'src="/assets/' not in html
+    assert 'src="/bigraph-loom/' not in html
+
+    # base_path="" serves the shell at the domain root (refs stay /assets/…).
+    out_root = tmp_path / "hub_root"
+    publish.build_shell(out_root, base_path="")
+    root_html = (out_root / "index.html").read_text(encoding="utf-8")
+    assert 'src="/assets/data-source.js"' in root_html
+    assert "/app/assets/" not in root_html
+
+
 def test_shell_config_is_url_driven_not_baked(tmp_path: Path):
     out = tmp_path / "hub"
     publish.build_shell(out)
