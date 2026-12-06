@@ -159,6 +159,32 @@ from vivarium_workbench.lib.composites_query import composites_via_subprocess
 from vivarium_workbench.lib.json_serialize import _json_default, _json_sanitize
 
 
+def _hub_origins_via_env(env) -> list[str]:
+    """Origins allowed to read this server cross-origin (Stage 2 "local-live").
+
+    ``VIVARIUM_WORKBENCH_HUB_ORIGINS`` — a comma-separated list of absolute
+    origins (e.g. ``https://vivaworkbench.org``), set by ``serve --hub-origin``.
+    Empty/unset → no cross-origin access (the default; the server stays
+    same-origin-only). Trailing slashes are stripped so a value matches the
+    browser's ``Origin`` header, which never carries one.
+    """
+    raw = (env.get("VIVARIUM_WORKBENCH_HUB_ORIGINS", "") or "")
+    return [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
+
+
+def _hub_cors_headers(origin: str) -> dict[str, str]:
+    """Read-only CORS headers echoing a single allowed *origin*. No
+    ``Allow-Credentials`` — cross-origin requests are anonymous, so the hosted
+    frontend reads only what a local server exposes without a session."""
+    return {
+        "Access-Control-Allow-Origin": origin,
+        "Vary": "Origin",
+        "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+        "Access-Control-Allow-Headers": "Accept, Content-Type, X-VW-Session",
+        "Access-Control-Max-Age": "600",
+    }
+
+
 class SanitizedJSONResponse(JSONResponse):
     """A ``JSONResponse`` that can serialize composite run results.
 
@@ -1270,6 +1296,32 @@ def create_app() -> FastAPI:
         except Exception:  # noqa: BLE001 — never let bookkeeping break a request
             pass
         return await call_next(request)
+
+    @app.middleware("http")
+    async def _hub_cors_mw(request: Request, call_next):
+        """Opt-in cross-origin READ access for the shared hub frontend (Stage 2
+        "local-live"): when ``VIVARIUM_WORKBENCH_HUB_ORIGINS`` names this request's
+        ``Origin``, echo read-only CORS headers so the hosted frontend
+        (``vivaworkbench.org/app/?api=http://localhost:PORT``) can fetch this local
+        server's ``GET /api/*`` and render a running workspace in the always-latest
+        UI. Default (unset) → no header → the server stays same-origin-only. Writes
+        are NOT enabled: a cross-origin ``Origin`` on POST/DELETE is still rejected
+        by the CSRF guard, so author via a same-origin ``vwb serve``. Registered
+        outermost so the headers ride even on an inner guard's early response."""
+        origins = _hub_origins_via_env(os.environ)
+        origin = request.headers.get("origin")
+        allowed = bool(origin) and origin in origins
+        if (
+            request.method == "OPTIONS"
+            and allowed
+            and request.headers.get("access-control-request-method")
+        ):
+            return Response(status_code=204, headers=_hub_cors_headers(origin))
+        resp = await call_next(request)
+        if allowed:
+            for k, v in _hub_cors_headers(origin).items():
+                resp.headers[k] = v
+        return resp
 
     # Table-driven thin wrapper routes (see api/route_registrar.py): the pure
     # lib.* delegators, registered from a declarative table instead of hand-written
