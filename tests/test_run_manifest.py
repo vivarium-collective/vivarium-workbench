@@ -334,8 +334,18 @@ def test_manifest_records_declared_environment_and_verification(tmp_path):
     assert m["environment_ref"] == "pulse"
     assert "environment_verification" in m
     assert "matches" in m["environment_verification"]
-    # capture is driven by the declared members (core + packages)
-    assert set(m["env"]["sim_packages"]) == {"process-bigraph", "protobuf"}
+    # Capture is the framework set UNION the declared environment's members
+    # (core + packages) — reconciled with RFC-0008's extra_packages, so a
+    # workspace's declared pins are covered on top of the framework set rather
+    # than replacing it. The declared member that is installed is captured
+    # (process-bigraph), proving the declaration drives capture; a framework
+    # member (bigraph-schema) is still present, proving union not replace.
+    # (protobuf is declared but not installed here, so it is correctly absent —
+    # capture records only what the run actually used; its pin surfaces as
+    # verification drift, tested in test_environments.)
+    captured = set(m["env"]["sim_packages"])
+    assert "process-bigraph" in captured
+    assert "bigraph-schema" in captured
 
 
 def test_manifest_environment_keys_present_and_null_when_undeclared(tmp_path):

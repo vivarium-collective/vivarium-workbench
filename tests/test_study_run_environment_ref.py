@@ -9,7 +9,7 @@ launch) are stubbed so no run actually executes.
 from vivarium_workbench.lib import study_runs as sr
 from vivarium_workbench.lib import composite_runs as cr
 from vivarium_workbench.lib import run_core
-from vivarium_workbench.lib import remote_pinned
+from vivarium_workbench.lib import backends
 
 
 class _Plan:
@@ -26,7 +26,7 @@ def _stub_launch(monkeypatch, tmp_path):
 
     monkeypatch.setattr(cr, "build_run_manifest", fake_manifest)
     monkeypatch.setattr(run_core, "invoke_run", lambda *a, **k: _Plan())
-    monkeypatch.setattr(remote_pinned, "resolve_run_target", lambda ws: "local")
+    monkeypatch.setattr(backends, "resolve_run_target", lambda ws: "local")
     monkeypatch.setattr(sr, "_launch_run_and_flush", lambda *a, **k: ({"ok": True}, 200))
     sd = tmp_path / "studies" / "s"
     sd.mkdir(parents=True)
