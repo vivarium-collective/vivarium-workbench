@@ -906,6 +906,102 @@ jobs:
           fi
 """
 
+# Custom-domain variant: the bundle IS the gh-pages root (base-path ""), served
+# at https://{DOMAIN}/ via a CNAME. Used for the per-workspace subdomain model
+# (<ws>.vivaworkbench.org) — one Pages site == one domain, so the whole gh-pages
+# root is replaced each publish and CNAME/.nojekyll are (re)written.
+_DASHBOARD_WORKFLOW_DOMAIN = r"""name: Publish read-only dashboard
+
+# Build this workspace into a self-contained static SPA and publish it to the
+# gh-pages branch ROOT, served at https://{DOMAIN}/ via a CNAME. A read-only
+# mirror of every investigation + study on main, browsable with no server.
+#
+# Scaffolded by `vivarium-workbench add-dashboard --domain {DOMAIN}`. DEPLOY job
+# (post-merge), not a PR gate; it replaces the gh-pages root with the new bundle
+# and (re)writes CNAME + .nojekyll.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'workspace/**'
+      - 'investigations/**'
+      - 'studies/**'
+      - 'workspace.yaml'
+      - 'reports/figures/**'
+      - 'scripts/publish_dashboard.sh'
+      - '.github/workflows/publish-dashboard.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: publish-dashboard
+  cancel-in-progress: true
+
+permissions:
+  contents: write   # push to the gh-pages branch
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      VIVARIUM_WORKBENCH_REQUIRE_LOOM: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.12.9
+
+      - name: Install vivarium-workbench (robust — skip workspace sim-deps)
+        run: |
+          uv venv
+          uv pip install "vivarium-workbench @ git+https://github.com/vivarium-collective/vivarium-workbench.git@main"
+          uv pip install -e . --no-deps || echo "workspace has no installable build; composites render from spec only"
+
+      - name: Build workbench snapshot
+        run: |
+          source .venv/bin/activate
+          bash scripts/publish_dashboard.sh reports/published/{PUBLISH_DIR}
+
+      - name: Publish to gh-pages root (create the branch if absent)
+        run: |
+          set -euo pipefail
+          if [ ! -f reports/published/{PUBLISH_DIR}/index.html ]; then
+            echo "::error::build produced no bundle (no index.html); nothing to publish"
+            exit 1
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin gh-pages 2>/dev/null || true
+          git worktree add --detach /tmp/ghp HEAD
+          cd /tmp/ghp
+          if git rev-parse --verify origin/gh-pages >/dev/null 2>&1; then
+            git checkout -B gh-pages origin/gh-pages
+          else
+            git checkout --orphan gh-pages
+          fi
+          # One Pages site == one domain: the bundle IS the gh-pages root. Clear
+          # old tracked content (keep .git), lay down the fresh bundle, and
+          # (re)write the custom-domain CNAME + .nojekyll.
+          git rm -rf . >/dev/null 2>&1 || true
+          cp -R "$GITHUB_WORKSPACE/reports/published/{PUBLISH_DIR}/." .
+          touch .nojekyll
+          printf '%s\n' '{DOMAIN}' > CNAME
+          git add -A
+          if git diff --cached --quiet; then
+            echo "workbench snapshot unchanged; skipping commit"
+          else
+            git commit -m "gh-pages: republish read-only workbench (automated, ${GITHUB_SHA::7})"
+            git push origin gh-pages
+            echo "published read-only workbench to https://{DOMAIN}/"
+          fi
+"""
+
 _DASHBOARD_SCRIPT = r"""#!/usr/bin/env bash
 # Build the read-only dashboard SPA for this workspace (see the companion
 # .github/workflows/publish-dashboard.yml). Scaffolded by
@@ -955,14 +1051,28 @@ def cmd_add_dashboard(args: argparse.Namespace) -> int:
               file=sys.stderr)
         return 2
     org = org or "vivarium-collective"
-    # New read-only workbenches publish under /<repo>/workbench (renamed from the
-    # legacy /dashboard). The gh-pages subdir is the base-path's leaf, and the
-    # workflow leaves a /dashboard → /workbench redirect so old links survive.
-    # Existing repos keep /dashboard until they re-run add-dashboard — the
-    # rename rolls out incrementally, one republish at a time.
-    base_path = args.base_path or f"/{repo}/workbench"
-    publish_dir = base_path.rstrip("/").split("/")[-1] or "workbench"
     interactive_url = args.interactive_url or f"https://github.com/{org}/{repo}"
+
+    # Two publish shapes:
+    #  - custom domain (--domain <ws>.vivaworkbench.org): the bundle IS the
+    #    gh-pages root (base-path ""), served at https://<domain>/ via a CNAME —
+    #    the per-workspace subdomain model.
+    #  - subpath (default): publish under /<repo>/workbench on
+    #    <org>.github.io, with a /dashboard → /workbench redirect for old links.
+    domain = (getattr(args, "domain", None) or "").strip().rstrip("/")
+    if domain:
+        base_path = ""
+        publish_dir = "site"  # local build-output dir; copied to the gh-pages root
+        workflow_src = _DASHBOARD_WORKFLOW_DOMAIN.replace("{DOMAIN}", domain)
+        served_url = f"https://{domain}/"
+    else:
+        # New read-only workbenches publish under /<repo>/workbench (renamed from the
+        # legacy /dashboard). The gh-pages subdir is the base-path's leaf, and the
+        # workflow leaves a /dashboard → /workbench redirect so old links survive.
+        base_path = args.base_path or f"/{repo}/workbench"
+        publish_dir = base_path.rstrip("/").split("/")[-1] or "workbench"
+        workflow_src = _DASHBOARD_WORKFLOW
+        served_url = f"https://{org}.github.io{base_path}/"
 
     wf_path = ws / ".github" / "workflows" / "publish-dashboard.yml"
     sh_path = ws / "scripts" / "publish_dashboard.sh"
@@ -975,7 +1085,7 @@ def cmd_add_dashboard(args: argparse.Namespace) -> int:
     sh_path.parent.mkdir(parents=True, exist_ok=True)
 
     wf_path.write_text(
-        _DASHBOARD_WORKFLOW.replace("{ORG}", org).replace("{REPO}", repo)
+        workflow_src.replace("{ORG}", org).replace("{REPO}", repo)
         .replace("{BASE_PATH}", base_path).replace("{PUBLISH_DIR}", publish_dir)
     )
     sh_path.write_text(
@@ -986,11 +1096,16 @@ def cmd_add_dashboard(args: argparse.Namespace) -> int:
 
     print(f"✓ wrote {wf_path.relative_to(ws)}")
     print(f"✓ wrote {sh_path.relative_to(ws)}")
-    print(f"  base-path={base_path}  interactive-url={interactive_url}")
+    print(f"  base-path={base_path!r}  interactive-url={interactive_url}")
     print("\nNext:")
     print("  1. commit + push to main (or: gh workflow run publish-dashboard.yml)")
     print("  2. enable GitHub Pages for the repo with source = gh-pages branch")
-    print("  3. dashboard lands at https://%s.github.io%s/" % (org, base_path))
+    if domain:
+        print(f"  3. point DNS at GitHub Pages: a wildcard CNAME *.{domain.split('.', 1)[-1]}"
+              f" → {org}.github.io covers every workspace subdomain (DNS-only / grey cloud)")
+        print(f"  4. read-only workbench lands at {served_url}")
+    else:
+        print(f"  3. dashboard lands at {served_url}")
     return 0
 
 
@@ -1934,7 +2049,11 @@ def _build_parser(commands: "Sequence[Command] | None" = None) -> argparse.Argum
     p_dash.add_argument("--org", default=None, help="GitHub org (default: inferred from git remote)")
     p_dash.add_argument("--repo", default=None, help="GitHub repo name (default: inferred from git remote)")
     p_dash.add_argument("--base-path", default=None,
-                        help="Pages base path (default: /<repo>/dashboard)")
+                        help="Pages base path (default: /<repo>/workbench); ignored with --domain")
+    p_dash.add_argument("--domain", default=None,
+                        help="Publish at a custom domain root served via CNAME, e.g. "
+                             "<ws>.vivaworkbench.org (the per-workspace subdomain model). "
+                             "Overrides --base-path.")
     p_dash.add_argument("--interactive-url", default=None,
                         help="Link back to the source repo (default: https://github.com/<org>/<repo>)")
     p_dash.add_argument("--force", action="store_true", help="Overwrite existing files")
