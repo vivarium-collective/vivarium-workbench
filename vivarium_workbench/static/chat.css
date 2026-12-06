@@ -47,9 +47,27 @@ body.snapshot #viv-ai-panel{ display:none !important; }
 #viv-ai-toggle.viv-ai-on{ background:var(--hover, #eef2ff); color:#4338ca; }
 :root[data-theme="dark"] #viv-ai-toggle.viv-ai-on{ background:var(--active, #20304f); color:var(--link, #8ab4ff); }
 
-/* Resize handle (left edge) */
-.vp-resize{ position:absolute; left:-3px; top:0; bottom:0; width:6px; cursor:col-resize; z-index:5; }
+/* Resize handle — ONE grip for every dockable panel (core + plugin). The dock
+   engine (panel-dock.js) wires drag / double-click-to-widen / arrow-key resize to
+   it; positioning follows the panel wrapper's [data-dock] and stays live on re-dock.
+   Panels that want it just add class="vp-resize" (+ tabindex for keyboard). */
+.vp-resize{ position:absolute; left:-3px; top:0; bottom:0; width:6px; cursor:col-resize; z-index:6; }
+/* Grip sits on the edge facing the main content area, per the wrapper's dock side. */
+[data-dock="left"] .vp-resize{ left:auto; right:-3px; }
+[data-dock="bottom"] .vp-resize{ left:0; right:0; top:-3px; bottom:auto; width:auto; height:6px; cursor:row-resize; }
+[data-dock="top"] .vp-resize{ left:0; right:0; top:auto; bottom:-3px; width:auto; height:6px; cursor:row-resize; }
+/* Affordance: a centered accent bar — faint on panel-hover, bright on hover / drag /
+   keyboard-focus. Orientation follows the dock side (live via [data-dock]). */
+.vp-resize::after{
+  content:""; position:absolute; left:50%; top:50%; width:4px; height:36px; margin:-18px 0 0 -2px;
+  border-radius:2px; background:var(--c-accent); opacity:0; transition:opacity .15s ease;
+}
+[data-dock="top"] .vp-resize::after, [data-dock="bottom"] .vp-resize::after{ width:36px; height:4px; margin:-2px 0 0 -18px; }
+.vp-dockable:hover .vp-resize::after{ opacity:.4; }
 .vp-resize:hover, .vp-resize.dragging{ background:color-mix(in srgb, var(--c-accent) 35%, transparent); }
+.vp-resize:hover::after, .vp-resize.dragging::after, .vp-resize:focus-visible::after{ opacity:.9; }
+.vp-resize:focus-visible{ outline:none; background:color-mix(in srgb, var(--c-accent) 35%, transparent); }
+.vp-collapsed .vp-resize::after{ opacity:0; }
 
 /* Header: "AI" + close */
 .vp-head{ display:flex; align-items:center; justify-content:space-between; padding:10px 14px;
@@ -288,10 +306,9 @@ body.snapshot #viv-ai-panel{ display:none !important; }
 
 /* ── Docks: the panel is a flex sibling left of / right of / below the content ── */
 .viv-ai-panel[data-dock="left"]{ border-left:none; border-right:1px solid var(--c-border); }
-.viv-ai-panel[data-dock="left"] .vp-resize{ left:auto; right:-3px; }
 .viv-ai-panel[data-dock="bottom"]{ flex:0 0 var(--viv-ai-h, 320px); width:auto; height:var(--viv-ai-h, 320px); min-height:0;
   border-left:none; border-top:1px solid var(--c-border); }
-.viv-ai-panel[data-dock="bottom"] .vp-resize{ left:0; right:0; top:-3px; bottom:auto; width:auto; height:6px; cursor:row-resize; }
+/* grip positioning now comes from the shared [data-dock] .vp-resize rules above */
 
 /* Plugin panels (plugin-loader.js) carry the same edge grip, on the edge facing the main
    area. A faint grip shows while the pointer is over the panel so the edge is findable;
@@ -308,19 +325,8 @@ body.snapshot #viv-ai-panel{ display:none !important; }
 .vp-panel.viv-plugin-panel[data-dock="bottom"]{ border-top:1px solid var(--border, #e2e6eb); }
 .vp-panel.viv-plugin-panel[data-dock="top"]{ border-bottom:1px solid var(--border, #e2e6eb); }
 .viv-plugin-panel > .viv-plugin-panel-body{ flex:1 1 0; min-height:0; overflow:auto; }
-.viv-plugin-panel[data-dock="left"] > .vp-resize{ left:auto; right:-3px; }
-.viv-plugin-panel[data-dock="bottom"] > .vp-resize{ left:0; right:0; top:-3px; bottom:auto; width:auto; height:6px; cursor:row-resize; }
-.viv-plugin-panel[data-dock="top"] > .vp-resize{ left:0; right:0; top:auto; bottom:-3px; width:auto; height:6px; cursor:row-resize; }
-.viv-plugin-resize::after{
-  content:""; position:absolute; left:50%; top:50%; width:4px; height:36px; margin:-18px 0 0 -2px;
-  border-radius:2px; background:var(--c-accent); opacity:0; transition:opacity .15s ease;
-}
-.viv-plugin-panel[data-dock="top"] > .viv-plugin-resize::after,
-.viv-plugin-panel[data-dock="bottom"] > .viv-plugin-resize::after{ width:36px; height:4px; margin:-2px 0 0 -18px; }
-.viv-plugin-panel:hover > .viv-plugin-resize::after{ opacity:.4; }
-.viv-plugin-resize:hover::after, .viv-plugin-resize.dragging::after, .viv-plugin-resize:focus-visible::after{ opacity:.9; }
-.viv-plugin-resize:focus-visible{ outline:none; background:color-mix(in srgb, var(--c-accent) 35%, transparent); }
-.viv-plugin-panel.vp-collapsed > .viv-plugin-resize::after{ opacity:0; }
+/* Plugin panels use the shared .vp-resize grip (positioning + the accent-bar
+   affordance come from the unified rules near the top of this file). */
 body.focus-mode .viv-ai-panel, body.focus-mode #viv-ai-toggle{ display:none !important; }
 .vp-head{ cursor:grab; user-select:none; }
 .vp-head .vp-icon{ cursor:pointer; }

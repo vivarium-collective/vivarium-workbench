@@ -6485,19 +6485,7 @@ body.col-resizing .registry-table.reg-table-fill th, body.col-resizing .registry
 .viv-code-head{ cursor:grab; }
 body.vp-dragging .viv-code-head{ cursor:grabbing; }
 
-.viv-code-resize-handle{
-  position:absolute; top:0; left:0; bottom:0; width:6px;
-  cursor:col-resize; z-index:6; background:transparent; transition:background .12s ease;
-}
-.viv-code-resize-handle:hover{ background:#c7d2fe; }
-/* Left dock → grip on the right edge; bottom dock → grip on the top edge. */
-.viv-code-rail[data-dock="left"] .viv-code-resize-handle{ left:auto; right:0; }
-.viv-code-rail[data-dock="bottom"] .viv-code-resize-handle{
-  left:0; right:0; top:0; bottom:auto; width:auto; height:6px; cursor:row-resize;
-}
-.viv-code-rail[data-dock="top"] .viv-code-resize-handle{
-  left:0; right:0; top:auto; bottom:0; width:auto; height:6px; cursor:row-resize;
-}
+/* Code panel grip: unified into the shared .vp-resize rules (chat.css). */
 
 /* Header chrome matches the chat panel's .vp-head (it carries both classes): a
    centered flex bar with the title on the left and .vp-icon controls on the right. */
@@ -6542,18 +6530,7 @@ body.vp-dragging .viv-graph-head{ cursor:grabbing; }
 .viv-graph-title{ min-width:0; }
 .viv-graph-title strong{ display:block; font-size:0.9rem; }
 .viv-graph-sub{ display:block; font-size:0.72rem; font-weight:400; color:var(--c-muted, #64748b); }
-.viv-graph-resize-handle{
-  position:absolute; top:0; left:0; bottom:0; width:6px;
-  cursor:col-resize; z-index:6; background:transparent; transition:background .12s ease;
-}
-.viv-graph-resize-handle:hover{ background:#c7d2fe; }
-.viv-graph-panel[data-dock="left"] .viv-graph-resize-handle{ left:auto; right:0; }
-.viv-graph-panel[data-dock="bottom"] .viv-graph-resize-handle{
-  left:0; right:0; top:0; bottom:auto; width:auto; height:6px; cursor:row-resize;
-}
-.viv-graph-panel[data-dock="top"] .viv-graph-resize-handle{
-  left:0; right:0; top:auto; bottom:0; width:auto; height:6px; cursor:row-resize;
-}
+/* Graph panel grip: unified into the shared .vp-resize rules (chat.css). */
 /* Body hosts the relocated graph, which FILLS the panel (no fixed-height box that
    leaves dead space / a cut-off graph). The toolbar takes its natural height and
    the shell flexes to fill the rest; the graph pans/zooms inside it. */
@@ -6635,14 +6612,7 @@ body.vp-dragging .viv-graph-body .aig-toolbar{ cursor:grabbing; }
   flex:0 0 var(--viv-study-h); width:auto; height:var(--viv-study-h); min-height:0;
   border-left:none; border-bottom:1px solid var(--border, #e2e6eb);
 }
-.viv-study-resize-handle{
-  position:absolute; top:0; left:0; bottom:0; width:6px;
-  cursor:col-resize; z-index:6; background:transparent; transition:background .12s ease;
-}
-.viv-study-resize-handle:hover{ background:#c7d2fe; }
-.viv-study-panel[data-dock="left"] .viv-study-resize-handle{ left:auto; right:0; }
-.viv-study-panel[data-dock="bottom"] .viv-study-resize-handle{ left:0; right:0; top:0; bottom:auto; width:auto; height:6px; cursor:row-resize; }
-.viv-study-panel[data-dock="top"] .viv-study-resize-handle{ left:0; right:0; top:auto; bottom:0; width:auto; height:6px; cursor:row-resize; }
+/* Study panel grip: unified into the shared .vp-resize rules (chat.css). */
 .viv-study-head{
   flex:0 0 auto; display:flex; align-items:center; gap:4px; padding:5px 8px;
   border-bottom:1px solid var(--border, #e5e7eb); background:var(--panel-2, #f9fafb);
@@ -6653,7 +6623,6 @@ body.vp-dragging .viv-graph-body .aig-toolbar{ cursor:grabbing; }
 .viv-study-title strong{ font-size:.95em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .viv-study-body{ flex:1 1 auto; min-height:0; min-width:0; overflow:hidden; position:relative; }
 .viv-study-frame{ width:100%; height:100%; border:0; display:block; }
-body.viv-popout .viv-study-resize-handle{ display:none !important; }
 /* Collapsed strip: an obvious click/drag bar (same as the graph panel). */
 .viv-study-expand{ display:none; }
 .viv-study-panel.vp-collapsed{ flex:0 0 auto !important; }
@@ -6782,18 +6751,7 @@ body.viv-popout .viv-study-resize-handle{ display:none !important; }
 body.vp-dragging .viv-studies-head{ cursor:grabbing; }
 .viv-studies-title{ min-width:0; }
 .viv-studies-title strong{ display:block; font-size:0.9rem; }
-.viv-studies-resize-handle{
-  position:absolute; top:0; left:0; bottom:0; width:6px;
-  cursor:col-resize; z-index:6; background:transparent; transition:background .12s ease;
-}
-.viv-studies-resize-handle:hover{ background:#c7d2fe; }
-.viv-studies-panel[data-dock="left"] .viv-studies-resize-handle{ left:auto; right:0; }
-.viv-studies-panel[data-dock="bottom"] .viv-studies-resize-handle{
-  left:0; right:0; top:0; bottom:auto; width:auto; height:6px; cursor:row-resize;
-}
-.viv-studies-panel[data-dock="top"] .viv-studies-resize-handle{
-  left:0; right:0; top:auto; bottom:0; width:auto; height:6px; cursor:row-resize;
-}
+/* Studies panel grip: unified into the shared .vp-resize rules (chat.css). */
 
 /* Discovery cycle panel — a dockable tool panel that mirrors .viv-studies-panel
    so it sizes as a flex child, anchors its edge resize grip (position:relative),
@@ -6814,18 +6772,7 @@ body.vp-dragging .viv-studies-head{ cursor:grabbing; }
    rule) — so the × never hid the panel. Mirrors the guard every sibling dock
    panel carries (.viv-studies-panel, .viv-registry-panel, .viv-code-rail, …). */
 .viv-cycle-panel[hidden]{ display:none !important; }
-.viv-cycle-resize-handle{
-  position:absolute; top:0; left:0; bottom:0; width:6px;
-  cursor:col-resize; z-index:6; background:transparent; transition:background .12s ease;
-}
-.viv-cycle-resize-handle:hover{ background:#c7d2fe; }
-.viv-cycle-panel[data-dock="left"] .viv-cycle-resize-handle{ left:auto; right:0; }
-.viv-cycle-panel[data-dock="bottom"] .viv-cycle-resize-handle{
-  left:0; right:0; top:0; bottom:auto; width:auto; height:6px; cursor:row-resize;
-}
-.viv-cycle-panel[data-dock="top"] .viv-cycle-resize-handle{
-  left:0; right:0; top:auto; bottom:0; width:auto; height:6px; cursor:row-resize;
-}
+/* Cycle panel grip: unified into the shared .vp-resize rules (chat.css). */
 /* Expand handle: hidden until the panel is collapsed to a thin edge strip (drag
    the resize edge past the threshold). Without this default the handle showed
    always and did nothing (the panel wasn't collapsed). Mirrors .viv-studies-*. */
@@ -6895,11 +6842,7 @@ body.viv-popout-graph #viv-graph-panel{
 /* Docking / resizing / re-popping make no sense inside a popped window. */
 body.viv-popout [data-act="dock"],
 body.viv-popout [data-act="popout"],
-body.viv-popout .vp-resize,
-body.viv-popout .viv-code-resize-handle,
-body.viv-popout .viv-studies-resize-handle,
-body.viv-popout .viv-cycle-resize-handle,
-body.viv-popout .viv-graph-resize-handle{ display:none !important; }
+body.viv-popout .vp-resize{ display:none !important; }
 
 /* Shared dock dropdown (panel-dock.js) — reuses the chat's .vp-pop / .vp-pop-item
    chrome so the chat and code dock menus are visually identical. */
@@ -7076,14 +7019,7 @@ body.pcard-maximized.viv-code-open .viv-code-rail[data-dock="right"]{
   flex:0 0 var(--viv-registry-h, 280px); width:auto; height:var(--viv-registry-h, 280px); min-height:0;
   border-left:none; border-bottom:1px solid var(--border, #e2e6eb);
 }
-.viv-registry-resize-handle{
-  position:absolute; top:0; left:0; bottom:0; width:6px;
-  cursor:col-resize; z-index:6; background:transparent; transition:background .12s ease;
-}
-.viv-registry-resize-handle:hover{ background:#c7d2fe; }
-.viv-registry-panel[data-dock="left"] .viv-registry-resize-handle{ left:auto; right:0; }
-.viv-registry-panel[data-dock="bottom"] .viv-registry-resize-handle{ left:0; right:0; top:0; bottom:auto; width:auto; height:6px; cursor:row-resize; }
-.viv-registry-panel[data-dock="top"] .viv-registry-resize-handle{ left:0; right:0; top:auto; bottom:0; width:auto; height:6px; cursor:row-resize; }
+/* Registry panel grip: unified into the shared .vp-resize rules (chat.css). */
 .viv-registry-body{ flex:1 1 auto; min-height:0; min-width:0; overflow:hidden; position:relative; display:flex; flex-direction:column; }
 .viv-registry-expand{ display:none; }
 .viv-registry-panel.vp-collapsed{ flex:0 0 auto !important; }

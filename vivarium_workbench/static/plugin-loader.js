@@ -135,7 +135,7 @@
     // The edge grip core panels have (Studies, Chat, Code): drag the side wider or
     // narrower against the main area; the dock engine persists the width per side.
     var grip = document.createElement('div');
-    grip.className = 'vp-resize viv-plugin-resize';
+    grip.className = 'vp-resize';
     grip.setAttribute('role', 'separator');
     grip.setAttribute('aria-label', 'Resize ' + (spec.title || 'plugin') + ' panel');
     grip.setAttribute('title', 'Drag to resize · double-click to widen');
