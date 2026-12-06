@@ -8,11 +8,13 @@ own file. The shards are disjoint, so the full `.test_durations` is just the uni
 of the four maps.
 
 Usage:
-    merge_durations.py OUT IN [IN ...]
+    merge_durations.py [--expect N] OUT IN [IN ...]
 
 Writes OUT as JSON sorted by test id (stable diffs). Errors loudly if an input is
-missing/empty or if two shards claim the same test (that would mean the split
-overlapped — a real bug, not something to silently paper over).
+missing/empty, if two shards claim the same test (that would mean the split
+overlapped), or — with --expect N — if the number of inputs isn't exactly N (a
+silently-dropped shard would otherwise yield an incomplete file without complaint,
+which is the kind of silent gap this whole workflow exists to avoid).
 """
 
 from __future__ import annotations
@@ -23,11 +25,28 @@ from pathlib import Path
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) < 3:
+    args = argv[1:]
+    expect: int | None = None
+    if args and args[0] == "--expect":
+        if len(args) < 2 or not args[1].isdigit():
+            print("ERROR: --expect needs an integer", file=sys.stderr)
+            return 2
+        expect = int(args[1])
+        args = args[2:]
+    if len(args) < 2:
         print(__doc__, file=sys.stderr)
         return 2
-    out_path = Path(argv[1])
-    in_paths = [Path(p) for p in argv[2:]]
+    out_path = Path(args[0])
+    in_paths = [Path(p) for p in args[1:]]
+
+    if expect is not None and len(in_paths) != expect:
+        print(
+            f"ERROR: expected {expect} shard file(s) but got {len(in_paths)} "
+            f"({', '.join(str(p) for p in in_paths)}) — a shard is missing; "
+            f"the merged durations would be incomplete.",
+            file=sys.stderr,
+        )
+        return 1
 
     merged: dict[str, float] = {}
     for p in in_paths:

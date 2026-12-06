@@ -96,8 +96,10 @@ jobs:
           path: shard-durations
           merge-multiple: true
       - name: Merge shard durations -> .test_durations
+        # --expect "$SPLITS" fails loudly if a shard artifact is missing rather
+        # than silently writing an incomplete file.
         run: |
-          python scripts/merge_durations.py .test_durations \
+          python scripts/merge_durations.py --expect "$SPLITS" .test_durations \
             shard-durations/.test_durations.group*
       - name: Open PR if durations changed
         uses: peter-evans/create-pull-request@v7
