@@ -948,6 +948,9 @@ a.viv-bs-commit:hover { text-decoration: underline; }
          of the scroll region, ChatGPT-sidebar style. -->
     <div class="viv-rail-scroll">
 
+    <!-- WORKSPACE group: the SPA pages -->
+    <div class="viv-rail-group" data-rail-group="workspace">
+      <div class="viv-rail-group-head">WORKSPACE</div>
     <!-- Primary nav -->
     <nav class="viv-rail-section" role="tablist">
       <!-- Search: opens the global search palette (studies, catalog, registry,
@@ -1036,6 +1039,7 @@ a.viv-bs-commit:hover { text-decoration: underline; }
            #viv-workspace-switcher). Hash route #github kept for back-compat.
            Studies / Chat / Code moved to the dockable-panels group below. -->
     </nav>
+    </div><!-- /.viv-rail-group[workspace] -->
 
     <!-- Studies of the active investigation, dependency-ordered. -->
     <div class="viv-rail-section" id="viv-rail-studies-section">
@@ -1064,6 +1068,9 @@ a.viv-bs-commit:hover { text-decoration: underline; }
          together and set apart in their own bordered well. These are NOT .menu-links
          (page switches leave their open state alone); JS binds them by id, so they
          behave the same here as when they lived in the primary nav. -->
+    <!-- STUDY TOOLS group: browsers + tools -->
+    <div class="viv-rail-group" data-rail-group="study-tools">
+      <div class="viv-rail-group-head">STUDY TOOLS</div>
     <nav class="viv-rail-dock-group" role="group" aria-label="Dockable panels">
       <a href="#" id="viv-studies-toggle" class="viv-rail-link" role="button" aria-pressed="false" title="Studies browser">
         <span class="viv-rail-link-icon">
@@ -1106,12 +1113,18 @@ a.viv-bs-commit:hover { text-decoration: underline; }
         </span>
         <span class="viv-rail-link-label">Code</span>
       </a>
-      <!-- Settings: a gear that opens a small popover of app settings. The
-           light/dark theme switch lives inside it (same #viv-theme-toggle id, so
-           the existing _setTheme / _toggleTheme sync drives it unchanged). A
-           hairline divider separates this app control from the dockable-panel
-           launchers above it. -->
-      <div class="viv-rail-dock-sep" aria-hidden="true"></div>
+    </nav>
+    </div><!-- /.viv-rail-group[study-tools] -->
+
+    <!-- EXTENSIONS (PLUGINS) group: one row per plugin, populated by plugin-loader.js
+         (Task 2). Starts data-empty; the loader clears that when it adds rows. -->
+    <div class="viv-rail-group viv-plugin-dock-group" data-rail-group="extensions" id="viv-rail-extensions" data-empty>
+      <div class="viv-rail-group-head">EXTENSIONS (PLUGINS)</div>
+    </div>
+
+    <!-- Footer (pinned): Settings · Plugins · About. Settings is an app control
+         (its gear + popover), not a study tool, so it lives here, not in STUDY TOOLS. -->
+    <div class="viv-rail-footer viv-rail-bottom-footer">
       <div class="viv-rail-settings-wrap">
         <a href="#" id="viv-settings-toggle" class="viv-rail-link" role="button"
            aria-haspopup="dialog" aria-expanded="false" title="Settings"
@@ -1158,12 +1171,15 @@ a.viv-bs-commit:hover { text-decoration: underline; }
                     onclick="_vivResetPanels && _vivResetPanels()">Reset layout</button>
           </div>
         </div>
-      </div>
-    </nav>
-
-    <!-- Footer (pinned): About Vivarium. Replaces the brand-logo link that used
-         to open the About page. -->
-    <div class="viv-rail-footer viv-rail-bottom-footer">
+      </div><!-- /.viv-rail-settings-wrap -->
+      <a href="#market" id="viv-rail-plugins" class="viv-rail-link menu-link" data-page="market" title="Plugins — open the Catalog">
+        <span class="viv-rail-link-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="viv-rail-link-svg">
+            <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="M12 12l8-4.5M12 12v9M12 12 4 7.5"/>
+          </svg>
+        </span>
+        <span class="viv-rail-link-label">Plugins</span>
+      </a>
       <a href="#about" id="viv-rail-about" class="viv-rail-link menu-link" data-page="about" title="About Vivarium Workbench">
         <span class="viv-rail-link-icon">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="viv-rail-link-svg">

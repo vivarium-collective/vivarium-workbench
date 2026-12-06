@@ -5902,6 +5902,18 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
 :root[data-theme="dark"] .viv-rail-dock-sep{ background:#2b3647; }
 .viv-rail-dock-group .viv-rail-theme-footer{ padding:0; border-top:none; display:flex; justify-content:center; }
 
+/* ── Labeled rail groups (WORKSPACE / STUDY TOOLS / EXTENSIONS) ──────────────
+   A small uppercase header above each group so the rail reads as three zones,
+   not one flat list. Hidden when the rail is collapsed to icons. */
+.viv-rail-group{ display:flex; flex-direction:column; }
+.viv-rail-group-head{
+  font-size:0.66em; font-weight:700; letter-spacing:0.06em; text-transform:uppercase;
+  color:#8a93a3; padding:10px 16px 3px; user-select:none;
+}
+.viv-rail.viv-rail-collapsed .viv-rail-group-head{ display:none; }
+:root[data-theme="dark"] .viv-rail-group-head{ color:#6b7687; }
+.viv-rail-group[data-empty] .viv-rail-group-head{ opacity:0.7; }
+
 /* ── Settings popover (opened by the rail gear) ──────────────────────────────
    position:fixed + JS-anchored to the gear so it escapes the rail's overflow
    clip in the expanded state. The theme switch inside keeps its own styling. */
