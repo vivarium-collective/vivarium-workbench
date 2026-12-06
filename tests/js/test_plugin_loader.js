@@ -70,6 +70,14 @@ const { loadPlugins } = require('../../vivarium_workbench/static/plugin-loader.j
   assert.strictEqual(made.length, 1, 'one panel registered via VivPanelDock.make');
   assert.strictEqual(made[0].key, 'example-hello', 'panel key is the spec id');
   assert.strictEqual(made[0].label, 'Hello', 'panel label is the spec title');
+  // a plugin panel gets the same edge grip as the core panels, so its side can be widened
+  const grip = made[0].resizeHandle;
+  assert.ok(grip && grip.tagName === 'div', 'panel passes an edge resize handle to the dock');
+  assert.ok(made[0].panel.children.indexOf(grip) >= 0, 'the handle lives inside the panel');
+  assert.ok(/\bvp-resize\b/.test(grip.className), 'handle uses the shared .vp-resize grip (hidden on phones and in pop-outs)');
+  assert.strictEqual(grip.role, 'separator', 'handle is announced as a separator');
+  assert.strictEqual(grip.tabIndex, 0, 'handle is reachable from the keyboard');
+  assert.ok(/Hello/.test(grip['aria-label']), 'handle label names the panel');
   // the clean panel contract: the entry is called with a context, not a bare element
   assert.ok(gotCtx && gotCtx.el, 'entry receives ctx.el (the panel body)');
   assert.strictEqual(gotCtx.name, 'example', 'ctx.name is the plugin name');
