@@ -634,7 +634,12 @@
     function initResize() {
       var h = typeof opts.resizeHandle === 'string' ? document.getElementById(opts.resizeHandle) : opts.resizeHandle;
       if (!h) return;
-      h.classList.add('vp-grip');   // shared grip appearance (edge grips + sizers)
+      // Guarantee BOTH the positioning class (.vp-resize: absolute, on the panel's
+      // main-facing edge) and the shared appearance (.vp-grip). The engine owns this
+      // so an edge grip works regardless of what the template named its handle div —
+      // a panel that still ships a bespoke handle class (e.g. after a merge where the
+      // vp-resize rename didn't reach every div) is no longer left unpositioned.
+      h.classList.add('vp-resize', 'vp-grip');
       h.addEventListener('mousedown', function (ev) {
         ev.preventDefault(); h.classList.add('dragging'); document.body.classList.add('vp-dragging');
         var st = STACKS[dock] || panel;
