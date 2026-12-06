@@ -49,6 +49,20 @@
     }
   } catch (e) { /* private mode — the right/closed defaults already apply */ }
 
+  // User-facing recovery: clear ALL remembered panel state (open / dock side /
+  // size / lane geometry) and reload, returning every docked panel to its default
+  // layout. For escaping a wedged or confusing arrangement (e.g. an empty panel or
+  // leftover space). Wired to the "Reset panel layout" button in Settings. The
+  // viv.panels.reset.* flags are kept so the one-time migrations don't re-run.
+  global._vivResetPanels = function () {
+    try {
+      Object.keys(localStorage).forEach(function (k) {
+        if (k.indexOf('viv.') === 0 && k.indexOf('viv.panels.reset.') !== 0) localStorage.removeItem(k);
+      });
+    } catch (e) { /* private mode — nothing persisted to clear */ }
+    location.reload();
+  };
+
   function svg(inner) {
     return '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" ' +
       'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>';
