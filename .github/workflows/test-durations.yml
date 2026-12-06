@@ -75,6 +75,11 @@ jobs:
         with:
           name: durations-group-${{ matrix.group }}
           path: .test_durations.group${{ matrix.group }}
+          # The shard file is dot-prefixed (hidden); upload-artifact@v4 EXCLUDES
+          # hidden files by default, so without this the artifact is silently
+          # empty -> "No files were found" -> the job fails after a full 20-min
+          # measure run. Opt the hidden file back in.
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 3
 
