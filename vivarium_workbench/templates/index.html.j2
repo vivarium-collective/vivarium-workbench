@@ -1178,12 +1178,63 @@ a.viv-bs-commit:hover { text-decoration: underline; }
          serve` to run the full interactive workbench locally); there is no hosted
          interactive version. -->
     <div id="snapshot-banner">
-      <span class="snap-msg-full">Read-only snapshot &mdash; run the workbench locally for the full interactive version.</span>
+      <span class="snap-msg-full">Read-only snapshot &mdash; sync this workspace to your machine for the full interactive version.</span>
       <span class="snap-msg-short">Read-only snapshot</span>
+      <button id="snapshot-run-local-btn" type="button" aria-expanded="false" aria-controls="snapshot-run-local">Run this workspace locally &rarr;</button>
       <a id="snapshot-interactive-link"
          href="https://github.com/vivarium-collective/vivarium-workbench#readme"
-         target="_blank" rel="noopener">Get vivarium-workbench on GitHub →</a>
+         target="_blank" rel="noopener">What is this?</a>
     </div>
+
+    <!-- "Run this workspace locally" handoff (read-only snapshot only). `vwb sync`
+         clones this bundle's pinned commit, verifies its uv.lock, materializes the
+         env, and registers it as a local workspace; then `vwb serve` opens it. The
+         manifest URL is resolved client-side from manifest.json beside this page so
+         the copied command is correct wherever the bundle is hosted. -->
+    <div id="snapshot-run-local" hidden>
+      <p class="srl-lead">Run this exact workspace on your own machine &mdash; same pinned commit and environment, fully interactive:</p>
+      <ol class="srl-steps">
+        <li><span class="srl-note">Install the workbench once:</span>
+          <pre class="srl-cmd"><code>uv tool install vivarium-workbench</code><button class="srl-copy" type="button" data-copy="uv tool install vivarium-workbench">Copy</button></pre></li>
+        <li><span class="srl-note">Sync this workspace (clone + pin), then open it:</span>
+          <pre class="srl-cmd"><code id="srl-sync-cmd">vwb sync &lt;manifest&gt;
+vwb serve --open</code><button class="srl-copy" type="button" data-copy-from="srl-sync-cmd">Copy</button></pre></li>
+      </ol>
+      <p class="srl-fine"><code>vwb sync</code> verifies the published <code>uv.lock</code> before registering the workspace, so what you run locally matches this snapshot. See <a href="https://github.com/vivarium-collective/vivarium-workbench#readme" target="_blank" rel="noopener">the docs</a> for the compose-api/viva-api remote-run backends.</p>
+    </div>
+    <script>
+    (function () {
+      // Fill the sync command with the absolute URL of manifest.json beside this
+      // page (works at a domain root or any subpath, e.g. gh-pages /<repo>/).
+      try {
+        var manifestUrl = new URL('manifest.json', document.baseURI).href;
+        var el = document.getElementById('srl-sync-cmd');
+        if (el) { el.textContent = 'vwb sync ' + manifestUrl + '\nvwb serve --open'; }
+      } catch (e) { /* leave the <manifest> placeholder */ }
+
+      var btn = document.getElementById('snapshot-run-local-btn');
+      var panel = document.getElementById('snapshot-run-local');
+      if (btn && panel) {
+        btn.addEventListener('click', function () {
+          var open = panel.hasAttribute('hidden');
+          if (open) { panel.removeAttribute('hidden'); } else { panel.setAttribute('hidden', ''); }
+          btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        });
+      }
+
+      document.querySelectorAll('#snapshot-run-local .srl-copy').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var src = b.getAttribute('data-copy-from');
+          var text = src ? (document.getElementById(src) || {}).textContent : b.getAttribute('data-copy');
+          if (!text) { return; }
+          var done = function () { var o = b.textContent; b.textContent = 'Copied'; setTimeout(function () { b.textContent = o; }, 1200); };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done, function () {});
+          }
+        });
+      });
+    })();
+    </script>
 
     <!-- Top banner removed — was a non-functional breadcrumb + "Coming soon" Share/settings placeholders + a decorative avatar. -->
 
