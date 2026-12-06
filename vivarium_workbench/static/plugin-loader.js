@@ -93,7 +93,11 @@
       nav.className = 'viv-rail-dock-group viv-plugin-dock-group';
       nav.setAttribute('role', 'group');
       if (group) nav.setAttribute('aria-label', group);
-      rail.appendChild(nav);
+      // Plugin groups sit ABOVE the core dockable-panels well (Studies / Chat /
+      // Code …) and below the scrolling primary nav — not after the About footer.
+      var coreDock = rail.querySelector('.viv-rail-dock-group:not(.viv-plugin-dock-group)');
+      if (coreDock && coreDock.parentNode === rail) rail.insertBefore(nav, coreDock);
+      else rail.appendChild(nav);
     }
     return nav;
   }
