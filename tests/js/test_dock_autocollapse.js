@@ -29,8 +29,8 @@ function entry(route, open) {
     key: route, route, autoCollapsed: false, _open: open, _collapsed: false,
     isOpen() { return this._open; },
     isCollapsed() { return this._collapsed; },
-    collapse() { this.collapseCalls = (this.collapseCalls || 0) + 1; this._collapsed = true; },
-    expand() { this.expandCalls = (this.expandCalls || 0) + 1; this._collapsed = false; },
+    collapse(persist) { this.collapseCalls = (this.collapseCalls || 0) + 1; this.collapsePersist = persist; this._collapsed = true; },
+    expand(persist) { this.expandCalls = (this.expandCalls || 0) + 1; this.expandPersist = persist; this._collapsed = false; },
   };
 }
 
@@ -53,12 +53,17 @@ globalThis.location.hash = '#modules';
 VPD._onHashChange(null, [A, B]);
 assert.strictEqual(A.collapseCalls, 1, 'A collapses when its route goes inactive');
 assert.strictEqual(A.autoCollapsed, true, 'A is marked auto-collapsed');
+// Auto-collapse is TRANSIENT: it must request a non-persisting collapse, so a reload
+// doesn't leave the panel stuck collapsed on its own page (the in-memory autoCollapsed
+// mark that authorizes re-expand is lost on reload, but the saved state must not be).
+assert.strictEqual(A.collapsePersist, false, 'auto-collapse does not persist the collapsed flag');
 
 // Back to #investigations: A was auto-collapsed → re-expand + clear the mark.
 globalThis.location.hash = '#investigations';
 VPD._onHashChange(null, [A, B]);
 assert.strictEqual(A.expandCalls, 1, 'A re-expands when its route is active again');
 assert.strictEqual(A.autoCollapsed, false, 'auto mark cleared after re-expand');
+assert.strictEqual(A.expandPersist, false, 'auto-expand does not persist either');
 
 // A panel the USER collapsed (autoCollapsed false) is NOT auto-expanded on return.
 const M = entry('investigations', true); M._collapsed = true;  // manually collapsed

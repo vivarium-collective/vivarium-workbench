@@ -723,8 +723,12 @@
       // collapse/expand/isCollapsed hooks the hashchange layer drives.
       route: opts.route || null, autoCollapsed: false,
       isCollapsed: function () { return collapsed; },
-      collapse: function () { setCollapsed(true, true); },
-      expand: function () { setCollapsed(false, true); },
+      // The auto-collapse layer passes persist=false: a route-driven collapse is
+      // TRANSIENT management, not a saved preference. Persisting it would leave the
+      // panel stuck collapsed on its own page after a reload (the in-memory
+      // autoCollapsed mark that authorizes re-expand doesn't survive the reload).
+      collapse: function (persist) { setCollapsed(true, !!persist); },
+      expand: function (persist) { setCollapsed(false, !!persist); },
     });
     panel.classList.add('vp-dockable');
     panel.dataset.vpKey = key;
@@ -905,10 +909,10 @@
     (entries || []).forEach(function (e) {
       if (!e || !e.route || typeof e.isOpen !== 'function') return;
       if (e.route === currentRoute) {
-        if (e.autoCollapsed && typeof e.expand === 'function') { e.expand(); e.autoCollapsed = false; }
+        if (e.autoCollapsed && typeof e.expand === 'function') { e.expand(false); e.autoCollapsed = false; }
       } else if (e.isOpen() && typeof e.isCollapsed === 'function' && !e.isCollapsed()
                  && typeof e.collapse === 'function') {
-        e.collapse(); e.autoCollapsed = true;
+        e.collapse(false); e.autoCollapsed = true;   // false = transient, don't persist (survives reload correctly)
       }
     });
   }
