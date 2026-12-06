@@ -31,6 +31,27 @@ def test_v4_tests_config_dict_does_not_crash():
     assert render_v4_test_charts(spec, None, fallback_db=None) == []
 
 
+def test_v4_bare_string_measure_does_not_crash():
+    """A behavior_test whose `measure` is a bare STRING (a composite-helper /
+    observable name — a valid v4 form, e.g. `measure: mutualistic_exchange_benefit`)
+    must not crash the renderer. It used to raise `'str' object has no attribute
+    'get'` at `measure.get("path")`, aborting the WHOLE study-charts payload — so a
+    study with a bare-string measure got NO charts at all (its declared
+    `address: html:` figures never reached the merge), publish swallowed the
+    per-study exception, and the Visualizations tab 404'd. A bare string has no
+    trajectory `path`, so it degrades to the no-path scalar handling (returns []),
+    letting the declared-figure merge proceed."""
+    spec = {
+        "schema_version": 4,
+        "behavior_tests": [
+            {"name": "mutual-benefit", "classification": "primary",
+             "measure": "mutualistic_exchange_benefit",
+             "pass_if": {"op": ">", "value": 0.0}},
+        ],
+    }
+    assert render_v4_test_charts(spec, None, fallback_db=None) == []
+
+
 def test_v4_list_tests_still_read():
     """Back-compat: a proper list-of-dicts under `tests` is still honored."""
     spec = {

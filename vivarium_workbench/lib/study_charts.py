@@ -706,7 +706,14 @@ def render_v4_test_charts(spec: dict,
     path_specs: list[tuple[str, int | None]] = []
     seen_paths: set[tuple[str, int | None]] = set()
     for t in tests:
-        measure = t.get("measure") or {}
+        # `measure` may be a bare string (a composite-helper / observable name,
+        # a valid v4 form) rather than a {kind, path, ...} dict. A bare string
+        # has no trajectory `path` to chart, so coerce it to {} here: it falls
+        # through to the no-path "scalar assertion" handling (skipped from the
+        # chart gallery, still shown on Audit) instead of raising
+        # `'str' object has no attribute 'get'` and aborting the whole payload.
+        measure = t.get("measure")
+        measure = measure if isinstance(measure, dict) else {}
         path = measure.get("path")
         if not path:
             continue
@@ -780,7 +787,14 @@ def render_v4_test_charts(spec: dict,
 
     charts: list[dict] = []
     for t in tests:
-        measure = t.get("measure") or {}
+        # `measure` may be a bare string (a composite-helper / observable name,
+        # a valid v4 form) rather than a {kind, path, ...} dict. A bare string
+        # has no trajectory `path` to chart, so coerce it to {} here: it falls
+        # through to the no-path "scalar assertion" handling (skipped from the
+        # chart gallery, still shown on Audit) instead of raising
+        # `'str' object has no attribute 'get'` and aborting the whole payload.
+        measure = t.get("measure")
+        measure = measure if isinstance(measure, dict) else {}
         path = measure.get("path")
         title = f"{t.get('name','(unnamed)')}  ({t.get('classification','test')})"
         if not path:
