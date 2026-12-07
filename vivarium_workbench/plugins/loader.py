@@ -36,9 +36,10 @@ _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 
 def _manifest_entry(c: PluginContributions) -> dict:
-    """UI manifest for one plugin: {name, css, js, panels}, asset paths rewritten
+    """UI manifest for one plugin: {name, css, js, panels, capabilities}, asset paths rewritten
     to ``/plugins/<name>/<rel>``. A missing/invalid manifest yields empty lists."""
-    base = {"name": c.name, "css": [], "js": [], "panels": []}
+    base = {"name": c.name, "css": [], "js": [], "panels": [],
+            "capabilities": list(c.capabilities)}
     if not c.ui_manifest or not c.ui_manifest.exists():
         if c.ui_manifest:
             log.warning("plugin %r: UI manifest %s not found; UI skipped", c.name, c.ui_manifest)
