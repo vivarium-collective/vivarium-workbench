@@ -212,6 +212,22 @@ state:
 """
 
 
+# A `.mcp.json` beside workspace.yaml so Claude Code / Cowork auto-offers the
+# local `viva-local` connector for this workspace. `uv run --with fastmcp` self-
+# provisions the optional `mcp` extra, so this works against any install without
+# changing the workspace's own dependencies. Mirrors viva-template's template.
+_MCP_JSON = (
+    '{\n'
+    '  "mcpServers": {\n'
+    '    "viva-local": {\n'
+    '      "command": "uv",\n'
+    '      "args": ["run", "--with", "fastmcp>=4.0", "vivarium-workbench", "mcp", "--workspace", "."]\n'
+    '    }\n'
+    '  }\n'
+    '}\n'
+)
+
+
 def scaffold_workspace(dest: Path, name: str = "smoke-ws") -> Path:
     """Write the minimal runnable workspace under ``dest/<name>``; return its root.
 
@@ -235,6 +251,7 @@ def scaffold_workspace(dest: Path, name: str = "smoke-ws") -> Path:
         _COMPOSITE_YAML, encoding="utf-8")
     (comps / "lotka-volterra.composite.yaml").write_text(
         _LV_COMPOSITE_YAML, encoding="utf-8")
+    (ws / ".mcp.json").write_text(_MCP_JSON, encoding="utf-8")
     return ws
 
 

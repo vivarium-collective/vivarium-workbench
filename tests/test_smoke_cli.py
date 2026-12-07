@@ -33,6 +33,19 @@ def test_scaffold_includes_lotka_volterra_demo(tmp_path):
     assert "LotkaVolterraProcess" in (ws / "pbg_smoke" / "core.py").read_text()
 
 
+def test_scaffold_writes_viva_local_connector(tmp_path):
+    import json
+
+    ws = smoke.scaffold_workspace(tmp_path)
+    mcp = ws / ".mcp.json"
+    assert mcp.is_file()
+    cfg = json.loads(mcp.read_text())
+    # Claude Code / Cowork auto-offer the local connector from this entry
+    entry = cfg["mcpServers"]["viva-local"]
+    assert entry["command"] == "uv"
+    assert "mcp" in entry["args"] and "vivarium-workbench" in entry["args"]
+
+
 def test_hermetic_smoke_passes_end_to_end(capsys):
     rc = smoke.run_smoke(None)
     out = capsys.readouterr().out

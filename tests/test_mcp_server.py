@@ -29,10 +29,36 @@ def test_whoami_is_local_and_anonymous(ws: Path):
     assert who["workspace_path"] == str(ws)
 
 
-def test_list_catalog_returns_modules_without_raising(ws: Path):
-    cat = mcp_server.tool_list_catalog(ws)
+def test_catalog_returns_modules_without_raising(ws: Path):
+    cat = mcp_server.tool_catalog(ws)
     assert cat["workspace"] == "mcp-ws"
     assert isinstance(cat["modules"], list)  # may be empty for a minimal ws, never missing
+
+
+def test_list_composites_surfaces_scaffold_composites_by_short_name(ws: Path):
+    out = mcp_server.tool_list_composites(ws)
+    assert out["workspace"] == "mcp-ws"
+    shorts = {c["short"] for c in out["composites"]}
+    # the scaffold ships both demos; each row carries a full dotted id too
+    assert {"increase-demo", "lotka-volterra"} <= shorts
+    lv = next(c for c in out["composites"] if c["short"] == "lotka-volterra")
+    assert lv["id"] == "pbg_smoke.composites.lotka-volterra"
+
+
+def test_run_simulation_resolves_a_short_name_to_the_full_id(ws: Path):
+    resolved, err = mcp_server._resolve_composite_id(ws, "lotka-volterra")
+    assert err is None
+    assert resolved == "pbg_smoke.composites.lotka-volterra"
+    # a full id passes through untouched, even without a catalog scan
+    passed, err2 = mcp_server._resolve_composite_id(ws, "pbg_smoke.composites.increase-demo")
+    assert err2 is None and passed == "pbg_smoke.composites.increase-demo"
+
+
+def test_run_simulation_unknown_short_name_is_a_clean_error_with_options(ws: Path):
+    resolved, err = mcp_server._resolve_composite_id(ws, "no-such-composite")
+    assert resolved is None
+    assert "not found" in err["error"]
+    assert "lotka-volterra" in err["available"]
 
 
 def test_run_composite_rejects_missing_id(ws: Path):
@@ -69,8 +95,8 @@ def test_fetch_results_unknown_run_is_a_clean_error(ws: Path):
 def test_tool_surface_overlaps_viva_mcp_names():
     # the names a client/skill fails over to must be stable and viva-mcp-shaped
     assert set(mcp_server.TOOLS) == {
-        "whoami", "list_catalog", "run_simulation", "simulation_status",
-        "list_simulations", "fetch_results",
+        "whoami", "catalog", "list_composites", "run_simulation",
+        "simulation_status", "list_simulations", "fetch_results",
     }
     for _name, (fn, desc) in mcp_server.TOOLS.items():
         assert callable(fn) and isinstance(desc, str) and desc
@@ -102,4 +128,7 @@ def test_build_mcp_wires_the_tools_when_fastmcp_present(ws: Path):
 
     tools = asyncio.run(mcp.list_tools())
     names = {getattr(t, "name", t) for t in tools}
-    assert {"whoami", "run_simulation", "simulation_status", "fetch_results"} <= names
+    assert {
+        "whoami", "catalog", "list_composites", "run_simulation",
+        "simulation_status", "fetch_results",
+    } <= names
