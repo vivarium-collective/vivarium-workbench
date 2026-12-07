@@ -8327,9 +8327,9 @@
   // The default width is ALSO the maximum: the handle only drags the rail narrower
   // (to reclaim space or, pulled all the way in, to collapse) — it never widens past
   // the default, and there are no snap points, so the drag is smooth.
-  var _RAIL_NORMAL = 190;      // the default width (matches CSS default) — and the max
+  var _RAIL_NORMAL = 190;      // the default width (matches CSS default)
   var _RAIL_MIN = 160;         // expanded floor — narrower than this collapses
-  var _RAIL_MAX = 190;         // max == default: dragging can only narrow, never widen
+  var _RAIL_MAX = 320;         // dragging the handle can widen up to here (long plugin/study names) or narrow toward collapse
 
   function _vivRailSavedWidth() {
     var raw = null;

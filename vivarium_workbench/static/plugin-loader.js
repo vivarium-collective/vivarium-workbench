@@ -101,12 +101,20 @@
     }
   }
 
-  // Lucide-style rail icons (viewBox 0 0 24 24), matching core's rail links.
+  // Lucide-style rail icons (viewBox 0 0 24 24), matching core's rail links. A plugin
+  // dev may name any of these in its manifest; see iconMarkup for the other easy forms.
   var ICONS = {
     graph: '<circle cx="5" cy="6" r="2.4"/><circle cx="19" cy="6" r="2.4"/><circle cx="12" cy="18" r="2.4"/><path d="M7 7.2l3.6 8.6M17 7.2l-3.6 8.6"/>',
     doc: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
     board: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/>',
     database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
+    chart: '<path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7"/><rect x="12" y="6" width="3" height="11"/><rect x="17" y="13" width="3" height="4"/>',
+    flask: '<path d="M9 2h6M10 2v6l-5 10a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-10V2"/><path d="M7 15h10"/>',
+    box: '<path d="M21 8V16a2 2 0 0 1-1 1.73l-7 4a2 2 0 0 1-2 0l-7-4A2 2 0 0 1 3 16V8a2 2 0 0 1 1-1.73l7-4a2 2 0 0 1 2 0l7 4A2 2 0 0 1 21 8Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>',
+    window: '<rect width="18" height="16" x="3" y="4" rx="2"/><path d="M3 9h18"/>',
+    page: '<rect width="16" height="18" x="4" y="3" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+    play: '<path d="M6 4l14 8-14 8V4Z"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
   };
 
   function iconSvg(name) {
@@ -114,6 +122,36 @@
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"'
       + ' stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="viv-rail-link-svg">'
       + inner + '</svg>';
+  }
+
+  function escAttr(s) {
+    return String(s).replace(/[&"'<>]/g, function (c) {
+      return { '&': '&amp;', '"': '&quot;', "'": '&#39;', '<': '&lt;', '>': '&gt;' }[c];
+    });
+  }
+
+  // Resolve a plugin-declared `icon` to rail-icon markup. A plugin dev may set `icon`
+  // (in its ui-manifest panel) to whichever form is easiest:
+  //   • a built-in name          "board" | "graph" | "chart" | "flask" | "window" | …
+  //   • an emoji / short glyph   "🧩" | "P"            (rendered as text)
+  //   • an asset in its own dir  "icons/parsimony.svg" (resolved against baseUrl) — or
+  //     a root-absolute / remote URL "https://…/i.png"  (rendered as <img>)
+  //   • an inline SVG string     "<svg …>…</svg>"       (used verbatim)
+  // baseUrl is the plugin's static base ("/plugins/<name>/") for a relative asset path.
+  // Never throws and never returns empty — an unknown/missing icon falls back to a dot.
+  function iconMarkup(icon, baseUrl) {
+    var s = (typeof icon === 'string' ? icon : '').trim();
+    if (!s) return iconSvg('');
+    if (/^<svg[\s>]/i.test(s)) return s;                                      // inline SVG
+    var isUrl = /^https?:\/\//i.test(s) || s.charAt(0) === '/';
+    if (isUrl || /\.(svg|png|webp|jpe?g|gif|ico)(\?.*)?$/i.test(s)) {         // asset path / URL
+      var abs = isUrl ? s : ((baseUrl || '') + s.replace(/^\.?\//, ''));
+      return '<img class="viv-rail-link-img" src="' + escAttr(abs) + '" alt="" aria-hidden="true" />';
+    }
+    if (Object.prototype.hasOwnProperty.call(ICONS, s)) return iconSvg(s);    // built-in name
+    var len = (typeof Array.from === 'function') ? Array.from(s).length : s.length;
+    if (len <= 3) return '<span class="viv-rail-link-glyph" aria-hidden="true">' + escAttr(s) + '</span>';
+    return iconSvg(s);                                                        // unknown name → default
   }
 
   // The EXTENSIONS (PLUGINS) rail group — one ROW per plugin (not per panel). The
@@ -171,7 +209,7 @@
     a.dataset.pluginPanel = spec.id;
     var icon = document.createElement('span');
     icon.className = 'viv-rail-link-icon';
-    icon.innerHTML = iconSvg(spec.icon);        // icon markup is from our own ICONS map
+    icon.innerHTML = iconMarkup(spec.icon, pUrl('/plugins/' + plugin.name + '/'));  // name | glyph | asset | inline svg
     var label = document.createElement('span');
     label.className = 'viv-rail-link-label';
     label.textContent = spec.title || '';       // plugin-supplied text → textContent
@@ -303,7 +341,7 @@
   }
 
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { loadPlugins: loadPlugins, panelContext: panelContext };
+    module.exports = { loadPlugins: loadPlugins, panelContext: panelContext, iconMarkup: iconMarkup };
   }
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     if (document.readyState === 'loading') {

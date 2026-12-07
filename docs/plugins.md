@@ -95,6 +95,21 @@ to `/api/plugins/knowledge-layer/knowledge/graph`. Panels dock/drag/resize via t
 shared `VivPanelDock`, exactly like core panels. A missing or invalid manifest disables
 the plugin's **UI only** — its API still loads.
 
+### Panel `icon`
+
+Set a panel's `icon` to whichever form is easiest — the rail resolves all of them and
+sizes the result to match the core rail icons:
+
+| Form | Example | Notes |
+|------|---------|-------|
+| Built-in name | `"icon": "chart"` | `graph`, `doc`, `board`, `database`, `chart`, `flask`, `box`, `window`, `page`, `play`, `link` |
+| Emoji / short glyph | `"icon": "🧩"` | any 1–3 character string, rendered as text |
+| Asset in your static dir | `"icon": "icons/parsimony.svg"` | resolved against `/plugins/<name>/`; `.svg`/`.png`/`.webp`/`.jpg`/`.gif`/`.ico`, rendered as `<img>` |
+| Absolute / remote URL | `"icon": "https://…/logo.png"` | used verbatim |
+| Inline SVG | `"icon": "<svg viewBox='0 0 24 24'>…</svg>"` | used verbatim (your plugin is already trusted code) |
+
+An unknown name or a missing `icon` falls back to a neutral dot — it never breaks the rail.
+
 ## Enabling a plugin (opt-in, default off)
 
 A plugin runs only when **installed AND enabled**. Enable it per workspace:

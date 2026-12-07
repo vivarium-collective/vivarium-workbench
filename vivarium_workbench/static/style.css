@@ -761,7 +761,7 @@ body.focus-mode.focus-composite-explore .page.active{
 /* Left rail ----------------------------------------------------------------- */
 .viv-rail{
   width:var(--rail-w, 190px); flex:0 0 var(--rail-w, 190px);
-  max-width: 190px;   /* = _RAIL_NORMAL/_RAIL_MAX (walkthrough.js): the default width is also the max, so no path (incl. a stale saved width) can widen the rail past the default — dragging only narrows it toward collapse */
+  max-width: 320px;   /* = _RAIL_MAX (walkthrough.js). Default is 190 (_RAIL_NORMAL); dragging the handle can widen up to this (for long plugin/study names) or narrow toward collapse. */
   display:flex; flex-direction:column;
   background:#fafafa; border-right:1px solid #e5e7eb;
   padding:16px 0 8px;
@@ -960,6 +960,13 @@ body.viv-rail-resizing-active #viv-rail-studies-section{ contain:layout; }
 .viv-rail-link-svg{
   width:18px; height:18px;
   display:block;
+}
+/* Plugin-supplied icons that aren't our inline SVGs: an image asset or a text/emoji
+   glyph. Sized to match .viv-rail-link-svg so a plugin icon lines up with core ones. */
+.viv-rail-link-img{ width:18px; height:18px; display:block; object-fit:contain; }
+.viv-rail-link-glyph{
+  width:18px; height:18px; display:flex; align-items:center; justify-content:center;
+  font-size:15px; line-height:1;
 }
 .viv-rail-link-label{
   flex:1 1 auto; min-width:0;
@@ -5924,9 +5931,9 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
 .viv-rail.viv-rail-collapsed .viv-rail-ext-add{ display:none; }
 
 /* ── EXTENSIONS rows: one per plugin (status dot · name · nested launchers) ── */
-.viv-plugin-row{ display:flex; align-items:center; gap:6px; padding:2px 11px; }
+.viv-plugin-row{ display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; padding:2px 0; }
 .viv-plugin-status{
-  flex:0 0 auto; width:7px; height:7px; border-radius:50%;
+  flex:0 0 auto; width:7px; height:7px; border-radius:50%; margin-left:16px;
   background:#35b57a; box-shadow:0 0 0 2px rgba(53,181,122,0.18);
 }
 .viv-plugin-row-name{
@@ -5934,9 +5941,20 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
 :root[data-theme="dark"] .viv-plugin-row-name{ color:#aeb6c4; }
-.viv-plugin-row-panels{ flex:0 0 auto; display:flex; gap:2px; }
+/* A plugin's panels stack as full-width rows on their own line beneath the plugin
+   name (flex-basis:100% forces the wrap): a multi-panel plugin (e.g. viewers-bridge =
+   Viewers / Simularium / Saved) never overflows the rail, and each launcher is a
+   standard nav link with NO extra indent, so its icon lines up with the WORKSPACE /
+   STUDY TOOLS icons. A long title wraps to a second line instead of being clipped. */
+.viv-plugin-row-panels{ flex:1 1 100%; display:flex; flex-direction:column; gap:1px; }
+.viv-plugin-row-panels .viv-rail-link{ width:100%; box-sizing:border-box; align-items:flex-start; }
+.viv-plugin-row-panels .viv-rail-link-label{
+  white-space:normal; overflow:visible; text-overflow:clip; line-height:1.15;
+}
 .viv-rail.viv-rail-collapsed .viv-plugin-row{ justify-content:center; padding:2px 4px; }
 .viv-rail.viv-rail-collapsed .viv-plugin-row-name{ display:none; }
+.viv-rail.viv-rail-collapsed .viv-plugin-status{ display:none; }
+.viv-rail.viv-rail-collapsed .viv-plugin-row-panels .viv-rail-link{ justify-content:center; align-items:center; padding-left:0; padding-right:0; }
 
 /* Zero-state hint: visible only while the group has no plugin rows (data-empty). */
 .viv-plugin-empty-hint{ display:none; padding:2px 16px 4px; font-size:0.74em; color:#9aa3b2; }
