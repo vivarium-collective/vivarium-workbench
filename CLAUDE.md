@@ -48,6 +48,11 @@ vivarium-workbench local init                       # → ~/claude-science/viva 
 vivarium-workbench local init --dev                 # editable clones of the framework trio
 vivarium-workbench local init --dir ./viva --ref v0.6.14 --dry-run
 
+# Serve a LOCAL MCP (stdio) over a workspace — the offline backup to the hosted
+# viva-mcp connector (which fronts compose-api). Needs the 'mcp' extra. Exposes
+# the workspace catalog + composite-run loop as MCP tools; no compose-api/internet.
+vivarium-workbench mcp --workspace .                # register: claude mcp add viva-local -- vwb mcp --workspace .
+
 # Run the dashboard against a workspace (renders HTML once, then serves)
 vivarium-workbench serve --workspace /path/to/workspace          # picks a free port
 vivarium-workbench serve --workspace . --port 8000 --host 0.0.0.0

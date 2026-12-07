@@ -173,6 +173,10 @@ vivaapi = ["vivarium-workbench-vivaapi==0.6.14"]
 # compose_api_client.auth.signed_in_session. Without this extra, only COMPOSE_API_TOKEN signs a call in.
 compose-api-signin = ["compose-api-client[auth]>=0.7.100"]
 viz = ["matplotlib", "imageio", "numpy"]
+# `vwb mcp` — a local MCP server (stdio) over a workspace, the offline backup to the
+# hosted viva-mcp connector (lib/mcp_server.py). FastMCP is optional so the tool stays
+# installable without it; `vwb mcp` prints an install hint when the extra is absent.
+mcp = ["fastmcp>=4.0"]
 # Back-compat alias: Playwright is now a base dependency (full browser parity is
 # the default for loom PNG + report PDF export), so this extra is empty and
 # `vivarium-workbench[loom-render]` resolves to the base install. Kept so existing
