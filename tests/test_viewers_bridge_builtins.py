@@ -49,6 +49,21 @@ def test_simularium_absent_without_candidate(inproc_client, tmp_path):
     assert r.json() == []
 
 
+def test_simularium_honors_analysis_tools_exclude(inproc_client, tmp_path):
+    ws = _ws(tmp_path)
+    (ws / "workspace.yaml").write_text(
+        yaml.safe_dump({"name": "t", "package_path": "p",
+                        "layout": {"studies": "workspace/studies"},
+                        "ui": {"analysis_tools_exclude": ["simularium-viewer"]}}),
+        encoding="utf-8")
+    d = _study(ws, "run-a") / "viz" / "simularium"
+    d.mkdir(parents=True)
+    (d / "run-a.simularium").write_text('{"trajectoryInfo": {}}', encoding="utf-8")
+    r = inproc_client(ws).get(f"{BASE}/simularium")
+    assert r.status_code == 200
+    assert r.json() == []
+
+
 def test_saved_visualizations_returns_packs_and_report_cards(inproc_client, tmp_path):
     ws = _ws(tmp_path)
     sd = _study(ws, "cell-3d")

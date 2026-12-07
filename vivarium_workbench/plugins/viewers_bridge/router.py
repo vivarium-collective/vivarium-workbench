@@ -65,17 +65,10 @@ def simularium_viewer(
 ) -> list[dict]:
     """GET /api/plugins/viewers-bridge/simularium — the built-in Simularium embed tool(s),
     each with its matched ``*.simularium`` candidates. ``[]`` when the workspace has none
-    (so the panel hides itself). Reuses ``lib.analysis_tools`` discovery; fail-soft."""
+    (so the panel hides itself). Delegates to ``build_analysis_tools`` (honors ``ui.analysis_tools_exclude``); fail-soft."""
     try:
-        sims = analysis_tools._simularium_candidates(ws)
-        out = []
-        for t in analysis_tools.builtin_tools():
-            if "simularium" not in (t.get("requires") or []):
-                continue
-            matched = analysis_tools.match(t["requires"], sims)
-            if matched:
-                out.append({**t, "matched": matched})
-        return out
+        return [t for t in analysis_tools.build_analysis_tools(ws)
+                if t.get("kind") == "embed-simularium"]
     except Exception:
         return []
 
