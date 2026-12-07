@@ -33,16 +33,37 @@
   //   base     static asset base  ("/plugins/<name>/")
   //   apiBase  API base           ("/api/plugins/<name>")
   //   api(path, opts) -> Promise<json>  fetch under apiBase
+  //   context  snapshot {run, study, investigation} (VivContext) at panel open
+  //   onContextChange(cb) -> unsubscribe; cb(context) on change
+  //   (api() auto-appends the current context as ?study=&run=&investigation=)
   //   host     stable host hooks, so a panel never reaches for window globals:
   //     host.dock              the shared VivPanelDock engine
   //     host.refreshViews(slug) ask the workbench to refresh its views after the
   //                            plugin changed workspace data (no-op if unavailable)
+  function ctxSnapshot() {
+    try { return global.VivContext ? global.VivContext.get() : {}; } catch (e) { return {}; }
+  }
+
+  // Current context as query params (only keys with values), appended to plugin API
+  // calls so the backend's scoped accessor sees study/run/investigation.
+  function ctxQuery(path) {
+    var c = ctxSnapshot();
+    var parts = ['study', 'run', 'investigation'].filter(function (k) { return c[k]; })
+      .map(function (k) { return k + '=' + encodeURIComponent(c[k]); });
+    if (!parts.length) return '';
+    return (String(path).indexOf('?') >= 0 ? '&' : '?') + parts.join('&');
+  }
+
   function panelContext(name, el) {
     var apiBase = '/api/plugins/' + name;
     return {
       el: el, name: name, base: '/plugins/' + name + '/', apiBase: apiBase,
+      context: ctxSnapshot(),
+      onContextChange: function (cb) {
+        return global.VivContext && global.VivContext.onChange ? global.VivContext.onChange(cb) : function () {};
+      },
       api: function (path, opts) {
-        return fetch(apiBase + path, opts).then(function (r) {
+        return fetch(apiBase + path + ctxQuery(path), opts).then(function (r) {
           if (!r.ok) throw new Error('plugin api ' + path + ' -> ' + r.status);
           return r.json();
         });
@@ -245,7 +266,7 @@
   }
 
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { loadPlugins: loadPlugins };
+    module.exports = { loadPlugins: loadPlugins, panelContext: panelContext };
   }
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     if (document.readyState === 'loading') {
