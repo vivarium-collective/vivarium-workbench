@@ -8,7 +8,7 @@ as a **backup** when the hosted service is unreachable, or for genuinely offline
 and dev work against editable checkouts.
 
 Tool names overlap viva-mcp where the semantics match (``whoami``,
-``list_processes``, ``run_simulation``/``simulation_status``/``list_simulations``),
+``run_simulation``/``simulation_status``/``list_simulations``/``fetch_results``),
 so a skill or client needs little or no change to fail over. Two honest
 differences from compose-api: runs here are of a **named composite from the local
 workspace catalog** (not an arbitrary submitted document — that is the workbench's
@@ -134,6 +134,61 @@ def tool_list_runs(ws_root: Path) -> dict[str, Any]:
     return {"runs": runs}
 
 
+def tool_fetch_results(
+    ws_root: Path,
+    run_id: str,
+    *,
+    max_series: int = 16,
+    points: int = 50,
+) -> dict[str, Any]:
+    """Fetch a run's emitted results: the observable catalog plus a bounded,
+    downsampled trajectory for its scalar leaves.
+
+    This is the local counterpart to viva-mcp's ``fetch_results`` — it completes
+    the run loop (run → status → fetch). The payload is bounded on purpose (an MCP
+    result, not a bulk export): ``observables`` is capped and each series is
+    subsampled to ``points`` points. Full arrays stay in the run's downloadable
+    artifact, never inlined here.
+    """
+    from vivarium_workbench.lib import explorer_data
+    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+
+    if not run_id:
+        return {"error": "missing run_id"}
+    status = tool_run_status(ws_root, run_id)
+    out: dict[str, Any] = {"run_id": run_id, "status": status.get("status")}
+    if "error" in status:
+        return {**out, **status}
+    # Canonical resolution of the composite-runs DB (a workspace may relocate .pbg).
+    db = WorkspacePaths.load(ws_root).pbg / "composite-runs.db"
+    if not db.is_file():
+        return {**out, "observables": [], "note": "no run database on disk"}
+    try:
+        cats = explorer_data.list_observables(
+            str(db), run_id=run_id, workspace=ws_root
+        ).get("categories", {})
+    except Exception as e:  # noqa: BLE001 — never raise from a tool
+        return {**out, "observables": [], "note": f"{type(e).__name__}: {e}"}
+    leaves = [
+        leaf
+        for items in cats.values() if isinstance(items, list)
+        for leaf in items if isinstance(leaf, dict) and leaf.get("path")
+    ]
+    out["observables"] = [{"path": leaf["path"], "kind": leaf.get("kind")} for leaf in leaves[:200]]
+    scalar_paths = [leaf["path"] for leaf in leaves if leaf.get("kind") == "scalar"][: int(max_series)]
+    if scalar_paths:
+        try:
+            got = explorer_data.get_series(
+                str(db), [(p, None) for p in scalar_paths],
+                subsample=int(points), run_id=run_id, workspace=ws_root,
+            )
+            out["time"] = got.get("time", [])
+            out["series"] = got.get("series", {})
+        except Exception as e:  # noqa: BLE001 — series are best-effort
+            out["note"] = f"series unavailable: {type(e).__name__}: {e}"
+    return out
+
+
 #: The tool surface, as ``name -> (callable, description)``. One source of truth
 #: for both :func:`build_mcp` and the tests.
 TOOLS = {
@@ -142,6 +197,7 @@ TOOLS = {
     "run_simulation": (tool_run_composite, "Run a named composite from the workspace catalog (wait=True to block)."),
     "simulation_status": (tool_run_status, "Poll a composite run's status."),
     "list_simulations": (tool_list_runs, "Recent local runs in this workspace."),
+    "fetch_results": (tool_fetch_results, "A completed run's emitted observables + a bounded downsampled trajectory."),
 }
 
 
@@ -182,6 +238,11 @@ def build_mcp(ws_root: Path):
     def list_simulations() -> dict:
         """Recent local runs in this workspace."""
         return tool_list_runs(ws_root)
+
+    @mcp.tool()
+    def fetch_results(run_id: str, max_series: int = 16, points: int = 50) -> dict:
+        """A completed run's emitted observables plus a bounded, downsampled trajectory."""
+        return tool_fetch_results(ws_root, run_id, max_series=max_series, points=points)
 
     return mcp
 
