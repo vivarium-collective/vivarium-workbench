@@ -76,5 +76,43 @@ const hasClass = (name) => (node) => /\S/.test(node.className || '') &&
   await click({ preventDefault() {} });
   assert.deepStrictEqual(launchedWith, { id: 'ptools' }, 'click POSTs the viewer id to /launch');
 
+  // --- Saved visualizations panel: pack link + report-card link ---------------
+  const savedRoot = el('div');
+  const savedCtx = {
+    el: savedRoot,
+    api(path) {
+      if (path === '/saved-visualizations') {
+        return Promise.resolve({
+          saved: [{ study: 's1', name: 'scene', pack_url: '/workspace/studies/s1/viz/3d/scene.pack.json',
+                    viewer_bundle_package: 'viva_parsimony' }],
+          report_cards: [{ study: 's1', name: 'cmp', url: '/workspace/studies/s1/viz/report_card/cmp.html', verdict: 'pass' }],
+        });
+      }
+      return Promise.reject(new Error('unexpected ' + path));
+    },
+    onContextChange() { return function () {}; },
+    context: {},
+  };
+  await bridge.renderSavedVisualizations(savedCtx);
+  const links = findAll(savedRoot, (n) => n.tagName === 'a');
+  const hrefs = links.map((a) => a.href);
+  assert.ok(hrefs.some((h) => h.indexOf('/contributed-viewer/viva_parsimony/') === 0 &&
+    h.indexOf('scene.pack.json') >= 0), 'pack link goes through /contributed-viewer/<pkg>/');
+  assert.ok(hrefs.indexOf('/workspace/studies/s1/viz/report_card/cmp.html') >= 0, 'report-card link');
+
+  // --- Simularium panel: iframe when a trajectory exists; nothing otherwise ----
+  const simRoot = el('div');
+  const simTools = [{ id: 'simularium-viewer', title: 'Simularium Viewer', kind: 'embed-simularium',
+    matched: [{ ref: 'run-a', trajectories: [{ name: 'run-a', url: '/workspace/studies/run-a/viz/simularium/run-a.simularium' }] }] }];
+  const simCtx = (tools, root) => ({ el: root, api: () => Promise.resolve(tools),
+    onContextChange() { return function () {}; }, context: {} });
+  await bridge.renderSimularium(simCtx(simTools, simRoot));
+  const frames = findAll(simRoot, (n) => n.tagName === 'iframe');
+  assert.strictEqual(frames.length, 1, 'one simularium iframe');
+  assert.ok(frames[0].src.indexOf('/simularium-viewer.html?traj=') === 0, 'iframe targets the bundled player');
+  const emptyRoot = el('div');
+  await bridge.renderSimularium(simCtx([], emptyRoot));
+  assert.strictEqual(findAll(emptyRoot, (n) => n.tagName === 'iframe').length, 0, 'no iframe when no candidates');
+
   console.log('ok test_viewers_bridge_panel');
 })().catch((e) => { console.error(e); process.exit(1); });

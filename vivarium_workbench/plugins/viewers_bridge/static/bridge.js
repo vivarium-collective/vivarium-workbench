@@ -117,6 +117,107 @@
     });
   }
 
+  function failSoft(ctx, msg) {
+    try {
+      clear(ctx.el);
+      var err = h(ctx, 'div');
+      err.className = 'viv-vb-error';
+      err.textContent = msg;
+      ctx.el.appendChild(err);
+    } catch (e) { /* render must never throw */ }
+  }
+
+  function link(ctx, href, text) {
+    var a = h(ctx, 'a');
+    a.href = href;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = text;
+    return a;
+  }
+
+  // --- Built-in Simularium embed: shown only when the workspace has trajectories. ---
+  function renderSimularium(ctx) {
+    return ctx.api('/simularium').then(function (tools) {
+      clear(ctx.el);
+      (tools || []).forEach(function (tool) {
+        (tool.matched || []).forEach(function (cand) {
+          (cand.trajectories || []).forEach(function (traj) {
+            try {
+              var row = h(ctx, 'div');
+              row.className = 'viv-vb-row';
+              var title = h(ctx, 'div');
+              title.className = 'viv-vb-title';
+              title.textContent = (cand.label || cand.ref || '') + ' / ' + (traj.name || '');
+              row.appendChild(title);
+              var f = h(ctx, 'iframe');
+              f.className = 'viv-vb-simularium';
+              f.src = '/simularium-viewer.html?traj=' + encodeURIComponent(traj.url);
+              row.appendChild(f);
+              ctx.el.appendChild(row);
+            } catch (e) { /* one trajectory must not break the others */ }
+          });
+        });
+      });
+    }).catch(function () { failSoft(ctx, 'Simularium is unavailable right now.'); });
+  }
+
+  // --- Saved visualizations: 3D scene packs + report cards. ---
+  function packHref(p) {
+    if (p.viewer_url) return p.viewer_url;
+    if (p.viewer_bundle_package) {
+      return '/contributed-viewer/' + encodeURIComponent(p.viewer_bundle_package) +
+        '/index.html?file=' + encodeURIComponent(p.pack_url);
+    }
+    return p.pack_url;
+  }
+
+  function renderSavedVisualizations(ctx) {
+    return ctx.api('/saved-visualizations').then(function (data) {
+      clear(ctx.el);
+      var list = h(ctx, 'div');
+      list.className = 'viv-vb-list';
+      var saved = (data && data.saved) || [];
+      var cards = (data && data.report_cards) || [];
+      if (!saved.length && !cards.length) {
+        var empty = h(ctx, 'div');
+        empty.className = 'viv-vb-empty';
+        empty.textContent = 'No saved visualizations yet.';
+        list.appendChild(empty);
+      }
+      saved.forEach(function (p) {
+        try {
+          var row = h(ctx, 'div');
+          row.className = 'viv-vb-row viv-vb-pack';
+          row.appendChild(link(ctx, packHref(p), (p.study || '') + ' / ' + (p.name || '') + ' (3D scene)'));
+          list.appendChild(row);
+        } catch (e) { /* one entry must not break the others */ }
+      });
+      cards.forEach(function (c) {
+        try {
+          var row = h(ctx, 'div');
+          row.className = 'viv-vb-row viv-vb-card';
+          var text = (c.study || '') + ' / ' + (c.name || '') + (c.verdict ? ' [' + c.verdict + ']' : '');
+          row.appendChild(link(ctx, c.url, text));
+          list.appendChild(row);
+        } catch (e) { /* one entry must not break the others */ }
+      });
+      ctx.el.appendChild(list);
+    }).catch(function () { failSoft(ctx, 'Saved visualizations are unavailable right now.'); });
+  }
+
+  function mount(render) {
+    return function (ctx) {
+      try {
+        render(ctx);
+        if (ctx.onContextChange) ctx.onContextChange(function () { render(ctx); });
+      } catch (e) { /* a plugin panel's render must not break the page */ }
+    };
+  }
+
+  global.ViewersBridgeSimulariumPanel = mount(renderSimularium);
+  global.ViewersBridgeSavedPanel = mount(renderSavedVisualizations);
+
   // The panel entry the manifest names. Renders now and on every context change.
   function ViewersBridgePanel(ctx) {
     try {
@@ -130,6 +231,9 @@
   global.ViewersBridgePanel = ViewersBridgePanel;
 
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { renderViewers: renderViewers, ViewersBridgePanel: ViewersBridgePanel };
+    module.exports = {
+      renderViewers: renderViewers, ViewersBridgePanel: ViewersBridgePanel,
+      renderSimularium: renderSimularium, renderSavedVisualizations: renderSavedVisualizations,
+    };
   }
 })(typeof window !== 'undefined' ? window : globalThis);

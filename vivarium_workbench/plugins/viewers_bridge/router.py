@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from vivarium_workbench.api.deps import get_workspace
-from vivarium_workbench.lib import analysis_viewers
+from vivarium_workbench.lib import analysis_tools, analysis_viewers, saved_visualizations
 from vivarium_workbench.plugins.access import PluginAccess, plugin_access
 
 router = APIRouter()
@@ -56,3 +56,38 @@ def launch_viewer(
         run=access.context.get("run"),
         ctx={"public_base": public_base},
     )
+
+
+@router.get("/simularium")
+def simularium_viewer(
+    access: PluginAccess = Depends(_access),
+    ws: Path = Depends(get_workspace),
+) -> list[dict]:
+    """GET /api/plugins/viewers-bridge/simularium — the built-in Simularium embed tool(s),
+    each with its matched ``*.simularium`` candidates. ``[]`` when the workspace has none
+    (so the panel hides itself). Reuses ``lib.analysis_tools`` discovery; fail-soft."""
+    try:
+        sims = analysis_tools._simularium_candidates(ws)
+        out = []
+        for t in analysis_tools.builtin_tools():
+            if "simularium" not in (t.get("requires") or []):
+                continue
+            matched = analysis_tools.match(t["requires"], sims)
+            if matched:
+                out.append({**t, "matched": matched})
+        return out
+    except Exception:
+        return []
+
+
+@router.get("/saved-visualizations")
+def saved_viz(
+    access: PluginAccess = Depends(_access),
+    ws: Path = Depends(get_workspace),
+) -> dict:
+    """GET /api/plugins/viewers-bridge/saved-visualizations — ``{saved, report_cards}``
+    (3D scene packs + report cards) from ``lib.saved_visualizations``. Fail-soft."""
+    try:
+        return saved_visualizations.build_saved_visualizations(ws)
+    except Exception:
+        return {"saved": [], "report_cards": []}

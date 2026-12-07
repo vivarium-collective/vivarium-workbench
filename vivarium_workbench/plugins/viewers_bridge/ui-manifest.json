@@ -1,6 +1,10 @@
 {
-  "css": ["bridge.css"],
-  "js": ["bridge.js"],
+  "css": [
+    "bridge.css"
+  ],
+  "js": [
+    "bridge.js"
+  ],
   "panels": [
     {
       "id": "viewers-bridge-home",
@@ -9,6 +13,22 @@
       "group": "Viewers",
       "side": "left",
       "entry": "ViewersBridgePanel"
+    },
+    {
+      "id": "viewers-bridge-simularium",
+      "title": "Simularium",
+      "icon": "board",
+      "group": "Viewers",
+      "side": "left",
+      "entry": "ViewersBridgeSimulariumPanel"
+    },
+    {
+      "id": "viewers-bridge-saved",
+      "title": "Saved visualizations",
+      "icon": "board",
+      "group": "Viewers",
+      "side": "left",
+      "entry": "ViewersBridgeSavedPanel"
     }
   ]
 }
