@@ -7,9 +7,11 @@ in-process lib seams (``catalog`` + ``cli_runs`` + ``composite_run_views``). Use
 as a **backup** when the hosted service is unreachable, or for genuinely offline
 and dev work against editable checkouts.
 
-Tool names overlap viva-mcp where the semantics match (``whoami``,
+Tool names overlap viva-mcp where the semantics match (``whoami``, ``catalog``,
 ``run_simulation``/``simulation_status``/``list_simulations``/``fetch_results``),
-so a skill or client needs little or no change to fail over. Two honest
+so a skill or client needs little or no change to fail over. ``list_composites``
+is a local extra: the hosted service submits a document, so it has no fixed
+catalog of named composites to enumerate. Two honest
 differences from compose-api: runs here are of a **named composite from the local
 workspace catalog** (not an arbitrary submitted document — that is the workbench's
 model, and what ``/viva:run`` already does), and there is no remote auth (every
@@ -52,8 +54,10 @@ def tool_whoami(ws_root: Path) -> dict[str, Any]:
     }
 
 
-def tool_list_catalog(ws_root: Path) -> dict[str, Any]:
-    """The workspace's catalog — the composites and process classes it can run."""
+def tool_catalog(ws_root: Path) -> dict[str, Any]:
+    """The workspace's catalog — the installed modules and the process classes
+    they contribute (the viva-mcp ``catalog`` shape). For the *runnable composites*
+    and their short names, use :func:`tool_list_composites`."""
     from vivarium_workbench.lib.catalog import build_catalog
 
     cat = build_catalog(ws_root)
@@ -71,6 +75,69 @@ def tool_list_catalog(ws_root: Path) -> dict[str, Any]:
     if cat.get("error"):
         out["error"] = cat["error"]
     return out
+
+
+def _short_name(composite_id: str) -> str:
+    """The bare composite name from a ``<pkg>.composites.<name>`` spec id."""
+    if ".composites." in composite_id:
+        return composite_id.split(".composites.", 1)[1]
+    return composite_id
+
+
+def _list_composites(ws_root: Path) -> tuple[list[dict[str, Any]], str | None]:
+    """Every runnable composite visible to the workspace, as ``{id, short, name,
+    module, workspace_local}`` rows. Returns ``(rows, error)``."""
+    from vivarium_workbench.lib.composite_lookup import composites_data
+
+    data = composites_data(ws_root)
+    rows = [
+        {
+            "id": c.get("id"),
+            "short": _short_name(c.get("id") or ""),
+            "name": c.get("name"),
+            "module": c.get("module"),
+            "workspace_local": c.get("workspace_local"),
+        }
+        for c in data.get("composites", [])
+        if isinstance(c, dict) and c.get("id")
+    ]
+    return rows, data.get("error")
+
+
+def tool_list_composites(ws_root: Path) -> dict[str, Any]:
+    """The runnable composites in this workspace, each with its full dotted
+    ``id`` and its ``short`` name (both accepted by ``run_simulation``)."""
+    rows, error = _list_composites(ws_root)
+    out: dict[str, Any] = {"workspace": _workspace_name(ws_root), "composites": rows}
+    if error:
+        out["error"] = error
+    return out
+
+
+def _resolve_composite_id(ws_root: Path, composite_id: str) -> tuple[str | None, dict | None]:
+    """Resolve a bare short name (``lotka-volterra``) to its full dotted spec id
+    (``pbg_smoke.composites.lotka-volterra``). A full id (one already containing
+    ``.composites.``) passes through untouched. Returns ``(resolved_id, None)`` or
+    ``(None, error_dict)`` — the error lists the available names or the clashing
+    candidates so the caller can pick."""
+    if ".composites." in composite_id:
+        return composite_id, None
+    rows, _error = _list_composites(ws_root)
+    matches = [r for r in rows if r["short"] == composite_id or r["name"] == composite_id]
+    # collapse alias rows that resolve to the same spec id
+    by_id = {r["id"]: r for r in matches}
+    if len(by_id) == 1:
+        return next(iter(by_id)), None
+    if not by_id:
+        available = sorted({r["short"] for r in rows if r["short"]})
+        return None, {
+            "error": f"composite not found: {composite_id!r}",
+            "available": available[:50],
+        }
+    return None, {
+        "error": f"ambiguous composite name {composite_id!r} — use the full id",
+        "candidates": sorted(by_id),
+    }
 
 
 def tool_run_composite(
@@ -92,6 +159,10 @@ def tool_run_composite(
 
     if not composite_id:
         return {"error": "missing composite_id"}
+    resolved, err = _resolve_composite_id(ws_root, composite_id)
+    if err is not None:
+        return err
+    composite_id = resolved  # full dotted spec id
     body, code = cli_runs.run_composite(ws_root, composite_id, steps=int(steps))
     if code not in (200, 202) or "run_id" not in body:
         return {"error": body.get("error", body), "status_code": code}
@@ -193,8 +264,9 @@ def tool_fetch_results(
 #: for both :func:`build_mcp` and the tests.
 TOOLS = {
     "whoami": (tool_whoami, "Who this server fronts: a local, anonymous workbench backend."),
-    "list_catalog": (tool_list_catalog, "The workspace catalog: composites and process classes it can run."),
-    "run_simulation": (tool_run_composite, "Run a named composite from the workspace catalog (wait=True to block)."),
+    "catalog": (tool_catalog, "The workspace catalog: installed modules and the process classes they provide."),
+    "list_composites": (tool_list_composites, "The runnable composites, each with its full id and short name."),
+    "run_simulation": (tool_run_composite, "Run a composite from the catalog by full id or short name (wait=True to block)."),
     "simulation_status": (tool_run_status, "Poll a composite run's status."),
     "list_simulations": (tool_list_runs, "Recent local runs in this workspace."),
     "fetch_results": (tool_fetch_results, "A completed run's emitted observables + a bounded downsampled trajectory."),
@@ -220,13 +292,18 @@ def build_mcp(ws_root: Path):
         return tool_whoami(ws_root)
 
     @mcp.tool()
-    def list_catalog() -> dict:
-        """The workspace catalog: the composites and process classes it can run."""
-        return tool_list_catalog(ws_root)
+    def catalog() -> dict:
+        """The workspace catalog: installed modules and the process classes they provide."""
+        return tool_catalog(ws_root)
+
+    @mcp.tool()
+    def list_composites() -> dict:
+        """The runnable composites in this workspace, each with its full dotted id and short name."""
+        return tool_list_composites(ws_root)
 
     @mcp.tool()
     def run_simulation(composite_id: str, steps: int = 5, wait: bool = False) -> dict:
-        """Run a named composite from the workspace catalog (wait=True blocks for results)."""
+        """Run a composite from the catalog by full id (pkg.composites.name) or short name (wait=True blocks for results)."""
         return tool_run_composite(ws_root, composite_id, steps=steps, wait=wait)
 
     @mcp.tool()
