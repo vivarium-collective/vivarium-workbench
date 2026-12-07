@@ -75,17 +75,48 @@ class IncreaseProcess(Process):
     def update(self, state, interval=1.0):
         rate = (self.config or {}).get('rate', 1.0)
         return {'level': state.get('level', 0.0) * rate}
+
+
+class LotkaVolterraProcess(Process):
+    """Lotka-Volterra predator-prey dynamics (forward-Euler), the ecosystem's
+    canonical toy model. Returns per-step deltas that the float `apply` law adds
+    to the prey/predator stores, so prey and predator oscillate out of phase."""
+    config_schema = {
+        'alpha': {'_type': 'float', '_default': 1.1},  # prey growth
+        'beta': {'_type': 'float', '_default': 0.4},   # predation
+        'delta': {'_type': 'float', '_default': 0.1},  # predator growth from predation
+        'gamma': {'_type': 'float', '_default': 0.4},  # predator death
+    }
+
+    def inputs(self):
+        return {'prey': 'float', 'predator': 'float'}
+
+    def outputs(self):
+        return {'prey': 'float', 'predator': 'float'}
+
+    def update(self, state, interval=1.0):
+        c = self.config or {}
+        alpha = c.get('alpha', 1.1)
+        beta = c.get('beta', 0.4)
+        delta = c.get('delta', 0.1)
+        gamma = c.get('gamma', 0.4)
+        prey = state.get('prey', 0.0)
+        predator = state.get('predator', 0.0)
+        d_prey = (alpha * prey - beta * prey * predator) * interval
+        d_predator = (delta * prey * predator - gamma * predator) * interval
+        return {'prey': d_prey, 'predator': d_predator}
 '''
 
 _CORE_PY = """\
 from process_bigraph import allocate_core
 from process_bigraph.emitter import RAMEmitter
-from pbg_smoke.processes import IncreaseProcess
+from pbg_smoke.processes import IncreaseProcess, LotkaVolterraProcess
 
 
 def build_core():
     core = allocate_core()
     core.register_link('IncreaseProcess', IncreaseProcess)
+    core.register_link('LotkaVolterraProcess', LotkaVolterraProcess)
     core.register_link('RAMEmitter', RAMEmitter)
     return core
 """
@@ -125,6 +156,61 @@ state:
       level: ["stores", "level"]
 """
 
+_LV_COMPOSITE_YAML = """\
+name: lotka-volterra
+description: "Lotka-Volterra predator-prey — the canonical oscillating toy model. Run ~20 steps to see a full prey/predator cycle (forward-Euler at interval 0.1; much longer runs drift and overshoot — that is the integrator, not the ecology)."
+requires:
+  processes: [LotkaVolterraProcess, RAMEmitter]
+parameters:
+  alpha:
+    type: float
+    default: 1.1
+  beta:
+    type: float
+    default: 0.4
+  delta:
+    type: float
+    default: 0.1
+  gamma:
+    type: float
+    default: 0.4
+  initial_prey:
+    type: float
+    default: 10.0
+  initial_predator:
+    type: float
+    default: 5.0
+state:
+  dynamics:
+    _type: process
+    address: "local:LotkaVolterraProcess"
+    config:
+      alpha: "${alpha}"
+      beta: "${beta}"
+      delta: "${delta}"
+      gamma: "${gamma}"
+    inputs:
+      prey: ["stores", "prey"]
+      predator: ["stores", "predator"]
+    outputs:
+      prey: ["stores", "prey"]
+      predator: ["stores", "predator"]
+    interval: 0.1
+  stores:
+    prey: "${initial_prey}"
+    predator: "${initial_predator}"
+  emitter:
+    _type: step
+    address: "local:RAMEmitter"
+    config:
+      emit:
+        prey: "float"
+        predator: "float"
+    inputs:
+      prey: ["stores", "prey"]
+      predator: ["stores", "predator"]
+"""
+
 
 def scaffold_workspace(dest: Path, name: str = "smoke-ws") -> Path:
     """Write the minimal runnable workspace under ``dest/<name>``; return its root.
@@ -147,6 +233,8 @@ def scaffold_workspace(dest: Path, name: str = "smoke-ws") -> Path:
         '"""Smoke-scaffold composites."""\n', encoding="utf-8")
     (comps / "increase-demo.composite.yaml").write_text(
         _COMPOSITE_YAML, encoding="utf-8")
+    (comps / "lotka-volterra.composite.yaml").write_text(
+        _LV_COMPOSITE_YAML, encoding="utf-8")
     return ws
 
 
