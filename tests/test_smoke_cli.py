@@ -5,8 +5,6 @@ The hermetic test is a real end-to-end: scaffold → env-worker ping → a real
 manifest pin) → server boot + /health + /. It spawns one server subprocess
 (~10s), same as the dashboard_client e2e suites.
 """
-from pathlib import Path
-
 from vivarium_workbench.lib import smoke
 
 
@@ -18,6 +16,21 @@ def test_scaffold_is_complete_and_parseable(tmp_path):
     ok, detail = smoke._check_workspace(ws)
     assert ok, detail
     assert "pbg_smoke" in detail
+
+
+def test_scaffold_includes_lotka_volterra_demo(tmp_path):
+    import yaml
+
+    ws = smoke.scaffold_workspace(tmp_path)
+    lv = ws / "pbg_smoke" / "composites" / "lotka-volterra.composite.yaml"
+    assert lv.is_file()
+    spec = yaml.safe_load(lv.read_text())
+    assert spec["name"] == "lotka-volterra"
+    # the predator-prey process is wired and both species are emitted
+    assert spec["state"]["dynamics"]["address"] == "local:LotkaVolterraProcess"
+    assert set(spec["state"]["emitter"]["config"]["emit"]) == {"prey", "predator"}
+    # and it is registered in the scaffold's core next to IncreaseProcess
+    assert "LotkaVolterraProcess" in (ws / "pbg_smoke" / "core.py").read_text()
 
 
 def test_hermetic_smoke_passes_end_to_end(capsys):
