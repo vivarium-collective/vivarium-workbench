@@ -56,6 +56,11 @@ def _manifest_entry(c: PluginContributions) -> dict:
     return base
 
 
+def _record_capabilities(app: FastAPI, contribs: list) -> None:
+    """Record ``{plugin_name: capabilities}`` on app.state for ``plugins.access.plugin_access``."""
+    app.state.plugin_capabilities = {c.name: list(getattr(c, "capabilities", None) or []) for c in contribs}
+
+
 def build_manifest(contribs: list[PluginContributions]) -> list[dict]:
     """The payload served at ``/api/plugins/manifest`` (enabled plugins only)."""
     return [_manifest_entry(c) for c in contribs]
@@ -124,5 +129,6 @@ def load_plugins(
         for rel in getattr(c, "ai_excluded", None) or []:
             plugin_excl.add(f"/api/plugins/{c.name}" + rel)
     app.state.plugin_ai_excluded = frozenset(plugin_excl)
+    _record_capabilities(app, contribs)
     _ensure_manifest_route(app)
     return contribs
