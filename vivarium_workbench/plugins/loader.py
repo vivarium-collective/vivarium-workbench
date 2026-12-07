@@ -22,6 +22,7 @@ from vivarium_workbench.plugins.base import (
     WorkbenchPlugin,
 )
 from vivarium_workbench.plugins.discovery import (
+    BUILTIN_PLUGIN_NAMES,
     discover_plugins,
     enabled_plugin_names,
     select_enabled,
@@ -36,9 +37,10 @@ _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 
 def _manifest_entry(c: PluginContributions) -> dict:
-    """UI manifest for one plugin: {name, css, js, panels}, asset paths rewritten
+    """UI manifest for one plugin: {name, css, js, panels, capabilities}, asset paths rewritten
     to ``/plugins/<name>/<rel>``. A missing/invalid manifest yields empty lists."""
-    base = {"name": c.name, "css": [], "js": [], "panels": []}
+    base = {"name": c.name, "css": [], "js": [], "panels": [],
+            "capabilities": list(c.capabilities)}
     if not c.ui_manifest or not c.ui_manifest.exists():
         if c.ui_manifest:
             log.warning("plugin %r: UI manifest %s not found; UI skipped", c.name, c.ui_manifest)
@@ -53,6 +55,11 @@ def _manifest_entry(c: PluginContributions) -> dict:
     base["js"] = [pfx + str(x).lstrip("/") for x in data.get("js", []) or []]
     base["panels"] = list(data.get("panels", []) or [])
     return base
+
+
+def _record_capabilities(app: FastAPI, contribs: list) -> None:
+    """Record ``{plugin_name: capabilities}`` on app.state for ``plugins.access.plugin_access``."""
+    app.state.plugin_capabilities = {c.name: list(c.capabilities) for c in contribs}
 
 
 def build_manifest(contribs: list[PluginContributions]) -> list[dict]:
@@ -71,8 +78,17 @@ def _ensure_manifest_route(app: FastAPI) -> None:
 
 
 def _wire(app: FastAPI, c: PluginContributions) -> None:
+    # Flatten each plugin route onto the app (as providers are), NOT app.include_router:
+    # from FastAPI >= 0.138 include_router adds a lazy ``_IncludedRouter`` with no ``.path``
+    # that hides the plugin's routes from ``app.router.routes`` — so the read-only filter
+    # would keep every (even mutating) plugin route, and the AI route scan crashes on the
+    # missing ``.path``. See ``api.app._add_route_like``.
+    from vivarium_workbench.api.app import _add_route_like
+
+    prefix = f"/api/plugins/{c.name}"
     for router in c.routers:
-        app.include_router(router, prefix=f"/api/plugins/{c.name}")
+        for route in router.routes:
+            _add_route_like(app, route, c.name, prefix=prefix)
     if c.static_dir:
         if c.static_dir.is_dir():
             app.mount(f"/plugins/{c.name}", StaticFiles(directory=str(c.static_dir)), name=f"plugin-{c.name}")
@@ -89,7 +105,11 @@ def load_plugins(
 ) -> list[PluginContributions]:
     """Discover, gate by the enabled set, register + wire each — fail-soft."""
     plugins = discover_plugins(env) if discovered is None else list(discovered)
-    names = enabled_plugin_names(ws_root, env)
+    # Built-in plugins are exempt from the enabled-filter: they replace core behavior, so
+    # they load for every workspace without a ``plugins:`` opt-in. (They only appear in
+    # ``plugins`` when ``discover_plugins`` added them — an explicit ``discovered=`` list
+    # from a test is left untouched.)
+    names = enabled_plugin_names(ws_root, env) | BUILTIN_PLUGIN_NAMES
     enabled = select_enabled(plugins, names)
 
     contribs: list[PluginContributions] = list(getattr(app.state, "plugin_contribs", []))
@@ -123,5 +143,6 @@ def load_plugins(
         for rel in getattr(c, "ai_excluded", None) or []:
             plugin_excl.add(f"/api/plugins/{c.name}" + rel)
     app.state.plugin_ai_excluded = frozenset(plugin_excl)
+    _record_capabilities(app, contribs)
     _ensure_manifest_route(app)
     return contribs

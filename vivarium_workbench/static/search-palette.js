@@ -174,18 +174,6 @@
       });
     });
 
-    // Analysis — viewers/tools
-    collectList(_extra.analysis, ["viewers", "tools", "analysis", "items"]).forEach(function (x) {
-      var title = x.title || x.name || x.id;
-      if (!title) return;
-      out.push({
-        group: "Explore", tag: "Explore",
-        title: title, sub: x.description || x.summary || "",
-        hay: hayOf([title, x.description, x.summary, x.id]),
-        open: function () { goPage("visualizations"); }
-      });
-    });
-
     return out;
   }
 

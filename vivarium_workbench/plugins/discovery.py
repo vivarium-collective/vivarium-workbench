@@ -24,6 +24,28 @@ PLUGIN_MODULES_ENV = "VIVARIUM_WORKBENCH_PLUGIN_MODULES"
 #: deploy allowlist of enabled plugin names (comma-sep)
 PLUGINS_ENV = "VIVARIUM_WORKBENCH_PLUGINS"
 
+#: Always-on built-in plugins — names exempt from the enabled-filter in
+#: ``loader.load_plugins`` (they replace core behavior, so every workspace gets them
+#: without a ``workspace.yaml`` ``plugins:`` opt-in). See :func:`builtin_plugins`.
+BUILTIN_PLUGIN_NAMES = frozenset({"viewers-bridge"})
+
+
+def builtin_plugins() -> list[WorkbenchPlugin]:
+    """Instantiate the always-on built-in plugins directly (not via entry-point).
+
+    These are a fixed, in-tree set — not discovered — and :func:`load_plugins` loads them
+    regardless of the enabled set. Each instantiation is isolated: a broken built-in is
+    logged and skipped (fail-soft), never aborting discovery.
+    """
+    out: list[WorkbenchPlugin] = []
+    try:
+        from vivarium_workbench.plugins.viewers_bridge import ViewersBridgePlugin
+
+        out.append(ViewersBridgePlugin())
+    except Exception as exc:  # noqa: BLE001 - a broken built-in must not break discovery
+        log.warning("built-in plugin 'viewers-bridge' failed to instantiate: %s", exc)
+    return out
+
 
 def _instantiate(obj) -> WorkbenchPlugin | None:
     try:
@@ -42,7 +64,9 @@ def discover_plugins(env: Mapping[str, str] | None = None) -> list[WorkbenchPlug
     Each load is isolated: a broken entry-point or module is logged and skipped.
     """
     env = os.environ if env is None else env
-    found: list[WorkbenchPlugin] = []
+    #: Built-ins first so ``select_enabled``'s first-wins dedup keeps the built-in if a
+    #: third-party entry-point ever shadows its name.
+    found: list[WorkbenchPlugin] = list(builtin_plugins())
 
     try:
         eps = im.entry_points(group=ENTRY_POINT_GROUP)
@@ -113,7 +137,8 @@ def plugin_status(ws_root: Path | None, env: Mapping[str, str] | None = None) ->
         rows.append({
             "name": p.name,
             "installed": True,
-            "enabled": p.name in enabled,
+            # Built-ins are always-on: they load regardless of the enabled set.
+            "enabled": p.name in enabled or p.name in BUILTIN_PLUGIN_NAMES,
             "api_version": getattr(p, "api_version", None),
         })
     for name in enabled - seen:

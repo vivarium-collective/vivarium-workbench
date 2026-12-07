@@ -272,7 +272,23 @@
       : "/api/references-bib";
   }
 
+  // Plugin endpoints (/api/plugins/*) and assets (/plugins/*). Snapshot mode serves the
+  // baked JSON that publish.py writes (query stripped, ".json" appended); assets are just
+  // base-prefixed. Live mode returns the path unchanged.
+  function pluginApiUrl(path) {
+    if (cfg().mode !== "snapshot") return path;
+    var p = String(path).split("?")[0];
+    if (p.indexOf("/api/") === 0 && !/\.json$/.test(p)) p += ".json";
+    return _base() + p;
+  }
+
   var DataSource = {
+    /** Plugin API/asset URL: live path as-is; snapshot -> baked <base>/api/plugins/....json. */
+    pluginApiUrl: pluginApiUrl,
+
+    /** True when running against a published bundle (no live backend). */
+    isOffline: function () { return cfg().mode === "snapshot"; },
+
     /** Return the current source config (default: local-server). */
     config: cfg,
 

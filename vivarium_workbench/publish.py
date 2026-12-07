@@ -622,6 +622,65 @@ def _export_analysis_tools(ws_root: Path, out_dir: Path) -> None:
     _write_json(api_dir / "analysis-tools.json", {"tools": tools})
 
 
+def _mark_view_only(entries: list) -> list:
+    """Add the additive ``view_only`` flag to each snapshot manifest entry: True when the
+    plugin declares ``registry:run`` (needs a live backend), so the offline loader degrades
+    its live actions."""
+    return [{**e, "view_only": "registry:run" in (e.get("capabilities") or [])}
+            for e in entries]
+
+
+def _export_plugins(ws_root: Path, out_dir: Path) -> None:
+    """Snapshot the plugin manifest, each plugin's static assets and the viewers-bridge GET
+    payloads so published sites keep the plugin panels offline.
+
+    Writes ``api/plugins/manifest.json`` (the live manifest builder's output, plus
+    ``view_only``), ``plugins/<name>/...`` (each plugin's static dir) and
+    ``api/plugins/viewers-bridge/{viewers,saved-visualizations,simularium}.json`` via the
+    same lib functions the bridge routes call. Fail-soft: no plugins -> ``[]``.
+    """
+    from fastapi import FastAPI
+    from vivarium_workbench.plugins.loader import build_manifest, load_plugins
+
+    app = FastAPI()
+    try:
+        contribs = load_plugins(app, ws_root)
+    except Exception:
+        contribs = []
+    manifest = _mark_view_only(build_manifest(contribs))
+    plugins_api = out_dir / "api" / "plugins"
+    plugins_api.mkdir(parents=True, exist_ok=True)
+    _write_json(plugins_api / "manifest.json", manifest)
+
+    for c in contribs:
+        if c.static_dir and Path(c.static_dir).is_dir():
+            dst = out_dir / "plugins" / c.name
+            shutil.copytree(c.static_dir, dst, dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+
+    if any(c.name == "viewers-bridge" for c in contribs):
+        from vivarium_workbench.lib import (
+            analysis_tools, analysis_viewers, saved_visualizations,
+        )
+        bridge = plugins_api / "viewers-bridge"
+        bridge.mkdir(parents=True, exist_ok=True)
+
+        def _safe(fn, default):
+            try:
+                return fn()
+            except Exception:
+                return default
+
+        _write_json(bridge / "viewers.json",
+                    _safe(lambda: analysis_viewers.viewers_public(ws_root), []))
+        _write_json(bridge / "saved-visualizations.json",
+                    _safe(lambda: saved_visualizations.build_saved_visualizations(ws_root),
+                          {"saved": [], "report_cards": []}))
+        _write_json(bridge / "simularium.json",
+                    _safe(lambda: [t for t in analysis_tools.build_analysis_tools(ws_root)
+                                   if t.get("kind") == "embed-simularium"], []))
+
+
 def _set_snapshot_config(
     html: str,
     interactive_url: str = "",
@@ -1792,6 +1851,13 @@ def _do_build(
         _export_analysis_tools(ws_root, out_dir)
     except Exception as exc:  # noqa: BLE001 — never abort a publish on the tools
         print(f"  warn: analysis-tools export failed: {exc}")
+
+    # api/plugins/manifest.json + plugins/<name>/ + bridge payloads — the plugin
+    # panels (3D scenes / report cards / viewers) keep working offline.
+    try:
+        _export_plugins(ws_root, out_dir)
+    except Exception as exc:  # noqa: BLE001 — never abort a publish on plugins
+        print(f"  warn: plugins export failed: {exc}")
 
     # ------------------------------------------------------------------
     # 3. Copy bundled static assets → bundle/assets/

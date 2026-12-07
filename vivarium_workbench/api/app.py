@@ -701,12 +701,13 @@ def _include_provider_routers(app: FastAPI) -> tuple[frozenset[str], frozenset[s
     return frozenset(allowed), frozenset(ai_excluded)
 
 
-def _add_route_like(app: FastAPI, route: object, provider: str) -> None:
+def _add_route_like(app: FastAPI, route: object, provider: str, prefix: str = "") -> None:
     """Register ``route`` on the app itself, as ``@app.post(...)`` would: a flat ``APIRoute`` that the app-level
     dependencies wrap and that ``_apply_readonly_filter``, the AI tool index and the clash check see. Not
     ``app.include_router``: from FastAPI 0.138 it adds one lazy ``_IncludedRouter`` entry that hides its routes from
     ``app.router.routes`` (so read-only mode would keep every one of them). The keyword list is what
-    ``APIRouter.include_router`` passed per route before it went lazy."""
+    ``APIRouter.include_router`` passed per route before it went lazy. ``prefix`` is prepended to the route's path
+    (as ``include_router(prefix=...)`` did), so a plugin's relative routes land at ``/api/plugins/<name>/<path>``."""
     from fastapi.routing import APIRoute
 
     if not isinstance(route, APIRoute):
@@ -716,7 +717,7 @@ def _add_route_like(app: FastAPI, route: object, provider: str) -> None:
     if hasattr(route, "strict_content_type"):  # FastAPI >= 0.138
         extra["strict_content_type"] = route.strict_content_type
     app.router.add_api_route(
-        route.path, route.endpoint,
+        prefix + route.path, route.endpoint,
         response_model=route.response_model, status_code=route.status_code, tags=route.tags,
         dependencies=route.dependencies, summary=route.summary, description=route.description,
         response_description=route.response_description, responses=route.responses, deprecated=route.deprecated,

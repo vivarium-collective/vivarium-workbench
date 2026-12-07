@@ -679,28 +679,16 @@ def test_walkthrough_sets_repo_label():
 # QA fixes — BUG 1: simulations + visualizations in snapshot _initMenuNav whitelists
 # ---------------------------------------------------------------------------
 
-def test_initmenunav_snapshot_whitelists_include_simulations_and_visualizations():
-    """Both snapshot whitelists in _initMenuNav (focus + hash) must include
-    'simulations' and 'visualizations' so those tabs navigate correctly."""
+def test_initmenunav_whitelists_include_simulations_but_not_removed_explore():
+    """The _initMenuNav focus + hash whitelists keep 'simulations' (4 occurrences: snapshot +
+    live lists in both branches) and no longer list the removed Explore page ('visualizations';
+    its views are viewers-bridge plugin panels now — see test_explore_removed.py)."""
     text = (STATIC_DIR / "walkthrough.js").read_text()
-    # Find the two snapshot whitelist arrays.  Each is a JS array literal
-    # that appears inside _initMenuNav after a _snapshot / _snap check.
-    import re
-    # Extract all array literals that are assigned as snapshot valid-page lists
-    # Both lists must contain simulations and visualizations.
-    arrays = re.findall(
-        r"\? \[([^\]]+)\]"  # snapshot-branch array literal
-        r"[\s\S]*?investigations",  # followed by investigations (sanity check)
-        text
-    )
-    # Simpler: just confirm the key strings appear together in the snapshot branches.
-    # The non-snapshot branches also include them, so count occurrences.
     assert text.count("'simulations'") >= 4, \
-        ("walkthrough.js snapshot whitelists must include 'simulations' in both "
-         "focus and hash branches (expected ≥4 occurrences total including live lists)")
-    assert text.count("'visualizations'") >= 4, \
-        ("walkthrough.js snapshot whitelists must include 'visualizations' in both "
-         "focus and hash branches (expected ≥4 occurrences total including live lists)")
+        ("walkthrough.js whitelists must include 'simulations' in both "
+         "focus and hash branches (expected >=4 occurrences total including live lists)")
+    assert "'visualizations'" not in text, \
+        "walkthrough.js must not whitelist/route the removed Explore ('visualizations') page"
 
 
 # ---------------------------------------------------------------------------

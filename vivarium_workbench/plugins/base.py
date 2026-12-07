@@ -17,6 +17,11 @@ from typing import Any, Callable, Optional
 
 WORKBENCH_PLUGIN_API_VERSION = 1
 
+#: the capabilities a plugin may declare via :meth:`PluginRegistry.capabilities`
+KNOWN_CAPABILITIES = frozenset(
+    {"runs.db:read", "registry:read", "registry:run", "investigation-graph:read"}
+)
+
 
 @dataclass
 class PanelSpec:
@@ -43,6 +48,8 @@ class PluginContributions:
     skills_dir: Optional[Path] = None
     #: routes (relative to this plugin's API base) to hide from the in-app AI agent
     ai_excluded: list = field(default_factory=list)
+    #: capabilities the plugin declared (each in ``KNOWN_CAPABILITIES``)
+    capabilities: list = field(default_factory=list)
 
 
 class WorkbenchPlugin:
@@ -104,6 +111,19 @@ class PluginRegistry:
         for approval-sensitive or destructive plugin routes the model should not call."""
         for p in paths:
             self._c.ai_excluded.append("/" + str(p).lstrip("/"))
+
+    def capabilities(self, caps) -> None:
+        """Declare the workbench capabilities this plugin needs. Unknown names raise."""
+        caps = list(caps)
+        unknown = sorted(set(caps) - KNOWN_CAPABILITIES)
+        if unknown:
+            raise ValueError(
+                f"plugin {self._plugin.name!r}: unknown capabilities {unknown}; "
+                f"known: {sorted(KNOWN_CAPABILITIES)}"
+            )
+        for c in caps:
+            if c not in self._c.capabilities:
+                self._c.capabilities.append(c)
 
     def contributions(self) -> PluginContributions:
         return self._c

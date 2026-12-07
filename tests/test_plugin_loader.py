@@ -33,6 +33,34 @@ def test_router_mounted_under_namespace_and_manifest():
     assert any(p["name"] == "ex" for p in c.get("/api/plugins/manifest").json())
 
 
+def test_plugin_routes_are_flat_apiroutes_not_included_router():
+    """Plugin routers must be flattened onto the app (as providers are via
+    ``_add_route_like``), never ``app.include_router``'d: from FastAPI >= 0.138
+    include_router adds a lazy ``_IncludedRouter`` with no ``.path`` that hides the
+    plugin's routes from ``app.router.routes`` — breaking route enumeration (the
+    readonly filter keeps the hidden mutating routes; the AI route scan crashes on
+    the missing ``.path``)."""
+    from fastapi.routing import APIRoute
+
+    r = APIRouter()
+    r.add_api_route("/launch", lambda: {"ok": True}, methods=["POST"])
+
+    class Ex(WorkbenchPlugin):
+        name = "ex"
+
+        def register(self, reg):
+            reg.api_router(r)
+
+    app = _app_with([Ex()])
+    # No lazy _IncludedRouter: every route exposes .path, so app-level filters can see them.
+    assert all(hasattr(route, "path") for route in app.router.routes)
+    paths = {route.path for route in app.router.routes}
+    assert "/api/plugins/ex/launch" in paths
+    hit = [route for route in app.router.routes if getattr(route, "path", None) == "/api/plugins/ex/launch"]
+    assert hit and isinstance(hit[0], APIRoute)
+    assert hit[0].methods == {"POST"}
+
+
 def test_manifest_empty_when_nothing_enabled():
     c = TestClient(_app_with([], enabled=()))
     assert c.get("/api/plugins/manifest").json() == []

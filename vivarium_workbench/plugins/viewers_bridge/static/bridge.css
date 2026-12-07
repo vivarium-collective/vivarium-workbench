@@ -1,0 +1,7 @@
+/* viewers-bridge plugin panel */
+.viv-vb-list { display: flex; flex-direction: column; gap: 10px; padding: 10px; }
+.viv-vb-row { display: flex; flex-direction: column; gap: 6px; }
+.viv-vb-title { font-weight: 600; font-size: 0.9em; }
+.viv-vb-launch { align-self: flex-start; cursor: pointer; }
+.viv-vb-embed-mount { min-height: 120px; }
+.viv-vb-empty, .viv-vb-error { opacity: 0.7; font-size: 0.9em; padding: 10px; }
