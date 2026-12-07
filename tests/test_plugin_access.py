@@ -86,3 +86,24 @@ def test_loader_records_capabilities_on_app_state():
     c.capabilities = ["runs.db:read"]
     _record_capabilities(app, [c])
     assert app.state.plugin_capabilities == {"p": ["runs.db:read"]}
+
+
+def test_registry_run_threads_steps_and_emit_paths(tmp_path, monkeypatch):
+    from vivarium_workbench.lib import cli_runs
+
+    calls = []
+
+    def fake(ws, spec_id, **kw):
+        calls.append((spec_id, kw))
+        return {}, 200
+
+    monkeypatch.setattr(cli_runs, "run_composite", fake)
+    for caps in (["registry:run"], ["registry:read", "registry:run"]):
+        calls.clear()
+        a = _get(caps, tmp_path)
+        a.registry.run("some-composite", steps=60, emit_paths=["a/b"])
+        a.registry.run("some-composite")
+        assert calls[0][1]["steps"] == 60
+        assert calls[0][1]["emit_paths"] == ["a/b"]
+        assert calls[1][1]["steps"] == 5
+        assert calls[1][1]["emit_paths"] is None

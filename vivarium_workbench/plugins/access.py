@@ -60,10 +60,12 @@ class _RegistryRun:
     def __init__(self, ws_root: Path):
         self._ws = ws_root
 
-    def run(self, composite: str, params: Optional[dict] = None) -> dict:
+    def run(self, composite: str, params: Optional[dict] = None, *,
+            steps: int = 5, emit_paths: Optional[list] = None) -> dict:
         from vivarium_workbench.lib import cli_runs
 
-        body, status = cli_runs.run_composite(self._ws, composite, params=params)
+        body, status = cli_runs.run_composite(
+            self._ws, composite, params=params, steps=int(steps), emit_paths=emit_paths)
         if status >= 400:
             raise RuntimeError(body.get("error") or f"run failed ({status})")
         return body
