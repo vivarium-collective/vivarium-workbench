@@ -281,8 +281,72 @@
     return ctl;
   }
 
+  // mode: "window" — the rail item opens a URL in a new browser tab instead of
+  // rendering in-app. The URL comes from a plugin API route (spec.route), called with
+  // the current context so it can be per-run/study (e.g. a v2ecoli parsimony viewer);
+  // a static spec.url is the fallback when no route is declared. No panel, no dock.
+  function makeWindowLauncher(plugin, spec) {
+    var a = makeLauncher(plugin, spec);
+    if (!a) return null;
+    a.classList.add('viv-plugin-window-link');
+    if (a.setAttribute) a.setAttribute('title', (spec.title || '') + ' — opens in a new tab');
+    a.addEventListener('click', function (e) {
+      if (e && e.preventDefault) e.preventDefault();
+      function openUrl(u) { if (u && global.open) global.open(u, '_blank', 'noopener'); }
+      if (spec.route) {
+        var ctx = panelContext(plugin.name, null);        // for ctx.api (context-aware)
+        ctx.api(spec.route).then(function (d) { openUrl(d && (d.url || d.href)); })
+          .catch(function () { /* best-effort: a failed lookup just opens nothing */ });
+      } else {
+        openUrl(spec.url);
+      }
+    });
+    return a;
+  }
+
+  // mode: "page" — the plugin owns the MAIN content area (like the core Search /
+  // Investigate pages), not a side dock. We add a real .page section to #viv-content
+  // and a .menu-link launcher so the existing hash router shows/hides it; the plugin's
+  // entry renders into the page body (re-rendering on context change).
+  function makePageView(plugin, spec) {
+    var content = document.getElementById('viv-content') || document.querySelector('.viv-content');
+    if (!content || !content.appendChild) return null;
+    var pageId = 'plugin-' + spec.id;
+
+    var section = document.createElement('section');
+    section.className = 'page viv-plugin-page';
+    section.id = 'page-' + pageId;
+    if (section.setAttribute) section.setAttribute('data-page', pageId);
+    var body = document.createElement('div');
+    body.className = 'page-fill viv-plugin-page-body';
+    section.appendChild(body);
+    content.appendChild(section);
+
+    var a = makeLauncher(plugin, spec);
+    if (a) {
+      if (a.classList) a.classList.add('menu-link');
+      a.dataset.page = pageId;
+      if (a.setAttribute) a.setAttribute('href', '#' + pageId);
+      a.addEventListener('click', function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        try { global.location.hash = '#' + pageId; } catch (x) { /* ignore */ }
+        if (typeof global._switchPage === 'function') global._switchPage(pageId);
+      });
+    }
+    // Register so the hash router treats #plugin-<id> as a valid page (walkthrough.js
+    // fromHash); otherwise an unknown hash would fall back to the investigations view.
+    (global.__vivPluginPages = global.__vivPluginPages || []).push(pageId);
+
+    var ctx = panelContext(plugin.name, body);
+    renderInto(ctx, spec.entry);
+    if (ctx.onContextChange) ctx.onContextChange(function () { renderInto(ctx, spec.entry); });
+    return section;
+  }
+
   // Load one plugin's assets + panels. Each panel is isolated so one bad panel does
-  // not stop the plugin's others; the caller isolates one plugin from the next.
+  // not stop the plugin's others; the caller isolates one plugin from the next. A
+  // panel's "mode" picks its surface: "dock" (default, a VivPanelDock inset panel),
+  // "page" (owns the main content area), or "window" (opens a URL in a new tab).
   function loadOne(p) {
     (p.css || []).forEach(function (href) { try { injectCss(href); } catch (e) { /* skip */ } });
     // sequential so a plugin's window[entry] globals exist before its panels render
@@ -290,7 +354,12 @@
       return c.then(function () { return injectJs(src); });
     }, Promise.resolve()).then(function () {
       (p.panels || []).forEach(function (spec) {
-        try { makePanel(p, spec); } catch (e) { /* one panel must not break the rest */ }
+        try {
+          var mode = (spec && spec.mode) || 'dock';
+          if (mode === 'window') makeWindowLauncher(p, spec);
+          else if (mode === 'page') makePageView(p, spec);
+          else makePanel(p, spec);
+        } catch (e) { /* one panel must not break the rest */ }
       });
     });
   }

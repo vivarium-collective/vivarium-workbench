@@ -110,6 +110,33 @@ sizes the result to match the core rail icons:
 
 An unknown name or a missing `icon` falls back to a neutral dot — it never breaks the rail.
 
+### Panel `mode`
+
+A panel's `mode` picks the surface it occupies. Default is `dock`.
+
+| mode | Surface | Panel fields |
+|------|---------|--------------|
+| `dock` (default) | A dockable/drag/resize inset panel via the shared `VivPanelDock`, like the core panels. | `entry` |
+| `page` | Owns the **main content area**, like the core Search / Investigate pages. The rail item is a nav link; your `entry` renders into the page body and re-renders on context change. The page is hash-routed at `#plugin-<id>`. | `entry` |
+| `window` | Opens a URL in a **new browser tab** — no in-app panel. Use for an external/standalone viewer. | `route` (preferred) or `url` |
+
+For `window` mode the URL is **context-aware**: declare `route` and the loader
+calls that plugin API path with the current study/run (via `ctx.api`, so it is
+appended automatically) and opens the `url` (or `href`) field of the JSON it
+returns. A static `url` is the fallback when no per-context lookup is needed.
+
+```json
+{ "id": "parsimony", "title": "Parsimony viewer", "icon": "chart",
+  "group": "Extensions", "mode": "window", "route": "/viewer-url" }
+```
+
+```python
+@router.get("/viewer-url")
+def viewer_url(request: Request) -> dict:
+    run = request.query_params.get("run")
+    return {"url": f"https://viewer.example.org/parsimony?run={run}"}
+```
+
 ## Enabling a plugin (opt-in, default off)
 
 A plugin runs only when **installed AND enabled**. Enable it per workspace:

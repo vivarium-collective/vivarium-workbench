@@ -1343,6 +1343,9 @@
         var validPages = _snap
           ? ['workspace-inputs', 'modules', 'market', 'simulation-setup', 'investigations', 'simulations', 'resources', 'audit', 'composite-explore', 'github', 'about']
           : ['workspace-inputs', 'modules', 'market', 'simulation-setup', 'resources', 'investigations', 'studies', 'simulations', 'audit', 'composite-explore', 'github', 'about'];
+        // Page-mode plugins register their page id here (plugin-loader.js makePageView),
+        // so #plugin-<id> is a valid hash instead of falling back to investigations.
+        validPages = validPages.concat(window.__vivPluginPages || []);
         // Default landing view is Studies (the #investigations page) when there's
         // no (or an unknown) hash.
         _switchPage(validPages.indexOf(h) >= 0 ? h : 'investigations');
