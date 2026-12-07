@@ -126,5 +126,25 @@ const hasClass = (name) => (node) => /\S/.test(node.className || '') &&
   await bridge.renderSimularium(simCtx([], emptyRoot));
   assert.strictEqual(findAll(emptyRoot, (n) => n.tagName === 'iframe').length, 0, 'no iframe when no candidates');
 
+  // --- Base-path prefixing (subpath-hosted published bundle) -------------------
+  globalThis.window = { __BASE_PATH__: '/sub' };
+  const bpRoot = el('div');
+  await bridge.renderSavedVisualizations(Object.assign({}, savedCtx, { el: bpRoot }));
+  const bpHrefs = findAll(bpRoot, (n) => n.tagName === 'a').map((a) => a.href);
+  assert.ok(bpHrefs.some((h) => h.indexOf('/sub/contributed-viewer/viva_parsimony/') === 0 &&
+    h.indexOf(encodeURIComponent('/sub/workspace/studies/s1/viz/3d/scene.pack.json')) >= 0), 'pack href prefixed (viewer + file=)');
+  assert.ok(bpHrefs.indexOf('/sub/workspace/studies/s1/viz/report_card/cmp.html') >= 0, 'report-card prefixed');
+  const bpSim = el('div');
+  await bridge.renderSimularium(simCtx(simTools, bpSim));
+  assert.ok(findAll(bpSim, (n) => n.tagName === 'iframe')[0].src.indexOf('/sub/simularium-viewer.html?traj=') === 0, 'iframe prefixed');
+  // no double prefix: payload URLs already under the base path or absolute http stay as-is
+  const dpRoot = el('div');
+  await bridge.renderSavedVisualizations({ el: dpRoot, onContextChange() { return function () {}; }, context: {},
+    api: () => Promise.resolve({ saved: [], report_cards: [
+      { study: 's', name: 'a', url: '/sub/x/a.html' }, { study: 's', name: 'b', url: 'https://h/b.html' }] }) });
+  const dp = findAll(dpRoot, (n) => n.tagName === 'a').map((a) => a.href);
+  assert.deepStrictEqual(dp, ['/sub/x/a.html', 'https://h/b.html'], 'no double prefix');
+  delete globalThis.window;
+
   console.log('ok test_viewers_bridge_panel');
 })().catch((e) => { console.error(e); process.exit(1); });

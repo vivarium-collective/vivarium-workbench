@@ -134,6 +134,24 @@
     } catch (e) { /* render must never throw */ }
   }
 
+  // Base path for subpath-hosted bundles; same idiom as walkthrough.js
+  // (_render3dVizCard) + sim-table.js. "" in local/root hosting.
+  function basePath() {
+    var w = global.window || global;
+    if (w.DataSource && w.DataSource.basePath) return w.DataSource.basePath() || '';
+    return w.__BASE_PATH__ || (w.__DASH_CONFIG__ && w.__DASH_CONFIG__.basePath) || '';
+  }
+
+  // Prefix a root-absolute URL with the base path; leave absolute (http, //)
+  // and already-prefixed URLs alone.
+  function withBase(url) {
+    var bp = basePath();
+    url = url || '';
+    if (!bp || /^https?:|^\/\//.test(url) || url.charAt(0) !== '/') return url;
+    if (url === bp || url.indexOf(bp + '/') === 0) return url;
+    return bp + url;
+  }
+
   function link(ctx, href, text) {
     var a = h(ctx, 'a');
     a.href = href;
@@ -159,7 +177,7 @@
               row.appendChild(title);
               var f = h(ctx, 'iframe');
               f.className = 'viv-vb-simularium';
-              f.src = '/simularium-viewer.html?traj=' + encodeURIComponent(traj.url);
+              f.src = withBase('/simularium-viewer.html') + '?traj=' + encodeURIComponent(withBase(traj.url));
               row.appendChild(f);
               ctx.el.appendChild(row);
             } catch (e) { /* one trajectory must not break the others */ }
@@ -173,10 +191,10 @@
   function packHref(p) {
     if (p.viewer_url) return p.viewer_url;
     if (p.viewer_bundle_package) {
-      return '/contributed-viewer/' + encodeURIComponent(p.viewer_bundle_package) +
-        '/index.html?file=' + encodeURIComponent(p.pack_url);
+      return withBase('/contributed-viewer/' + encodeURIComponent(p.viewer_bundle_package) +
+        '/index.html') + '?file=' + encodeURIComponent(withBase(p.pack_url));
     }
-    return p.pack_url;
+    return withBase(p.pack_url);
   }
 
   function renderSavedVisualizations(ctx) {
@@ -205,7 +223,7 @@
           var row = h(ctx, 'div');
           row.className = 'viv-vb-row viv-vb-card';
           var text = (c.study || '') + ' / ' + (c.name || '') + (c.verdict ? ' [' + c.verdict + ']' : '');
-          row.appendChild(link(ctx, c.url, text));
+          row.appendChild(link(ctx, withBase(c.url), text));
           list.appendChild(row);
         } catch (e) { /* one entry must not break the others */ }
       });
