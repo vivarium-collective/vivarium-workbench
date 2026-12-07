@@ -59,7 +59,7 @@ def _manifest_entry(c: PluginContributions) -> dict:
 
 def _record_capabilities(app: FastAPI, contribs: list) -> None:
     """Record ``{plugin_name: capabilities}`` on app.state for ``plugins.access.plugin_access``."""
-    app.state.plugin_capabilities = {c.name: list(getattr(c, "capabilities", None) or []) for c in contribs}
+    app.state.plugin_capabilities = {c.name: list(c.capabilities) for c in contribs}
 
 
 def build_manifest(contribs: list[PluginContributions]) -> list[dict]:
@@ -78,8 +78,17 @@ def _ensure_manifest_route(app: FastAPI) -> None:
 
 
 def _wire(app: FastAPI, c: PluginContributions) -> None:
+    # Flatten each plugin route onto the app (as providers are), NOT app.include_router:
+    # from FastAPI >= 0.138 include_router adds a lazy ``_IncludedRouter`` with no ``.path``
+    # that hides the plugin's routes from ``app.router.routes`` — so the read-only filter
+    # would keep every (even mutating) plugin route, and the AI route scan crashes on the
+    # missing ``.path``. See ``api.app._add_route_like``.
+    from vivarium_workbench.api.app import _add_route_like
+
+    prefix = f"/api/plugins/{c.name}"
     for router in c.routers:
-        app.include_router(router, prefix=f"/api/plugins/{c.name}")
+        for route in router.routes:
+            _add_route_like(app, route, c.name, prefix=prefix)
     if c.static_dir:
         if c.static_dir.is_dir():
             app.mount(f"/plugins/{c.name}", StaticFiles(directory=str(c.static_dir)), name=f"plugin-{c.name}")

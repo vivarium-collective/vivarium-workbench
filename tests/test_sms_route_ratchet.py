@@ -55,6 +55,11 @@ NOT_SMS_RECEIVERS = frozenset({
     ("lib.compose_build", "principal"),      # compose-api's GET /auth/me answer (CurrentPrincipalResponse.capabilities)
     ("lib.ai_views", "ai_tools"),            # the AI chat's own capabilities() (a module function)
     ("api.app", "_remote_run_views"),        # core view fns analysis_figure(s), not the SMS client (name collision)
+    # The plugin framework declares *plugin* capabilities via the registry — a distinct concept
+    # from SmsApiClient.capabilities (name collision only; none of these touch viva-api).
+    ("plugins.base", None),                  # self._c.capabilities (PluginContributions field)
+    ("plugins.loader", "c"),                 # c.capabilities (a PluginContributions)
+    ("plugins.viewers_bridge.__init__", "reg"),  # reg.capabilities([...]) (PluginRegistry)
 })
 
 #: The SMS-specific prefixes. ``/viva/v1/compose`` is the interim home of ``/compose/v1``; ``/env-worker/v1`` is
