@@ -681,6 +681,23 @@ def cmd_smoke(args: argparse.Namespace) -> int:
     return smoke.run_smoke(ws)
 
 
+def cmd_mcp(args: argparse.Namespace) -> int:
+    """Serve a local MCP over a workspace (offline backup to the hosted viva-mcp)."""
+    from pathlib import Path as _Path
+
+    from vivarium_workbench.lib import mcp_server
+
+    ws = _Path(args.workspace).expanduser().resolve()
+    if not (ws / "workspace.yaml").is_file():
+        print(f"ERROR: no workspace.yaml in {ws} (pass --workspace)", file=sys.stderr)
+        return 2
+    try:
+        return mcp_server.serve(ws)
+    except ModuleNotFoundError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
+
+
 def cmd_local_init(args: argparse.Namespace) -> int:
     """One-command local bootstrap: venv + install + starter workspace + smoke."""
     from vivarium_workbench.lib import local_init
@@ -1672,7 +1689,7 @@ def cmd_render_loom(args: argparse.Namespace) -> int:
 BACKEND_COMMANDS = frozenset({"serve", "server-restart", "run", "rerun", "run-composite"})
 NO_BACKEND_COMMANDS = frozenset({
     "add-dashboard", "audit", "catalog-add", "compose-entry", "doctor", "gen-readme", "logs", "migrate-artifacts",
-    "local", "migrate-fields", "migrate-investigations", "migrate-studies", "new-plugin", "plugins",
+    "local", "mcp", "migrate-fields", "migrate-investigations", "migrate-studies", "new-plugin", "plugins",
     "prepare-investigation", "render-loom", "render-viz", "runs", "scaffold-investigation", "scaffold-workspace",
     "server-open", "server-status", "server-stop", "smoke", "status", "sync", "warm-catalog", "workspace-trust",
 })
@@ -1833,6 +1850,15 @@ def _build_parser(commands: "Sequence[Command] | None" = None) -> argparse.Argum
                          help="Check a REAL workspace (server + env-worker only; "
                               "no run is written). Default: hermetic temp workspace.")
     p_smoke.set_defaults(func=cmd_smoke)
+
+    # mcp — a local MCP server over a workspace (offline backup to hosted viva-mcp)
+    p_mcp = sub.add_parser(
+        "mcp",
+        help="Serve a local MCP (stdio) over a workspace — the offline backup to "
+             "the hosted viva-mcp connector; needs the 'mcp' extra")
+    p_mcp.add_argument("--workspace", default=".",
+                       help="Path to the workspace root (default: cwd)")
+    p_mcp.set_defaults(func=cmd_mcp)
 
     # local — Claude-Science local setup (bootstrap a self-contained local Vivarium)
     p_local = sub.add_parser(

@@ -1,0 +1,92 @@
+"""``vwb mcp`` — the local MCP server over a workspace (lib/mcp_server.py).
+
+The tool bodies are plain functions, so these test them directly against a
+scaffolded workspace without fastmcp or a live run. The detached-run path
+(run_simulation with a real execution) is covered by the smoke suite, which
+drives the same ``cli_runs.run_composite`` seam.
+"""
+from __future__ import annotations
+
+import importlib
+from pathlib import Path
+
+import pytest
+
+from vivarium_workbench.lib import mcp_server
+from vivarium_workbench.lib import smoke
+
+
+@pytest.fixture
+def ws(tmp_path: Path) -> Path:
+    return smoke.scaffold_workspace(tmp_path, name="mcp-ws")
+
+
+def test_whoami_is_local_and_anonymous(ws: Path):
+    who = mcp_server.tool_whoami(ws)
+    assert who["backend"] == "local-workbench"
+    assert who["workspace"] == "mcp-ws"
+    assert who["anonymous"] is True
+    assert who["workspace_path"] == str(ws)
+
+
+def test_list_catalog_returns_modules_without_raising(ws: Path):
+    cat = mcp_server.tool_list_catalog(ws)
+    assert cat["workspace"] == "mcp-ws"
+    assert isinstance(cat["modules"], list)  # may be empty for a minimal ws, never missing
+
+
+def test_run_composite_rejects_missing_id(ws: Path):
+    assert "error" in mcp_server.tool_run_composite(ws, "")
+
+
+def test_run_status_rejects_missing_id(ws: Path):
+    assert "error" in mcp_server.tool_run_status(ws, "")
+
+
+def test_run_status_unknown_run_is_a_clean_error(ws: Path):
+    out = mcp_server.tool_run_status(ws, "does-not-exist")
+    assert "error" in out
+    assert out["run_id"] == "does-not-exist"
+
+
+def test_list_runs_on_fresh_workspace_does_not_raise(ws: Path):
+    out = mcp_server.tool_list_runs(ws)
+    assert isinstance(out.get("runs"), list)
+
+
+def test_tool_surface_overlaps_viva_mcp_names():
+    # the names a client/skill fails over to must be stable and viva-mcp-shaped
+    assert set(mcp_server.TOOLS) == {
+        "whoami", "list_catalog", "run_simulation", "simulation_status", "list_simulations",
+    }
+    for _name, (fn, desc) in mcp_server.TOOLS.items():
+        assert callable(fn) and isinstance(desc, str) and desc
+
+
+def test_build_mcp_requires_the_extra_with_a_clear_message(ws: Path, monkeypatch):
+    # simulate the extra being absent: make `from fastmcp import FastMCP` fail
+    import builtins
+
+    real_import = builtins.__import__
+
+    def _blocked(name, *a, **k):
+        if name == "fastmcp":
+            raise ModuleNotFoundError("No module named 'fastmcp'")
+        return real_import(name, *a, **k)
+
+    monkeypatch.setattr(builtins, "__import__", _blocked)
+    with pytest.raises(ModuleNotFoundError, match=r"vivarium-workbench\[mcp\]"):
+        mcp_server.build_mcp(ws)
+
+
+@pytest.mark.skipif(
+    importlib.util.find_spec("fastmcp") is None, reason="fastmcp (the mcp extra) not installed"
+)
+def test_build_mcp_wires_the_tools_when_fastmcp_present(ws: Path):
+    mcp = mcp_server.build_mcp(ws)
+    assert mcp is not None
+    import asyncio
+
+    tools = asyncio.run(mcp.list_tools())
+    names = {getattr(t, "name", t) for t in tools}
+    assert {"whoami", "run_simulation", "simulation_status"} <= names
