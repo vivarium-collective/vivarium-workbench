@@ -76,6 +76,18 @@ const hasClass = (name) => (node) => /\S/.test(node.className || '') &&
   await click({ preventDefault() {} });
   assert.deepStrictEqual(launchedWith, { id: 'ptools' }, 'click POSTs the viewer id to /launch');
 
+  // Offline (published bundle): launcher renders disabled, with no click handler.
+  const offRoot = el('div');
+  let offCalls = 0;
+  await render({ el: offRoot, offline: true, api(path) { if (path === '/viewers') return Promise.resolve(descriptors); offCalls++; return Promise.reject(new Error('offline')); },
+    onContextChange() { return function () {}; }, context: {} });
+  const offBtns = findAll(offRoot, hasClass('viv-vb-launch'));
+  assert.strictEqual(offBtns.length, 1);
+  assert.ok(offBtns[0].disabled, 'offline launcher is disabled');
+  assert.ok(/live workbench/.test(offBtns[0].title), 'offline launcher explains why');
+  assert.ok(!(offBtns[0]._ev && offBtns[0]._ev.click), 'offline launcher has no click handler');
+  assert.strictEqual(offCalls, 0);
+
   // --- Saved visualizations panel: pack link + report-card link ---------------
   const savedRoot = el('div');
   const savedCtx = {

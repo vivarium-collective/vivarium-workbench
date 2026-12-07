@@ -43,5 +43,12 @@ assert.strictEqual(live.isOffline(), false);
   await ctx.api('/viewers');
   assert.ok(urls.includes('/repo/api/plugins/viewers-bridge/viewers.json'), urls.join());
   await assert.rejects(() => ctx.api('/launch', { method: 'POST' }), /offline/);
+  // live mode: manifest outage -> no panels, no throw
+  const live2 = ds({ mode: 'local-server' });
+  globalThis.DataSource = live2;
+  const seen = [];
+  globalThis.fetch = (u) => { seen.push(u); return Promise.reject(new Error('down')); };
+  await PL.loadPlugins();   // must resolve, not reject
+  assert.deepStrictEqual(seen, ['/api/plugins/manifest'], 'live mode: no snapshot fallback fetch');
   console.log('ok');
-})();
+})().catch((e) => { console.error(e); process.exit(1); });

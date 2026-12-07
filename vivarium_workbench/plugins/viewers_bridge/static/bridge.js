@@ -52,6 +52,13 @@
     btn.className = 'viv-vb-launch';
     btn.textContent = viewer.title || viewer.id || 'Open';
     btn.dataset.viewerId = viewer.id;
+    if (ctx.offline) {
+      // Published bundle: launching needs a live workbench, so render a disabled control.
+      btn.disabled = true;
+      btn.title = 'Launch needs a live workbench';
+      if (btn.setAttribute) { btn.setAttribute('disabled', 'disabled'); btn.setAttribute('aria-disabled', 'true'); }
+      return btn;
+    }
     btn.addEventListener('click', function (e) {
       if (e && e.preventDefault) e.preventDefault();
       ctx.api('/launch', {
