@@ -124,7 +124,7 @@
     ctl = global.VivPanelDock.make({
       panel: panel, layout: layout, mainEl: mainEl, key: 'studies',
       label: 'Studies',
-      route: 'investigations',                 // auto-collapse when off the Studies/Investigations page
+      route: 'investigations',                 // auto-open on the Investigations page; closes on other panel pages
       launcher: el(TOGGLE_ID),
       docks: ['left', 'right', 'bottom', 'top'],
       resizeHandle: 'viv-studies-resize-handle',

@@ -718,17 +718,12 @@
       isOpen: isOpen, allows: isAllowed, syncVars: syncVars,
       sizeStr: function (side) { return lsGet(stackSizeKey(side), ''); },
       setSideAndSize: setSideAndSize,
-      // Auto-collapse-inactive (route-aware): the hash route this panel belongs to
-      // (e.g. 'investigations'), whether the engine auto-collapsed it, and the
-      // collapse/expand/isCollapsed hooks the hashchange layer drives.
-      route: opts.route || null, autoCollapsed: false,
-      isCollapsed: function () { return collapsed; },
-      // The auto-collapse layer passes persist=false: a route-driven collapse is
-      // TRANSIENT management, not a saved preference. Persisting it would leave the
-      // panel stuck collapsed on its own page after a reload (the in-memory
-      // autoCollapsed mark that authorizes re-expand doesn't survive the reload).
-      collapse: function (persist) { setCollapsed(true, !!persist); },
-      expand: function (persist) { setCollapsed(false, !!persist); },
+      // Route-aware panel switching: the hash route this panel is the primary tool
+      // for (e.g. 'investigations'). On navigation to an owned page the dock engine
+      // OPENS that page's panel and CLOSES the sibling page-panels (see routeSwitch).
+      route: opts.route || null,
+      open: function () { setOpen(true); },
+      close: function () { setOpen(false); },
     });
     panel.classList.add('vp-dockable');
     panel.dataset.vpKey = key;
@@ -878,14 +873,13 @@
     })();
   }
 
-  // ── Auto-collapse-inactive (route-aware) ───────────────────────────────────
-  // A thin layer over the panel registry: when the SPA route changes (hashchange),
-  // a route-bound panel that is open and expanded but not on the current route
-  // collapses to its 16px strip, so a page browse isn't crowded by a tool panel
-  // that belongs to a different page. The panel stays open and one click (or a
-  // return to its route) brings it back — nothing is closed or lost. Only panels
-  // the ENGINE auto-collapsed re-expand on return, so a user's manual collapse is
-  // respected. Opt-out via the Settings toggle (viv.rail.autocollapse='0'); skipped
+  // ── Route-aware panel switching ─────────────────────────────────────────────
+  // When the SPA route changes (hashchange) to a page that a tool panel is the
+  // primary tool for, that panel OPENS and the sibling page-panels CLOSE — so the
+  // Investigations page shows Studies, the Modules/Process page shows Registry, and
+  // you never carry one page's tool onto another. A page no panel owns is a no-op:
+  // panels are left exactly as the user left them. You can still open any tool
+  // manually; the next navigation to an owned page re-asserts the default. Skipped
   // in a pop-out window and on phones (panels are full-screen sheets there).
   function routeFromHash() {
     try {
@@ -893,7 +887,6 @@
       return h.replace(/^#/, '').split(/[?&]/)[0];
     } catch (e) { return ''; }
   }
-  function autoCollapseEnabled() { return lsGet('viv.rail.autocollapse', '1') !== '0'; }
   function inPopoutOrMobile() {
     try {
       if (typeof document !== 'undefined' && document.body && document.body.classList
@@ -904,27 +897,33 @@
     } catch (e) { /* ignore */ }
     return false;
   }
-  // Pure: collapse off-route panels we may auto-collapse; re-expand the ones we did.
-  function routeCollapse(entries, currentRoute) {
-    (entries || []).forEach(function (e) {
+  // Pure: open the panel that owns currentRoute, close the sibling page-panels. A
+  // route no registered panel owns is a no-op (panels are left as the user left them).
+  function routeSwitch(entries, currentRoute) {
+    entries = entries || [];
+    var owned = false;
+    for (var i = 0; i < entries.length; i++) {
+      if (entries[i] && entries[i].route && entries[i].route === currentRoute) { owned = true; break; }
+    }
+    if (!owned) return;
+    entries.forEach(function (e) {
       if (!e || !e.route || typeof e.isOpen !== 'function') return;
       if (e.route === currentRoute) {
-        if (e.autoCollapsed && typeof e.expand === 'function') { e.expand(false); e.autoCollapsed = false; }
-      } else if (e.isOpen() && typeof e.isCollapsed === 'function' && !e.isCollapsed()
-                 && typeof e.collapse === 'function') {
-        e.collapse(false); e.autoCollapsed = true;   // false = transient, don't persist (survives reload correctly)
+        if (!e.isOpen() && typeof e.open === 'function') e.open();
+      } else if (e.isOpen() && typeof e.close === 'function') {
+        e.close();
       }
     });
   }
   function onHashChange(evt, entriesOverride) {
-    if (!autoCollapseEnabled() || inPopoutOrMobile()) return;
-    routeCollapse(entriesOverride || REGISTRY, routeFromHash());
+    if (inPopoutOrMobile()) return;
+    routeSwitch(entriesOverride || REGISTRY, routeFromHash());
   }
   if (global.addEventListener) global.addEventListener('hashchange', onHashChange);
 
   global.VivPanelDock = {
     make: make, popout: popout, initPopout: initPopout,
-    _onHashChange: onHashChange, _routeCollapse: routeCollapse,
+    _onHashChange: onHashChange, _routeSwitch: routeSwitch,
   };
 
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {

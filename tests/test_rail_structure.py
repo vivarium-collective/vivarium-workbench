@@ -25,10 +25,12 @@ def test_toggle_ids_preserved():
         assert f'id="{i}"' in TPL
 
 
-def test_settings_popover_has_autocollapse_toggle():
-    pop = TPL.split('id="viv-settings-popover"', 1)[1]
-    assert 'viv-autocollapse-toggle' in pop         # the auto-collapse-inactive setting lives in Settings
-    assert 'viv.rail.autocollapse' in pop            # ...persisted under the key the dock engine reads
+def test_settings_popover_has_no_autocollapse_toggle():
+    # The route-aware auto-collapse behavior (and its Settings toggle) was replaced by
+    # route-aware panel SWITCHING in the dock engine — opening a page's tool panel and
+    # closing the siblings, with no user-facing setting. The old control must be gone.
+    assert 'viv-autocollapse-toggle' not in TPL
+    assert 'viv.rail.autocollapse' not in TPL
 
 
 def test_customize_trigger_overflow_and_distinct_reset():

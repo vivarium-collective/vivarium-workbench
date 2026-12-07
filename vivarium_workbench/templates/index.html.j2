@@ -1177,14 +1177,6 @@ a.viv-bs-commit:hover { text-decoration: underline; }
             </button>
           </div>
           <div class="viv-settings-row">
-            <span class="viv-settings-row-label">Auto-collapse</span>
-            <label class="viv-settings-check" title="Collapse a tool panel when you leave its page; one click, or returning to its page, restores it. Studies/Cycle → Investigations, Registry → Modules.">
-              <input type="checkbox" id="viv-autocollapse-toggle" checked
-                     onchange="try{localStorage.setItem('viv.rail.autocollapse', this.checked ? '1' : '0')}catch(e){}">
-              <span>Collapse inactive panels</span>
-            </label>
-          </div>
-          <div class="viv-settings-row">
             <span class="viv-settings-row-label">Sidebar items</span>
             <button id="viv-rail-customize-trigger" class="viv-settings-sidebar-btn" type="button"
                     title="Show, hide, or reorder sidebar tools and plugins (per workspace)">Customize…</button>
@@ -1206,16 +1198,6 @@ a.viv-bs-commit:hover { text-decoration: underline; }
                       title="Restore all sidebar items for this workspace">Reset sidebar</button>
             </div>
           </div>
-          <script>
-            /* Reflect the stored auto-collapse preference (default on) into the checkbox
-               at parse time; the onchange handler above writes it back. */
-            (function () {
-              try {
-                var _ac = document.getElementById('viv-autocollapse-toggle');
-                if (_ac) _ac.checked = (localStorage.getItem('viv.rail.autocollapse') !== '0');
-              } catch (e) { /* private mode — default stays on */ }
-            })();
-          </script>
         </div>
       </div><!-- /.viv-rail-settings-wrap -->
       <a href="#about" id="viv-rail-about" class="viv-rail-link menu-link" data-page="about" title="About Vivarium Workbench">

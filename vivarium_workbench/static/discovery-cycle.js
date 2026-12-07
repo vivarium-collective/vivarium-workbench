@@ -1615,7 +1615,6 @@
     ctl = global.VivPanelDock.make({
       panel: panel, layout: layout, mainEl: mainEl, key: "cycle",
       label: "Discovery cycle",
-      route: "investigations",                 // auto-collapse when off the Investigations page
       launcher: el(TOGGLE_ID),
       docks: ["right", "left", "bottom", "top"],
       resizeHandle: "viv-cycle-resize-handle",
