@@ -83,10 +83,15 @@ def test_plugin_routes_bypass_core_identifier_guard(_example_on_path, monkeypatc
 
 
 def test_core_unaffected_when_disabled():
+    """With nothing enabled, only the always-on built-in loads — no third-party plugin.
+
+    (The ``viewers-bridge`` built-in replaces core Explore behavior, so it is exempt from
+    the enabled-filter and loads for every workspace; see plugins.discovery.builtin_plugins.)
+    """
     from vivarium_workbench.plugins import load_plugins
 
     app = FastAPI()
     load_plugins(app, None, env={})
     c = TestClient(app)
-    assert c.get("/api/plugins/manifest").json() == []
+    assert [p["name"] for p in c.get("/api/plugins/manifest").json()] == ["viewers-bridge"]
     assert c.get("/api/plugins/example/ping").status_code == 404
