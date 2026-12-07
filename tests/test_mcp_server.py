@@ -54,10 +54,23 @@ def test_list_runs_on_fresh_workspace_does_not_raise(ws: Path):
     assert isinstance(out.get("runs"), list)
 
 
+def test_fetch_results_rejects_missing_id(ws: Path):
+    assert "error" in mcp_server.tool_fetch_results(ws, "")
+
+
+def test_fetch_results_unknown_run_is_a_clean_error(ws: Path):
+    # no raise; surfaces the status error and never fabricates observables
+    out = mcp_server.tool_fetch_results(ws, "does-not-exist")
+    assert out["run_id"] == "does-not-exist"
+    assert "error" in out
+    assert "series" not in out
+
+
 def test_tool_surface_overlaps_viva_mcp_names():
     # the names a client/skill fails over to must be stable and viva-mcp-shaped
     assert set(mcp_server.TOOLS) == {
-        "whoami", "list_catalog", "run_simulation", "simulation_status", "list_simulations",
+        "whoami", "list_catalog", "run_simulation", "simulation_status",
+        "list_simulations", "fetch_results",
     }
     for _name, (fn, desc) in mcp_server.TOOLS.items():
         assert callable(fn) and isinstance(desc, str) and desc
@@ -89,4 +102,4 @@ def test_build_mcp_wires_the_tools_when_fastmcp_present(ws: Path):
 
     tools = asyncio.run(mcp.list_tools())
     names = {getattr(t, "name", t) for t in tools}
-    assert {"whoami", "run_simulation", "simulation_status"} <= names
+    assert {"whoami", "run_simulation", "simulation_status", "fetch_results"} <= names
