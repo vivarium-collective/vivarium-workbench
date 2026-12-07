@@ -718,6 +718,12 @@
       isOpen: isOpen, allows: isAllowed, syncVars: syncVars,
       sizeStr: function (side) { return lsGet(stackSizeKey(side), ''); },
       setSideAndSize: setSideAndSize,
+      // Route-aware panel switching: the hash route this panel is the primary tool
+      // for (e.g. 'investigations'). On navigation to an owned page the dock engine
+      // OPENS that page's panel and CLOSES the sibling page-panels (see routeSwitch).
+      route: opts.route || null,
+      open: function () { setOpen(true); },
+      close: function () { setOpen(false); },
     });
     panel.classList.add('vp-dockable');
     panel.dataset.vpKey = key;
@@ -867,7 +873,58 @@
     })();
   }
 
-  global.VivPanelDock = { make: make, popout: popout, initPopout: initPopout };
+  // ── Route-aware panel switching ─────────────────────────────────────────────
+  // When the SPA route changes (hashchange) to a page that a tool panel is the
+  // primary tool for, that panel OPENS and the sibling page-panels CLOSE — so the
+  // Investigations page shows Studies, the Modules/Process page shows Registry, and
+  // you never carry one page's tool onto another. A page no panel owns is a no-op:
+  // panels are left exactly as the user left them. You can still open any tool
+  // manually; the next navigation to an owned page re-asserts the default. Skipped
+  // in a pop-out window and on phones (panels are full-screen sheets there).
+  function routeFromHash() {
+    try {
+      var h = (global.location && global.location.hash) || '';
+      return h.replace(/^#/, '').split(/[?&]/)[0];
+    } catch (e) { return ''; }
+  }
+  function inPopoutOrMobile() {
+    try {
+      if (typeof document !== 'undefined' && document.body && document.body.classList
+          && document.body.classList.contains('viv-popout')) return true;
+    } catch (e) { /* ignore */ }
+    try {
+      if (global.matchMedia && global.matchMedia('(max-width:640px)').matches) return true;
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+  // Pure: open the panel that owns currentRoute, close the sibling page-panels. A
+  // route no registered panel owns is a no-op (panels are left as the user left them).
+  function routeSwitch(entries, currentRoute) {
+    entries = entries || [];
+    var owned = false;
+    for (var i = 0; i < entries.length; i++) {
+      if (entries[i] && entries[i].route && entries[i].route === currentRoute) { owned = true; break; }
+    }
+    if (!owned) return;
+    entries.forEach(function (e) {
+      if (!e || !e.route || typeof e.isOpen !== 'function') return;
+      if (e.route === currentRoute) {
+        if (!e.isOpen() && typeof e.open === 'function') e.open();
+      } else if (e.isOpen() && typeof e.close === 'function') {
+        e.close();
+      }
+    });
+  }
+  function onHashChange(evt, entriesOverride) {
+    if (inPopoutOrMobile()) return;
+    routeSwitch(entriesOverride || REGISTRY, routeFromHash());
+  }
+  if (global.addEventListener) global.addEventListener('hashchange', onHashChange);
+
+  global.VivPanelDock = {
+    make: make, popout: popout, initPopout: initPopout,
+    _onHashChange: onHashChange, _routeSwitch: routeSwitch,
+  };
 
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initPopout);

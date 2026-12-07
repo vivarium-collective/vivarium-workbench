@@ -5879,8 +5879,8 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
    flyout, exactly like the primary nav. */
 .viv-rail-dock-group{
   flex:0 0 auto;
-  display:flex; flex-direction:column; gap:2px;
-  margin:8px 7px 2px; padding:4px 0;
+  display:flex; flex-direction:column; gap:1px;
+  margin:4px 7px 2px; padding:3px 0;
   border:1px solid #e5e7eb; border-radius:11px;
   background:#eef0f3;
 }
@@ -5902,6 +5902,75 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
 :root[data-theme="dark"] .viv-rail-dock-sep{ background:#2b3647; }
 .viv-rail-dock-group .viv-rail-theme-footer{ padding:0; border-top:none; display:flex; justify-content:center; }
 
+/* ── Labeled rail groups (WORKSPACE / STUDY TOOLS / EXTENSIONS) ──────────────
+   A small uppercase header above each group so the rail reads as three zones,
+   not one flat list. Hidden when the rail is collapsed to icons. */
+.viv-rail-group{ display:flex; flex-direction:column; }
+.viv-rail-group-head{
+  font-size:0.64em; font-weight:700; letter-spacing:0.06em; text-transform:uppercase;
+  color:#8a93a3; padding:6px 14px 2px; user-select:none;
+}
+.viv-rail.viv-rail-collapsed .viv-rail-group-head{ display:none; }
+:root[data-theme="dark"] .viv-rail-group-head{ color:#6b7687; }
+.viv-rail-group[data-empty] .viv-rail-group-head{ opacity:0.7; }
+/* EXTENSIONS head carries a [+]; lay the label and the [+] on one row. */
+.viv-rail-group-head{ display:flex; align-items:center; justify-content:space-between; }
+.viv-rail-ext-add{
+  flex:0 0 auto; width:16px; height:16px; margin-right:1px; border-radius:4px;
+  display:inline-flex; align-items:center; justify-content:center;
+  font-size:1.15em; line-height:1; text-decoration:none; color:inherit;
+}
+.viv-rail-ext-add:hover{ background:#e2e6ec; color:#111; }
+:root[data-theme="dark"] .viv-rail-ext-add:hover{ background:#232c3d; color:#eee; }
+.viv-rail.viv-rail-collapsed .viv-rail-ext-add{ display:none; }
+
+/* ── EXTENSIONS rows: one per plugin (status dot · name · nested launchers) ── */
+.viv-plugin-row{ display:flex; align-items:center; gap:6px; padding:2px 11px; }
+.viv-plugin-status{
+  flex:0 0 auto; width:7px; height:7px; border-radius:50%;
+  background:#35b57a; box-shadow:0 0 0 2px rgba(53,181,122,0.18);
+}
+.viv-plugin-row-name{
+  flex:1 1 auto; font-size:0.82em; color:#4a5261;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+:root[data-theme="dark"] .viv-plugin-row-name{ color:#aeb6c4; }
+.viv-plugin-row-panels{ flex:0 0 auto; display:flex; gap:2px; }
+.viv-rail.viv-rail-collapsed .viv-plugin-row{ justify-content:center; padding:2px 4px; }
+.viv-rail.viv-rail-collapsed .viv-plugin-row-name{ display:none; }
+
+/* Zero-state hint: visible only while the group has no plugin rows (data-empty). */
+.viv-plugin-empty-hint{ display:none; padding:2px 16px 4px; font-size:0.74em; color:#9aa3b2; }
+.viv-rail-group[data-empty] .viv-plugin-empty-hint{ display:block; }
+.viv-rail.viv-rail-collapsed .viv-plugin-empty-hint{ display:none; }
+
+/* ── Rail customize (show/hide/reorder) + EXTENSIONS overflow ──────────────── */
+/* A customized-away entry: hidden hard (rail links are display:flex, so [hidden]
+   alone wouldn't take). WORKSPACE pages never receive this class (rail-customize.js). */
+.viv-rail-hidden{ display:none !important; }
+/* Overflow: rows past the 6th are hidden until "⋯ More" toggles the group open. */
+#viv-rail-extensions .viv-rail-ext-overflowed{ display:none; }
+#viv-rail-extensions.viv-rail-ext-show-overflow .viv-rail-ext-overflowed{ display:flex; }
+.viv-rail-ext-more{
+  display:block; width:calc(100% - 22px); margin:2px 11px 4px; padding:3px 6px;
+  font-size:0.76em; color:#8a93a3; text-align:left; background:none;
+  border:1px dashed #d7dbe2; border-radius:6px; cursor:pointer;
+}
+/* A class rule beats the UA [hidden] rule, so re-assert display:none when hidden
+   (the JS toggles .hidden to show/hide the overflow disclosure). */
+.viv-rail-ext-more[hidden]{ display:none; }
+.viv-rail-ext-more:hover{ background:#e2e6ec; color:#4a5261; }
+:root[data-theme="dark"] .viv-rail-ext-more{ border-color:#2b3647; color:#6b7687; }
+.viv-rail.viv-rail-collapsed .viv-rail-ext-more{ display:none; }
+
+.viv-rail-customize-pop{ margin-top:8px; padding-top:8px; border-top:1px solid #ececec; }
+:root[data-theme="dark"] .viv-rail-customize-pop{ border-top-color:#2b3647; }
+.viv-rail-customize-list{ display:flex; flex-direction:column; gap:3px; max-height:220px; overflow:auto; }
+.viv-rail-customize-item{ display:flex; align-items:center; gap:6px; font-size:0.82em; color:#4a5261; cursor:pointer; }
+.viv-rail-customize-item input{ margin:0; }
+:root[data-theme="dark"] .viv-rail-customize-item{ color:#aeb6c4; }
+.viv-rail-customize-actions{ display:flex; justify-content:flex-end; margin-top:8px; }
+
 /* ── Settings popover (opened by the rail gear) ──────────────────────────────
    position:fixed + JS-anchored to the gear so it escapes the rail's overflow
    clip in the expanded state. The theme switch inside keeps its own styling. */
@@ -5917,6 +5986,9 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
 .viv-settings-pop-title{ font-weight:600; font-size:0.9em; margin:0 0 10px; }
 .viv-settings-row{ display:flex; align-items:center; justify-content:space-between; gap:16px; }
 .viv-settings-row-label{ font-size:0.86em; color:#374151; }
+.viv-settings-check{ display:flex; align-items:center; gap:6px; font-size:0.82em; color:#4a5261; cursor:pointer; }
+.viv-settings-check input{ margin:0; }
+:root[data-theme="dark"] .viv-settings-check{ color:#aeb6c4; }
 .viv-settings-theme{ display:flex; align-items:center; gap:8px; }
 .viv-settings-theme-name{ font-size:0.78em; color:#6b7280; white-space:nowrap; }
 .viv-settings-sidebar-btn{
