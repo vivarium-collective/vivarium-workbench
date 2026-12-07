@@ -22,7 +22,6 @@ from vivarium_workbench.plugins.base import (
     WorkbenchPlugin,
 )
 from vivarium_workbench.plugins.discovery import (
-    BUILTIN_PLUGIN_NAMES,
     discover_plugins,
     enabled_plugin_names,
     select_enabled,
@@ -105,11 +104,10 @@ def load_plugins(
 ) -> list[PluginContributions]:
     """Discover, gate by the enabled set, register + wire each — fail-soft."""
     plugins = discover_plugins(env) if discovered is None else list(discovered)
-    # Built-in plugins are exempt from the enabled-filter: they replace core behavior, so
-    # they load for every workspace without a ``plugins:`` opt-in. (They only appear in
-    # ``plugins`` when ``discover_plugins`` added them — an explicit ``discovered=`` list
-    # from a test is left untouched.)
-    names = enabled_plugin_names(ws_root, env) | BUILTIN_PLUGIN_NAMES
+    # Every plugin — including the in-tree built-ins (viewers / simularium /
+    # saved-visualizations) — is gated by the enabled set: load only what the workspace
+    # opted into via ``plugins:`` (or ``VIVARIUM_WORKBENCH_PLUGINS``). Nothing is always-on.
+    names = enabled_plugin_names(ws_root, env)
     enabled = select_enabled(plugins, names)
 
     contribs: list[PluginContributions] = list(getattr(app.state, "plugin_contribs", []))

@@ -45,15 +45,27 @@ def _build_openapi() -> dict[str, Any]:
     # Providers ON (default); no reachable backend needed just to enumerate routes. The environment is put back and
     # the providers forgotten afterwards: a pop that outlived this call left every later test on the same worker
     # without the session's closed-port base (tests/conftest.py ``_isolate_viva_api_base``).
+    from vivarium_workbench.lib import _root as _root_mod
+
+    # The golden is the BASE API contract: no workspace opted-in plugins. Opt-in viewer
+    # plugins (viewers / simularium / saved-visualizations) only mount when a workspace
+    # lists them, so neutralize any root a prior test left on the global (and the PLUGINS
+    # env) — otherwise a leaked ``plugins:`` workspace would add routes to the schema.
+    saved_root = _root_mod._WS_ROOT
     with mock.patch.dict(os.environ):
-        for name in ("VIVARIUM_WORKBENCH_BACKEND_PROVIDERS", "VIVA_API_BASE", "SMS_API_BASE"):
+        for name in ("VIVARIUM_WORKBENCH_BACKEND_PROVIDERS", "VIVA_API_BASE", "SMS_API_BASE",
+                     "VIVARIUM_WORKBENCH_PLUGINS"):
             os.environ.pop(name, None)
         provider.reset()
+        _root_mod._WS_ROOT = None
+        _root_mod._WS_PATHS = None
         try:
             from vivarium_workbench.api.app import create_app
 
             return create_app().openapi()
         finally:
+            _root_mod._WS_ROOT = saved_root
+            _root_mod._WS_PATHS = None
             backends.reset_registry()
 
 

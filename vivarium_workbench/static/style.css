@@ -5951,6 +5951,10 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
 .viv-plugin-row-panels .viv-rail-link-label{
   white-space:normal; overflow:visible; text-overflow:clip; line-height:1.15;
 }
+/* A single-panel plugin renders as one standalone rail entry (no plugin-name header),
+   so it reads like a core rail link rather than a grouped "<plugin> ● [panels]" row. */
+.viv-plugin-row-single{ padding:0; }
+.viv-plugin-row.viv-plugin-row-single .viv-plugin-row-panels{ flex:1 1 100%; }
 .viv-rail.viv-rail-collapsed .viv-plugin-row{ justify-content:center; padding:2px 4px; }
 .viv-rail.viv-rail-collapsed .viv-plugin-row-name{ display:none; }
 .viv-rail.viv-rail-collapsed .viv-plugin-status{ display:none; }

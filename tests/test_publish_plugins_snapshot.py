@@ -9,7 +9,10 @@ import yaml
 def tmp_workspace(tmp_path):
     ws = tmp_path / "ws"
     ws.mkdir()
-    (ws / "workspace.yaml").write_text(yaml.safe_dump({"name": "test-ws"}))
+    (ws / "workspace.yaml").write_text(yaml.safe_dump({
+        "name": "test-ws",
+        "plugins": ["viewers", "simularium", "saved-visualizations"],
+    }))
     sd = ws / "studies" / "alpha"
     sd.mkdir(parents=True)
     (sd / "study.yaml").write_text(yaml.safe_dump({
@@ -32,18 +35,18 @@ def test_bundle_writes_manifest_and_plugin_assets(tmp_workspace, tmp_path):
     out = _build(tmp_workspace, tmp_path)
     manifest = json.loads((out / "api" / "plugins" / "manifest.json").read_text())
     names = [p["name"] for p in manifest]
-    assert "viewers-bridge" in names
-    assert (out / "plugins" / "viewers-bridge" / "bridge.js").is_file()
-    assert (out / "plugins" / "viewers-bridge" / "bridge.css").is_file()
+    assert "viewers" in names
+    assert (out / "plugins" / "viewers" / "bridge.js").is_file()
+    assert (out / "plugins" / "viewers" / "bridge.css").is_file()
 
 
-def test_bundle_snapshots_bridge_payloads(tmp_workspace, tmp_path):
+def test_bundle_snapshots_viewer_plugin_payloads(tmp_workspace, tmp_path):
     out = _build(tmp_workspace, tmp_path)
-    d = out / "api" / "plugins" / "viewers-bridge"
-    saved = json.loads((d / "saved-visualizations.json").read_text())
+    api = out / "api" / "plugins"
+    saved = json.loads((api / "saved-visualizations" / "saved-visualizations.json").read_text())
     assert set(saved) >= {"saved", "report_cards"}
-    assert isinstance(json.loads((d / "viewers.json").read_text()), list)
-    assert isinstance(json.loads((d / "simularium.json").read_text()), list)
+    assert isinstance(json.loads((api / "viewers" / "viewers.json").read_text()), list)
+    assert isinstance(json.loads((api / "simularium" / "simularium.json").read_text()), list)
 
 
 def test_registry_run_plugin_marked_view_only():

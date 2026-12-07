@@ -24,26 +24,26 @@ PLUGIN_MODULES_ENV = "VIVARIUM_WORKBENCH_PLUGIN_MODULES"
 #: deploy allowlist of enabled plugin names (comma-sep)
 PLUGINS_ENV = "VIVARIUM_WORKBENCH_PLUGINS"
 
-#: Always-on built-in plugins — names exempt from the enabled-filter in
-#: ``loader.load_plugins`` (they replace core behavior, so every workspace gets them
-#: without a ``workspace.yaml`` ``plugins:`` opt-in). See :func:`builtin_plugins`.
-BUILTIN_PLUGIN_NAMES = frozenset({"viewers-bridge"})
-
-
 def builtin_plugins() -> list[WorkbenchPlugin]:
-    """Instantiate the always-on built-in plugins directly (not via entry-point).
+    """Instantiate the in-tree plugins directly (not via an entry-point).
 
-    These are a fixed, in-tree set — not discovered — and :func:`load_plugins` loads them
-    regardless of the enabled set. Each instantiation is isolated: a broken built-in is
-    logged and skipped (fail-soft), never aborting discovery.
+    These ship inside the workbench, so they are discovered without a pip entry-point —
+    but they are **opt-in like any plugin**: :func:`load_plugins` gates them by the
+    enabled set, so each loads only when a workspace lists it in ``plugins:``. Each
+    instantiation is isolated: a broken one is logged and skipped (fail-soft), never
+    aborting discovery.
     """
     out: list[WorkbenchPlugin] = []
     try:
-        from vivarium_workbench.plugins.viewers_bridge import ViewersBridgePlugin
+        from vivarium_workbench.plugins.viewers_bridge import (
+            SavedVisualizationsPlugin,
+            SimulariumPlugin,
+            ViewersPlugin,
+        )
 
-        out.append(ViewersBridgePlugin())
+        out.extend([ViewersPlugin(), SimulariumPlugin(), SavedVisualizationsPlugin()])
     except Exception as exc:  # noqa: BLE001 - a broken built-in must not break discovery
-        log.warning("built-in plugin 'viewers-bridge' failed to instantiate: %s", exc)
+        log.warning("built-in viewer plugins failed to instantiate: %s", exc)
     return out
 
 
@@ -137,8 +137,7 @@ def plugin_status(ws_root: Path | None, env: Mapping[str, str] | None = None) ->
         rows.append({
             "name": p.name,
             "installed": True,
-            # Built-ins are always-on: they load regardless of the enabled set.
-            "enabled": p.name in enabled or p.name in BUILTIN_PLUGIN_NAMES,
+            "enabled": p.name in enabled,
             "api_version": getattr(p, "api_version", None),
         })
     for name in enabled - seen:

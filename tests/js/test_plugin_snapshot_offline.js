@@ -17,9 +17,9 @@ function ds(config) {
 
 const snap = ds({ mode: 'snapshot', basePath: '/repo' });
 assert.strictEqual(snap.pluginApiUrl('/api/plugins/manifest'), '/repo/api/plugins/manifest.json');
-assert.strictEqual(snap.pluginApiUrl('/api/plugins/viewers-bridge/saved-visualizations?study=x'),
-  '/repo/api/plugins/viewers-bridge/saved-visualizations.json');
-assert.strictEqual(snap.pluginApiUrl('/plugins/viewers-bridge/bridge.js'), '/repo/plugins/viewers-bridge/bridge.js');
+assert.strictEqual(snap.pluginApiUrl('/api/plugins/viewers/viewers?study=x'),
+  '/repo/api/plugins/viewers/viewers.json');
+assert.strictEqual(snap.pluginApiUrl('/plugins/viewers/bridge.js'), '/repo/plugins/viewers/bridge.js');
 const live = ds({ mode: 'local-server' });
 assert.strictEqual(live.pluginApiUrl('/api/plugins/manifest'), '/api/plugins/manifest');
 assert.strictEqual(snap.isOffline(), true);
@@ -38,10 +38,10 @@ assert.strictEqual(live.isOffline(), false);
   const PL = require(path.join(STATIC, 'plugin-loader.js'));
   await PL.loadPlugins();
   assert.ok(urls.includes('/repo/api/plugins/manifest.json'), 'snapshot manifest fetched: ' + urls);
-  const ctx = PL.panelContext('viewers-bridge', {});
+  const ctx = PL.panelContext('viewers', {});
   assert.strictEqual(ctx.offline, true);
   await ctx.api('/viewers');
-  assert.ok(urls.includes('/repo/api/plugins/viewers-bridge/viewers.json'), urls.join());
+  assert.ok(urls.includes('/repo/api/plugins/viewers/viewers.json'), urls.join());
   await assert.rejects(() => ctx.api('/launch', { method: 'POST' }), /offline/);
   // live mode: manifest outage -> no panels, no throw
   const live2 = ds({ mode: 'local-server' });

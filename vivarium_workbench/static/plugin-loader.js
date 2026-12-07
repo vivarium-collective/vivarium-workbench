@@ -179,18 +179,26 @@
     var row = document.createElement('div');
     row.className = 'viv-plugin-row';
     row.dataset.plugin = name;
-    var status = document.createElement('span');
-    status.className = 'viv-plugin-status';
-    // Only ENABLED plugins reach the client (the manifest serves enabled ones),
-    // so a present row is an active plugin — the dot states that.
-    if (status.setAttribute) status.setAttribute('title', name + ' — active');
-    var nameEl = document.createElement('span');
-    nameEl.className = 'viv-plugin-row-name';
-    nameEl.textContent = (plugin && plugin.label) || name;     // plugin text → textContent
     var panels = document.createElement('div');
     panels.className = 'viv-plugin-row-panels';
-    row.appendChild(status);
-    row.appendChild(nameEl);
+    // A single-panel plugin (e.g. the standalone viewer plugins) stands alone in the
+    // rail: render just its launcher, with no redundant plugin-name header / status dot.
+    // Multi-panel plugins keep the grouped "<plugin> ● [panels]" row.
+    var single = !!(plugin && Array.isArray(plugin.panels) && plugin.panels.length <= 1);
+    if (single) {
+      row.className += ' viv-plugin-row-single';
+    } else {
+      var status = document.createElement('span');
+      status.className = 'viv-plugin-status';
+      // Only ENABLED plugins reach the client (the manifest serves enabled ones),
+      // so a present row is an active plugin — the dot states that.
+      if (status.setAttribute) status.setAttribute('title', name + ' — active');
+      var nameEl = document.createElement('span');
+      nameEl.className = 'viv-plugin-row-name';
+      nameEl.textContent = (plugin && plugin.label) || name;     // plugin text → textContent
+      row.appendChild(status);
+      row.appendChild(nameEl);
+    }
     row.appendChild(panels);
     row._panels = panels;
     grp.appendChild(row);

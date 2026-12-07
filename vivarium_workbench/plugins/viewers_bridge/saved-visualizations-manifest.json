@@ -1,0 +1,17 @@
+{
+  "css": [
+    "bridge.css"
+  ],
+  "js": [
+    "bridge.js"
+  ],
+  "panels": [
+    {
+      "id": "saved-visualizations",
+      "title": "Saved visualizations",
+      "icon": "chart",
+      "side": "left",
+      "entry": "ViewersBridgeSavedPanel"
+    }
+  ]
+}

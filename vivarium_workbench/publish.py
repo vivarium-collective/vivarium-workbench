@@ -631,13 +631,14 @@ def _mark_view_only(entries: list) -> list:
 
 
 def _export_plugins(ws_root: Path, out_dir: Path) -> None:
-    """Snapshot the plugin manifest, each plugin's static assets and the viewers-bridge GET
-    payloads so published sites keep the plugin panels offline.
+    """Snapshot the plugin manifest, each plugin's static assets and the built-in viewer
+    plugins' GET payloads so published sites keep the plugin panels offline.
 
     Writes ``api/plugins/manifest.json`` (the live manifest builder's output, plus
-    ``view_only``), ``plugins/<name>/...`` (each plugin's static dir) and
-    ``api/plugins/viewers-bridge/{viewers,saved-visualizations,simularium}.json`` via the
-    same lib functions the bridge routes call. Fail-soft: no plugins -> ``[]``.
+    ``view_only``), ``plugins/<name>/...`` (each plugin's static dir) and, for whichever
+    of the built-in viewer plugins the workspace enabled,
+    ``api/plugins/{viewers/viewers,simularium/simularium,saved-visualizations/saved-visualizations}.json``
+    via the same lib functions the routes call. Fail-soft: no plugins -> ``[]``.
     """
     from fastapi import FastAPI
     from vivarium_workbench.plugins.loader import build_manifest, load_plugins
@@ -658,12 +659,11 @@ def _export_plugins(ws_root: Path, out_dir: Path) -> None:
             shutil.copytree(c.static_dir, dst, dirs_exist_ok=True,
                             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
 
-    if any(c.name == "viewers-bridge" for c in contribs):
+    enabled_names = {c.name for c in contribs}
+    if enabled_names & {"viewers", "simularium", "saved-visualizations"}:
         from vivarium_workbench.lib import (
             analysis_tools, analysis_viewers, saved_visualizations,
         )
-        bridge = plugins_api / "viewers-bridge"
-        bridge.mkdir(parents=True, exist_ok=True)
 
         def _safe(fn, default):
             try:
@@ -671,14 +671,26 @@ def _export_plugins(ws_root: Path, out_dir: Path) -> None:
             except Exception:
                 return default
 
-        _write_json(bridge / "viewers.json",
-                    _safe(lambda: analysis_viewers.viewers_public(ws_root), []))
-        _write_json(bridge / "saved-visualizations.json",
-                    _safe(lambda: saved_visualizations.build_saved_visualizations(ws_root),
-                          {"saved": [], "report_cards": []}))
-        _write_json(bridge / "simularium.json",
-                    _safe(lambda: [t for t in analysis_tools.build_analysis_tools(ws_root)
-                                   if t.get("kind") == "embed-simularium"], []))
+        # Each built-in viewer plugin serves one GET its panel fetches; snapshot it under
+        # the plugin's own namespace so the panel renders offline — but only for the
+        # viewer plugins this workspace actually enabled.
+        if "viewers" in enabled_names:
+            d = plugins_api / "viewers"
+            d.mkdir(parents=True, exist_ok=True)
+            _write_json(d / "viewers.json",
+                        _safe(lambda: analysis_viewers.viewers_public(ws_root), []))
+        if "simularium" in enabled_names:
+            d = plugins_api / "simularium"
+            d.mkdir(parents=True, exist_ok=True)
+            _write_json(d / "simularium.json",
+                        _safe(lambda: [t for t in analysis_tools.build_analysis_tools(ws_root)
+                                       if t.get("kind") == "embed-simularium"], []))
+        if "saved-visualizations" in enabled_names:
+            d = plugins_api / "saved-visualizations"
+            d.mkdir(parents=True, exist_ok=True)
+            _write_json(d / "saved-visualizations.json",
+                        _safe(lambda: saved_visualizations.build_saved_visualizations(ws_root),
+                              {"saved": [], "report_cards": []}))
 
 
 def _set_snapshot_config(

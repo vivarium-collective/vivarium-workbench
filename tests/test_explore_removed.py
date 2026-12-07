@@ -1,4 +1,5 @@
-"""Task 7: the core Explore/Visualizations tab is gone — its views are viewers-bridge panels."""
+"""Task 7: the core Explore/Visualizations tab is gone — its views are the standalone,
+opt-in viewer plugins (viewers / simularium / saved-visualizations)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -26,13 +27,16 @@ def test_walkthrough_has_no_explore_page_nav():
     # Explore tab, so it stays (covered by test_investigation_workspace.py).
 
 
-def test_viewers_bridge_panels_are_the_replacement_surface():
+def test_viewer_plugins_are_the_replacement_surface():
+    """Enabling the standalone viewer plugins puts their panels in the manifest — the
+    Explore-tab replacement surface. (They are opt-in, so they must be enabled first.)"""
     from vivarium_workbench.plugins import load_plugins
 
     app = FastAPI()
-    load_plugins(app, None, env={})
+    load_plugins(app, None, env={
+        "VIVARIUM_WORKBENCH_PLUGINS": "viewers,simularium,saved-visualizations"})
     manifest = TestClient(app).get("/api/plugins/manifest").json()
-    bridge = [p for p in manifest if p["name"] == "viewers-bridge"]
-    assert bridge, manifest
-    ui = bridge[0].get("ui") or bridge[0]
-    assert (ui.get("panels") if isinstance(ui, dict) else None), bridge[0]
+    by_name = {p["name"]: p for p in manifest}
+    for name in ("viewers", "simularium", "saved-visualizations"):
+        assert name in by_name, manifest
+        assert by_name[name].get("panels"), by_name.get(name)

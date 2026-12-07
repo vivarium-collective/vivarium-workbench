@@ -1,0 +1,17 @@
+{
+  "css": [
+    "bridge.css"
+  ],
+  "js": [
+    "bridge.js"
+  ],
+  "panels": [
+    {
+      "id": "viewers",
+      "title": "Viewers",
+      "icon": "window",
+      "side": "left",
+      "entry": "ViewersBridgePanel"
+    }
+  ]
+}

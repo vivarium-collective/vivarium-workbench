@@ -1,6 +1,8 @@
-"""Task 5: the viewers-bridge built-in Simularium embed + saved-visualizations endpoints.
+"""The built-in Simularium embed + saved-visualizations plugin endpoints.
 
 Both delegate to existing lib discovery (``lib.analysis_tools`` / ``lib.saved_visualizations``).
+They are standalone opt-in plugins (``simularium`` / ``saved-visualizations``), each served
+under its own ``/api/plugins/<name>/`` namespace and enabled via ``workspace.yaml`` ``plugins:``.
 """
 from __future__ import annotations
 
@@ -8,14 +10,17 @@ import json
 
 import yaml
 
-BASE = "/api/plugins/viewers-bridge"
+SIMULARIUM = "/api/plugins/simularium/simularium"
+SAVED = "/api/plugins/saved-visualizations/saved-visualizations"
 
 
-def _ws(tmp_path):
-    (tmp_path / "workspace.yaml").write_text(
-        yaml.safe_dump({"name": "t", "package_path": "p",
-                        "layout": {"studies": "workspace/studies"}}),
-        encoding="utf-8")
+def _ws(tmp_path, plugins=("simularium", "saved-visualizations"), ui=None):
+    data = {"name": "t", "package_path": "p",
+            "layout": {"studies": "workspace/studies"},
+            "plugins": list(plugins)}
+    if ui is not None:
+        data["ui"] = ui
+    (tmp_path / "workspace.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
     return tmp_path
 
 
@@ -32,7 +37,7 @@ def test_simularium_listed_when_candidate_exists(inproc_client, tmp_path):
     d.mkdir(parents=True)
     (d / "run-a.simularium").write_text('{"trajectoryInfo": {}}', encoding="utf-8")
 
-    r = inproc_client(ws).get(f"{BASE}/simularium")
+    r = inproc_client(ws).get(SIMULARIUM)
     assert r.status_code == 200
     tools = r.json()
     assert [t["id"] for t in tools] == ["simularium-viewer"]
@@ -44,22 +49,17 @@ def test_simularium_listed_when_candidate_exists(inproc_client, tmp_path):
 def test_simularium_absent_without_candidate(inproc_client, tmp_path):
     ws = _ws(tmp_path)
     _study(ws, "run-b")
-    r = inproc_client(ws).get(f"{BASE}/simularium")
+    r = inproc_client(ws).get(SIMULARIUM)
     assert r.status_code == 200
     assert r.json() == []
 
 
 def test_simularium_honors_analysis_tools_exclude(inproc_client, tmp_path):
-    ws = _ws(tmp_path)
-    (ws / "workspace.yaml").write_text(
-        yaml.safe_dump({"name": "t", "package_path": "p",
-                        "layout": {"studies": "workspace/studies"},
-                        "ui": {"analysis_tools_exclude": ["simularium-viewer"]}}),
-        encoding="utf-8")
+    ws = _ws(tmp_path, ui={"analysis_tools_exclude": ["simularium-viewer"]})
     d = _study(ws, "run-a") / "viz" / "simularium"
     d.mkdir(parents=True)
     (d / "run-a.simularium").write_text('{"trajectoryInfo": {}}', encoding="utf-8")
-    r = inproc_client(ws).get(f"{BASE}/simularium")
+    r = inproc_client(ws).get(SIMULARIUM)
     assert r.status_code == 200
     assert r.json() == []
 
@@ -73,7 +73,7 @@ def test_saved_visualizations_returns_packs_and_report_cards(inproc_client, tmp_
     (sd / "viz" / "report_card").mkdir(parents=True)
     (sd / "viz" / "report_card" / "cmp.html").write_text("<html></html>", encoding="utf-8")
 
-    r = inproc_client(ws).get(f"{BASE}/saved-visualizations")
+    r = inproc_client(ws).get(SAVED)
     assert r.status_code == 200
     body = r.json()
     assert set(body) == {"saved", "report_cards"}

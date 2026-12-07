@@ -1,0 +1,17 @@
+{
+  "css": [
+    "bridge.css"
+  ],
+  "js": [
+    "bridge.js"
+  ],
+  "panels": [
+    {
+      "id": "simularium",
+      "title": "Simularium",
+      "icon": "box",
+      "side": "left",
+      "entry": "ViewersBridgeSimulariumPanel"
+    }
+  ]
+}
