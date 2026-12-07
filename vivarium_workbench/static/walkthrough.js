@@ -4313,7 +4313,12 @@
             setErr('too many runs in progress — try again shortly');
           } else {
             btn.disabled = false; btn.textContent = orig;
-            setErr('✗ ' + ((res.j && res.j.error) || ('HTTP ' + res.status)));
+            // No version of this commit to run (compose-api, 409 `not-built`): the cards' next-steps panel shows
+            // what to do, as the readiness check does (composite-card.js _applyNextSteps).
+            if (res.j && res.j.reason === 'not-built' && window._applyNextSteps) {
+              window._applyNextSteps(Object.assign({ target: 'deployment' }, res.j));
+              setErr('✗ No version of this commit to run: the steps are shown at the top of the card.');
+            } else setErr('✗ ' + ((res.j && res.j.error) || ('HTTP ' + res.status)));
           }
         })
         .catch(function (e) { btn.disabled = false; btn.textContent = orig; setErr('network error: ' + String(e)); });

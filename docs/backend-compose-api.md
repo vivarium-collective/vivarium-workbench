@@ -127,7 +127,23 @@ The code is not shipped. `GET /registry/entries` and `GET /registry/environments
    (`kind: prebuilt`, in the entry's `bundles`), its name becomes the run's `environment=`, so its default version runs,
    unless a version was built from HEAD's commit ([Building a commit](#building-a-commit)): the run then names it too
    (`environment_version=N`), and the document is checked against that version's own classes.
-3. If the entry has none, the run names **no environment**, and compose-api infers one from the classes the document
+3. If the entry has no prebuilt environment but a **mash-up of its own** (the environment compose-api keeps for exactly
+   that entry: v2ecoli's, vivarium-tyssue's, viva-maboss's...), the run names that mash-up and the version that records
+   HEAD's commit as the entry's (`spec.entries[].install.commit`; the newest ready one, the default included;
+   `compose_build.source_version`). It never falls back to the default,
+   which may be another commit's code. When no ready version records HEAD (or its classes are not yet read back), the
+   readiness check and the launch both refuse with **409** `not-built`, and say what to do next (`next_steps`, each a
+   `text` and a copyable `command`, shown on every composite card; a refused ▶ Run fills the same panel):
+   - run a ready version's commit: set uncommitted changes aside first when there are any (`git stash
+     --include-untracked`), fetch the commit onto a branch of its own (`git fetch origin <commit> && git switch -c
+     <mash-up>-v<N> <commit>`, the newest three), and afterwards return (`git switch <your branch>`);
+   - wait for a version of HEAD that is still `resolving` or `building` (`compose-api environments versions <mash-up>`);
+   - have one made from this commit: compose-api makes a mash-up's version only at the registry's pin of the entry, so
+     unless the registry already pins HEAD, the pin must first move to it; then an environment administrator runs
+     `compose-api environments create <mash-up>`;
+   - a version compose-api lists but answers 404 for (the caller may not use it): check the account the calls sign in
+     as (`compose-api auth status --verify`).
+4. If the entry has neither, the run names **no environment**, and compose-api infers one from the classes the document
    names: a ready environment that covers them, or else a `mash-up` it builds from the registry entries for a
    signed-in caller and caches by its entry set (`docs/plan-environment-composition.md` in compose-api, D7.1 to D7.7).
    `GET /registry/entries` does not say whether an entry can be composed, so compose-api decides and its refusal is
@@ -137,7 +153,7 @@ The code is not shipped. `GET /registry/entries` and `GET /registry/environments
    a signed-in caller ([Signing in](#signing-in); an anonymous one is a **401** that says so) and waits for the build;
    later runs reuse it. The preflight answers `reason: inferred`, with the entry, its level, and whether the
    workbench's calls are signed in (`signed_in`).
-4. No registry entry has the repository: the same as 3, with no entry. compose-api admits a document by its classes,
+5. No registry entry has the repository: the same as 4, with no entry. compose-api admits a document by its classes,
    each under its own registry entry, not by the repository it came from. So a workspace that composes other entries'
    classes, as viva-multiscale-nfkb composes viva-tellurium's, viva-maboss's, viva-pde-particle's and
    viva-basic-processes', needs no entry of its own. Each class runs its own entry's pinned code, not the checkout.

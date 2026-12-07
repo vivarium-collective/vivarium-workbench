@@ -608,6 +608,27 @@ def commit_version(versions: Any, image: dict | None, commit: str) -> Any:
     return matching_version(versions, image["ref"])
 
 
+def entry_commit(version: Any, entry_id: str) -> str | None:
+    """The commit a composed version installs ``entry_id`` at: its ``spec.entries[].install.commit``, which compose-api
+    records for every version it makes (a pin, or a commit moved to). None when the version records none."""
+    spec = getattr(version, "spec", None)
+    for item in getattr(spec, "additional_properties", {}).get("entries") or []:
+        if isinstance(item, dict) and item.get("id") == entry_id:
+            commit = (item.get("install") or {}).get("commit")
+            return commit.lower() if isinstance(commit, str) else None
+    return None
+
+
+def source_version(versions: Any, entry_id: str, commit: str) -> Any:
+    """THE rule for which version of an entry's own mash-up runs a commit, used by the readiness check and every run
+    alike: of the versions that record ``commit`` as ``entry_id``'s commit, in any state and the default among them,
+    the newest ready one, else the newest; None when none does. compose-api lists every version of an environment;
+    one the caller may not use answers 404 when it is read (``GET …/versions/{n}``).
+    The default is no exception: it is the version of a clean HEAD at the registry's pin."""
+    found = [v for v in (getattr(versions, "versions", None) or []) if entry_commit(v, entry_id) == commit]
+    return max(found, key=lambda v: (_value(v.state) == "ready", v.number), default=None)
+
+
 def head_version(session: "ComposeSession", ws_root: Path, env: dict) -> int | None:
     """The number of the version built from HEAD's commit when a run may name it: :func:`commit_version` finds it,
     and it is ``ready`` with its classes read back. Otherwise None, and the run gets the environment's default, as
