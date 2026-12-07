@@ -1235,19 +1235,15 @@
       try { window.GraphPanel.close(); } catch (e) { /* ignore */ }
     }
     // Load the faceted Market on switch, and the build_core() registry on
-    // Modules / Simulation Setup / Visualizations.
+    // Modules / Simulation Setup.
     if (pageId === 'market') {
       _loadMarket();
     }
-    if (pageId === 'modules' || pageId === 'simulation-setup' || pageId === 'visualizations') {
+    if (pageId === 'modules' || pageId === 'simulation-setup') {
       if (!window._registryLoaded) {
         window._registryLoaded = true;
         _loadRegistry(false);
       }
-    }
-    // Analyses page: always refresh from /api/visualization-classes on navigate.
-    if (pageId === 'visualizations') {
-      _loadAnalysesPage();
     }
     // Resources page: one scrolling page — Datasets / References / Expert docs
     // (/api/inputs) + the structured science sections (/api/structured-resources).
@@ -1313,8 +1309,8 @@
     if (focus) {
       var _snapshot = document.body.classList.contains('snapshot');
       var validPages = _snapshot
-        ? ['workspace-inputs', 'simulation-setup', 'modules', 'market', 'investigations', 'simulations', 'visualizations', 'resources', 'audit', 'composite-explore', 'github', 'about']
-        : ['workspace-inputs', 'simulation-setup', 'visualizations', 'resources', 'modules', 'market', 'investigations', 'studies', 'simulations', 'audit', 'composite-explore', 'github', 'about'];
+        ? ['workspace-inputs', 'simulation-setup', 'modules', 'market', 'investigations', 'simulations', 'resources', 'audit', 'composite-explore', 'github', 'about']
+        : ['workspace-inputs', 'simulation-setup', 'resources', 'modules', 'market', 'investigations', 'studies', 'simulations', 'audit', 'composite-explore', 'github', 'about'];
       if (validPages.indexOf(focus) >= 0) {
         document.body.classList.add('focus-mode', 'focus-' + focus);
         _switchPage(focus);
@@ -1345,8 +1341,8 @@
         var h = (window.location.hash || '').replace(/^#/, '');
         var _snap = document.body.classList.contains('snapshot');
         var validPages = _snap
-          ? ['workspace-inputs', 'modules', 'market', 'simulation-setup', 'investigations', 'simulations', 'visualizations', 'resources', 'audit', 'composite-explore', 'github', 'about']
-          : ['workspace-inputs', 'modules', 'market', 'simulation-setup', 'visualizations', 'resources', 'investigations', 'studies', 'simulations', 'audit', 'composite-explore', 'github', 'about'];
+          ? ['workspace-inputs', 'modules', 'market', 'simulation-setup', 'investigations', 'simulations', 'resources', 'audit', 'composite-explore', 'github', 'about']
+          : ['workspace-inputs', 'modules', 'market', 'simulation-setup', 'resources', 'investigations', 'studies', 'simulations', 'audit', 'composite-explore', 'github', 'about'];
         // Default landing view is Studies (the #investigations page) when there's
         // no (or an unknown) hash.
         _switchPage(validPages.indexOf(h) >= 0 ? h : 'investigations');
@@ -2559,161 +2555,6 @@
   function _analysesSnapshot() {
     return (window.__DASH_CONFIG__ || {}).mode === 'snapshot';
   }
-
-  // Build the 3D-viewer src for a matched study. Prefer a hosted viewer_url
-  // (assets on R2, dodging Pages rate-limits); else, if the contributed viewer
-  // declares a bundle package, point the generic /contributed-viewer/<pkg>/
-  // route at the study's 3D models manifest. Returns null when neither exists.
-  function _build3dSrc(m, bundlePackage) {
-    var base = _analysesBase();
-    var ref = m.ref || m.study || '';
-    if (m.viewer_url) return m.viewer_url;
-    if (!bundlePackage) return null;
-    return base + '/contributed-viewer/' + encodeURIComponent(bundlePackage) +
-        '/index.html?models=' +
-        encodeURIComponent(base + '/api/study/' + encodeURIComponent(ref) + '/3d/models.json');
-  }
-
-  function _buildSimulariumSrc(m) {
-    var base = _analysesBase();
-    var trajs = (m && m.trajectories) || [];
-    var url = trajs.length ? trajs[0].url : '';
-    return base + '/simularium-viewer.html?traj=' + encodeURIComponent(url);
-  }
-
-  // Human-readable label for a matched run/study in a card's result dropdown.
-  function _toolItemLabel(m) {
-    m = m || {};
-    var label = m.label || m.study || m.ref || m.run_id || '(result)';
-    return m.detail ? label + ' — ' + m.detail : label;
-  }
-
-  function _toolItems(t) {
-    return (t && t.matched && t.matched.length)
-      ? t.matched
-      : ((t && t.targets && t.targets.length) ? t.targets : []);
-  }
-
-  // id -> tool descriptor, populated by _loadAnalysesPage; read by _openTool to
-  // build the right full-window URL for the card's currently-selected result.
-  var _TOOLS_BY_ID = {};
-
-  // One compact tool card: title, a small description, a result selector
-  // (dropdown when several results match, a static line for one), and an Open
-  // button that launches the viewer FULL-WINDOW in a new tab for the selected
-  // result. No inline embeds — the tab stays a lightweight launcher that scales
-  // as viewers are added.
-  function _renderToolCard(t) {
-    t = t || {};
-    var items = _toolItems(t);
-    var head = '<div class="tool-head"><strong>' + _esc(t.title || t.id || 'Tool') + '</strong>' +
-      ((t.requires && t.requires.length)
-        ? '<span class="tool-need muted">needs ' + _esc(t.requires.join(', ')) + '</span>' : '') +
-      '</div>';
-    var desc = t.description
-      ? '<p class="tool-desc muted">' + _esc(t.description) + '</p>' : '';
-    var id = _esc(String(t.id || ''));
-    var body;
-    if (!items.length) {
-      body = '<div class="tool-foot"><span class="muted tool-empty">' +
-        _esc(t.unmatched_reason || 'No compatible results.') + '</span></div>';
-    } else {
-      // Always a dropdown — even for a single result — so every launcher card
-      // reads the same way (pick a result, Open). A one-option select is a
-      // stable, unambiguous control; the old single-item static line made the
-      // card look different and offered nothing to pick.
-      var control = '<select class="tool-select" id="tool-sel-' + id + '">' +
-        items.map(function(m, i) {
-          return '<option value="' + i + '">' + _esc(_toolItemLabel(m)) + '</option>';
-        }).join('') + '</select>';
-      body = '<div class="tool-foot">' + control +
-        '<button class="btn-mini tool-open" onclick="_openTool(\'' + id + '\', this)">' +
-        'Open &#8599;</button></div>';
-    }
-    // No per-study back-link list under the card: the result dropdown already
-    // names each result (and its study, via _toolItemLabel's "label — detail"),
-    // so the separate "&#8592; study" row was redundant clutter. Reaching a
-    // study's detail page is the Studies panel's job, not the launcher card's.
-    return '<div class="analyses-card tool-card" data-tool="' + id + '">' +
-      head + desc + body + '</div>';
-  }
-
-  // Open a tool's selected result full-window in a new tab. Per kind:
-  //   embed-3d       -> the contributed 3D viewer (hosted viewer_url, else the
-  //   launcher       -> the target's external href, else the live launch endpoint
-  function _openTool(toolId, btn) {
-    var t = _TOOLS_BY_ID[toolId]; if (!t) return;
-    var items = _toolItems(t);
-    var card = (btn && btn.closest) ? btn.closest('.tool-card') : null;
-    var sel = card ? card.querySelector('.tool-select') : null;
-    var idx = sel ? (parseInt(sel.value, 10) || 0) : 0;
-    var m = items[idx] || items[0]; if (!m) return;
-    if (t.kind === 'embed-3d') {
-      var src3d = _build3dSrc(m, t.bundle_package);
-      if (src3d) window.open(src3d, '_blank', 'noopener');
-    } else if (t.kind === 'embed-simularium') {
-      window.open(_buildSimulariumSrc(m), '_blank', 'noopener');
-    } else {
-      // Open the selected item's static export. A workspace-root-absolute href
-      // (/studies/…) MUST carry the hosting base path in the published snapshot,
-      // or it 404s to the domain root; an external (http/protocol-relative) href
-      // opens as-is. Mirrors the picker's _openHref + sim-table.toolsCell. Fall
-      // back to any target's static href before the live launch endpoint so a
-      // launcher whose selected item lacks an href (but whose pack IS baked)
-      // opens in the read-only snapshot instead of hitting the "local only" note.
-      var _bp = window.__BASE_PATH__ || (window.__DASH_CONFIG__ && window.__DASH_CONFIG__.basePath) || '';
-      var _rawHref = m.href || (((t.targets || []).filter(function (x) { return x && x.href; })[0]) || {}).href;
-      if (_rawHref) {
-        window.open(/^https?:|^\/\//.test(_rawHref) ? _rawHref : (_bp + _rawHref), '_blank', 'noopener');
-      } else {
-        // Live-only launcher (no baked export): keyed by full uid (package::id)
-        // at the launch endpoint; t.id is the bare id, so prefer t.uid. The
-        // snapshot shows a "launch locally" note rather than calling a 404.
-        _launchViewer(t.uid || t.id, m.study || m.ref || '');
-      }
-    }
-  }
-  window._openTool = _openTool;
-
-  function _loadAnalysesPage() {
-    var container = document.getElementById('analyses-gallery');
-    var countEl   = document.getElementById('viz-count');
-    if (!container) return;
-    // Tools-first Analysis Tools tab, backed by GET /api/analysis-tools: built-in
-    // tools + contributed viewers (incl. the 3D viewer), each
-    // capability-matched to the runs/studies that satisfy its `requires`. Snapshot
-    // mode reads the static api/analysis-tools.json bundle file; live mode hits the
-    // endpoint. Parse defensively via text() so a missing/HTML response degrades to
-    // an empty tools list instead of throwing a JSON SyntaxError into the page.
-    var _base = _analysesBase();
-    var _toolsUrl = _analysesSnapshot()
-      ? _base + '/api/analysis-tools.json'
-      : '/api/analysis-tools';
-    fetch(_toolsUrl)
-      .then(function(r) { return r.text(); })
-      .then(function(t) {
-        var data = {};
-        try { data = t ? JSON.parse(t) : {}; } catch (e) { data = {}; }
-        return data;
-      })
-      .then(function(data) {
-        data = data || {};
-        var tools = data.tools || [];
-        if (!tools.length) {
-          container.innerHTML = '<p class="empty-state">No analysis tools for this workspace. Tools are built in, or contributed by the repo (a package\'s <code>workbench_viewers</code> module).</p>';
-          if (countEl) countEl.textContent = '';
-          return;
-        }
-        _TOOLS_BY_ID = {};
-        tools.forEach(function(t) { if (t && t.id != null) _TOOLS_BY_ID[t.id] = t; });
-        container.innerHTML = tools.map(_renderToolCard).join('');
-        if (countEl) countEl.textContent = '(' + tools.length + ')';
-      })
-      .catch(function(err) {
-        container.innerHTML = '<p class="empty-state" style="color:#991b1b">Error loading analysis tools: ' + _esc(String(err)) + '</p>';
-      });
-  }
-  window._loadAnalysesPage = _loadAnalysesPage;
 
   // ── Resources tab ──────────────────────────────────────────────────────────
   // Curated structured scientific resources (lipid structures, reaction
@@ -5733,10 +5574,6 @@
             }).join('');
           }
         }
-
-        // Note: the Analyses page (viz-picker-container) is now populated by
-        // _loadAnalysesPage() (called from _switchPage), which fetches
-        // /api/visualization-classes and renders two groups (Analyses + Visualizations).
 
         // Composites live as a peer tab on this page — load + render them too.
         if (typeof _loadComposites === 'function') _loadComposites();

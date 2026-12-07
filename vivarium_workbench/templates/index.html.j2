@@ -1021,19 +1021,6 @@ a.viv-bs-commit:hover { text-decoration: underline; }
         </span>
         <span class="viv-rail-link-label">Runs DB</span>
       </a>
-      <!-- Visualizations: axes + line-chart polyline + data points.
-           Polyline style (vs the previous smooth sigmoid) reads more
-           clearly as "scientific plot" at rail-icon size — matches the
-           chart-icon convention common across viz / analytics UIs and
-           the mockup's iconography. -->
-      <a href="#visualizations"    class="viv-rail-link menu-link" data-page="visualizations">
-        <span class="viv-rail-link-icon">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="viv-rail-link-svg">
-            <path d="M3 3v18h18M6 12l5-5 4 2 6-6M8 18v-3M13 18v-4M18 18v-7"/>
-          </svg>
-        </span>
-        <span class="viv-rail-link-label">Explore</span>
-      </a>
       <!-- The Branch page (#github) is no longer a rail item — it's reached by
            clicking the workspace source display at the top of the rail (see
            #viv-workspace-switcher). Hash route #github kept for back-compat.
@@ -1370,16 +1357,6 @@ vwb serve --open</code><button class="srl-copy" type="button" data-copy-from="sr
   <div id="audit-render" class="panel">
     <p class="muted" style="font-style:italic">Loading audit…</p>
   </div>
-</section>
-
-<!-- ===== PAGE: ANALYSIS TOOLS ===== -->
-<section id="page-visualizations" class="page" data-page="visualizations">
-  <div class="panel">
-    <div id="analyses-gallery" class="analyses-gallery">
-      <p class="empty-state">Loading&hellip;</p>
-    </div>
-  </div>
-
 </section>
 
 <!-- ===== PAGE: RESOURCES — the workspace's source material on ONE scrolling
