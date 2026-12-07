@@ -53,6 +53,8 @@ class LocalInitPlan:
     python: str | None
     dev: bool
     ref: str
+    pypi: bool
+    version: str
     extras: str
     run_smoke: bool
     steps: list[Step]
@@ -66,10 +68,24 @@ def _venv_vwb(venv: Path) -> Path:
     return venv / "bin" / "vwb"
 
 
+def _running_version() -> str:
+    """The version of vivarium-workbench running this command, for ``--pypi`` to pin.
+
+    So ``local init --pypi`` installs the same published release you invoked (e.g.
+    via ``uvx --from vivarium-workbench==X``). Empty if it can't be resolved — the
+    caller then installs the latest release, unpinned."""
+    from importlib.metadata import PackageNotFoundError, version
+    try:
+        return version("vivarium-workbench")
+    except PackageNotFoundError:
+        return ""
+
+
 def build_plan(
     root: str | Path,
     *,
     dev: bool = False,
+    pypi: bool = False,
     python: str | None = None,
     ref: str = "main",
     extras: str = "",
@@ -79,13 +95,21 @@ def build_plan(
 
     ``dev``   → clone the framework trio and install editable, instead of a pinned
                 install, so edits to the checkouts take effect immediately.
-    ``ref``   → the git ref/tag the pinned install resolves (default ``main``).
+    ``pypi``  → install the published release from PyPI instead of from git. Needs no
+                network beyond PyPI, so it works in a restricted sandbox (e.g. Claude's
+                *Run code on this computer*) where git hosts are unreachable. Pins the
+                version of the CLI you ran. Mutually exclusive with ``dev``.
+    ``ref``   → the git ref/tag the pinned (git) install resolves (default ``main``);
+                ignored under ``pypi``.
     ``extras``→ e.g. ``"[vivaapi]"`` to include the viva-api (SMS) backend plugin.
     """
+    if dev and pypi:
+        raise ValueError("choose at most one of dev / pypi")
     root = Path(root).expanduser().resolve()
     venv = root / ".venv"
     workspaces = root / "workspaces"
     starter = workspaces / "starter"
+    version = _running_version() if pypi else ""
     steps: list[Step] = []
 
     # 1 — the self-contained venv.
@@ -112,6 +136,13 @@ def build_plan(
             "shell", pip + editable,
             note="install the framework trio editable (dev mode)",
         ))
+    elif pypi:
+        # PyPI-only install — no git host needed, so it works in a restricted sandbox.
+        # The published wheel's dependencies all resolve from PyPI; pin the running
+        # version so the workspace matches the CLI that scaffolded it.
+        pin = f"=={version}" if version else ""
+        spec = f"vivarium-workbench{extras}{pin}"
+        steps.append(Step("shell", pip + [spec], note=f"install {spec} from PyPI"))
     else:
         # The canonical install is from git (vivarium-workbench pulls bigraph-loom /
         # viva-superpowers / discovery-engine as direct git deps, which a PyPI wheel
@@ -131,14 +162,20 @@ def build_plan(
 
     return LocalInitPlan(
         root=root, venv=venv, workspaces=workspaces, starter=starter,
-        python=python, dev=dev, ref=ref, extras=extras,
+        python=python, dev=dev, ref=ref, pypi=pypi, version=version, extras=extras,
         run_smoke=run_smoke, steps=steps,
     )
 
 
 def render_plan(plan: LocalInitPlan, *, dry_run: bool = False) -> str:
     head = "Plan (dry run — nothing will be done):" if dry_run else "Plan:"
-    lines = [head, f"  target: {plan.root}", f"  mode:   {'dev (editable)' if plan.dev else 'pinned (' + plan.ref + ')'}"]
+    if plan.dev:
+        mode = "dev (editable)"
+    elif plan.pypi:
+        mode = "pypi (" + (plan.version or "latest") + ")"
+    else:
+        mode = "pinned (" + plan.ref + ")"
+    lines = [head, f"  target: {plan.root}", f"  mode:   {mode}"]
     for i, step in enumerate(plan.steps, 1):
         lines.append(f"  {i}. {step.note}")
         if step.kind == "shell":

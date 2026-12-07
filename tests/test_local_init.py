@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 import yaml
 
 from vivarium_workbench.lib import local_init
@@ -46,6 +47,26 @@ def test_vivaapi_extra_threads_into_the_spec(tmp_path: Path):
     plan = local_init.build_plan(tmp_path / "viva", extras="[vivaapi]")
     install = next(s for s in plan.steps if s.kind == "shell" and "install" in s.argv)
     assert install.argv[-1].startswith("vivarium-workbench[vivaapi] @ git+")
+
+
+def test_pypi_plan_installs_from_pypi_without_git(tmp_path: Path):
+    from importlib.metadata import version
+
+    plan = local_init.build_plan(tmp_path / "viva", pypi=True)
+    assert plan.pypi is True
+    install = next(s for s in plan.steps if s.kind == "shell" and "install" in s.argv)
+    spec = install.argv[-1]
+    # the whole point of --pypi: no git host is contacted (works in a sandbox)
+    assert "git+" not in spec
+    assert not any("git" in a for a in install.argv)
+    # pins the running version, so the workspace matches the CLI that scaffolded it
+    assert spec == f"vivarium-workbench=={version('vivarium-workbench')}"
+    assert "pypi (" in local_init.render_plan(plan)
+
+
+def test_pypi_and_dev_are_mutually_exclusive(tmp_path: Path):
+    with pytest.raises(ValueError):
+        local_init.build_plan(tmp_path / "viva", dev=True, pypi=True)
 
 
 def test_no_smoke_drops_the_smoke_step(tmp_path: Path):

@@ -705,6 +705,7 @@ def cmd_local_init(args: argparse.Namespace) -> int:
     plan = local_init.build_plan(
         args.dir,
         dev=args.dev,
+        pypi=args.pypi,
         python=args.python,
         ref=args.ref,
         extras="[vivaapi]" if args.vivaapi else "",
@@ -1873,13 +1874,19 @@ def _build_parser(commands: "Sequence[Command] | None" = None) -> argparse.Argum
     p_local_init.add_argument(
         "--dir", default="~/claude-science/viva",
         help="Target directory (default: ~/claude-science/viva)")
-    p_local_init.add_argument(
+    install_mode = p_local_init.add_mutually_exclusive_group()
+    install_mode.add_argument(
         "--dev", action="store_true",
         help="Editable git clones of the framework trio (vivarium-workbench, "
              "viva-superpowers, discovery-engine) instead of a pinned install")
+    install_mode.add_argument(
+        "--pypi", action="store_true",
+        help="Install the published release from PyPI instead of from git — needs no "
+             "git host, so it works in a restricted sandbox (e.g. 'Run code on this "
+             "computer'). Pins the version of the CLI you ran.")
     p_local_init.add_argument(
         "--ref", default="main",
-        help="git ref/tag the pinned install resolves (default: main)")
+        help="git ref/tag the pinned git install resolves (default: main; ignored with --pypi)")
     p_local_init.add_argument(
         "--python", default=None,
         help="Python version for the venv, e.g. 3.12 (default: uv's choice)")
