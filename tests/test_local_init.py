@@ -1,0 +1,129 @@
+"""``vwb local init`` — one-command local bootstrap (lib/local_init.py).
+
+The plan is pure, so these assert the step sequence and the scaffold without
+touching the network: shell steps run through an injectable fake ``runner`` and
+the ``scaffold`` step writes a real, parseable workspace to a tmp dir.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import yaml
+
+from vivarium_workbench.lib import local_init
+
+
+def test_pinned_plan_installs_from_git_ref(tmp_path: Path):
+    plan = local_init.build_plan(tmp_path / "viva", ref="v0.6.14")
+    shells = [s for s in plan.steps if s.kind == "shell"]
+    # venv first
+    assert shells[0].argv[:2] == ["uv", "venv"]
+    # a single pinned install from the git ref; no clones
+    installs = [s for s in shells if "install" in s.argv]
+    assert len(installs) == 1
+    spec = installs[0].argv[-1]
+    assert spec == (
+        "vivarium-workbench @ git+https://github.com/vivarium-collective/"
+        "vivarium-workbench.git@v0.6.14"
+    )
+    assert not any(s.argv[:2] == ["git", "clone"] for s in shells)
+
+
+def test_dev_plan_clones_and_installs_trio_editable(tmp_path: Path):
+    plan = local_init.build_plan(tmp_path / "viva", dev=True)
+    shells = [s for s in plan.steps if s.kind == "shell"]
+    clones = [s for s in shells if s.argv[:2] == ["git", "clone"]]
+    assert {s.argv[-2].rsplit("/", 1)[-1].removesuffix(".git") for s in clones} == set(
+        local_init.DEV_REPOS
+    )
+    install = next(s for s in shells if "install" in s.argv)
+    # editable (-e) for each repo, no pinned git spec
+    assert install.argv.count("-e") == len(local_init.DEV_REPOS)
+    assert not any("git+" in a for a in install.argv)
+
+
+def test_vivaapi_extra_threads_into_the_spec(tmp_path: Path):
+    plan = local_init.build_plan(tmp_path / "viva", extras="[vivaapi]")
+    install = next(s for s in plan.steps if s.kind == "shell" and "install" in s.argv)
+    assert install.argv[-1].startswith("vivarium-workbench[vivaapi] @ git+")
+
+
+def test_no_smoke_drops_the_smoke_step(tmp_path: Path):
+    assert any(
+        s.argv[-1:] == ["smoke"]
+        for s in local_init.build_plan(tmp_path / "viva").steps
+        if s.kind == "shell"
+    )
+    assert not any(
+        s.argv[-1:] == ["smoke"]
+        for s in local_init.build_plan(tmp_path / "viva", run_smoke=False).steps
+        if s.kind == "shell"
+    )
+
+
+def test_dry_run_runs_nothing_and_prints_the_plan(tmp_path: Path):
+    plan = local_init.build_plan(tmp_path / "viva")
+    out: list[str] = []
+    calls: list[list[str]] = []
+
+    rc = local_init.execute(
+        plan, dry_run=True, writer=out.append,
+        runner=lambda argv, cwd: calls.append(argv) or 0,
+    )
+    assert rc == 0
+    assert calls == []  # nothing ran
+    assert not (tmp_path / "viva").exists()  # nothing created
+    text = "\n".join(out)
+    assert "dry run" in text.lower()
+    assert "uv venv" in text
+
+
+def test_execute_scaffolds_a_parseable_starter_workspace(tmp_path: Path, monkeypatch):
+    # make uv "present" so execute proceeds; stub every shell step to a no-op.
+    monkeypatch.setattr(local_init.shutil, "which", lambda _: "/usr/bin/uv")
+    plan = local_init.build_plan(tmp_path / "viva")
+    ran: list[list[str]] = []
+
+    rc = local_init.execute(
+        plan, writer=lambda *_: None,
+        runner=lambda argv, cwd: ran.append(argv) or 0,
+    )
+    assert rc == 0
+    ws = tmp_path / "viva" / "workspaces" / "starter"
+    data = yaml.safe_load((ws / "workspace.yaml").read_text())
+    assert data["name"] == "starter"
+    assert data["package_path"] == "pbg_smoke"
+    assert (ws / "pbg_smoke" / "composites" / "increase-demo.composite.yaml").is_file()
+    # the smoke step was dispatched to the runner (as the venv's vwb)
+    assert any(a[-1] == "smoke" for a in ran)
+
+
+def test_execute_aborts_on_a_failing_step(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(local_init.shutil, "which", lambda _: "/usr/bin/uv")
+    plan = local_init.build_plan(tmp_path / "viva")
+    rc = local_init.execute(
+        plan, writer=lambda *_: None,
+        runner=lambda argv, cwd: 1,  # first shell step fails
+    )
+    assert rc == 1
+    # it stopped before scaffolding
+    assert not (tmp_path / "viva" / "workspaces" / "starter").exists()
+
+
+def test_execute_requires_uv(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(local_init.shutil, "which", lambda _: None)
+    out: list[str] = []
+    rc = local_init.execute(
+        local_init.build_plan(tmp_path / "viva"),
+        writer=out.append, runner=lambda argv, cwd: 0,
+    )
+    assert rc == 2
+    assert "uv" in "\n".join(out)
+
+
+def test_next_step_message_names_the_host_and_add_compute(tmp_path: Path):
+    plan = local_init.build_plan(tmp_path / "viva")
+    msg = local_init.next_step_message(plan)
+    assert "Add compute" in msg
+    assert "Run this on" in msg
+    assert str(plan.starter) in msg

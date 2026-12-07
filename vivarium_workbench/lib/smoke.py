@@ -126,13 +126,19 @@ state:
 """
 
 
-def scaffold_workspace(dest: Path) -> Path:
-    """Write the minimal runnable workspace under ``dest``; return its root."""
-    ws = Path(dest) / "smoke-ws"
+def scaffold_workspace(dest: Path, name: str = "smoke-ws") -> Path:
+    """Write the minimal runnable workspace under ``dest/<name>``; return its root.
+
+    The default ``smoke-ws`` is the throwaway used by the hermetic smoke check;
+    callers wanting a persistent starter workspace (``vwb local init``) pass their
+    own ``name``. The package stays ``pbg_smoke`` so the composite resolves
+    regardless of the workspace name."""
+    ws = Path(dest) / name
     pkg = ws / "pbg_smoke"
     comps = pkg / "composites"
     comps.mkdir(parents=True, exist_ok=True)
-    (ws / "workspace.yaml").write_text(_WORKSPACE_YAML, encoding="utf-8")
+    (ws / "workspace.yaml").write_text(
+        _WORKSPACE_YAML.replace("name: smoke-ws", f"name: {name}", 1), encoding="utf-8")
     (pkg / "__init__.py").write_text(
         '"""Smoke-scaffold workspace package."""\n', encoding="utf-8")
     (pkg / "processes.py").write_text(_PROCESSES_PY, encoding="utf-8")
