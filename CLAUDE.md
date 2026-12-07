@@ -41,6 +41,13 @@ credentials keep resolving.
 ## Commands
 
 ```bash
+# One-command local bootstrap (Claude Science "run Vivarium locally"): a
+# self-contained dir with its own uv venv + vivarium-workbench + a starter
+# workspace + a smoke check, then prints how to connect the machine to Claude.
+vivarium-workbench local init                       # → ~/claude-science/viva (pinned @main)
+vivarium-workbench local init --dev                 # editable clones of the framework trio
+vivarium-workbench local init --dir ./viva --ref v0.6.14 --dry-run
+
 # Run the dashboard against a workspace (renders HTML once, then serves)
 vivarium-workbench serve --workspace /path/to/workspace          # picks a free port
 vivarium-workbench serve --workspace . --port 8000 --host 0.0.0.0

@@ -681,6 +681,21 @@ def cmd_smoke(args: argparse.Namespace) -> int:
     return smoke.run_smoke(ws)
 
 
+def cmd_local_init(args: argparse.Namespace) -> int:
+    """One-command local bootstrap: venv + install + starter workspace + smoke."""
+    from vivarium_workbench.lib import local_init
+
+    plan = local_init.build_plan(
+        args.dir,
+        dev=args.dev,
+        python=args.python,
+        ref=args.ref,
+        extras="[vivaapi]" if args.vivaapi else "",
+        run_smoke=args.smoke,
+    )
+    return local_init.execute(plan, dry_run=args.dry_run)
+
+
 def cmd_prepare_investigation(args: argparse.Namespace) -> int:
     """CLI handler: prepare an investigation's coordinated generation."""
     from vivarium_workbench.lib.prepare_investigation import prepare_investigation
@@ -1657,9 +1672,9 @@ def cmd_render_loom(args: argparse.Namespace) -> int:
 BACKEND_COMMANDS = frozenset({"serve", "server-restart", "run", "rerun", "run-composite"})
 NO_BACKEND_COMMANDS = frozenset({
     "add-dashboard", "audit", "catalog-add", "compose-entry", "doctor", "gen-readme", "logs", "migrate-artifacts",
-    "migrate-fields", "migrate-investigations", "migrate-studies", "new-plugin", "plugins", "prepare-investigation",
-    "render-loom", "render-viz", "runs", "scaffold-investigation", "scaffold-workspace", "server-open",
-    "server-status", "server-stop", "smoke", "status", "sync", "warm-catalog", "workspace-trust",
+    "local", "migrate-fields", "migrate-investigations", "migrate-studies", "new-plugin", "plugins",
+    "prepare-investigation", "render-loom", "render-viz", "runs", "scaffold-investigation", "scaffold-workspace",
+    "server-open", "server-status", "server-stop", "smoke", "status", "sync", "warm-catalog", "workspace-trust",
 })
 
 
@@ -1818,6 +1833,40 @@ def _build_parser(commands: "Sequence[Command] | None" = None) -> argparse.Argum
                          help="Check a REAL workspace (server + env-worker only; "
                               "no run is written). Default: hermetic temp workspace.")
     p_smoke.set_defaults(func=cmd_smoke)
+
+    # local — Claude-Science local setup (bootstrap a self-contained local Vivarium)
+    p_local = sub.add_parser(
+        "local",
+        help="Local Claude-Science setup (e.g. 'vwb local init' to bootstrap a "
+             "self-contained local Vivarium)")
+    local_sub = p_local.add_subparsers(dest="local_cmd", required=True)
+    p_local_init = local_sub.add_parser(
+        "init",
+        help="From nothing to a working local run: a self-contained venv + "
+             "vivarium-workbench + a starter workspace + a smoke check")
+    p_local_init.add_argument(
+        "--dir", default="~/claude-science/viva",
+        help="Target directory (default: ~/claude-science/viva)")
+    p_local_init.add_argument(
+        "--dev", action="store_true",
+        help="Editable git clones of the framework trio (vivarium-workbench, "
+             "viva-superpowers, discovery-engine) instead of a pinned install")
+    p_local_init.add_argument(
+        "--ref", default="main",
+        help="git ref/tag the pinned install resolves (default: main)")
+    p_local_init.add_argument(
+        "--python", default=None,
+        help="Python version for the venv, e.g. 3.12 (default: uv's choice)")
+    p_local_init.add_argument(
+        "--vivaapi", action="store_true",
+        help="Include the viva-api (SMS) backend extra")
+    p_local_init.add_argument(
+        "--no-smoke", dest="smoke", action="store_false",
+        help="Skip the final smoke check")
+    p_local_init.add_argument(
+        "--dry-run", action="store_true",
+        help="Print the plan without creating or installing anything")
+    p_local_init.set_defaults(func=cmd_local_init)
 
     p_mig = sub.add_parser(
         "migrate-investigations",
