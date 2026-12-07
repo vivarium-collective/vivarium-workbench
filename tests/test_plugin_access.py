@@ -46,6 +46,13 @@ def test_registry_run_gated(tmp_path):
     assert hasattr(rw.registry, "run")
 
 
+def test_registry_run_only_exposes_only_run(tmp_path):
+    a = _get(["registry:run"], tmp_path)
+    assert hasattr(a.registry, "run")
+    assert not hasattr(a.registry, "composites")
+    assert not hasattr(a.registry, "processes")
+
+
 def test_runs_enumerate_and_context_default(tmp_path, monkeypatch):
     from vivarium_workbench.lib import simulations_index as si
 

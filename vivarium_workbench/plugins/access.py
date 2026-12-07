@@ -41,7 +41,7 @@ class RunsAccess:
         raise simulations_index.RunNotFound(run_id)
 
 
-class RegistryAccess:
+class _RegistryRead:
     def __init__(self, ws_root: Path):
         self._ws = ws_root
 
@@ -56,7 +56,10 @@ class RegistryAccess:
         return list(registry.build_registry(self._ws).get("processes") or [])
 
 
-class RegistryRunAccess(RegistryAccess):
+class _RegistryRun:
+    def __init__(self, ws_root: Path):
+        self._ws = ws_root
+
     def run(self, composite: str, params: Optional[dict] = None) -> dict:
         from vivarium_workbench.lib import cli_runs
 
@@ -64,6 +67,17 @@ class RegistryRunAccess(RegistryAccess):
         if status >= 400:
             raise RuntimeError(body.get("error") or f"run failed ({status})")
         return body
+
+
+class _RegistryReadRun(_RegistryRead, _RegistryRun):
+    pass
+
+
+def _registry_access(ws_root: Path, caps: set):
+    """Read methods only with ``registry:read``; ``.run`` only with ``registry:run``."""
+    read, run = "registry:read" in caps, "registry:run" in caps
+    cls = _RegistryReadRun if read and run else _RegistryRead if read else _RegistryRun
+    return cls(ws_root)
 
 
 class GraphAccess:
@@ -91,8 +105,8 @@ class PluginAccess:
         caps = set(capabilities or ())
         if "runs.db:read" in caps:
             self.runs = RunsAccess(ws_root, context)
-        if "registry:read" in caps or "registry:run" in caps:
-            self.registry = (RegistryRunAccess if "registry:run" in caps else RegistryAccess)(ws_root)
+        if caps & {"registry:read", "registry:run"}:
+            self.registry = _registry_access(ws_root, caps)
         if "investigation-graph:read" in caps:
             self.graph = GraphAccess(ws_root, context)
 
