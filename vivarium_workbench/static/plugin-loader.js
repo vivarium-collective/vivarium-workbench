@@ -54,15 +54,30 @@
     return (String(path).indexOf('?') >= 0 ? '&' : '?') + parts.join('&');
   }
 
+  // Published bundle (no live server): plugin endpoints resolve to baked snapshot JSON.
+  function ds() { return global.DataSource || (typeof DataSource !== 'undefined' ? DataSource : null); }
+  function offline() { var d = ds(); return !!(d && d.isOffline && d.isOffline()); }
+  function pUrl(u) { var d = ds(); return (d && d.pluginApiUrl) ? d.pluginApiUrl(u) : u; }
+
   function panelContext(name, el) {
     var apiBase = '/api/plugins/' + name;
+    var off = offline();
     return {
-      el: el, name: name, base: '/plugins/' + name + '/', apiBase: apiBase,
+      el: el, name: name, base: pUrl('/plugins/' + name + '/'), apiBase: apiBase, offline: off,
       context: ctxSnapshot(),
       onContextChange: function (cb) {
         return global.VivContext && global.VivContext.onChange ? global.VivContext.onChange(cb) : function () {};
       },
       api: function (path, opts) {
+        if (off) {
+          // live-only actions (launch / registry:run) degrade view-only in a bundle
+          var m = String((opts && opts.method) || 'GET').toUpperCase();
+          if (m !== 'GET') return Promise.reject(new Error('offline: ' + path + ' needs a live workbench'));
+          return fetch(pUrl(apiBase + path)).then(function (r) {
+            if (!r.ok) throw new Error('plugin api ' + path + ' -> ' + r.status);
+            return r.json();
+          });
+        }
         return fetch(apiBase + path + ctxQuery(path), opts).then(function (r) {
           if (!r.ok) throw new Error('plugin api ' + path + ' -> ' + r.status);
           return r.json();
@@ -242,10 +257,32 @@
     });
   }
 
+  // Snapshot manifest asset paths are root-absolute ("/plugins/<n>/x"); prefix the bundle base.
+  function rebase(m) {
+    if (!Array.isArray(m)) return m;
+    return m.map(function (p) {
+      return Object.assign({}, p, {
+        css: (p.css || []).map(pUrl), js: (p.js || []).map(pUrl),
+      });
+    });
+  }
+
   function loadPlugins() {
     if (typeof fetch !== 'function') return Promise.resolve();
-    return fetch('/api/plugins/manifest')
-      .then(function (res) { return (res && res.ok) ? res.json() : []; })
+    var live = offline() ? Promise.reject(new Error('offline')) : fetch('/api/plugins/manifest');
+    return live
+      .then(function (res) { if (!(res && res.ok)) throw new Error('manifest'); return res; })
+      .catch(function () {
+        // live manifest unreachable (published bundle) -> the baked snapshot manifest
+        var snap = pUrl('/api/plugins/manifest');
+        if (snap === '/api/plugins/manifest') throw new Error('no snapshot'); // live mode: nothing to fall back to
+        return fetch(snap).then(function (r) {
+          if (!(r && r.ok)) throw new Error('no snapshot manifest');
+          return r;
+        });
+      })
+      .then(function (res) { return res.json(); })
+      .then(function (m) { return offline() ? rebase(m) : m; })
       .then(function (manifest) {
         if (!Array.isArray(manifest)) return;
         // Sequential + per-plugin isolation: one plugin failing never aborts the others.
