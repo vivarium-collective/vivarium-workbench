@@ -29,6 +29,20 @@ def test_whoami_is_local_and_anonymous(ws: Path):
     assert who["workspace_path"] == str(ws)
 
 
+def test_whoami_reports_the_real_package_version(ws: Path):
+    """Regression: ``__version__`` was a hardcoded "0.1.0" that set_version.sh
+    never bumped, so whoami misreported the backend version. It now derives from
+    the installed distribution, so it tracks pyproject and is never "0.1.0"."""
+    from importlib.metadata import version
+
+    import vivarium_workbench
+
+    expected = version("vivarium-workbench")
+    assert vivarium_workbench.__version__ == expected
+    assert vivarium_workbench.__version__ != "0.1.0"
+    assert mcp_server.tool_whoami(ws)["workbench_version"] == expected
+
+
 def test_catalog_returns_modules_without_raising(ws: Path):
     cat = mcp_server.tool_catalog(ws)
     assert cat["workspace"] == "mcp-ws"
