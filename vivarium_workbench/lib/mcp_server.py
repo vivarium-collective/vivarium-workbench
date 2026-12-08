@@ -515,6 +515,25 @@ TOOLS = {
 }
 
 
+def tool_names() -> list[str]:
+    """The names of every tool this server exposes."""
+    return list(TOOLS)
+
+
+def call_tool(ws_root: Path, name: str, params: "dict[str, Any] | None" = None) -> dict[str, Any]:
+    """Invoke a tool by name in-process, the same function the MCP server wraps.
+
+    This is what ``vwb mcp call`` uses: a direct call needs neither fastmcp nor a
+    running server, so a workspace can be driven from the CLI, a cell or a test
+    without the ``mcp`` extra. Raises ``KeyError`` for an unknown tool; argument
+    errors surface as the tool function's own ``TypeError``."""
+    entry = TOOLS.get(name)
+    if entry is None:
+        raise KeyError(name)
+    fn = entry[0]
+    return fn(Path(ws_root).expanduser().resolve(), **(params or {}))
+
+
 def build_mcp(ws_root: Path):
     """Build the FastMCP server bound to ``ws_root``. Lazy-imports fastmcp so the
     ``mcp`` extra stays optional; raises a clear error if it is missing."""
