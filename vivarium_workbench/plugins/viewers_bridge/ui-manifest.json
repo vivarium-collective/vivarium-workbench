@@ -5,30 +5,6 @@
   "js": [
     "bridge.js"
   ],
-  "panels": [
-    {
-      "id": "viewers-bridge-home",
-      "title": "Viewers",
-      "icon": "board",
-      "group": "Viewers",
-      "side": "left",
-      "entry": "ViewersBridgePanel"
-    },
-    {
-      "id": "viewers-bridge-simularium",
-      "title": "Simularium",
-      "icon": "board",
-      "group": "Viewers",
-      "side": "left",
-      "entry": "ViewersBridgeSimulariumPanel"
-    },
-    {
-      "id": "viewers-bridge-saved",
-      "title": "Saved visualizations",
-      "icon": "board",
-      "group": "Viewers",
-      "side": "left",
-      "entry": "ViewersBridgeSavedPanel"
-    }
-  ]
+  "viewer_rows": true,
+  "panels": []
 }

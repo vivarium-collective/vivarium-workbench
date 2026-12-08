@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from vivarium_workbench.api.deps import get_workspace
-from vivarium_workbench.lib import analysis_tools, analysis_viewers, saved_visualizations
+from vivarium_workbench.lib import analysis_viewers, saved_visualizations
 from vivarium_workbench.plugins.access import PluginAccess, plugin_access
 
 router = APIRouter()
@@ -38,6 +38,22 @@ def list_viewers(
     return analysis_viewers.viewers_public(ws)
 
 
+@router.get("/saved-visualizations")
+def list_saved_visualizations(
+    access: PluginAccess = Depends(_access),
+    ws: Path = Depends(get_workspace),
+) -> dict:
+    """GET /api/plugins/viewers-bridge/saved-visualizations — the workspace's saved 3D scene
+    packs + report cards (scanned from the runs DB / viz artifacts). This is the data source
+    the 3D (bundle) viewer's run picker lists: each pack carries a ``pack_url`` and a
+    ``viewer_bundle_package`` so a selected run opens in the matching contributed viewer.
+    Best-effort: a scan error yields the empty shape (never a 500)."""
+    try:
+        return saved_visualizations.build_saved_visualizations(ws)
+    except Exception:  # noqa: BLE001 — the picker degrades to "no saved runs", never a 500
+        return {"saved": [], "report_cards": []}
+
+
 @router.post("/launch")
 def launch_viewer(
     body: ViewersBridgeLaunchRequest,
@@ -56,31 +72,3 @@ def launch_viewer(
         run=access.context.get("run"),
         ctx={"public_base": public_base},
     )
-
-
-@router.get("/simularium")
-def simularium_viewer(
-    access: PluginAccess = Depends(_access),
-    ws: Path = Depends(get_workspace),
-) -> list[dict]:
-    """GET /api/plugins/viewers-bridge/simularium — the built-in Simularium embed tool(s),
-    each with its matched ``*.simularium`` candidates. ``[]`` when the workspace has none
-    (so the panel hides itself). Delegates to ``build_analysis_tools`` (honors ``ui.analysis_tools_exclude``); fail-soft."""
-    try:
-        return [t for t in analysis_tools.build_analysis_tools(ws)
-                if t.get("kind") == "embed-simularium"]
-    except Exception:
-        return []
-
-
-@router.get("/saved-visualizations")
-def saved_viz(
-    access: PluginAccess = Depends(_access),
-    ws: Path = Depends(get_workspace),
-) -> dict:
-    """GET /api/plugins/viewers-bridge/saved-visualizations — ``{saved, report_cards}``
-    (3D scene packs + report cards) from ``lib.saved_visualizations``. Fail-soft."""
-    try:
-        return saved_visualizations.build_saved_visualizations(ws)
-    except Exception:
-        return {"saved": [], "report_cards": []}

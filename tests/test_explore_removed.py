@@ -26,13 +26,14 @@ def test_walkthrough_has_no_explore_page_nav():
     # Explore tab, so it stays (covered by test_investigation_workspace.py).
 
 
-def test_viewers_bridge_panels_are_the_replacement_surface():
+def test_viewers_bridge_is_the_replacement_surface_when_enabled():
+    """Explore's views now come from the opt-in viewers-bridge, rendered as one flat rail row
+    per contributed viewer (``viewer_rows``). Enable it via the env allowlist."""
     from vivarium_workbench.plugins import load_plugins
 
     app = FastAPI()
-    load_plugins(app, None, env={})
+    load_plugins(app, None, env={"VIVARIUM_WORKBENCH_PLUGINS": "viewers-bridge"})
     manifest = TestClient(app).get("/api/plugins/manifest").json()
     bridge = [p for p in manifest if p["name"] == "viewers-bridge"]
     assert bridge, manifest
-    ui = bridge[0].get("ui") or bridge[0]
-    assert (ui.get("panels") if isinstance(ui, dict) else None), bridge[0]
+    assert bridge[0].get("viewer_rows") is True, bridge[0]

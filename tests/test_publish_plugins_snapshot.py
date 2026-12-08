@@ -9,7 +9,8 @@ import yaml
 def tmp_workspace(tmp_path):
     ws = tmp_path / "ws"
     ws.mkdir()
-    (ws / "workspace.yaml").write_text(yaml.safe_dump({"name": "test-ws"}))
+    (ws / "workspace.yaml").write_text(
+        yaml.safe_dump({"name": "test-ws", "plugins": ["viewers-bridge"]}))
     sd = ws / "studies" / "alpha"
     sd.mkdir(parents=True)
     (sd / "study.yaml").write_text(yaml.safe_dump({
@@ -37,13 +38,15 @@ def test_bundle_writes_manifest_and_plugin_assets(tmp_workspace, tmp_path):
     assert (out / "plugins" / "viewers-bridge" / "bridge.css").is_file()
 
 
-def test_bundle_snapshots_bridge_payloads(tmp_workspace, tmp_path):
+def test_bundle_snapshots_viewers_payload(tmp_workspace, tmp_path):
     out = _build(tmp_workspace, tmp_path)
     d = out / "api" / "plugins" / "viewers-bridge"
+    # The viewer_rows surface renders from viewers.json; the 3D viewer's run picker lists the
+    # saved 3D packs from saved-visualizations.json. The Simularium panel/route was dropped.
+    assert isinstance(json.loads((d / "viewers.json").read_text()), list)
     saved = json.loads((d / "saved-visualizations.json").read_text())
     assert set(saved) >= {"saved", "report_cards"}
-    assert isinstance(json.loads((d / "viewers.json").read_text()), list)
-    assert isinstance(json.loads((d / "simularium.json").read_text()), list)
+    assert not (d / "simularium.json").exists()
 
 
 def test_registry_run_plugin_marked_view_only():

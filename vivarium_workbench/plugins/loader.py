@@ -37,9 +37,13 @@ _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 
 def _manifest_entry(c: PluginContributions) -> dict:
-    """UI manifest for one plugin: {name, css, js, panels, capabilities}, asset paths rewritten
-    to ``/plugins/<name>/<rel>``. A missing/invalid manifest yields empty lists."""
-    base = {"name": c.name, "css": [], "js": [], "panels": [],
+    """UI manifest for one plugin: {name, css, js, panels, viewer_rows, capabilities}, asset
+    paths rewritten to ``/plugins/<name>/<rel>``. A missing/invalid manifest yields empty lists.
+
+    ``viewer_rows`` (bool): when true the client renders one flat rail row per viewer the
+    plugin's ``/viewers`` route returns (content-driven), instead of this plugin's static
+    panels — the Explore-tools-as-plugins surface. Off by default."""
+    base = {"name": c.name, "css": [], "js": [], "panels": [], "viewer_rows": False,
             "capabilities": list(c.capabilities)}
     if not c.ui_manifest or not c.ui_manifest.exists():
         if c.ui_manifest:
@@ -54,6 +58,7 @@ def _manifest_entry(c: PluginContributions) -> dict:
     base["css"] = [pfx + str(x).lstrip("/") for x in data.get("css", []) or []]
     base["js"] = [pfx + str(x).lstrip("/") for x in data.get("js", []) or []]
     base["panels"] = list(data.get("panels", []) or [])
+    base["viewer_rows"] = bool(data.get("viewer_rows", False))
     return base
 
 

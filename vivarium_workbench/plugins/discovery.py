@@ -25,16 +25,19 @@ PLUGIN_MODULES_ENV = "VIVARIUM_WORKBENCH_PLUGIN_MODULES"
 PLUGINS_ENV = "VIVARIUM_WORKBENCH_PLUGINS"
 
 #: Always-on built-in plugins — names exempt from the enabled-filter in
-#: ``loader.load_plugins`` (they replace core behavior, so every workspace gets them
-#: without a ``workspace.yaml`` ``plugins:`` opt-in). See :func:`builtin_plugins`.
-BUILTIN_PLUGIN_NAMES = frozenset({"viewers-bridge"})
+#: ``loader.load_plugins``. Empty by design: in-tree plugins are now **opt-in** like any
+#: other (a workspace enables them via ``workspace.yaml`` ``plugins:`` or the
+#: ``VIVARIUM_WORKBENCH_PLUGINS`` env). ``builtin_plugins`` still instantiates them so they
+#: are *discoverable* without an entry-point; they just no longer load unless enabled.
+BUILTIN_PLUGIN_NAMES: frozenset[str] = frozenset()
 
 
 def builtin_plugins() -> list[WorkbenchPlugin]:
-    """Instantiate the always-on built-in plugins directly (not via entry-point).
+    """Instantiate the in-tree built-in plugins directly (not via entry-point).
 
-    These are a fixed, in-tree set — not discovered — and :func:`load_plugins` loads them
-    regardless of the enabled set. Each instantiation is isolated: a broken built-in is
+    These are a fixed, in-tree set — discoverable without an entry-point — but, like any
+    plugin, each loads only when the workspace enables it (they are no longer always-on;
+    see :data:`BUILTIN_PLUGIN_NAMES`). Each instantiation is isolated: a broken built-in is
     logged and skipped (fail-soft), never aborting discovery.
     """
     out: list[WorkbenchPlugin] = []
@@ -137,7 +140,6 @@ def plugin_status(ws_root: Path | None, env: Mapping[str, str] | None = None) ->
         rows.append({
             "name": p.name,
             "installed": True,
-            # Built-ins are always-on: they load regardless of the enabled set.
             "enabled": p.name in enabled or p.name in BUILTIN_PLUGIN_NAMES,
             "api_version": getattr(p, "api_version", None),
         })
