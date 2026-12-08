@@ -133,11 +133,69 @@ def test_fetch_results_unknown_run_is_a_clean_error(ws: Path):
 def test_tool_surface_overlaps_viva_mcp_names():
     # the names a client/skill fails over to must be stable and viva-mcp-shaped
     assert set(mcp_server.TOOLS) == {
-        "whoami", "catalog", "list_composites", "list_simulators", "run_simulation",
-        "rerun", "simulation_status", "list_simulations", "fetch_results",
+        "whoami", "catalog", "list_composites", "list_simulators", "install_module",
+        "run_simulation", "rerun", "simulation_status", "list_simulations",
+        "fetch_results",
     }
     for _name, (fn, desc) in mcp_server.TOOLS.items():
         assert callable(fn) and isinstance(desc, str) and desc
+
+
+def test_catalog_exposes_the_installable_curated_set(ws: Path):
+    # C: catalog advertises the curated modules an agent can add with install_module
+    from vivarium_workbench.lib import curated_modules
+
+    cat = mcp_server.tool_catalog(ws)
+    keys = {m["key"] for m in cat["installable"]}
+    assert keys == set(curated_modules.known_names())
+    assert {"cpm", "munk", "tellurium"} <= keys
+
+
+def test_install_module_rejects_a_non_curated_package(ws: Path):
+    # C is gated: it must never pip-install an arbitrary name — refuse, and offer the
+    # curated list, without shelling out.
+    out = mcp_server.tool_install_module(ws, "requests")
+    assert out["ok"] is False
+    assert "curated" in out["error"]
+    assert {m["key"] for m in out["installable"]} >= {"cpm", "munk"}
+
+
+def test_install_module_resolves_key_and_dist_then_installs(ws: Path, monkeypatch):
+    # a valid key ('cpm') or dist ('viva-cpm') both resolve to the one dist, and the
+    # install shells out to `uv pip install <dist>` into THIS interpreter's env.
+    import shutil
+    import subprocess
+    import sys
+
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
+
+    monkeypatch.setattr(shutil, "which", lambda _name: "/usr/bin/uv")
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(mcp_server, "_invalidate_registry", lambda _ws: None)
+
+    for name in ("cpm", "viva-cpm"):
+        calls.clear()
+        out = mcp_server.tool_install_module(ws, name)
+        assert out["ok"] is True and out["module"] == "viva-cpm"
+        assert calls == [["uv", "pip", "install", "--python", sys.executable, "viva-cpm"]]
+
+
+def test_install_module_reports_a_failed_install(ws: Path, monkeypatch):
+    import shutil
+    import subprocess
+
+    def fake_run(cmd, **kw):
+        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="No solution found")
+
+    monkeypatch.setattr(shutil, "which", lambda _name: "/usr/bin/uv")
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    out = mcp_server.tool_install_module(ws, "munk")
+    assert out["ok"] is False and out["module"] == "viva-munk"
+    assert "No solution found" in out["detail"]
 
 
 def test_run_with_params_then_fetch_figure_then_rerun(ws: Path):

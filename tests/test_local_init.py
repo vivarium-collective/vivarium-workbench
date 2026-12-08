@@ -69,6 +69,37 @@ def test_pypi_and_dev_are_mutually_exclusive(tmp_path: Path):
         local_init.build_plan(tmp_path / "viva", dev=True, pypi=True)
 
 
+def test_with_modules_adds_a_pypi_install_step(tmp_path: Path):
+    # B: --with installs curated modules (by key or dist) into the venv, after the
+    # main install, as their PyPI dist names — works in any mode.
+    plan = local_init.build_plan(tmp_path / "viva", pypi=True, with_modules=["cpm", "viva-munk"])
+    assert plan.with_modules == ["viva-cpm", "viva-munk"]
+    installs = [s for s in plan.steps if s.kind == "shell" and "install" in s.argv]
+    # the main install, then the curated-modules install
+    assert installs[-1].argv[-2:] == ["viva-cpm", "viva-munk"]
+    assert not any("git+" in a for a in installs[-1].argv)  # PyPI-only
+    assert "with:" in local_init.render_plan(plan)
+
+
+def test_with_modules_all_expands_to_every_curated_module(tmp_path: Path):
+    from vivarium_workbench.lib import curated_modules
+
+    plan = local_init.build_plan(tmp_path / "viva", with_modules=["all"])
+    assert plan.with_modules == [m.dist for m in curated_modules.CURATED_MODULES]
+
+
+def test_with_modules_unknown_name_is_rejected(tmp_path: Path):
+    with pytest.raises(ValueError, match="unknown module"):
+        local_init.build_plan(tmp_path / "viva", with_modules=["not-a-real-module"])
+
+
+def test_no_with_modules_adds_no_extra_install(tmp_path: Path):
+    plan = local_init.build_plan(tmp_path / "viva")
+    assert plan.with_modules == []
+    installs = [s for s in plan.steps if s.kind == "shell" and "install" in s.argv]
+    assert len(installs) == 1  # just vivarium-workbench itself
+
+
 def test_no_smoke_drops_the_smoke_step(tmp_path: Path):
     assert any(
         s.argv[-1:] == ["smoke"]

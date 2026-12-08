@@ -10,8 +10,10 @@ and dev work against editable checkouts.
 Tool names overlap viva-mcp where the semantics match (``whoami``, ``catalog``,
 ``list_simulators``, ``run_simulation``/``simulation_status``/``list_simulations``/
 ``fetch_results``), so a skill or client needs little or no change to fail over.
-``list_composites`` and ``rerun`` are local extras: the hosted service submits a
-document, so it has no fixed catalog of named composites to enumerate. Two honest
+``list_composites``, ``rerun`` and ``install_module`` are local extras: the hosted
+service submits a document (so it has no fixed catalog of named composites to
+enumerate), and it installs nothing — locally, ``install_module`` adds a curated,
+PyPI-only simulator package to the workspace environment mid-session. Two honest
 differences from compose-api: runs here are of a **named composite from the local
 workspace catalog** (not an arbitrary submitted document — that is the workbench's
 model, and what ``/viva:run`` already does, though ``run_simulation`` accepts
@@ -112,7 +114,15 @@ def tool_catalog(ws_root: Path) -> dict[str, Any]:
                 "classes": classes,
             }
         )
-    out: dict[str, Any] = {"workspace": _workspace_name(ws_root), "modules": trimmed}
+    from vivarium_workbench.lib import curated_modules
+
+    out: dict[str, Any] = {
+        "workspace": _workspace_name(ws_root),
+        "modules": trimmed,
+        # Curated simulator modules you can add to this workspace with install_module
+        # (PyPI-only, so they work even in a sandboxed environment).
+        "installable": curated_modules.as_dicts(),
+    }
     if cat.get("error"):
         out["error"] = cat["error"]
     return out
@@ -383,11 +393,85 @@ def tool_fetch_results(
 
 #: The tool surface, as ``name -> (callable, description)``. One source of truth
 #: for both :func:`build_mcp` and the tests.
+def _invalidate_registry(ws_root: Path) -> None:
+    """Best-effort: drop the cached registry/catalog so a freshly installed package's
+    process classes are discovered by the next ``catalog`` / ``list_simulators``."""
+    try:
+        from vivarium_workbench.lib.registry import clear_registry_cache
+
+        clear_registry_cache(ws_root)
+    except Exception:  # noqa: BLE001 — best effort
+        pass
+    try:
+        from vivarium_workbench.lib.catalog import clear_catalog_probe_cache
+
+        clear_catalog_probe_cache(ws_root)
+    except Exception:  # noqa: BLE001 — best effort
+        pass
+
+
+def tool_install_module(ws_root: Path, name: str, *, timeout: float = 600.0) -> dict[str, Any]:
+    """Install a **curated** simulator module into the running workspace environment.
+
+    Gated to the known PyPI-installable set (:mod:`curated_modules`): ``name`` is a
+    key (``cpm``) or a dist (``viva-cpm``); anything else is refused with the
+    available list, so this can never pip-install an arbitrary package. These modules
+    resolve from PyPI alone, so this works even in a sandbox where the git-based
+    ``viva:catalog`` install cannot reach a repo. On success the package's processes
+    and composites are importable in the environment (wrap/compose them with
+    ``/viva:model``); they appear in ``list_simulators`` / ``catalog`` once a
+    composite in this workspace imports the package."""
+    import shutil
+    import subprocess
+    import sys
+
+    from vivarium_workbench.lib import curated_modules
+
+    mods, _unknown = curated_modules.resolve([name])
+    if not mods:
+        return {
+            "ok": False,
+            "error": f"not a curated, installable module: {name!r}",
+            "installable": curated_modules.as_dicts(),
+        }
+    mod = mods[0]
+    if shutil.which("uv") is None:
+        return {
+            "ok": False,
+            "error": "uv is not on PATH — install manually: pip install " + mod.dist,
+            "module": mod.dist,
+        }
+    cmd = ["uv", "pip", "install", "--python", sys.executable, mod.dist]
+    try:
+        proc = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=timeout, check=False
+        )
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": f"install timed out after {timeout:.0f}s", "module": mod.dist}
+    if proc.returncode != 0:
+        tail = "\n".join((proc.stderr or proc.stdout or "").strip().splitlines()[-8:])
+        return {"ok": False, "error": "install failed", "module": mod.dist, "detail": tail}
+    _invalidate_registry(ws_root)
+    return {
+        "ok": True,
+        "module": mod.dist,
+        "key": mod.key,
+        "summary": mod.summary,
+        "message": (
+            f"installed {mod.dist} into the workspace environment — its processes and "
+            "composites are now importable (wrap/compose them with /viva:model). They "
+            "appear in list_simulators once a composite in this workspace imports the "
+            "package."
+        ),
+    }
+
+
 TOOLS = {
     "whoami": (tool_whoami, "Who this server fronts: a local, anonymous workbench backend."),
-    "catalog": (tool_catalog, "The workspace catalog: installed modules and the process classes they provide."),
+    "catalog": (tool_catalog, "The workspace catalog: installed modules, their process classes, and the curated modules you can install."),
     "list_composites": (tool_list_composites, "The runnable composites, each with its full id, short name and declared parameters."),
     "list_simulators": (tool_list_simulators, "The installed process classes (the local answer to viva-mcp's list_simulators)."),
+    "install_module": (tool_install_module, "Install a curated simulator module (PyPI-only) into the workspace environment."),
     "run_simulation": (tool_run_composite, "Run a composite by full id or short name, with optional params overrides (wait=True to block)."),
     "rerun": (tool_rerun, "Rerun a previous run, optionally changing parameters."),
     "simulation_status": (tool_run_status, "Poll a composite run's status."),
@@ -428,6 +512,11 @@ def build_mcp(ws_root: Path):
     def list_simulators() -> dict:
         """The installed process classes in this workspace (the local answer to viva-mcp's list_simulators), each with its address and config parameters."""
         return tool_list_simulators(ws_root)
+
+    @mcp.tool()
+    def install_module(name: str) -> dict:
+        """Install a curated simulator module (by key like 'cpm' or dist 'viva-cpm') into the running workspace environment. Gated to the known PyPI-installable set — see catalog's 'installable'. PyPI-only, so it works in a sandbox. After install the package is importable and composable (wrap it with /viva:model); it lists in list_simulators once a workspace composite imports it."""
+        return tool_install_module(ws_root, name)
 
     @mcp.tool()
     def run_simulation(
