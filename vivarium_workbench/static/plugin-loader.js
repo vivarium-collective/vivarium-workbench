@@ -503,14 +503,19 @@
 
     var selected = null;   // chosen run item, or null = default/empty
     var allRuns = [];
+    // Bundle viewers (e.g. the 3D pack viewer) render nothing without a pack, so
+    // they omit the "(default — no run)" option and preselect the first run.
+    // Launchers keep it — opening the tool with no run preselected is valid.
+    var isBundle = !!(vb.hasBundle && vb.hasBundle(viewer));
     function paint(filter) {
       listEl.innerHTML = '';
       var q = (filter || '').toLowerCase();
-      // "default / empty" option first — launch the default, or open the viewer empty.
-      var items = [{ key: '__default__', label: '(default — no run)', detail: '', _default: true }]
-        .concat(allRuns.filter(function (rn) {
-          return !q || (rn.label + ' ' + rn.detail).toLowerCase().indexOf(q) >= 0;
-        }));
+      var filtered = allRuns.filter(function (rn) {
+        return !q || (rn.label + ' ' + rn.detail).toLowerCase().indexOf(q) >= 0;
+      });
+      // "default / empty" option first for launchers; omitted for bundle viewers.
+      var items = (isBundle ? [] : [{ key: '__default__', label: '(default — no run)', detail: '', _default: true }])
+        .concat(filtered);
       items.forEach(function (rn) {
         var it = document.createElement('div');
         it.className = 'viv-viewer-picker-item';
@@ -542,7 +547,11 @@
     search.addEventListener('input', function () { paint(search.value); });
 
     if (vb.listRuns) {
-      vb.listRuns(ctx, viewer).then(function (runs) { allRuns = runs || []; paint(search.value); position(); })
+      vb.listRuns(ctx, viewer).then(function (runs) {
+        allRuns = runs || [];
+        if (isBundle && !selected && allRuns.length) selected = allRuns[0];
+        paint(search.value); position();
+      })
         .catch(function () { allRuns = []; paint(search.value); position(); });
     }
 
