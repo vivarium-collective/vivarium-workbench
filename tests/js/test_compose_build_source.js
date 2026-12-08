@@ -29,6 +29,19 @@ assert.deepStrictEqual([out.kind, out.start.enabled], ['blocked', true]);
 assert.ok(out.title.startsWith('Sign in to compose-api'), out.title);
 assert.strictEqual(CB.view(PF({ signed_in: false, environment_version: 3, ok: true }), null).kind, 'ready');
 
+// Falsifies: a caller compose-api's check already refused (no builder role, a private entry) is offered a click that
+// would only commit here and be refused, or is not told why in compose-api's words; or a refused check of another
+// commit, or one that accepted, greys the button out; or a version that already runs HEAD is greyed out by it.
+const refusedCheck = { would_build: false, reason: 'forbidden', error: 'this account is not an environment builder there' };
+const refused = CB.view(PF(), ST({ check: refusedCheck }));
+assert.deepStrictEqual([refused.kind, refused.start.enabled, refused.run.enabled], ['blocked', false, false]);
+assert.ok(refused.title.endsWith('this account is not an environment builder there'), refused.title);
+assert.strictEqual(refused.start.title, refused.title);
+assert.deepStrictEqual([CB.view(PF(), ST({ check: { would_build: true } })).kind,
+  CB.view(PF(), ST({ check: { would_build: true } })).start.enabled], ['build', true]);
+assert.strictEqual(CB.view(PF(), ST({ check: refusedCheck, commit: 'b'.repeat(40) })).kind, 'build');
+assert.strictEqual(CB.view(PF({ environment_version: 3, ok: true }), ST({ check: refusedCheck })).kind, 'ready');
+
 // Falsifies: a build going is not progress (with the source stages), a ready version is not runnable under its own
 // number, or a failure a person may start again offers no retry.
 const building = ST({ phase: 'building', stages: STAGES(['done', 'done', 'active', 'pending', 'pending']),
@@ -51,7 +64,8 @@ const changes = { branch: 'feature', workstream: true, changed: ['model.py'], ne
   lfs: { pointers: ['a.gz'], will_store_pointer: [], warnings: ['These tracked files are Git LFS pointers: a.gz.'] } };
 const source = CB.confirmText(changes, 'source');
 assert.ok(source.includes('⚠ These tracked files are Git LFS pointers: a.gz.'), source);
-assert.ok(source.startsWith('Commit these changes to feature, push, and have compose-api build that commit?'), source);
+assert.ok(source.startsWith('Commit these changes to feature, push, and have compose-api build that commit? '
+  + '(compose-api is asked first: if it would not build it, the commit stays here, unpushed.)'), source);
 assert.ok(source.endsWith('\n\nCommit message:') && source.includes('model.py'), source);
 const image = CB.confirmText(changes, 'image');
 assert.ok(!image.includes('⚠') && image.includes('build them for compose-api'), image);

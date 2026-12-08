@@ -42,7 +42,7 @@ The test registry answers the same challenge.
 
 ## compose-api 0.7.124, an entry's own mash-up (compose.cam.uchc.edu, anonymous GETs, 2026-12-04)
 
-Used by `tests/test_compose_own_mash_up.py`. `vivarium-tyssue` has no prebuilt environment and a mash-up of its own,
+Used by `tests/test_compose_own_mash_up.py` and `tests/test_compose_build_source.py`. `vivarium-tyssue` has no prebuilt environment and a mash-up of its own,
 `mash-66ce760a00`, so it stands in for v2ecoli's (`mash-f3ae3f0e91`), which is private and absent from anonymous reads.
 The tests set a version's `number`, `state` and entry commit on copies of these answers where a test is about them; the
 listing a refusal is built from is used unmodified.
@@ -53,3 +53,4 @@ listing a refusal is built from is used unmodified.
 | `production_entries_0.7.124.json` | `GET /registry/entries`, unmodified (65 entries) |
 | `production_versions_mash_66ce760a00.json` | `GET /registry/environments/mash-66ce760a00/versions` (versions 1 and 2, both `ready`, default 2). `created_by`, an account id, is replaced by `google-oauth2\|<redacted>` |
 | `production_version_mash_66ce760a00_2.json` | `GET …/versions/2`, without `lock`, `installed`, and the `runner` and `pixi_toml` texts of `spec`; `entries` and `interfaces` (the read-back) are kept. `created_by` redacted as above |
+| `production_compliance_mash_66ce760a00_2.json` | `GET …/versions/2/compliance`, unmodified |

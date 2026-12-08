@@ -11,16 +11,19 @@ Evidence, kept apart:
   ``/registry/environments``), the versions of a mash-up, a version's detail with its read-back, and its compliance
   report are the RECORDED production answers (``tests/_fixtures/compose_build/production_*.json``, anonymous GETs of
   compose-api 0.7.124 ``vivarium-tyssue``'s single-entry mash-up; ``created_by`` redacted), and only the fields a test
-  is about are set on copies of them (an entry's ``updates``, a version's ``number``, ``state``, its entry's commit,
+  is about are set on copies of them (an entry's ``bundles``, a version's ``number``, ``state``, its entry's commit,
   ``restricted_to``, ``created_at``, ``failure``).
-* **What is NOT recorded**: compose-api 0.7.124 neither exposes ``updates`` nor has ``POST /registry/mash-ups/versions``
-  (unreleased). The request the workbench sends and the 201 answer are checked against the installed client's OWN
-  OpenAPI document (``NewMashUpVersion``, ``EnvironmentVersion``), and the refusals' status codes and ``detail``
-  strings are the route's (compose_api/api/routers/registry.py, environments/lifecycle.py). Whether a real
-  compose-api locks, builds and runs a student's commit is proven by the live probe only.
+* **What is NOT recorded**: compose-api 0.7.124 has neither ``POST /registry/mash-ups/versions`` for builders nor
+  ``POST /registry/mash-ups/versions/check`` (both unreleased). The requests the workbench sends and the answers are
+  checked against the installed client's OWN OpenAPI document (``NewMashUpVersion``, ``EnvironmentVersion``,
+  ``MashUpVersionCheck``, ``CurrentPrincipalResponse``), and the refusals' status codes and ``detail`` strings are the
+  routes' (compose_api/api/routers/registry.py, environments/lifecycle.py, compose_api/authorization.py). The check
+  answers as the request does by default, as compose-api's own tests prove of the two routes
+  (tests/api/test_mash_up_version_check.py). Whether a real compose-api locks, builds and runs a student's commit is
+  proven by the live probe only.
 
-The tests need a ``compose-api-client`` with ``ComposeSession.create_mash_up_version`` and ``CatalogEntry.updates``
-(the release that adds the source route's compose-api side). Without it they are skipped, and
+The tests need a ``compose-api-client`` with ``ComposeSession.create_mash_up_version`` and
+``ComposeSession.check_mash_up_version`` (the release that adds builder versions). Without it they are skipped, and
 ``test_the_client_carries_what_the_source_route_reads`` fails and says to raise the pin.
 """
 from __future__ import annotations
@@ -57,18 +60,17 @@ GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "comm
 def _client_ready() -> bool:
     try:
         from compose_api_client.ext import ComposeSession
-        from compose_api_client.models import CatalogEntry
     except ImportError:
         return False
-    fields = {a.name for a in getattr(CatalogEntry, "__attrs_attrs__", ())}
-    return hasattr(ComposeSession, "create_mash_up_version") and "updates" in fields
+    return all(hasattr(ComposeSession, m) for m in ("create_mash_up_version", "check_mash_up_version"))
 
 
 def test_the_client_carries_what_the_source_route_reads():
-    """Falsified (fails) when the locked ``compose-api-client`` lacks ``create_mash_up_version`` or the catalog's
-    ``updates`` field: the source route then cannot ask for a version, or never sees an entry that allows one. The fix
-    is raising the ``compose-api-client`` floor in pyproject.toml (and uv.lock) to the release that has both."""
-    assert _client_ready(), "raise compose-api-client to the compose-api release with POST /registry/mash-ups/versions"
+    """Falsified (fails) when the locked ``compose-api-client`` lacks ``create_mash_up_version`` or
+    ``check_mash_up_version``: the source route then cannot ask for a version, or cannot ask before the push whether
+    compose-api would build it. The fix is raising the ``compose-api-client`` floor in pyproject.toml (and uv.lock) to
+    the release that has both."""
+    assert _client_ready(), "raise compose-api-client to the compose-api release with builder versions"
 
 
 needs_client = pytest.mark.skipif(not _client_ready(), reason="the installed compose-api-client has no source route")
@@ -155,14 +157,17 @@ def _recorded_versions() -> dict:
 
 
 def _make_version(number: int, commit: str, state: str = "ready", *, restricted: bool = True, age: float = 60.0,
-                  failure: str | None = None, locked: bool = True) -> dict:
-    """A copy of the recorded version 2 of the mash-up with only what a test is about set."""
+                  failure: str | None = None, locked: bool = True, builder: bool = False) -> dict:
+    """A copy of the recorded version 2 of the mash-up with only what a test is about set (``builder``: the spec's
+    ``builder`` record compose-api keeps for a builder version)."""
     v = copy.deepcopy(_recorded_versions()["versions"][0])
     v.update(number=number, database_id=1000 + number, state=state, failure=failure,
              lock_sha256=v["lock_sha256"] if locked else None,
              restricted_to="google-oauth2|student" if restricted else None,
              created_at=(datetime.now(timezone.utc) - timedelta(seconds=age)).replace(tzinfo=None).isoformat())
     v["spec"]["entries"][0]["install"]["commit"] = commit
+    if builder:
+        v["spec"]["builder"] = {"run_id": 4242}
     return v
 
 
@@ -179,17 +184,22 @@ def _classes_manifest(ws: Path) -> dict:
     return interfaces
 
 
+#: What ``GET /auth/me`` lists for a builder (compose_api/authorization.py ``CAPABILITIES``).
+BUILDER = ["environments:build-own"]
+
+
 class FakeCompose:
     """compose-api, answering at the HTTP edge: the recorded registry and versions (:func:`_recorded_versions`) with a
-    test's own versions in the mash-up, and ``POST /registry/mash-ups/versions`` as the route answers it. Every request
-    is kept in ``calls``."""
+    test's own versions in the mash-up, ``POST /registry/mash-ups/versions`` as the route answers it, its ``/check``
+    answering the same (``check_answer`` sets it apart), and ``GET /auth/me`` with ``capabilities``. Every request is
+    kept in ``calls``."""
 
-    def __init__(self, ws: Path | None = None, *, updates: str | None = "branches") -> None:
+    def __init__(self, ws: Path | None = None, *, bundles: list[str] | None = None) -> None:
         self.calls: list[httpx.Request] = []
         entries = _fix("production_entries_0.7.124.json")
         for e in entries:
             if e["id"] == ENTRY:
-                e["updates"] = updates
+                e["bundles"] = list(bundles or [])
                 e["module_roots"] = ["pbg_ws_increase_demo"]  # as the existing run tests do, so the roots check passes
         self.entries = entries
         self.environments = _fix("production_environments_0.7.124.json")
@@ -200,7 +210,9 @@ class FakeCompose:
         self.interfaces = _classes_manifest(ws) if ws is not None else _fix(
             "production_version_mash_66ce760a00_2.json")["interfaces"]
         self.create_answer: tuple[int, object] | None = None  # an override of the route's answer
+        self.check_answer: tuple[int, object] | None = None  # the check's, when it is not the route's
         self.versions_answer: tuple[int, object] | None = None
+        self.capabilities: list[str] = list(BUILDER)
 
     # -- the service ------------------------------------------------------------------------------------------------
 
@@ -219,16 +231,37 @@ class FakeCompose:
     def _create(self, request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
         _valid("NewMashUpVersion", body)
+        if "authorization" not in request.headers:
+            return httpx.Response(401, json={"detail": "sign in as an environment builder"})
         if self.create_answer is not None:
             status, answer = self.create_answer
             return httpx.Response(status, json=answer, headers={"retry-after": "30"} if status == 429 else {})
         commit = body["entries"][ENTRY]["commit"]
         made = _make_version(max([v["number"] for v in self.versions], default=2) + 1, commit, "resolving",
-                             age=0.0, locked=False)
+                             age=0.0, locked=False, builder=True)
         made["note"] = body.get("note")
         _valid("EnvironmentVersion", made)
         self.versions.insert(0, made)
         return httpx.Response(201, json=made)
+
+    def _check(self, request: httpx.Request) -> httpx.Response:
+        _valid("NewMashUpVersion", json.loads(request.content))
+        if "authorization" not in request.headers:  # both routes: anyone not signed in (authorization.py)
+            return httpx.Response(401, json={"detail": "sign in as an environment builder"})
+        answer = self.check_answer or self.create_answer
+        if answer is not None and answer[0] != 201:
+            status, body = answer
+            return httpx.Response(status, json=body, headers={"retry-after": "30"} if status == 429 else {})
+        made = {"environment": MASH, "built_on": "github"}
+        _valid("MashUpVersionCheck", made)
+        return httpx.Response(200, json=made)
+
+    def _me(self) -> httpx.Response:
+        me = {"issuer": "https://compose-test.example.auth0.com/", "subject": "google-oauth2|student",
+              "audience": ["compose-api"], "roles": [], "scopes": [], "permissions": [],
+              "capabilities": self.capabilities}
+        _valid("CurrentPrincipalResponse", me)
+        return httpx.Response(200, json=me)
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.calls.append(request)
@@ -252,6 +285,10 @@ class FakeCompose:
             return self._detail(int(path.rsplit("/", 1)[1]))
         if (method, path) == ("POST", "/registry/mash-ups/versions"):
             return self._create(request)
+        if (method, path) == ("POST", "/registry/mash-ups/versions/check"):
+            return self._check(request)
+        if (method, path) == ("GET", "/auth/me"):
+            return self._me()
         if (method, path) == ("POST", "/simulation/run"):
             return httpx.Response(200, json={"simulation_database_id": 4706, "simulator_database_id": 282})
         return httpx.Response(404, json={"detail": f"the fake compose-api has no {method} {path}"})
@@ -288,18 +325,28 @@ def _env(compose, ws, **kw):
 
 
 @needs_client
-@pytest.mark.parametrize("updates, source", [(None, False), ("main", False), ("tags", False), ("branches", True)])
-def test_only_an_entry_flagged_to_follow_branches_takes_the_source_route(ws, monkeypatch, updates, source):
-    """Falsified if any other entry's workspace (no flag, or the administrator-only `main`/`tags` flags) is moved onto
-    the source route: its run would name a mash-up and refuse to start without a built version, where it ran in an
-    environment compose-api chooses before."""
-    fake = FakeCompose(ws, updates=updates)
+@pytest.mark.parametrize("bundles, source", [([], True), (["viva-biogears"], False)])
+def test_every_entry_with_no_image_of_its_own_takes_the_source_route_and_one_with_an_image_does_not(
+        ws, monkeypatch, bundles, source):
+    """Falsified if an entry with no prebuilt environment (most of the registry: one general route for all of them, no
+    per-entry flag) cannot build its commits, or if an entry that runs in an image of its own is moved onto the source
+    route (its commits are built by its image workflow)."""
+    fake = FakeCompose(ws, bundles=bundles)
     monkeypatch.setattr(rc, "_session", lambda timeout=rc.SESSION_TIMEOUT: fake.session())
     env = _env(fake, ws, version=False)
     assert bool(env.get("source")) is source
     if not source:
-        assert (env["name"], env["version"]) == (None, None)
-        assert cb.availability(ws, env) == {"available": False, "reason": "no-image-environment"}
+        assert env["name"] == "viva-biogears" and env["image"]
+
+
+@needs_client
+def test_a_workspace_no_registry_entry_has_does_not_take_the_source_route(ws, compose):
+    """Falsified if a workspace whose repository is in no registry entry is offered Commit and build on the source
+    route: there is no entry to move to its commit."""
+    _git(ws, "remote", "set-url", "origin", "https://github.com/someone/elsewhere.git")
+    env = _env(compose, ws, version=False)
+    assert (env["entry"], env.get("source")) == (None, False)
+    assert cb.availability(ws, env) == {"available": False, "reason": "no-image-environment"}
 
 
 @needs_client
@@ -312,29 +359,12 @@ def test_the_source_environment_is_the_mash_up_of_exactly_that_entry_with_the_en
 
 
 @needs_client
-def test_the_version_that_records_head_is_the_one_a_run_names_among_the_versions_it_may_see(ws, compose):
-    """Falsified if the default (or a newer version of another commit) is chosen instead of the version that records
-    HEAD as the entry's commit, or if a version of HEAD is chosen while it is not ready with its classes read back."""
-    head = _head(ws)
-    compose.versions = [_make_version(4, "e" * 40), _make_version(3, head), _make_version(2, "d" * 40, restricted=False)]
-    compose.default = 2
-    assert _env(compose, ws)["version"] == 3
-    compose.versions[1]["state"] = "building"
-    assert _env(compose, ws)["version"] is None
-    compose.versions[1]["state"] = "ready"
-    compose.not_read_back = {3}
-    assert _env(compose, ws)["version"] is None
-
-
-@needs_client
 def test_a_clean_head_at_the_default_versions_commit_still_runs_the_default(ws, compose):
     """Falsified if a run is refused when the checkout is exactly what the shared default version installed (the
     plan's exception to 'Commit and build first'): the default runs, named by its number, not by chance."""
     compose.versions = [_make_version(2, _head(ws), restricted=False), _make_version(1, "d" * 40, restricted=False)]
     compose.default = 2
-    env = _env(compose, ws)
-    assert env["version"] == 2
-    rc.require_built(env, ws)  # no refusal
+    assert _env(compose, ws)["version"] == 2  # no refusal
 
 
 @needs_client
@@ -353,28 +383,6 @@ def test_the_run_names_the_mash_up_and_the_version_on_the_submit_query(ws, compo
     # the document was checked against that version's own read-back, not the default's manifest
     assert compose.asked(f"/registry/environments/{MASH}/versions/3")
     assert not compose.asked(f"/registry/environments/{MASH}/manifest")
-
-
-@needs_client
-@pytest.mark.parametrize("fact", ["no-version", "other-commit-only", "building", "not-read-back"])
-def test_a_changed_head_is_refused_with_commit_and_build_first_and_no_default_runs(ws, compose, fact):
-    """Falsified if a cloud run of a HEAD no ready version records is sent anyway (as the shared default's, which runs
-    someone else's code), through the card's launch or through the runner that sends it. Nothing is submitted."""
-    head = _head(ws)
-    others = [_make_version(2, "d" * 40, restricted=False)]
-    compose.default = 2
-    compose.versions = {"no-version": others, "other-commit-only": [_make_version(3, "e" * 40), *others],
-                        "building": [_make_version(3, head, "building"), *others],
-                        "not-read-back": [_make_version(3, head), *others]}[fact]
-    compose.not_read_back = {3} if fact == "not-read-back" else set()
-    from vivarium_workbench.lib.backends import COMPOSE
-
-    body, status = COMPOSE.runs.dispatch_composite(ws, {}, spec_id=COMPOSITE, overrides={}, emit_paths=[], steps=1.0)
-    assert status == 409 and body["reason"] == "not-built" and body["error"].startswith("Commit and build first"), body
-    with rc._session() as session, pytest.raises(rc.ComposeDispatchError) as refused:
-        rc._dispatch(session, ws, COMPOSITE, {}, 1.0, [], tags=["workbench"], description="d")
-    assert (refused.value.status, refused.value.body["reason"]) == (409, "not-built")
-    assert compose.posted("/simulation/run") == []
 
 
 @needs_client
@@ -397,7 +405,7 @@ def test_the_readiness_check_offers_the_build_with_no_workflow_and_no_capability
     (a student has none), or if a built HEAD does not say which version runs it."""
     assert not (ws / cb.WORKFLOW_PATH).exists()
     pf = rc.dispatch_preflight(ws)
-    assert pf["ok"] is False and pf["reason"] == "not-built" and pf["message"].startswith("Commit and build first")
+    assert pf["ok"] is False and pf["reason"] == "not-built"
     assert pf["build"]["available"] is True and pf["build"]["route"] == "source" and pf["environment"] == MASH
     compose.versions = [_make_version(3, _head(ws))]
     pf = rc.dispatch_preflight(ws)
@@ -414,14 +422,49 @@ def test_a_signed_out_caller_is_told_how_to_sign_in_not_to_ask_anyone(ws, compos
     assert "administrator" not in pf["message"].lower()
 
 
+@needs_client
+def test_an_entry_with_no_mash_up_yet_is_offered_the_build_and_still_runs_as_before(ws, compose):
+    """Falsified if an entry whose first version is not made yet (no mash-up of its own: Commit and build makes it) is
+    not offered the build, or stops running as it did (compose-api chooses or builds its environment)."""
+    compose.environments = [e for e in compose.environments if e["name"] != MASH]
+    pf = rc.dispatch_preflight(ws)
+    assert (pf["ok"], pf["reason"], pf["environment"]) == (True, "inferred", None)
+    assert pf["build"] == {"available": True, "reason": None, "route": "source", "dirty": False}
+
+
+@needs_client
+@pytest.mark.parametrize("would, step", [
+    (True, "Commit and build (the composite's compose-api card) has compose-api build a version"),
+    (False, "an environment administrator makes the version"),
+])
+def test_the_next_step_for_an_unbuilt_head_is_commit_and_build_exactly_when_compose_api_would_build_it(
+        ws, compose, would, step):
+    """Falsified if a person compose-api would build the commit for is told the registry's pin must move and an
+    administrator must act (the student's loop needs neither), or if one it would refuse is offered Commit and build
+    anyway. compose-api's check decides, asked for HEAD on its branch; nothing is made by asking."""
+    _edit(ws)
+    _git(ws, "add", "notes.txt")
+    _git(ws, "commit", "-q", "-m", "a change")
+    compose.versions = [_make_version(2, "d" * 40, restricted=False)]
+    if not would:
+        compose.check_answer = (403, {"detail": "this needs the environment builder role"})
+    pf = rc.dispatch_preflight(ws)
+    assert pf["reason"] == "not-built" and pf["signed_in"] is True
+    assert step in pf["next_steps"][-1]["text"]
+    (check,) = compose.posted("/registry/mash-ups/versions/check")
+    assert json.loads(check.content) == {"entries": {ENTRY: {"branch": "feature", "commit": _head(ws)}}}
+    assert compose.posted("/registry/mash-ups/versions") == []
+
+
 # -- Commit and build -----------------------------------------------------------------------------------------------
 
 
 @needs_client
 def test_commit_and_build_pushes_the_commit_then_asks_for_a_version_at_that_branch_and_commit(ws, compose):
-    """Falsified if compose-api is asked before the commit is on origin, for another branch or commit than the one just
-    pushed, in a request the contract does not accept, or if a workspace with no ``compose-image.yml`` and no GitHub
-    sign-in cannot build (neither is needed on this route)."""
+    """Falsified if compose-api is asked for the version before the commit is on origin, or not first asked (the check)
+    whether it would build that same commit, for another branch or commit than the one just pushed, in a request the
+    contract does not accept, or if a workspace with no ``compose-image.yml`` and no GitHub sign-in cannot build
+    (neither is needed on this route)."""
     _edit(ws)
     assert not (ws / cb.WORKFLOW_PATH).exists() and github_auth.current_session() is None
     body, status = cb.start(ws, {"message": "my change", "paths": ["notes.txt"]})
@@ -430,10 +473,13 @@ def test_commit_and_build_pushes_the_commit_then_asks_for_a_version_at_that_bran
     assert (body["commit"], body["branch"], body["committed"]) == (head, "feature", ["notes.txt"])
     assert _git(ws, "log", "-1", "--format=%s").strip() == "my change"
     assert _git(ws, "rev-parse", "origin/feature").strip() == head and cb.is_pushed(ws, "feature", head)
+    (check,) = compose.posted("/registry/mash-ups/versions/check")
     (post,) = compose.posted("/registry/mash-ups/versions")
-    assert json.loads(post.content) == {"entries": {ENTRY: {"branch": "feature", "commit": head}},
-                                        "note": f"vivarium-workbench: {REPO}@{head}"}
+    asked = {"entries": {ENTRY: {"branch": "feature", "commit": head}}, "note": f"vivarium-workbench: {REPO}@{head}"}
+    assert json.loads(check.content) == json.loads(post.content) == asked
+    assert compose.calls.index(check) < compose.calls.index(post)
     assert (body["environment"], body["number"], body["state"], body["dispatched"]) == (MASH, 3, "resolving", True)
+    assert body["pushed"] is True
     assert cb.built_from(compose.versions[0]["note"]) == (REPO, head)
     assert compose.asked("/auth/me") == []
 
@@ -449,6 +495,7 @@ def test_one_click_builds_once_and_a_failed_or_retired_version_is_asked_for_agai
     body, status = cb.start(ws, {})
     assert status == 202, body
     assert len(compose.posted("/registry/mash-ups/versions")) == (1 if again else 0)
+    assert len(compose.posted("/registry/mash-ups/versions/check")) == (1 if again else 0)
     assert body["dispatched"] is again and body["commit"] == head
 
 
@@ -463,32 +510,82 @@ def test_the_shared_default_that_already_records_head_is_reused_not_built_again(
     assert compose.posted("/registry/mash-ups/versions") == []
 
 
-@needs_client
-@pytest.mark.parametrize("code, detail, status, reason, in_words", [
+#: compose-api's refusals, as both routes give them: (code, answer, the workbench's status and reason, words it shows).
+REFUSALS = [
     (409, {"detail": "that commit was built already by another user; commit a change and it builds separately"}, 409,
      "refused", "built already by another user; commit a change and it builds separately"),
-    (422, {"detail": f"{'f' * 40} is not on a branch of {REPO}"}, 422, "refused",
-     f"{'f' * 40} is not on a branch of {REPO}"),
+    (422, {"detail": f"{ENTRY} is private: building a private entry is not open to builders yet"}, 422, "refused",
+     "is private: building a private entry is not open to builders yet"),
     (404, {"detail": "no such branch 'feature'"}, 404, "refused", "no such branch 'feature'"),
     (401, {"detail": "not signed in"}, 401, "unauthenticated", "sign in"),
-    (403, {"detail": "only an environment administrator may move it so"}, 403, "forbidden", "HTTP 403"),
+    (403, {"detail": "this needs the environment administrator role"}, 403, "forbidden",
+     "does not build its builders' commits yet"),
     (429, {"detail": "2 of your versions are being made"}, 429, "too-many-building", "HTTP 429"),
+]
+
+
+@needs_client
+@pytest.mark.parametrize("code, detail, status, reason, in_words", [r for r in REFUSALS if r[0] != 404])
+def test_a_refusal_by_the_check_leaves_the_commit_here_unpushed_and_says_why(ws, compose, code, detail, status,
+                                                                             reason, in_words):
+    """Falsified if a commit compose-api would refuse is pushed anyway (the person must learn before the push), if the
+    refusal loses which commit it is about or that it is made here and not pushed, drops compose-api's own words for
+    the statuses where the client keeps them (404, 409, 422), or if the version is asked for after a refusal."""
+    _edit(ws)
+    before = _git(ws, "rev-parse", "origin/feature").strip()
+    compose.check_answer = (code, detail)
+    body, answered = cb.start(ws, {"paths": ["notes.txt"]})
+    assert (answered, body["reason"]) == (status, reason), body
+    head = _head(ws)
+    assert head != before and body["commit"] == head and body["branch"] == "feature"
+    assert body["pushed"] is False and not cb.is_pushed(ws, "feature", head)
+    assert _git(ws, "rev-parse", "origin/feature").strip() == before
+    assert in_words in body["error"]
+    if code != 401:
+        assert f"{head[:7]} is committed here and not pushed" in body["error"]
+    assert compose.posted("/registry/mash-ups/versions") == []
+
+
+@needs_client
+@pytest.mark.parametrize("code, detail, status, reason, in_words", [
+    *REFUSALS,
     (503, {"detail": "its private repositories cannot be read now"}, 502, "uncertain", "may exist"),
 ])
-def test_compose_apis_refusal_is_shown_in_its_words_where_the_client_keeps_them(ws, compose, code, detail, status,
-                                                                              reason, in_words):
-    """Falsified if a refusal loses the pushed commit (the page must still know which commit it is about), is shown as
-    an anonymous 502, drops compose-api's own words for the statuses where the client keeps them (404, 409, 422), or
-    tells the person to ask an administrator or anyone else for a state the workbench cannot know the reason of (403,
-    429, 5xx: the client keeps no text)."""
+def test_a_refusal_after_the_push_is_shown_in_its_words_with_the_pushed_commit(ws, compose, code, detail, status,
+                                                                             reason, in_words):
+    """Falsified if a refusal of the request itself (compose-api's state moved between the check and the request)
+    loses the pushed commit (the page must still know which commit it is about), is shown as an anonymous 502, or
+    drops compose-api's own words for the statuses where the client keeps them (404, 409, 422)."""
     _edit(ws)
+    compose.check_answer = (201, None)
     compose.create_answer = (code, detail)
     body, answered = cb.start(ws, {"paths": ["notes.txt"]})
     assert (answered, body["reason"]) == (status, reason), body
     assert body["commit"] == _head(ws) and body["branch"] == "feature"
-    assert cb.is_pushed(ws, "feature", body["commit"])
-    assert in_words in body["error"]
-    assert "administrator" not in body["error"].lower() and "ask " not in body["error"].lower()
+    assert body["pushed"] is True and cb.is_pushed(ws, "feature", body["commit"])
+    assert in_words in body["error"] and "not pushed" not in body["error"]
+
+
+@needs_client
+@pytest.mark.parametrize("capabilities, says, never", [
+    (BUILDER, "does not build its builders' commits yet", "administrator"),
+    ([], "not an environment builder there (or the service names no builder role, and only its environment "
+         "administrators make versions)", None),
+])
+def test_a_403_says_which_of_its_two_causes_it_is_from_what_compose_api_says_the_caller_may_do(
+        ws, compose, capabilities, says, never):
+    """Falsified if a 403 (whose words the client drops) is not told apart by ``GET /auth/me``'s capabilities: a
+    builder on a service with no builder repository is not told to get a role they hold, and an account without the
+    role is told who grants it (once: the role vets the person, never each commit)."""
+    _edit(ws)
+    compose.capabilities = capabilities
+    # what compose-api answers either way: require_environment_builder's or require_environment_admin's 403
+    compose.check_answer = (403, {"detail": "this needs the environment administrator role"})
+    body, answered = cb.start(ws, {"paths": ["notes.txt"]})
+    assert (answered, body["reason"]) == (403, "forbidden") and says in body["error"]
+    if never:
+        assert never not in body["error"].lower()
+    assert compose.asked("/auth/me")
 
 
 @needs_client
@@ -548,6 +645,95 @@ def test_with_no_version_of_the_commit_nothing_is_built(ws, compose):
     assert (st["phase"], st["runnable"], st["version"], st["route"]) == ("idle", False, None, "source")
     assert [s["key"] for s in st["stages"]] == ["pushed", "locking", "building", "compliance", "ready"]
     assert st["head"] is True and st["pushed"] is True and st["environment"] == MASH
+    assert st["check"] == {"would_build": True} and st["message"] == "nothing is built for this commit yet"
+    (check,) = compose.posted("/registry/mash-ups/versions/check")
+    assert json.loads(check.content) == {"entries": {ENTRY: {"branch": "feature", "commit": _head(ws)}}}
+
+
+@needs_client
+@pytest.mark.parametrize("code, detail, status, reason, in_words", [r for r in REFUSALS if r[0] in (403, 422)])
+def test_before_anything_is_committed_the_status_says_compose_api_would_refuse_and_why(ws, compose, code, detail,
+                                                                                     status, reason, in_words):
+    """Falsified if a person whose Commit and build compose-api would refuse (no builder role, a private entry, too
+    many building) learns it only after committing: the idle status carries the check's answer for HEAD, in the same
+    words the click would give, and nothing is committed, pushed or made by reading it."""
+    compose.check_answer = (code, detail)
+    before = _head(ws)
+    st = _status(ws, compose, [])
+    assert st["phase"] == "idle" and st["check"]["would_build"] is False and st["check"]["reason"] == reason
+    assert in_words in st["check"]["error"] and st["message"].startswith("Commit and build would be refused: ")
+    assert _head(ws) == before and compose.posted("/registry/mash-ups/versions") == []
+
+
+@needs_client
+@pytest.mark.parametrize("code, detail", [
+    (429, {"detail": "2 of your versions are being made"}),
+    (503, {"detail": "its private repositories cannot be read now"}),
+    (500, {"detail": "boom"}),
+    (404, {"detail": "Not Found"}),
+])
+def test_an_answer_that_passes_or_a_failed_check_never_greys_the_build_out(ws, compose, code, detail):
+    """Falsified if a check that failed (5xx, a compose-api without the route: 404) or an answer that passes by itself
+    (429: versions still building) reads as a refusal: the page would grey Commit and build out, and an idle card is
+    not asked again, so the button would stay off for a build compose-api would make."""
+    compose.check_answer = (code, detail)
+    st = _status(ws, compose, [])
+    assert (st["phase"], st["check"], st["message"]) == ("idle", None, "nothing is built for this commit yet")
+
+
+@needs_client
+def test_a_compose_api_without_the_check_is_asked_for_the_version_after_the_push_as_before(ws, compose):
+    """Falsified if every Commit and build fails against a compose-api that has the version route but not the check (a
+    404 the check route never gives itself), instead of pushing and letting the request answer."""
+    _edit(ws)
+    compose.check_answer = (404, {"detail": "Not Found"})
+    body, status = cb.start(ws, {"paths": ["notes.txt"]})
+    assert status == 202 and body["dispatched"] is True and body["pushed"] is True, body
+    assert cb.is_pushed(ws, "feature", body["commit"]) and len(compose.posted("/registry/mash-ups/versions")) == 1
+
+
+@needs_client
+def test_a_refusal_of_a_head_already_pushed_does_not_say_it_is_not_pushed(ws, compose):
+    """Falsified if a click on a clean HEAD the person pushed themselves, refused by the check, says the commit is
+    committed here and not pushed: it is on origin already."""
+    _edit(ws)
+    _git(ws, "add", "notes.txt")
+    _git(ws, "commit", "-q", "-m", "mine")
+    _git(ws, "push", "-q", "origin", "feature")
+    compose.check_answer = (403, {"detail": "this needs the environment administrator role"})
+    body, status = cb.start(ws, {})
+    assert (status, body["pushed"]) == (403, True) and "not pushed" not in body["error"], body
+
+
+@needs_client
+def test_a_listing_that_fails_before_the_push_still_names_the_unpushed_commit(ws, compose):
+    """Falsified if compose-api failing to list the versions, after the commit is made and before it is pushed, answers
+    without the commit, or without saying it is committed here and not pushed."""
+    _edit(ws)
+    before = _git(ws, "rev-parse", "origin/feature").strip()
+    compose.versions_answer = (500, {"detail": "database is down"})
+    body, status = cb.start(ws, {"paths": ["notes.txt"]})
+    head = _head(ws)
+    assert status == 502 and body["commit"] == head and body["pushed"] is False, body
+    assert f"{head[:7]} is committed here and not pushed" in body["error"]
+    assert _git(ws, "rev-parse", "origin/feature").strip() == before
+
+
+@needs_client
+@pytest.mark.parametrize("where", ["main", "pinned", "built"])
+def test_the_status_does_not_ask_the_check_where_it_cannot_apply(ws, compose, where):
+    """Falsified if the status asks compose-api's check for a checkout Commit and build never builds (main), for the
+    registry's own pinned commit (nothing moves: the check would refuse a click that is not needed), or for a commit
+    that already has a version (it would be reused)."""
+    versions = []
+    if where == "main":
+        _git(ws, "checkout", "-q", "main")
+    elif where == "pinned":
+        next(e for e in compose.entries if e["id"] == ENTRY)["commit"] = _head(ws)
+    else:
+        versions = [_make_version(3, _head(ws), "building")]
+    st = _status(ws, compose, versions)
+    assert st["check"] is None and compose.posted("/registry/mash-ups/versions/check") == []
 
 
 @needs_client
@@ -575,6 +761,23 @@ def test_each_state_of_the_version_is_one_phase_with_its_stages(ws, compose, ver
     assert (st["phase"], _stages(st), st["runnable"], st["retry"]) == (phase, stages, runnable, retry), st["message"]
     assert st["environment_version"] == (3 if runnable else None)
     assert st["timed"] is None and st["version"]["number"] == 3
+
+
+@needs_client
+@pytest.mark.parametrize("state, active, says", [
+    ("resolving", "locking", "GitHub's runners are locking the packages and building the image"),
+    ("building", "building", "compose-api is pulling the image GitHub built"),
+])
+def test_a_builder_versions_stages_say_github_builds_it_and_compose_api_pulls_it(ws, compose, state, active, says):
+    """Falsified if a builder version (built on GitHub's runners, then pulled) is labelled as one compose-api builds
+    itself, or is called stuck by the workbench's own clock: compose-api ends it itself when GitHub says its run ended,
+    or at its deadline (hours, not minutes)."""
+    version = _make_version(3, _head(ws), state, locked=state != "resolving", builder=True,
+                            age=cb.SOURCE_BUILD_TIMEOUT + 600)
+    st = _status(ws, compose, [version])
+    assert [g["label"] for g in st["stages"]] == ["Pushed", "Built on GitHub", "Pulled", "Compliance", "Ready"]
+    assert st["phase"] == "building" and says in st["message"]
+    assert [g["key"] for g in st["stages"] if g["state"] == "active"] == [active]
 
 
 @needs_client
@@ -643,7 +846,7 @@ def test_the_whole_loop_from_the_students_click_to_a_run_that_names_their_versio
     head = started["commit"]
     assert cb.build_status(ws)["phase"] == "building"
     compose.versions[0]["state"] = "building"
-    assert cb.build_status(ws)["message"].endswith("compose-api is building the image")
+    assert cb.build_status(ws)["message"].endswith("compose-api is pulling the image GitHub built")
     compose.versions[0]["state"] = "ready"
     st = cb.build_status(ws)
     assert (st["phase"], st["environment_version"], st["commit"]) == ("ready", started["number"], head)

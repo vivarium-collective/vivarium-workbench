@@ -19,9 +19,11 @@
 //                         ready; then it asks the card's loom to run (postMessage `explore:run`, as its ▶ Run does),
 //                         and the run names that version, pinned at launch.
 // A workspace of a registry entry compose-api builds from source (the readiness check's `build.route` is "source") needs no
-// image workflow: Commit and build pushes the commit and asks compose-api for a version of it (it locks, builds and
-// checks the packages: Pushed, Locking, Building, Compliance, Ready). The caller must be signed in to compose-api, the
-// confirmation warns of Git LFS files (the build has no LFS), and compose-api's refusals are shown in its words.
+// image workflow: Commit and build commits, asks compose-api whether it would build that commit, and only then pushes it
+// and asks for a version of it (it locks, builds and checks the packages, a builder's on GitHub's runners: the stages
+// and their labels are the server's). The caller must be signed in to compose-api, the confirmation warns of Git LFS
+// files (the build has no LFS), compose-api's refusals are shown in its words, and one its check already gave for HEAD
+// greys the button out before anything is committed.
 // Hidden in read-only mode. No blocking dialogs: _promptModal (confirm-modal.js), _showToast.
 (function (root) {
   'use strict';
@@ -67,7 +69,8 @@
       v.run = off(v.dirty ? 'Uncommitted changes are in no build yet: Commit and build them first'
         : 'No version of this commit (' + _short(pf.head) + ') yet: Commit and build makes one');
     } else if (v.kind === 'blocked') {
-      v.start = { enabled: true, title: v.title };
+      // compose-api already said it would not build this caller's commit: a click would only commit it here, unpushed
+      v.start = v.refused ? off(v.title) : { enabled: true, title: v.title };
       v.run = off('Nothing is built for this commit: ' + v.title);
     } else if (v.kind === 'failed') {
       v.start = v.retry === 'start' ? { enabled: true, title: 'Build this commit again' } : off(v.label);
@@ -110,6 +113,12 @@
     if (_isSource(pf) && pf.signed_in === false && !(pf.environment_version != null && !dirty)) {
       return { kind: 'blocked', label: '⬆ Commit and build',
                title: 'Sign in to compose-api to build a commit: it makes the version only for a signed-in account' };
+    }
+    // compose-api's check, asked before anything is committed (`st.check`): what it refuses, it says why, in its words.
+    if (_isSource(pf) && st && st.check && st.check.would_build === false && st.commit === pf.head
+        && !(pf.environment_version != null && !dirty)) {
+      return { kind: 'blocked', label: '⬆ Commit and build', refused: true,
+               title: 'compose-api would not build a commit of yours: ' + String(st.check.error || st.check.reason) };
     }
     if (st && st.phase && current && !dirty) {
       if (st.phase === 'ready') {
@@ -168,7 +177,8 @@
     var branch = changes.branch || 'the workstream branch';
     var warnings = route === 'source' && changes.lfs && Array.isArray(changes.lfs.warnings) ? changes.lfs.warnings : [];
     return (route === 'source'
-      ? 'Commit these changes to ' + branch + ', push, and have compose-api build that commit?'
+      ? 'Commit these changes to ' + branch + ', push, and have compose-api build that commit? (compose-api is asked '
+        + 'first: if it would not build it, the commit stays here, unpushed.)'
       : 'Commit these changes to ' + branch + ', push, and build them for compose-api?')
       + '\n\n' + listed + (warnings.length ? '\n\n' + warnings.map(function (w) { return '⚠ ' + w; }).join('\n') : '')
       + '\n\nCommit message:';
@@ -379,6 +389,8 @@
           }
           if (!res.ok) {
             _toast(res.body.error || ('could not start the build (HTTP ' + res.status + ')'), true);
+            // refused after the commit was made (compose-api's check): HEAD moved, so read the card's state again
+            if (res.body && res.body.pushed === false) { _refreshBadges(); _refresh(); }
             render();
             return;
           }

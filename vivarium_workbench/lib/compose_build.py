@@ -29,18 +29,22 @@ The workspace's side (viva-biogears' ``.github/workflows/compose-image.yml`` is 
 dispatched, a dispatched run pushes ``<repository>:sha-<full commit>``, and the image carries the revision label. The
 repository is the one compose-api's environment already runs: its current image without the digest.
 
-The source route is the other way a commit becomes runnable, for a workspace whose registry entry compose-api builds
-from source (no prebuilt environment, and the manifest flag ``updates: branches``: :func:`remote_run_compose.source_route`;
-v2ecoli). There is no workflow, image or registration: compose-api itself locks the entry at the commit, builds the
-version and runs its compliance cases. :func:`start` commits and pushes as before, then asks for a version of the entry's
-own mash-up (``POST /registry/mash-ups/versions {entries: {<entry>: {branch, commit}}}``) unless a version it may see
-already records the commit (:func:`source_version`, the one rule the status and every run share). That version is
-restricted to its maker and never the default, and compose-api refuses what it must (a commit that is not on a branch of
-the entry's own repository, a caller without the entry's role, a commit another person built, too many building), in
-words the page shows as they are. :func:`build_status` reads the version's state as phases ``pushed`` → ``locking`` →
-``building`` → ``compliance`` (shown, never a gate) → ``ready``. A run names the mash-up AND its version
-(``remote_run_compose.resolve_environment``), and is refused while no ready version records HEAD
-(``remote_run_compose.require_built``): there is no default to fall back to, since the default is someone else's code.
+The source route is the other way a commit becomes runnable, for a workspace whose registry entry has no prebuilt
+environment (:func:`remote_run_compose.resolve_environment` gives it ``source``; v2ecoli). There is no workflow, image or
+registration: compose-api locks the entry at the commit and builds the version (for an environment builder, on its
+builder repository's GitHub runners; for an administrator, itself, and only for an entry flagged ``updates: branches``),
+then runs its compliance cases. :func:`start` commits, then asks compose-api whether it would build that commit
+(``POST /registry/mash-ups/versions/check``, which makes nothing) and pushes only if so: a refusal leaves the commit
+here, unpushed, with compose-api's reason. It then asks for a version of the entry's own mash-up
+(``POST /registry/mash-ups/versions {entries: {<entry>: {branch, commit}}}``) unless a version it may see already
+records the commit (:func:`source_version`, the one rule the status and every run share). That version is restricted
+to its maker and never the default, and compose-api refuses what it must (a caller who is not a builder, a private
+entry, a commit another person built, too many building), in words the page shows as they are; before anything is
+committed, the status already shows what the check answers for HEAD. :func:`build_status` reads the version's state as
+phases ``pushed`` → ``locking`` → ``building`` → ``compliance`` (shown, never a gate) → ``ready``. A run names the
+mash-up AND its version (``remote_run_compose.resolve_environment``), and is refused while no ready version records HEAD
+(``remote_run_compose._recorded_version``): there is no default to fall back to, since the default is someone else's
+code.
 
 Credentials: the workbench's GitHub session reads a private image only from :data:`CREDENTIAL_REGISTRIES`
 (ghcr.io), and only through a token endpoint there; every other registry is asked anonymously, and no credential
@@ -68,6 +72,8 @@ from vivarium_workbench.lib import git_status, github_auth, work_state
 from vivarium_workbench.lib.remote_run_compose import ComposeDispatchError
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from compose_api_client.ext import ComposeSession
 
 #: The workspace's image workflow (``.github/workflows/<IMAGE_WORKFLOW>``).
@@ -93,6 +99,10 @@ TIMED_STAGE = "build"
 #: The source route's stages, in order, mapped onto the same phases (``locking`` and ``building`` are ``building``).
 SOURCE_STAGES = (("pushed", "Pushed"), ("locking", "Locking"), ("building", "Building"),
                  ("compliance", "Compliance"), ("ready", "Ready"))
+#: The same stages for a builder version (its spec records ``builder``): compose-api has GitHub's runners lock and build
+#: it while it is ``resolving``, and pulls the image they pushed while it is ``building`` (docs/plan-builder-versions.md).
+BUILDER_STAGES = (("pushed", "Pushed"), ("locking", "Built on GitHub"), ("building", "Pulled"),
+                  ("compliance", "Compliance"), ("ready", "Ready"))
 #: How long a source version may stay ``resolving`` or ``building`` (or ``ready`` with its classes not read back)
 #: before the status calls it stuck: compose-api builds one in about 5 minutes, and a build it loses (a restart) stays in
 #: its state for good, which the page would otherwise follow forever.
@@ -329,13 +339,15 @@ def changes(ws_root: Path) -> tuple[dict, int]:
         return e.body, e.status
 
 
-def commit_and_push(ws_root: Path, message: str, expected: list[str] | None = None) -> dict:
+def commit_and_push(ws_root: Path, message: str, expected: list[str] | None = None, *,
+                    before_push: "Callable[[str, str], None] | None" = None) -> dict:
     """Commit the workspace's changes (:func:`_status_entries`) to the workstream branch with the person's own git
     identity, and push it with the workbench's GitHub session (:func:`git_status.remote_push_and_sha`). Only those
     paths are committed (``--only``, read literally), so anything else already staged (a report, say) stays staged and
     out of the commit. ``expected`` is the list the person confirmed: when the changes differ by now, nothing is
     committed (409 ``changes-moved``, with the list now). Refused (409) as well: an untracked repository inside the
     workspace, and a merge, cherry-pick, revert or rebase in progress. A clean, already-pushed HEAD is pushed as it is.
+    ``before_push(commit, branch)`` is asked once the commit is made: what it raises leaves the commit here, unpushed.
     ``{commit, branch, committed}``."""
     branch = workstream_branch(ws_root)
     operation = _operation_in_progress(ws_root)
@@ -365,6 +377,8 @@ def commit_and_push(ws_root: Path, message: str, expected: list[str] | None = No
         if r.returncode != 0:
             raise ComposeDispatchError({"error": f"git {args[0]} failed: {(r.stderr or r.stdout)[-300:]}",
                                         "reason": "commit-failed"}, 500)
+    if before_push is not None:
+        before_push(head(ws_root), branch)
     try:
         commit = git_status.remote_push_and_sha(ws_root)
     except subprocess.TimeoutExpired as e:  # its command carries the token's header: never shown
@@ -787,12 +801,15 @@ def _environment(session: "ComposeSession", ws_root: Path) -> dict:
 def availability(ws_root: Path, env: dict, *, dirty: bool = True) -> dict:
     """Whether the button applies to this workspace, from compose-api's answer already in hand and the checkout alone
     (no other request): ``{available, reason, dirty?}``. ``dirty`` (uncommitted changes a build would take) is read
-    only when asked, for the readiness check that draws the card."""
-    if not _prebuilt(env):
+    only when asked, for the readiness check that draws the card. The source route (``env["source"]``: an entry with no
+    image of its own) needs no workflow and says so (``route: "source"``); whether compose-api would build a commit for
+    this caller is its check's to say (:func:`build_status`'s ``check``), never guessed here."""
+    source = bool(env.get("source"))
+    if not source and not _prebuilt(env):
         return {"available": False, "reason": "no-image-environment"}
-    if not (Path(ws_root) / WORKFLOW_PATH).is_file():
+    if not source and not (Path(ws_root) / WORKFLOW_PATH).is_file():
         return {"available": False, "reason": "no-image-workflow"}
-    out: dict = {"available": True, "reason": None, "workflow": WORKFLOW_PATH}
+    out: dict = {"available": True, "reason": None, **({"route": "source"} if source else {"workflow": WORKFLOW_PATH})}
     if dirty:
         try:
             out["dirty"] = bool(changed_paths(Path(ws_root)))
@@ -809,46 +826,82 @@ def _paths(value: object) -> list[str] | None:
     return value
 
 
-def _source_refusal(e: Exception, entry_id: str, pushed: dict) -> tuple[dict, int]:
-    """compose-api's refusal of a source version, as the page shows it (the commit is pushed whatever the answer): its
-    own words wherever the client keeps them (a 404, 409 or 422's ``detail``: a commit that is not on a branch of the
-    entry's own repository, one another person built, an entry the account holds no role for). The client keeps none
-    for a 403 or a 429, nor for a 5xx on this one-shot request, so those say what each means on this route: a 403 is
-    compose-api not opening this entry to a branch's commit for the account, never a step the person can only get past
-    by asking someone."""
+#: The capability compose-api's ``GET /auth/me`` lists for a caller it lets make builder versions (its own check).
+BUILDER_CAPABILITY = "environments:build-own"
+
+
+class _SourceRefused(Exception):
+    """compose-api would not build the commit (its check, before the push): the answer :func:`_start_source` gives."""
+
+    def __init__(self, answer: tuple[dict, int]):
+        super().__init__(answer[0].get("error"))
+        self.answer = answer
+
+
+def _capabilities(session: "ComposeSession") -> list[str] | None:
+    """What compose-api says the caller may do (``GET /auth/me``), None when it cannot be read."""
+    try:
+        caps = session.whoami().capabilities
+    except Exception:  # noqa: BLE001 - only words a refusal is explained in depend on it
+        return None
+    return [c for c in caps if isinstance(c, str)] if isinstance(caps, list) else None
+
+
+def _source_refusal(e: Exception, entry_id: str, at: dict, *, pushed: bool,
+                    capabilities: list[str] | None = None) -> tuple[dict, int]:
+    """compose-api's refusal of a version of ``at`` (``{commit, branch}``), as the page shows it, with ``pushed``:
+    whether the commit is on GitHub (a refusal by the check before the push leaves it made here and unpushed). Its own
+    words wherever the client keeps them (a 404, 409 or 422's ``detail``: a commit that is not on a branch of the
+    entry's own repository, one another person built, a private entry). The client keeps none for a 403, a 429 or a
+    5xx, so those say what each means on this route; a 403 from ``capabilities`` (``GET /auth/me``): without
+    :data:`BUILDER_CAPABILITY` the account is not an environment builder, with it the service builds no one's
+    versions yet."""
     from compose_api_client.ext import ApiError, ForbiddenError, RateLimitedError, UncertainOutcomeError
 
     from vivarium_workbench.lib.remote_run_compose import _backend_error, _refusal_text
 
-    sha = pushed["commit"][:7]
-    base = {"commit": pushed["commit"], "branch": pushed["branch"]}
+    sha = at["commit"][:7]
+    base = {"commit": at["commit"], "branch": at["branch"], "pushed": pushed}
+    kept = "" if pushed else f"; {sha} is committed here and not pushed"
     if isinstance(e, ForbiddenError):
+        if capabilities is not None and BUILDER_CAPABILITY in capabilities:
+            why = "this compose-api does not build its builders' commits yet (no builder repository is set up)"
+        elif capabilities is not None:
+            why = ("this account is not an environment builder there (or the service names no builder role, and only "
+                   "its environment administrators make versions); where it has the role, an environment "
+                   "administrator grants it")
+        else:
+            why = "this account may not ask it for a version of a commit"
         return {**base, "reason": "forbidden", "error": (
-            f"compose-api refused to build {entry_id} at {sha} for this account (HTTP 403): it is not open to a "
-            "commit of a branch here (the client does not pass on compose-api's own words)")}, 403
+            f"compose-api will not build {entry_id} at {sha} (HTTP 403): {why}{kept}")}, 403
     if isinstance(e, RateLimitedError):
         return {**base, "reason": "too-many-building", "error": (
             "compose-api asked to wait (HTTP 429): too many of your versions are being built, or it is busy; Commit "
-            "and build again once one is ready or failed")}, 429
+            f"and build again once one is ready or failed{kept}")}, 429
     if isinstance(e, UncertainOutcomeError):
         return {**base, "reason": "uncertain", "error": (
             "compose-api failed while making the version, so it may exist: Commit and build again finds it, and "
             "makes it if it does not")}, 502
     if isinstance(e, ApiError) and e.status_code in (404, 409, 422):
         return {**base, "reason": "refused", "error": (
-            f"compose-api refused to build {sha} (HTTP {e.status_code}): {_refusal_text(e)}")}, e.status_code
+            f"compose-api will not build {sha} (HTTP {e.status_code}): {_refusal_text(e)}{kept}")}, e.status_code
     other, status = _backend_error(e)
+    if not pushed:
+        other = {**other, "error": f"{other.get('error') or 'compose-api could not be asked'}{kept}"}
     return {**other, **base}, status
 
 
 def _start_source(ws_root: Path, message: str, expected: list[str] | None) -> tuple[dict, int] | None:
     """:func:`start` for the source route (module docstring), or None when this workspace's build route is not that
     one. A caller compose-api sees as signed out is refused first (401), then, as for the image route, main or a
-    detached HEAD (409) before anything is committed. The commit is pushed; a version a caller may run that already
-    records it is reused (clicking twice builds once), else compose-api is asked for one at ``{branch, commit}``.
-    ``({commit, branch, committed, run_id, run_url, dispatched, environment, number, state}, 202)``: ``dispatched`` is
-    whether a version was asked for now."""
-    from compose_api_client.ext import CliError
+    detached HEAD (409) before anything is committed. The commit is then made, and before it is pushed compose-api is
+    asked whether it would build it (``POST /registry/mash-ups/versions/check``: the same answers as the request, with
+    nothing made): a refusal leaves the commit here, unpushed, in compose-api's words. A version the caller may run
+    that already records the commit is reused (clicking twice builds once), else compose-api is asked for one at
+    ``{branch, commit}``. ``({commit, branch, committed, run_id, run_url, dispatched, environment, number, state},
+    202)``: ``dispatched`` is whether a version was asked for now. A compose-api without the check (an older release)
+    is asked for the version after the push, as before it, and answers for itself."""
+    from compose_api_client.ext import CliError, NotFoundError
 
     from vivarium_workbench.lib.remote_run_compose import (
         _backend_error,
@@ -868,24 +921,46 @@ def _start_source(ws_root: Path, message: str, expected: list[str] | None) -> tu
                                                      + _sign_in_advice(), "reason": "unauthenticated"}, 401)
             workstream_branch(ws_root)
             repo = github_repo(ws_root)
-            pushed = commit_and_push(ws_root, message, expected)
-            entry, commit = env["entry"], pushed["commit"]
+            entry = env["entry"]
+            found: list[Any] = []
+
+            def checked(commit: str, branch: str) -> None:
+                # a version that records the commit is reused; otherwise compose-api must say it would build it. A
+                # compose-api without the check (404: the route never answers one itself) answers the request instead.
+                try:
+                    version = (source_version(session.environment_versions(env["name"]), entry.id, commit)
+                               if env["name"] else None)
+                    if version is not None and _value(version.state) in _REUSABLE:
+                        found.append(version)
+                        return
+                    session.check_mash_up_version({entry.id: {"branch": branch, "commit": commit}},
+                                                  note=f"{NOTE_PREFIX} {repo}@{commit}")
+                except NotFoundError:
+                    return
+                except CliError as e:
+                    raise _SourceRefused(_source_refusal(
+                        e, entry.id, {"commit": commit, "branch": branch}, pushed=is_pushed(ws_root, branch, commit),
+                        capabilities=_capabilities(session))) from e
+
+            try:
+                pushed = commit_and_push(ws_root, message, expected, before_push=checked)
+            except _SourceRefused as e:
+                return e.answer
+            commit = pushed["commit"]
             try:  # the commit is pushed from here on: whatever compose-api answers, the answer says which commit
-                found = (source_version(session.environment_versions(env["name"]), entry.id, commit)
-                         if env["name"] else None)
-                if found is not None and _value(found.state) in _REUSABLE:
-                    version, created = found, False
+                if found:
+                    version, created = found[0], False
                 else:
                     version, created = session.create_mash_up_version(
                         {entry.id: {"branch": pushed["branch"], "commit": commit}},
                         note=f"{NOTE_PREFIX} {repo}@{commit}"), True
             except CliError as e:
-                return _source_refusal(e, entry.id, pushed)
+                return _source_refusal(e, entry.id, pushed, pushed=True, capabilities=_capabilities(session))
     except CliError as e:
         body, status = _backend_error(e)
         raise ComposeDispatchError(body, status) from e
-    return {**pushed, "run_id": None, "run_url": None, "dispatched": created, "environment": version.environment,
-            "number": int(version.number), "state": _value(version.state)}, 202
+    return {**pushed, "pushed": True, "run_id": None, "run_url": None, "dispatched": created,
+            "environment": version.environment, "number": int(version.number), "state": _value(version.state)}, 202
 
 
 def start(ws_root: Path, body: dict) -> tuple[dict, int]:
@@ -1016,13 +1091,14 @@ def _compliance_or_none(session: "ComposeSession", environment: str, number: int
 def _source_status(ws_root: Path, commit: str, branch: str | None) -> dict | None:
     """:func:`build_status` for the source route (module docstring), or None when the workspace's build route is not
     that one: ``{commit, branch, head, dirty, changed, nested, pushed, route, environment, entry, signed_in, compliance,
-    age, version, phase, stages[], timed, runnable, environment_version, retry, message}``. ``environment`` is None
-    until compose-api has made the entry's mash-up."""
+    age, version, check, phase, stages[], timed, runnable, environment_version, retry, message}``. ``environment`` is
+    None until compose-api has made the entry's mash-up. ``check`` is compose-api's answer, before anything is
+    committed, to whether it would build HEAD (:func:`_would_build`), or None when it was not asked."""
     from compose_api_client.ext import CliError
 
     from vivarium_workbench.lib.remote_run_compose import _backend_error, _carries_credential, _session, resolve_environment
 
-    version, loaded, compliance = None, False, None
+    version, loaded, compliance, check = None, False, None, None
     try:
         with _session() as session:
             env = resolve_environment(session, ws_root, version=False)
@@ -1034,21 +1110,59 @@ def _source_status(ws_root: Path, commit: str, branch: str | None) -> dict | Non
                 loaded = read_back(session, env["name"], version.number)
                 compliance = _compliance_or_none(session, env["name"], version.number)
             signed_in = _carries_credential(session)
+            state = _checkout_state(ws_root, commit, branch)
+            if version is None and signed_in and state["head"]:
+                check = _would_build(session, env["entry"], commit, branch, pushed=state["pushed"])
     except CliError as e:
         body, status = _backend_error(e)
         raise ComposeDispatchError(body, status) from e
     out: dict = {
-        **_checkout_state(ws_root, commit, branch), "route": "source", "environment": env["name"],
+        **state, "route": "source", "check": check, "environment": env["name"],
         "entry": env["entry"].id, "signed_in": signed_in, "compliance": compliance,
         "age": _age_seconds(version) if version is not None else None,
         "version": None if version is None else {
             "number": int(version.number), "state": _value(version.state), "read_back": bool(loaded),
             "locked": isinstance(version.lock_sha256, str) and bool(version.lock_sha256),
+            "builder": _built_on_github(version),
             "restricted": isinstance(version.restricted_to, str),
             "failure": version.failure if isinstance(version.failure, str) else None,
             "note": version.note if isinstance(version.note, str) else None}}
     out.update(_source_phase(out))
     return out
+
+
+def _would_build(session: "ComposeSession", entry: Any, commit: str, branch: str | None, *,
+                 pushed: bool) -> dict | None:
+    """compose-api's answer to whether it would build ``entry`` at ``commit`` for this caller, asked before the person
+    commits (``POST /registry/mash-ups/versions/check``, which makes nothing): ``{would_build: True}``, or
+    ``{would_build: False, reason, error}`` in :func:`_source_refusal`'s words. What it turns on (the caller's role,
+    a private entry) is the same for the commit Commit and build then makes. Only compose-api's lasting answers are a
+    refusal here (403, 422: the page greys the button out, and an idle card is not asked again); one that passes by
+    itself (429: versions still building), a failed call, or a compose-api without the check (404) is None, as is not
+    asking: a branch Commit and build never commits to, or the entry's own pinned commit (nothing moves, and the
+    registry's version runs it). Commit and build is then answered by compose-api at the click."""
+    from compose_api_client.ext import CliError, ForbiddenError, InvalidRequestError
+
+    pinned = getattr(entry, "commit", None)
+    if (not branch or branch == "HEAD" or work_state.is_protected_branch(branch)
+            or (isinstance(pinned, str) and pinned.lower() == commit)):
+        return None
+    try:
+        session.check_mash_up_version({entry.id: {"branch": branch, "commit": commit}})
+    except (ForbiddenError, InvalidRequestError) as e:
+        body, _ = _source_refusal(e, entry.id, {"commit": commit, "branch": branch}, pushed=pushed,
+                                  capabilities=_capabilities(session))
+        return {"would_build": False, "reason": body.get("reason"), "error": body.get("error")}
+    except CliError:
+        return None
+    return {"would_build": True}
+
+
+def _built_on_github(version: Any) -> bool:
+    """Whether compose-api built (or builds) ``version`` on its builder repository's GitHub runners: its spec records
+    ``builder``, as compose-api records it for every builder version."""
+    spec = getattr(version, "spec", None)
+    return isinstance(getattr(spec, "additional_properties", {}).get("builder"), dict)
 
 
 def _compliance_note(c: dict | None) -> str:
@@ -1068,16 +1182,20 @@ def _source_phase(s: dict) -> dict:
     classes are ``building``. Runnable only when the version is ``ready`` with its classes read back, which a run then
     names; the state of its compliance cases is shown beside it, and decides nothing here. A version in progress for
     longer than :data:`SOURCE_BUILD_TIMEOUT` is ``failed`` (stuck), with no retry: asking again would find the same
-    version. No phase here asks for an administrator: the phases are idle, building, ready and failed."""
+    version. A builder version (:data:`BUILDER_STAGES`) is never called stuck here: compose-api fails its GitHub run
+    itself, once GitHub says the run ended or at its deadline (``builder_run_deadline_seconds``, a day by default), and
+    pulls its image again after a restart. No phase here asks for an
+    administrator: the phases are idle, building, ready and failed."""
     order = [k for k, _ in SOURCE_STAGES]
     version = s["version"]
+    builder = version is not None and version.get("builder", False)
     state = version["state"] if version is not None else None
     name = f"{s['environment']}@{version['number']}" if version is not None else None
     done: list[str] = []
     active = failed = retry = None
     in_progress = version is not None and (state in ("resolving", "building")
                                            or (state == "ready" and not version["read_back"]))
-    stuck = in_progress and s["age"] is not None and s["age"] > SOURCE_BUILD_TIMEOUT
+    stuck = in_progress and not builder and s["age"] is not None and s["age"] > SOURCE_BUILD_TIMEOUT
     if state == "ready" and version["read_back"]:
         running = bool(s["compliance"] and s["compliance"]["pending"])
         phase, done, active = "ready", [k for k in order if not (running and k == "compliance")], (
@@ -1101,19 +1219,23 @@ def _source_phase(s: dict) -> dict:
                    "commit builds its own version meanwhile")
     elif state == "resolving":
         phase, done, active = "building", order[:1], "locking"
-        message = f"{name}: compose-api is locking the packages"
+        message = (f"{name}: GitHub's runners are locking the packages and building the image" if builder
+                   else f"{name}: compose-api is locking the packages")
     elif state == "building":
         phase, done, active = "building", order[:2], "building"
-        message = f"{name}: compose-api is building the image"
+        message = (f"{name}: compose-api is pulling the image GitHub built" if builder
+                   else f"{name}: compose-api is building the image")
     elif state == "ready":
         phase, done, active = "building", order[:3], "ready"
         message = f"{name} is built; compose-api is reading its classes back"
     else:
-        phase, message = "idle", "nothing is built for this commit yet"
+        refused = s.get("check") and not s["check"]["would_build"]
+        phase, message = "idle", (f"Commit and build would be refused: {s['check']['error']}" if refused
+                                  else "nothing is built for this commit yet")
         done = order[:1] if s["pushed"] else []
     stages = [{"key": k, "label": label,
                "state": "failed" if k == failed else "done" if k in done else "active" if k == active else "pending"}
-              for k, label in SOURCE_STAGES]
+              for k, label in (BUILDER_STAGES if builder else SOURCE_STAGES)]
     return {"phase": phase, "stages": stages, "timed": None, "runnable": phase == "ready", "retry": retry,
             "environment_version": version["number"] if phase == "ready" else None, "message": message}
 
