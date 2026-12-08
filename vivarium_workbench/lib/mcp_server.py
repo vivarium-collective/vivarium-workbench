@@ -489,7 +489,50 @@ def tool_install_module(ws_root: Path, name: str, *, timeout: float = 600.0) -> 
     return result
 
 
+INSTRUCTIONS = """\
+viva-local fronts a local process-bigraph workspace. Everything is tracked in the \
+workspace's own files — no internet, no dashboard, no auth. Results come back as \
+STRUCTURED DATA (numeric series, derived verdicts, graded tests); compose your own \
+charts from them rather than expecting rendered HTML.
+
+Three ways to work, smallest first:
+
+1. Run a composite (quickest smoke of a model):
+   list_composites -> run_simulation(composite_id, params={...}, steps=N, wait=true) \
+-> fetch_results(run_id). fetch_results is downsampled to `points`; the full \
+trajectory stays in the run's db.
+
+2. Studies & investigations (a tracked campaign):
+   list_studies / study_detail / study_results (derived verdict + key_metrics + \
+graded tests + numeric series) · run_study(study, variant=, params=, steps=) · \
+investigations: list_investigations / investigation_detail / run_investigation.
+
+3. Discovery loop (engine-guided, honest):
+   discovery_status -> discovery_next (emits typed requests) -> fill exactly ONE \
+honestly (its `produces` artifact; no fabricated numbers; use only provided \
+mechanisms; interpretation is not evidence) -> discovery_apply (the engine's \
+honesty gates protect measured fields).
+
+Add simulators with install_module(name) for curated PyPI packages; a package \
+appears in list_simulators once a workspace composite imports it. Lost? call \
+`orient` for this playbook, or `whoami` / `catalog` for current state."""
+
+
+def tool_orient(ws_root: Path) -> dict[str, Any]:
+    """The playbook for driving this workspace: the three workflows (run a composite;
+    studies/investigations; the discovery loop), the discovery honesty rules, and
+    every tool with its one-line purpose. Call first if unsure how to proceed — the
+    same text is the server's MCP ``instructions``."""
+    who = tool_whoami(ws_root)
+    return {
+        "workspace": who.get("workspace"),
+        "playbook": INSTRUCTIONS,
+        "tools": {name: desc for name, (_fn, desc) in TOOLS.items()},
+    }
+
+
 TOOLS = {
+    "orient": (tool_orient, "The playbook for this workspace: the three workflows, the discovery honesty rules, and every tool's purpose. Call first if unsure."),
     "whoami": (tool_whoami, "Who this server fronts: a local, anonymous workbench backend."),
     "catalog": (tool_catalog, "The workspace catalog: installed modules, their process classes, and the curated modules you can install."),
     "list_composites": (tool_list_composites, "The runnable composites, each with its full id, short name and declared parameters."),
@@ -526,7 +569,12 @@ def build_mcp(ws_root: Path):
             "vwb mcp needs the 'mcp' extra: pip install 'vivarium-workbench[mcp]'"
         ) from e
 
-    mcp = FastMCP("viva-local")
+    mcp = FastMCP("viva-local", instructions=INSTRUCTIONS)
+
+    @mcp.tool()
+    def orient() -> dict:
+        """The playbook for driving this workspace: the three workflows (run a composite; studies/investigations; the discovery loop), the discovery honesty rules, and every tool's purpose. Call first if unsure — same text as the server's instructions."""
+        return tool_orient(ws_root)
 
     @mcp.tool()
     def whoami() -> dict:

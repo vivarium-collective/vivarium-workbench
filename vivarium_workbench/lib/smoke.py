@@ -228,6 +228,34 @@ _MCP_JSON = (
 )
 
 
+# A workspace-root orientation file, so an agent (or person) exploring the files
+# finds the entry point without reverse-engineering the layout. The viva-local
+# connector carries the same playbook in its `orient` tool / MCP instructions.
+_ORIENTATION_MD = """\
+# This is a Vivarium workspace
+
+A [process-bigraph](https://github.com/vivarium-collective/process-bigraph) workspace
+served by [vivarium-workbench](https://github.com/vivarium-collective/vivarium-workbench).
+Composites live under the workspace package's `composites/`, studies under `studies/`,
+investigations under `investigations/`.
+
+## Driving it with Claude (Claude Science / an agent)
+
+This workspace ships a `.mcp.json` declaring the **viva-local** MCP connector. Connect
+it, then call the **`orient`** tool — it returns the full playbook (how to run a
+composite, run studies/investigations, and drive the discovery loop) and every tool's
+purpose. `whoami` / `catalog` / `list_composites` report current state.
+
+## Running it yourself
+
+- Dashboard: `vivarium-workbench serve --workspace .`
+- One command from nothing: `vivarium-workbench local init` (venv + install + a
+  starter workspace + a smoke check).
+
+Full guide: https://github.com/vivarium-collective/vivarium-workbench/blob/main/docs/claude-science.md
+"""
+
+
 def scaffold_workspace(dest: Path, name: str = "smoke-ws") -> Path:
     """Write the minimal runnable workspace under ``dest/<name>``; return its root.
 
@@ -252,6 +280,7 @@ def scaffold_workspace(dest: Path, name: str = "smoke-ws") -> Path:
     (comps / "lotka-volterra.composite.yaml").write_text(
         _LV_COMPOSITE_YAML, encoding="utf-8")
     (ws / ".mcp.json").write_text(_MCP_JSON, encoding="utf-8")
+    (ws / "ORIENTATION.md").write_text(_ORIENTATION_MD, encoding="utf-8")
     return ws
 
 
