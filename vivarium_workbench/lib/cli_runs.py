@@ -140,13 +140,14 @@ def list_study_runs(ws_root, study) -> list[dict]:
         conn.close()
 
 
-def rerun(ws_root, run_id, *, steps=None, detach=False) -> tuple[dict, int]:
+def rerun(ws_root, run_id, *, steps=None, params=None, detach=False) -> tuple[dict, int]:
     """Replay a previously recorded run as a composite run.
 
     Looks up ``run_id`` across all known DBs (study runs.db files and the
     workspace-level composite-runs.db), then calls ``run_composite`` with the
     recorded ``spec_id``, ``params``, and ``n_steps`` (overridden by ``steps``
-    if supplied).
+    if supplied). ``params`` is merged OVER the recorded overrides, so a caller
+    can rerun the same model with one parameter changed.
 
     Note: runs that originally executed through the study path (baseline /
     variant) are replayed as composite runs — they are not re-resolved through
@@ -159,7 +160,7 @@ def rerun(ws_root, run_id, *, steps=None, detach=False) -> tuple[dict, int]:
     if row is None:
         return {"error": f"run not found: {run_id}"}, 404
     # query_run_meta already deserializes params_json -> params (dict)
-    overrides = row.get("params") or {}
+    overrides = {**(row.get("params") or {}), **(params or {})}
     n_steps = int(steps) if steps is not None else int(row.get("n_steps") or 5)
     return run_composite(ws_root, row["spec_id"], steps=n_steps,
                          params=overrides, emit_paths=[], detach=detach)

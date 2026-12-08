@@ -42,7 +42,9 @@ from vivarium_workbench.lib.agents0 import agents0_json_extract_pair
 
 
 _PLOTLY_CDN = (
-    '<script src="https://cdn.plot.ly/plotly-2.27.0.min.js" charset="utf-8"></script>'
+    # jsdelivr mirror (not cdn.plot.ly) so the figure renders in Claude's
+    # previews too — see lib/plotly_cdn.py.
+    '<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.27.0/plotly.min.js" charset="utf-8"></script>'
 )
 
 

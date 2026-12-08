@@ -693,6 +693,18 @@ def _render_viz(composite, run_dir: Path, *,
         except Exception:
             traceback.print_exc()
 
+    # Make every emitted figure portable: rewrite the cdn.plot.ly plotly loader
+    # (process_bigraph's default) to a jsdelivr mirror Claude's previews allow, so
+    # a run's viz_html renders in chat as well as the browser dashboard.
+    try:
+        from vivarium_workbench.lib.plotly_cdn import portable_plotly_html
+        viz_html = {
+            k: (portable_plotly_html(v) if isinstance(v, str) else v)
+            for k, v in viz_html.items()
+        }
+    except Exception:
+        traceback.print_exc()
+
     try:
         (run_dir / "viz.json").write_text(json.dumps(viz_html, default=str), encoding="utf-8")
     except Exception:
