@@ -8,14 +8,16 @@ as a **backup** when the hosted service is unreachable, or for genuinely offline
 and dev work against editable checkouts.
 
 Tool names overlap viva-mcp where the semantics match (``whoami``, ``catalog``,
-``run_simulation``/``simulation_status``/``list_simulations``/``fetch_results``),
-so a skill or client needs little or no change to fail over. ``list_composites``
-is a local extra: the hosted service submits a document, so it has no fixed
-catalog of named composites to enumerate. Two honest
+``list_simulators``, ``run_simulation``/``simulation_status``/``list_simulations``/
+``fetch_results``), so a skill or client needs little or no change to fail over.
+``list_composites`` and ``rerun`` are local extras: the hosted service submits a
+document, so it has no fixed catalog of named composites to enumerate. Two honest
 differences from compose-api: runs here are of a **named composite from the local
 workspace catalog** (not an arbitrary submitted document — that is the workbench's
-model, and what ``/viva:run`` already does), and there is no remote auth (every
-run is local and anonymous).
+model, and what ``/viva:run`` already does, though ``run_simulation`` accepts
+``params`` overrides), and there is no remote auth (every run is local and
+anonymous). ``list_simulators`` is the local reading of a viva-mcp concept: hosted
+it lists remote engines; here it lists the installed process classes.
 
 The tool bodies are plain functions (``tool_*``) so they are unit-tested without
 fastmcp; :func:`build_mcp` only wires them onto a FastMCP instance (lazy import,
@@ -54,27 +56,88 @@ def tool_whoami(ws_root: Path) -> dict[str, Any]:
     }
 
 
+def _registry_processes(ws_root: Path) -> list[dict[str, Any]]:
+    """The process/step classes registered in this workspace (installed packages +
+    the workspace's own), via the shared registry builder. ``[]`` on any failure —
+    never raises from a tool."""
+    try:
+        from vivarium_workbench.lib.registry import build_registry
+
+        reg = build_registry(ws_root)
+    except Exception:  # noqa: BLE001 — best effort; a fresh/partial ws may not build
+        return []
+    procs = reg.get("processes") if isinstance(reg, dict) else None
+    return [p for p in (procs or []) if isinstance(p, dict)]
+
+
+def _classes_by_package(ws_root: Path) -> dict[str, list[str]]:
+    """Map each package (``pbg_smoke``) to the process-class names it provides,
+    derived from the registry's process addresses (``pbg_smoke.processes.Foo``)."""
+    by_pkg: dict[str, list[str]] = {}
+    for p in _registry_processes(ws_root):
+        addr = str(p.get("address") or "")
+        name = p.get("name") or (addr.rsplit(".", 1)[-1] if addr else None)
+        pkg = addr.split(".", 1)[0] if addr else ""
+        if pkg and name:
+            by_pkg.setdefault(pkg, []).append(str(name))
+    return {k: sorted(set(v)) for k, v in by_pkg.items()}
+
+
 def tool_catalog(ws_root: Path) -> dict[str, Any]:
     """The workspace's catalog — the installed modules and the process classes
     they contribute (the viva-mcp ``catalog`` shape). For the *runnable composites*
-    and their short names, use :func:`tool_list_composites`."""
+    and their short names, use :func:`tool_list_composites`; for the process classes
+    on their own (the local answer to viva-mcp ``list_simulators``), use
+    :func:`tool_list_simulators`."""
     from vivarium_workbench.lib.catalog import build_catalog
 
     cat = build_catalog(ws_root)
     modules = cat.get("modules", []) or []
-    trimmed = [
-        {
-            "name": m.get("name"),
-            "installed": m.get("installed"),
-            "classes": m.get("classes") or m.get("process_classes"),
-        }
-        for m in modules
-        if isinstance(m, dict)
-    ]
+    # Registry entries carry no class list; fill each module's classes from the
+    # workspace's registered process classes, matched by package (feedback item 7).
+    by_pkg = _classes_by_package(ws_root)
+    trimmed = []
+    for m in modules:
+        if not isinstance(m, dict):
+            continue
+        pkg = str(m.get("package") or m.get("name") or "").replace("-", "_")
+        classes = (
+            m.get("classes") or m.get("process_classes") or by_pkg.get(pkg) or None
+        )
+        trimmed.append(
+            {
+                "name": m.get("name"),
+                "package": m.get("package"),
+                "installed": m.get("installed"),
+                "classes": classes,
+            }
+        )
     out: dict[str, Any] = {"workspace": _workspace_name(ws_root), "modules": trimmed}
     if cat.get("error"):
         out["error"] = cat["error"]
     return out
+
+
+def tool_list_simulators(ws_root: Path) -> dict[str, Any]:
+    """The local answer to viva-mcp's ``list_simulators``: the process/step classes
+    installed in this workspace (the workspace's own package plus declared imports),
+    each with its address and its config parameters. Hosted viva-mcp lists remote
+    simulation *engines*; locally a "simulator" is an installed process class you can
+    compose and run."""
+    sims = [
+        {
+            "name": p.get("name"),
+            "address": p.get("address"),
+            "kind": p.get("kind"),
+            "description": p.get("description"),
+            "config_schema": p.get("config_schema"),
+            "inputs": p.get("inputs"),
+            "outputs": p.get("outputs"),
+            "source": p.get("source"),
+        }
+        for p in _registry_processes(ws_root)
+    ]
+    return {"workspace": _workspace_name(ws_root), "simulators": sims}
 
 
 def _short_name(composite_id: str) -> str:
@@ -86,7 +149,10 @@ def _short_name(composite_id: str) -> str:
 
 def _list_composites(ws_root: Path) -> tuple[list[dict[str, Any]], str | None]:
     """Every runnable composite visible to the workspace, as ``{id, short, name,
-    module, workspace_local}`` rows. Returns ``(rows, error)``."""
+    module, workspace_local, parameters, default_n_steps}`` rows. Returns
+    ``(rows, error)``. ``parameters`` is the composite's declared parameters with
+    their types and defaults, so a caller can propose valid ``run_simulation``
+    overrides (feedback item 6)."""
     from vivarium_workbench.lib.composite_lookup import composites_data
 
     data = composites_data(ws_root)
@@ -97,6 +163,8 @@ def _list_composites(ws_root: Path) -> tuple[list[dict[str, Any]], str | None]:
             "name": c.get("name"),
             "module": c.get("module"),
             "workspace_local": c.get("workspace_local"),
+            "parameters": c.get("parameters") or {},
+            "default_n_steps": c.get("default_n_steps"),
         }
         for c in data.get("composites", [])
         if isinstance(c, dict) and c.get("id")
@@ -106,7 +174,8 @@ def _list_composites(ws_root: Path) -> tuple[list[dict[str, Any]], str | None]:
 
 def tool_list_composites(ws_root: Path) -> dict[str, Any]:
     """The runnable composites in this workspace, each with its full dotted
-    ``id`` and its ``short`` name (both accepted by ``run_simulation``)."""
+    ``id``, its ``short`` name (both accepted by ``run_simulation``), and its
+    declared ``parameters`` (types + defaults) for ``run_simulation(params=...)``."""
     rows, error = _list_composites(ws_root)
     out: dict[str, Any] = {"workspace": _workspace_name(ws_root), "composites": rows}
     if error:
@@ -140,20 +209,40 @@ def _resolve_composite_id(ws_root: Path, composite_id: str) -> tuple[str | None,
     }
 
 
+def _await_terminal(
+    ws_root: Path, run_id: str, started_status: str, *, timeout: float, poll: float
+) -> dict[str, Any]:
+    """Poll a submitted run to a terminal state (or ``timeout``), returning the
+    final status. Shared by run and rerun."""
+    deadline = time.monotonic() + float(timeout)
+    last: dict[str, Any] = {"run_id": run_id, "status": started_status}
+    while time.monotonic() < deadline:
+        st = tool_run_status(ws_root, run_id)
+        last = st
+        if str(st.get("status")) in _TERMINAL:
+            return st
+        time.sleep(float(poll))
+    last["timed_out"] = True
+    return last
+
+
 def tool_run_composite(
     ws_root: Path,
     composite_id: str,
     *,
     steps: int = 5,
+    params: dict[str, Any] | None = None,
     wait: bool = False,
     timeout: float = 120.0,
     poll: float = 1.0,
 ) -> dict[str, Any]:
     """Run a named composite from the workspace catalog.
 
-    Returns ``{run_id, status, ...}``. Submission is detached (``status:
-    "running"``); pass ``wait=True`` to poll to a terminal state (up to
-    ``timeout`` seconds) and return the final status.
+    ``params`` overrides the composite's declared parameters for this run (e.g.
+    ``{"alpha": 1.5}``); see each composite's ``parameters`` in
+    :func:`tool_list_composites`. Returns ``{run_id, status, ...}``. Submission is
+    detached (``status: "running"``); pass ``wait=True`` to poll to a terminal
+    state (up to ``timeout`` seconds) and return the final status.
     """
     from vivarium_workbench.lib import cli_runs
 
@@ -163,23 +252,51 @@ def tool_run_composite(
     if err is not None:
         return err
     composite_id = resolved  # full dotted spec id
-    body, code = cli_runs.run_composite(ws_root, composite_id, steps=int(steps))
+    body, code = cli_runs.run_composite(
+        ws_root, composite_id, steps=int(steps), params=dict(params) if params else None
+    )
     if code not in (200, 202) or "run_id" not in body:
         return {"error": body.get("error", body), "status_code": code}
     run_id = body["run_id"]
+    started = body.get("status", "running")
     if not wait:
-        return {"run_id": run_id, "status": body.get("status", "running")}
+        return {"run_id": run_id, "status": started}
+    return _await_terminal(ws_root, run_id, started, timeout=timeout, poll=poll)
 
-    deadline = time.monotonic() + float(timeout)
-    last = {"run_id": run_id, "status": body.get("status", "running")}
-    while time.monotonic() < deadline:
-        st = tool_run_status(ws_root, run_id)
-        last = st
-        if str(st.get("status")) in _TERMINAL:
-            return st
-        time.sleep(float(poll))
-    last["timed_out"] = True
-    return last
+
+def tool_rerun(
+    ws_root: Path,
+    run_id: str,
+    *,
+    steps: int | None = None,
+    params: dict[str, Any] | None = None,
+    wait: bool = False,
+    timeout: float = 120.0,
+    poll: float = 1.0,
+) -> dict[str, Any]:
+    """Rerun a previous run, optionally changing parameters.
+
+    Replays the recorded composite + parameters of ``run_id``; ``params`` is merged
+    over them (so ``{"alpha": 1.5}`` changes just that one), and ``steps`` overrides
+    the recorded step count. Like :func:`tool_run_composite`, ``wait=True`` polls to
+    a terminal state. Returns ``{run_id, status, ...}`` for the NEW run.
+    """
+    from vivarium_workbench.lib import cli_runs
+
+    if not run_id:
+        return {"error": "missing run_id"}
+    body, code = cli_runs.rerun(
+        ws_root, run_id, steps=steps, params=dict(params) if params else None
+    )
+    if code not in (200, 202) or "run_id" not in body:
+        return {"error": body.get("error", body), "status_code": code, "source_run_id": run_id}
+    new_run_id = body["run_id"]
+    started = body.get("status", "running")
+    if not wait:
+        return {"run_id": new_run_id, "status": started, "source_run_id": run_id}
+    out = _await_terminal(ws_root, new_run_id, started, timeout=timeout, poll=poll)
+    out.setdefault("source_run_id", run_id)
+    return out
 
 
 def tool_run_status(ws_root: Path, run_id: str) -> dict[str, Any]:
@@ -228,6 +345,10 @@ def tool_fetch_results(
         return {"error": "missing run_id"}
     status = tool_run_status(ws_root, run_id)
     out: dict[str, Any] = {"run_id": run_id, "status": status.get("status")}
+    # Surface the run's figure(s) here too, so a DETACHED run (fetched later) gets
+    # the chart that only wait=True used to return (feedback item 3).
+    if status.get("viz_html"):
+        out["viz_html"] = status["viz_html"]
     if "error" in status:
         return {**out, **status}
     # Canonical resolution of the composite-runs DB (a workspace may relocate .pbg).
@@ -265,11 +386,13 @@ def tool_fetch_results(
 TOOLS = {
     "whoami": (tool_whoami, "Who this server fronts: a local, anonymous workbench backend."),
     "catalog": (tool_catalog, "The workspace catalog: installed modules and the process classes they provide."),
-    "list_composites": (tool_list_composites, "The runnable composites, each with its full id and short name."),
-    "run_simulation": (tool_run_composite, "Run a composite from the catalog by full id or short name (wait=True to block)."),
+    "list_composites": (tool_list_composites, "The runnable composites, each with its full id, short name and declared parameters."),
+    "list_simulators": (tool_list_simulators, "The installed process classes (the local answer to viva-mcp's list_simulators)."),
+    "run_simulation": (tool_run_composite, "Run a composite by full id or short name, with optional params overrides (wait=True to block)."),
+    "rerun": (tool_rerun, "Rerun a previous run, optionally changing parameters."),
     "simulation_status": (tool_run_status, "Poll a composite run's status."),
     "list_simulations": (tool_list_runs, "Recent local runs in this workspace."),
-    "fetch_results": (tool_fetch_results, "A completed run's emitted observables + a bounded downsampled trajectory."),
+    "fetch_results": (tool_fetch_results, "A completed run's emitted observables, figure, and a bounded downsampled trajectory."),
 }
 
 
@@ -298,13 +421,28 @@ def build_mcp(ws_root: Path):
 
     @mcp.tool()
     def list_composites() -> dict:
-        """The runnable composites in this workspace, each with its full dotted id and short name."""
+        """The runnable composites in this workspace, each with its full dotted id, short name and declared parameters (types + defaults)."""
         return tool_list_composites(ws_root)
 
     @mcp.tool()
-    def run_simulation(composite_id: str, steps: int = 5, wait: bool = False) -> dict:
-        """Run a composite from the catalog by full id (pkg.composites.name) or short name (wait=True blocks for results)."""
-        return tool_run_composite(ws_root, composite_id, steps=steps, wait=wait)
+    def list_simulators() -> dict:
+        """The installed process classes in this workspace (the local answer to viva-mcp's list_simulators), each with its address and config parameters."""
+        return tool_list_simulators(ws_root)
+
+    @mcp.tool()
+    def run_simulation(
+        composite_id: str,
+        steps: int = 5,
+        params: dict | None = None,
+        wait: bool = False,
+    ) -> dict:
+        """Run a composite by full id (pkg.composites.name) or short name. params overrides declared parameters (e.g. {"alpha": 1.5}); wait=True blocks for results."""
+        return tool_run_composite(ws_root, composite_id, steps=steps, params=params, wait=wait)
+
+    @mcp.tool()
+    def rerun(run_id: str, steps: int | None = None, params: dict | None = None, wait: bool = False) -> dict:
+        """Rerun a previous run, optionally changing parameters (merged over the recorded ones) or step count. wait=True blocks for results."""
+        return tool_rerun(ws_root, run_id, steps=steps, params=params, wait=wait)
 
     @mcp.tool()
     def simulation_status(run_id: str) -> dict:

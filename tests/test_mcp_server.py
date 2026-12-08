@@ -8,6 +8,7 @@ drives the same ``cli_runs.run_composite`` seam.
 from __future__ import annotations
 
 import importlib
+import json
 from pathlib import Path
 
 import pytest
@@ -57,6 +58,29 @@ def test_list_composites_surfaces_scaffold_composites_by_short_name(ws: Path):
     assert {"increase-demo", "lotka-volterra"} <= shorts
     lv = next(c for c in out["composites"] if c["short"] == "lotka-volterra")
     assert lv["id"] == "pbg_smoke.composites.lotka-volterra"
+    # feedback #6: each row exposes the declared parameters (types + defaults) so a
+    # caller can propose valid run_simulation(params=...) overrides
+    assert set(lv["parameters"]) >= {"alpha", "beta", "delta", "gamma"}
+    assert lv["parameters"]["alpha"].get("default") is not None
+
+
+def test_catalog_fills_process_classes_for_the_installed_module(ws: Path):
+    # feedback #7: registry entries carry no class list; the catalog now fills each
+    # module's classes from the workspace's registered processes (was null).
+    cat = mcp_server.tool_catalog(ws)
+    installed = [m for m in cat["modules"] if m.get("installed")]
+    classes = {c for m in installed for c in (m.get("classes") or [])}
+    assert "LotkaVolterraProcess" in classes
+
+
+def test_list_simulators_returns_installed_process_classes(ws: Path):
+    # feedback #8: a local reading of viva-mcp's list_simulators
+    out = mcp_server.tool_list_simulators(ws)
+    assert out["workspace"] == "mcp-ws"
+    names = {s["name"] for s in out["simulators"]}
+    assert "LotkaVolterraProcess" in names
+    lv = next(s for s in out["simulators"] if s["name"] == "LotkaVolterraProcess")
+    assert lv["address"] == "pbg_smoke.processes.LotkaVolterraProcess"
 
 
 def test_run_simulation_resolves_a_short_name_to_the_full_id(ws: Path):
@@ -109,11 +133,39 @@ def test_fetch_results_unknown_run_is_a_clean_error(ws: Path):
 def test_tool_surface_overlaps_viva_mcp_names():
     # the names a client/skill fails over to must be stable and viva-mcp-shaped
     assert set(mcp_server.TOOLS) == {
-        "whoami", "catalog", "list_composites", "run_simulation",
-        "simulation_status", "list_simulations", "fetch_results",
+        "whoami", "catalog", "list_composites", "list_simulators", "run_simulation",
+        "rerun", "simulation_status", "list_simulations", "fetch_results",
     }
     for _name, (fn, desc) in mcp_server.TOOLS.items():
         assert callable(fn) and isinstance(desc, str) and desc
+
+
+def test_run_with_params_then_fetch_figure_then_rerun(ws: Path):
+    # feedback #4/#3/#5 end-to-end: a param override is accepted (not an
+    # "unexpected argument"), fetch_results carries the figure, and rerun makes a
+    # new run from an old one with a changed parameter.
+    run = mcp_server.tool_run_composite(
+        ws, "lotka-volterra", steps=20, params={"alpha": 1.5}, wait=True, timeout=180
+    )
+    assert run.get("status") == "completed", run
+    rid = run["run_id"]
+
+    fetched = mcp_server.tool_fetch_results(ws, rid)
+    assert fetched["status"] == "completed"
+    assert fetched.get("series")  # #3: trajectory present
+    viz = fetched.get("viz_html")
+    assert viz, "fetch_results should carry the run's figure for a detached run"
+    blob = json.dumps(viz)
+    assert "cdn.jsdelivr" in blob and "cdn.plot.ly" not in blob  # #2: portable CDN
+
+    rerun = mcp_server.tool_rerun(ws, rid, params={"alpha": 0.9}, wait=True, timeout=180)
+    assert rerun.get("status") == "completed", rerun
+    assert rerun["run_id"] != rid
+    assert rerun.get("source_run_id") == rid
+
+
+def test_rerun_rejects_missing_id(ws: Path):
+    assert "error" in mcp_server.tool_rerun(ws, "")
 
 
 def test_build_mcp_requires_the_extra_with_a_clear_message(ws: Path, monkeypatch):

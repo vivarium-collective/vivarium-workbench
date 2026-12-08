@@ -109,7 +109,9 @@ def render_default_viz(store: Path, run_id: str) -> str:
         f'Rendered from the native zarr/XArray store — {_html.escape(", ".join(names))}'
         f'</div>'
         '<div id="viz" style="height:420px"></div>'
-        '<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>'
+        # jsdelivr mirror (not cdn.plot.ly) so the figure renders in Claude's
+        # previews too — see lib/plotly_cdn.py.
+        '<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.27.0/plotly.min.js"></script>'
         '<script>Plotly.newPlot("viz", '
         + json.dumps(traces) + ", " + json.dumps(layout)
         + ", {responsive:true, displayModeBar:false});</script>"
