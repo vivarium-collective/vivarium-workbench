@@ -13,6 +13,7 @@ unit-tested without touching the network: every side effect is either a shell
 """
 from __future__ import annotations
 
+import json
 import shlex
 import shutil
 import socket
@@ -165,6 +166,15 @@ def build_plan(
         spec = f"vivarium-workbench{extras} @ git+{REPO_BASE}/vivarium-workbench.git@{ref}"
         steps.append(Step("shell", pip + [spec], note=f"install vivarium-workbench @ {ref}"))
 
+    # 2a — fastmcp (= the `mcp` extra), so the starter's viva-local connector runs
+    # from THIS persistent venv rather than an ephemeral `uv run --with` overlay.
+    # That is what makes the connector's install_module persist across restarts
+    # (see _pin_starter_mcp_json). fastmcp is on PyPI, so this stays sandbox-safe.
+    steps.append(Step(
+        "shell", pip + ["fastmcp>=4.0"],
+        note="install fastmcp (viva-local MCP connector)",
+    ))
+
     # 2b — curated simulator modules (optional; PyPI-only, so safe in any mode).
     if module_dists:
         steps.append(Step(
@@ -231,6 +241,21 @@ def _scaffold_starter(workspaces: Path) -> Path:
     return smoke.scaffold_workspace(workspaces, name="starter")
 
 
+def _pin_starter_mcp_json(starter: Path, venv: Path) -> None:
+    """Point the starter's viva-local connector at THIS venv's ``vwb``.
+
+    The generic smoke scaffold writes the portable ``uv run --with fastmcp`` form,
+    which spins up a fresh ephemeral environment per invocation — so the connector's
+    ``install_module`` installs into that throwaway env and nothing persists. A
+    local-init venv already has fastmcp (step 2a), so pin the connector to it: the
+    command becomes a persistent interpreter, and ``install_module`` lands in the
+    venv and survives restarts. ``vwb mcp`` resolves ``--workspace .`` against cwd,
+    which Claude/clients set to the workspace."""
+    cfg = {"mcpServers": {"viva-local": {
+        "command": str(_venv_vwb(venv)), "args": ["mcp", "--workspace", "."]}}}
+    (starter / ".mcp.json").write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+
+
 def execute(
     plan: LocalInitPlan,
     *,
@@ -258,6 +283,7 @@ def execute(
         writer(f"[{i}/{n}] {step.note}")
         if step.kind == "scaffold":
             ws = _scaffold_starter(plan.workspaces)
+            _pin_starter_mcp_json(ws, plan.venv)  # viva-local runs from the venv → install_module persists
             writer(f"       → {ws}")
             continue
         rc = runner(step.argv, step.cwd)

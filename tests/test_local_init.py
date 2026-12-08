@@ -19,8 +19,9 @@ def test_pinned_plan_installs_from_git_ref(tmp_path: Path):
     shells = [s for s in plan.steps if s.kind == "shell"]
     # venv first
     assert shells[0].argv[:2] == ["uv", "venv"]
-    # a single pinned install from the git ref; no clones
-    installs = [s for s in shells if "install" in s.argv]
+    # a single pinned vivarium-workbench install from the git ref; no clones
+    installs = [s for s in shells if "install" in s.argv
+                and any("vivarium-workbench" in a for a in s.argv)]
     assert len(installs) == 1
     spec = installs[0].argv[-1]
     assert spec == (
@@ -96,8 +97,12 @@ def test_with_modules_unknown_name_is_rejected(tmp_path: Path):
 def test_no_with_modules_adds_no_extra_install(tmp_path: Path):
     plan = local_init.build_plan(tmp_path / "viva")
     assert plan.with_modules == []
-    installs = [s for s in plan.steps if s.kind == "shell" and "install" in s.argv]
-    assert len(installs) == 1  # just vivarium-workbench itself
+    # no curated-module install step (the base vivarium-workbench + fastmcp steps
+    # are always present and are not curated-module installs).
+    installs = [s for s in plan.steps if s.kind == "shell" and "install" in s.argv
+                and not any("vivarium-workbench" in a for a in s.argv)
+                and not any("fastmcp" in a for a in s.argv)]
+    assert installs == []
 
 
 def test_no_smoke_drops_the_smoke_step(tmp_path: Path):
@@ -179,3 +184,26 @@ def test_next_step_message_names_the_host_and_add_compute(tmp_path: Path):
     assert "Add compute" in msg
     assert "Run this on" in msg
     assert str(plan.starter) in msg
+
+
+def test_plan_installs_fastmcp_for_the_connector(tmp_path: Path):
+    # The starter's viva-local connector must run from the init venv (persistent),
+    # not an ephemeral `uv run --with` env, so install_module persists. That needs
+    # fastmcp (= the `mcp` extra) in the venv, in every install mode.
+    for kw in ({"pypi": True}, {"ref": "v0.6.14"}, {"dev": True}):
+        plan = local_init.build_plan(tmp_path / f"viva-{next(iter(kw))}", **kw)
+        assert any(
+            s.kind == "shell" and any("fastmcp" in a for a in s.argv) for s in plan.steps
+        ), f"no fastmcp install step for {kw}"
+
+
+def test_pin_starter_mcp_json_points_at_the_venv(tmp_path: Path):
+    import json
+    starter = tmp_path / "ws"; starter.mkdir()
+    venv = tmp_path / ".venv"
+    local_init._pin_starter_mcp_json(starter, venv)
+    cfg = json.loads((starter / ".mcp.json").read_text())
+    entry = cfg["mcpServers"]["viva-local"]
+    assert entry["command"] == str(local_init._venv_vwb(venv))
+    assert entry["args"] == ["mcp", "--workspace", "."]
+    assert "uv" not in entry["command"].rsplit("/", 1)[-1]  # a real interpreter, not `uv run --with`

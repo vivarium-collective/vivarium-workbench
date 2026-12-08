@@ -463,18 +463,30 @@ def tool_install_module(ws_root: Path, name: str, *, timeout: float = 600.0) -> 
         tail = "\n".join((proc.stderr or proc.stdout or "").strip().splitlines()[-8:])
         return {"ok": False, "error": "install failed", "module": mod.dist, "detail": tail}
     _invalidate_registry(ws_root)
-    return {
+    result = {
         "ok": True,
         "module": mod.dist,
         "key": mod.key,
         "summary": mod.summary,
+        "env": sys.prefix,
         "message": (
-            f"installed {mod.dist} into the workspace environment — its processes and "
-            "composites are now importable (wrap/compose them with /viva:model). They "
-            "appear in list_simulators once a composite in this workspace imports the "
-            "package."
+            f"installed {mod.dist} into {sys.prefix} — its processes and composites "
+            "are now importable (wrap/compose them with /viva:model). They appear in "
+            "list_simulators once a composite in this workspace imports the package."
         ),
     }
+    # A connector launched via the portable `uv run --with` .mcp.json runs in a
+    # throwaway env, so the install lands there and is gone on the next restart.
+    # Say so honestly rather than report a success the user cannot see persist.
+    _prefix = sys.prefix.replace("\\", "/")
+    if "/environments-v" in _prefix or "/.cache/uv/" in _prefix or "/uv/environments" in _prefix:
+        result["warning"] = (
+            "this connector is running in an ephemeral `uv run --with` environment, so "
+            "this install will NOT persist across restarts. Point the workspace's "
+            ".mcp.json at a persistent venv (as `vwb local init` does), or run "
+            f"`pip install {mod.dist}` into that venv."
+        )
+    return result
 
 
 TOOLS = {
