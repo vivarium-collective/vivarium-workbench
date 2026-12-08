@@ -3104,6 +3104,11 @@ def _av_public_spec(viewer: dict, ws_root) -> dict:
         "title": viewer.get("title") or viewer.get("id"),
         "description": viewer.get("description", ""),
         "kind": viewer.get("kind", "launcher"),
+        # Optional per-viewer rail icon, forwarded verbatim for the client's
+        # `iconMarkup` to resolve (a built-in name like "flask"/"network", an
+        # emoji/short glyph, an asset path, or an inline SVG string). Absent →
+        # None, and the rail row falls back to the generic launcher/embed icon.
+        "icon": viewer.get("icon"),
         # Forward the contract's `requires` capability tags so the analysis-
         # tools matcher can pair a contributed viewer with compatible runs
         # (per-run links), not just its study-level targets. Without this the
