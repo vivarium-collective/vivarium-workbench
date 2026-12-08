@@ -1348,3 +1348,86 @@ def test_build_bundle_strict_refuses_on_completeness_finding(tmp_workspace, tmp_
     out2 = tmp_path / "strict"
     with pytest.raises(RuntimeError, match="study-completeness gate"):
         publish.build_bundle(tmp_workspace, out2, strict=True)
+
+
+# ---------------------------------------------------------------------------
+# --relative: page-relative bundle paths (works under any prefix)
+# ---------------------------------------------------------------------------
+
+# Roots whose root-absolute references break a bundle served below the domain
+# root — the ones --relative must rewrite. Mirrors publish._RELATIVE_ROOTS.
+_ROOT_ABS_REF = re.compile(r'''["'(]/(assets|api|bigraph-loom|studies|figures|reports)/''')
+
+
+def test_relative_bundle_has_no_root_absolute_refs(tmp_workspace, tmp_path):
+    """With relative=True, no emitted HTML page keeps a root-absolute reference
+    to a bundle root (/assets/, /api/, …) — so the bundle resolves under any
+    path prefix, not just the domain root."""
+    from vivarium_workbench import publish
+
+    out = tmp_path / "relbundle"
+    publish.build_bundle(tmp_workspace, out, relative=True)
+
+    pages = list(out.rglob("*.html"))
+    assert pages, "no HTML pages in the bundle"
+    for page in pages:
+        html = page.read_text()
+        m = _ROOT_ABS_REF.search(html)
+        assert m is None, (
+            f"{page.relative_to(out)}: root-absolute ref {m.group(0)!r} survived "
+            f"--relative (would 404 under a path prefix)"
+        )
+
+
+def test_relative_bundle_nested_page_uses_parent_prefix(tmp_workspace, tmp_path):
+    """A nested page (studies/<slug>/index.html, depth 2) references its assets
+    with a ../../ prefix, and its data-source basePath is the same relative
+    prefix — not the root-absolute /. ."""
+    from vivarium_workbench import publish
+
+    out = tmp_path / "relbundle"
+    publish.build_bundle(tmp_workspace, out, relative=True)
+
+    nested = sorted(out.glob("studies/*/index.html"))
+    assert nested, "no per-study shells to check"
+    html = nested[0].read_text()
+    assert "../../assets/" in html, "nested page did not get a ../../-relative asset ref"
+    assert 'basePath: "../.."' in html, "nested page basePath is not the page-relative prefix"
+
+
+def test_relative_bundle_home_basepath_is_relative(tmp_workspace, tmp_path):
+    """The home page (depth 0) gets a relative basePath of '.' — never the
+    root-absolute '/.' the --base-path . form emits."""
+    from vivarium_workbench import publish
+
+    out = tmp_path / "relbundle"
+    publish.build_bundle(tmp_workspace, out, relative=True)
+
+    home = (out / "index.html").read_text()
+    assert 'basePath: "."' in home, "home basePath is not relative '.'"
+    assert 'basePath: "/."' not in home, "home basePath left as root-absolute '/.'"
+    assert "./assets/" in home, "home did not get a ./-relative asset ref"
+
+
+def test_non_relative_bundle_keeps_absolute_paths(tmp_workspace, tmp_path):
+    """Regression: WITHOUT relative=True the default build still emits
+    root-absolute asset paths (domain-root hosting, unchanged)."""
+    from vivarium_workbench import publish
+
+    out = tmp_path / "absbundle"
+    publish.build_bundle(tmp_workspace, out)
+
+    home = (out / "index.html").read_text()
+    assert _ROOT_ABS_REF.search(home), "default build no longer emits root-absolute refs"
+    # and --relative is genuinely additive: the default never relativizes basePath
+    assert 'basePath: "."' not in home
+
+
+def test_relative_cannot_combine_with_base_path(tmp_workspace, tmp_path):
+    """relative=True with a non-empty base_path is rejected (conflicting hosting
+    models: any-prefix vs one fixed prefix)."""
+    from vivarium_workbench import publish
+
+    out = tmp_path / "bad"
+    with pytest.raises(ValueError, match="cannot be combined"):
+        publish.build_bundle(tmp_workspace, out, base_path="/foo", relative=True)
