@@ -105,3 +105,40 @@ def test_launch_threads_context_through_to_resolve_launch(inproc_client, tmp_pat
     assert captured["study"] == "my-study"
     assert captured["run"] == "run-42"
     assert "public_base" in (captured["ctx"] or {})
+
+
+# --- launch: a viewer that asks to be hosted is served under the workbench's address ------------
+
+def _launch_returning(monkeypatch, result):
+    monkeypatch.setattr(analysis_viewers, "resolve_launch",
+                        lambda ws_root, uid, study=None, run=None, ctx=None: dict(result))
+
+
+def test_a_proxied_viewer_is_hosted_under_the_workbench(inproc_client, tmp_path, monkeypatch):
+    """``"proxy": true`` on a loopback url: the launch returns the workbench-hosted address the
+    old ``GET /api/analysis-viewer/{uid}/launch`` returns, so the page can reach the workbench
+    (the v2ecoli Explorer's chat calls ``/api/chat/turn`` relative to it)."""
+    from urllib.parse import quote
+
+    from vivarium_workbench.lib import viewer_proxy
+    uid, suffix = "pkg::explorer", "#lineage=/runs/a_s0"
+    _launch_returning(monkeypatch, {"url": "http://127.0.0.1:8334/" + suffix, "proxy": True})
+    ws = _ws(tmp_path)
+    r = inproc_client(ws).post("/api/plugins/viewers-bridge/launch", json={"id": uid})
+    assert r.status_code == 200
+    url = r.json()["url"]
+    assert url.startswith(f"/api/analysis-viewer/{quote(uid, safe='')}/app/") and url.endswith("/" + suffix), url
+    assert "proxy" not in r.json()                       # consumed, not passed to the page
+    key = url.split("/app/", 1)[1].split("/", 1)[0]
+    hosted = viewer_proxy.lookup(uid, key)
+    assert hosted is not None and hosted.origin.endswith(":8334"), hosted   # recorded for the proxy route
+
+
+def test_a_viewer_not_asking_to_be_hosted_is_returned_as_is(inproc_client, tmp_path, monkeypatch):
+    c = inproc_client(_ws(tmp_path))
+    for result in ({"url": "http://127.0.0.1:8335/"},                        # loopback, no proxy flag
+                   {"url": "https://viewer.example/open", "proxy": True},   # not loopback: nothing to host
+                   {"error": "viewer not found: pkg::gone", "status": 404}):
+        _launch_returning(monkeypatch, result)
+        body = c.post("/api/plugins/viewers-bridge/launch", json={"id": "pkg::x"}).json()
+        assert body == {k: v for k, v in result.items() if k != "proxy"}, (result, body)

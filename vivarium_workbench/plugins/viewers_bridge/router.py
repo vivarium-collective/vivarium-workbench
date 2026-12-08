@@ -63,12 +63,23 @@ def launch_viewer(
 ) -> dict:
     """POST /api/plugins/viewers-bridge/launch — resolve a launcher viewer's ``id`` in the
     env worker, threading the current ``study`` / ``run`` context and a request-derived
-    ``public_base`` through to the contributor's ``launch`` callable."""
+    ``public_base`` through to the contributor's ``launch`` callable.
+
+    A viewer that serves its own page on a loopback port and opts in with ``"proxy": true`` is
+    hosted under the workbench's own address, the same way ``GET /api/analysis-viewer/{uid}/launch``
+    does (``lib.viewer_proxy``): the page then works wherever the workbench is reached, and can
+    call the workbench (the v2ecoli Explorer's chat does, through ``/api/chat/turn``)."""
     public_base = str(request.base_url).rstrip("/")
-    return analysis_viewers.resolve_launch(
+    result = analysis_viewers.resolve_launch(
         ws,
         body.id,
         study=access.context.get("study"),
         run=access.context.get("run"),
         ctx={"public_base": public_base},
     )
+    if result.pop("proxy", False) and isinstance(result.get("url"), str):
+        from vivarium_workbench.lib import viewer_proxy
+        hosted = viewer_proxy.host_url(ws, body.id, result["url"], request.scope.get("root_path") or "")
+        if hosted:
+            result["url"] = hosted
+    return result
