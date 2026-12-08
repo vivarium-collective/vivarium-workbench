@@ -797,6 +797,32 @@ def cmd_gen_readme(args: argparse.Namespace) -> int:
     return generate(ws, check=args.check, readme=args.readme)
 
 
+def cmd_report(args: argparse.Namespace) -> int:
+    """Print a provenance digest of recent workspace activity.
+
+    ``--session`` selects the session-report mode (the only mode today; the flag
+    reserves ``report`` for other modes later). Local-only: reads the workspace's
+    study runs.db files + study.yaml runs[], no backend.
+    """
+    if not getattr(args, "session", False):
+        print("error: report needs a mode flag; pass --session", file=sys.stderr)
+        return 2
+    ws = Path(args.workspace).resolve()
+    if not (ws / "workspace.yaml").is_file():
+        print(f"error: not a workspace (no workspace.yaml): {ws}", file=sys.stderr)
+        return 2
+    from vivarium_workbench.lib import report_session
+
+    report = report_session.build_session_report(ws, since=args.since, limit=args.limit)
+    if args.format == "json":
+        import json
+
+        print(json.dumps(report, indent=2, default=str))
+    else:
+        print(report_session.render_markdown(report))
+    return 0
+
+
 def cmd_compose_entry(args: argparse.Namespace) -> int:
     """The compose-api registry entry for this workspace (stdout, to paste under ``entries:`` in compose-api's
     manifest.yaml, indented to fit), derived from the workspace; what stands in its way or needs a person goes to stderr. With
@@ -1766,7 +1792,7 @@ BACKEND_COMMANDS = frozenset({"serve", "server-restart", "run", "rerun", "run-co
 NO_BACKEND_COMMANDS = frozenset({
     "add-dashboard", "audit", "catalog-add", "compose-entry", "doctor", "gen-readme", "logs", "migrate-artifacts",
     "local", "mcp", "migrate-fields", "migrate-investigations", "migrate-studies", "new-plugin", "plugins",
-    "prepare-investigation", "publish-runner", "render-loom", "render-viz", "runs", "scaffold-investigation",
+    "prepare-investigation", "publish-runner", "render-loom", "render-viz", "report", "runs", "scaffold-investigation",
     "scaffold-workspace", "server-open", "server-status", "server-stop", "smoke", "status", "sync", "warm-catalog",
     "workspace-trust",
 })
@@ -2184,6 +2210,23 @@ def _build_parser(commands: "Sequence[Command] | None" = None) -> argparse.Argum
     p_genrdm.add_argument("--readme", default=None, metavar="PATH",
                           help="README path (default: <workspace>/README.md)")
     p_genrdm.set_defaults(func=cmd_gen_readme)
+
+    p_report = sub.add_parser(
+        "report",
+        help="Print a provenance digest of recent workspace activity (runs across studies, "
+             "with provenance + graded verdicts)",
+    )
+    p_report.add_argument("--session", action="store_true",
+                          help="emit the session report (recent runs across studies); required")
+    p_report.add_argument("--workspace", default=".", help="Path to workspace root (default: cwd)")
+    p_report.add_argument("--since", default=None, metavar="WHEN",
+                          help="only runs at/after this time — an ISO date/datetime or a relative "
+                               "span like 7d / 24h / 30m (unparseable values are ignored)")
+    p_report.add_argument("--limit", type=int, default=None, metavar="N",
+                          help="cap the number of runs reported per study (newest first)")
+    p_report.add_argument("--format", choices=["md", "json"], default="md",
+                          help="output format (default: md)")
+    p_report.set_defaults(func=cmd_report)
 
     p_centry = sub.add_parser(
         "compose-entry",
