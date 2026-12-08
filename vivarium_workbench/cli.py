@@ -681,8 +681,23 @@ def cmd_smoke(args: argparse.Namespace) -> int:
     return smoke.run_smoke(ws)
 
 
+def _parse_kv_params(items: "list[str]") -> dict:
+    """``["steps=20", "composite_id=lv", 'params={"alpha":1.5}']`` → a kwargs dict.
+    Each value is JSON-parsed when it parses, else kept as a bare string."""
+    out: dict = {}
+    for item in items or []:
+        if "=" not in item:
+            raise ValueError(f"expected key=value, got {item!r}")
+        k, v = item.split("=", 1)
+        try:
+            out[k] = json.loads(v)
+        except (ValueError, TypeError):
+            out[k] = v
+    return out
+
+
 def cmd_mcp(args: argparse.Namespace) -> int:
-    """Serve a local MCP over a workspace (offline backup to the hosted viva-mcp)."""
+    """Serve a local MCP over a workspace, or 'mcp call <tool> k=v' in-process."""
     from pathlib import Path as _Path
 
     from vivarium_workbench.lib import mcp_server
@@ -691,6 +706,30 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     if not (ws / "workspace.yaml").is_file():
         print(f"ERROR: no workspace.yaml in {ws} (pass --workspace)", file=sys.stderr)
         return 2
+
+    if getattr(args, "action", "serve") == "call":
+        if not args.tool:  # no tool → list what's callable
+            for name in mcp_server.tool_names():
+                print(f"{name}\t{mcp_server.TOOLS[name][1]}")
+            return 0
+        if args.tool not in mcp_server.TOOLS:
+            print(f"ERROR: unknown tool {args.tool!r}. Try 'vwb mcp call' to list tools.",
+                  file=sys.stderr)
+            return 2
+        try:
+            params = _parse_kv_params(args.params)
+        except ValueError as e:
+            print(f"ERROR: {e}", file=sys.stderr)
+            return 2
+        try:
+            result = mcp_server.call_tool(ws, args.tool, params)
+        except TypeError as e:  # wrong/missing args for this tool
+            print(f"ERROR: {args.tool}: {e}", file=sys.stderr)
+            return 2
+        indent = None if getattr(args, "json_only", False) else 2
+        print(json.dumps(result, indent=indent, default=str))
+        return 0
+
     try:
         return mcp_server.serve(ws)
     except ModuleNotFoundError as e:
@@ -1868,10 +1907,22 @@ def _build_parser(commands: "Sequence[Command] | None" = None) -> argparse.Argum
     # mcp — a local MCP server over a workspace (offline backup to hosted viva-mcp)
     p_mcp = sub.add_parser(
         "mcp",
-        help="Serve a local MCP (stdio) over a workspace — the offline backup to "
-             "the hosted viva-mcp connector; needs the 'mcp' extra")
+        help="Serve a local MCP (stdio) over a workspace, or 'mcp call <tool> k=v' "
+             "to invoke one tool in-process — the offline backup to the hosted "
+             "viva-mcp connector (serving needs the 'mcp' extra; 'call' does not)")
+    p_mcp.add_argument("action", nargs="?", choices=["serve", "call"], default="serve",
+                       help="serve (default) the stdio MCP, or make a one-shot "
+                            "'call <tool> key=value ...'")
+    p_mcp.add_argument("tool", nargs="?",
+                       help="with 'call': the tool to invoke (omit to list the tools)")
+    p_mcp.add_argument("params", nargs="*",
+                       help="with 'call': key=value args; each value is parsed as JSON "
+                            "when it parses (20→int, 1.5→float, true→bool, "
+                            "'{\"a\":1}'→dict), else kept as a string")
     p_mcp.add_argument("--workspace", default=".",
                        help="Path to the workspace root (default: cwd)")
+    p_mcp.add_argument("--json", dest="json_only", action="store_true",
+                       help="with 'call': print compact one-line JSON")
     p_mcp.set_defaults(func=cmd_mcp)
 
     # local — Claude-Science local setup (bootstrap a self-contained local Vivarium)

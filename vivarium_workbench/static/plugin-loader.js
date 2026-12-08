@@ -115,6 +115,15 @@
     page: '<rect width="16" height="18" x="4" y="3" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
     play: '<path d="M6 4l14 8-14 8V4Z"/>',
     link: '<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
+    // Contributed-viewer icons: each viewer may name one of these so its rail row
+    // reads as itself (see makeViewerRow). Lucide-style, viewBox 0 0 24 24.
+    body: '<circle cx="12" cy="4.5" r="1.6"/><path d="m8 21 4-8 4 8"/><path d="m5 8 7 2.2L19 8"/><path d="M12 10.2V14"/>',       // human figure (anatomy atlas)
+    network: '<rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2.5" y="16" width="6" height="6" rx="1"/><rect x="15.5" y="16" width="6" height="6" rx="1"/><path d="M12 8v4m0 0H5.5v4m6.5-4h6.5v4"/>', // hub + linked nodes
+    molecule: '<circle cx="7" cy="12" r="3"/><circle cx="17" cy="12" r="3"/><path d="M10 10.5h4M10 13.5h4"/>',                    // two atoms, double bond
+    pathway: '<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="19" cy="9" r="2"/><path d="M6 8v8M6 12h7a4 4 0 0 0 4-4V9"/>', // branching reaction path
+    cell: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.2"/><circle cx="7.3" cy="8" r="1"/><circle cx="16.4" cy="15.2" r="1"/>', // membrane + nucleus + organelles
+    library: '<path d="M4 4v16M8 6v14M12 4v16"/><path d="m15.5 6.5 3.4 13.6 2.9-.8-3.4-13.6z"/>',                               // shelved book spines
+    notebook: '<path d="M2 7h3M2 11h3M2 15h3M2 19h3"/><rect width="15" height="18" x="5" y="3" rx="2"/><path d="M15 3v18"/>',   // ring-bound notebook
   };
 
   function iconSvg(name) {
@@ -624,7 +633,10 @@
     var spec = {
       id: 'viewer-' + (viewer.id || ''),
       title: viewer.title || viewer.id || 'Viewer',
-      icon: embed ? 'box' : 'window',
+      // Honor a viewer-declared icon (built-in name | emoji | asset path | inline
+      // svg); fall back to the generic per-kind glyph (embed -> box, launcher ->
+      // window) when the contributor names none.
+      icon: viewer.icon || (embed ? 'box' : 'window'),
       side: 'left',
     };
     var a = makeFlatLauncher(plugin, spec);

@@ -25,7 +25,7 @@ def _fake_viewers_module():
     def get_viewers(ws_root):
         return [
             {"id": "demo", "title": "Demo", "kind": "launcher",
-             "requires": ["observables"],
+             "requires": ["observables"], "icon": "flask",
              "launch": lambda ws, study, run, ctx: {"url": f"/x/{study}"},
              "targets": lambda ws: [{"study": "s1", "label": "S1"}]},
             {"id": "embedonly", "kind": "embed",
@@ -72,9 +72,14 @@ def test_list_action_returns_public_specs(monkeypatch):
     # `requires` capability tags are forwarded so the analysis-tools matcher can
     # pair a contributed viewer with compatible runs (per-run links).
     assert demo["requires"] == ["observables"]
+    # A viewer's declared `icon` (built-in name | emoji | asset path | inline SVG)
+    # is forwarded so the rail row can render a per-viewer icon instead of the
+    # generic launcher/embed default; absent → None (client falls back).
+    assert demo["icon"] == "flask"
     embed = specs["fakeviz_pkg::embedonly"]
     assert embed["assets"] == {"js": ["/a.js"], "mount_id": "m", "api_prefix": "/p"}
     assert embed["requires"] == []  # absent → empty (not run-matched)
+    assert embed["icon"] is None  # no icon declared → None
     # public spec is JSON-safe: no callables leak.
     assert "launch" not in demo and "applies" not in demo
 

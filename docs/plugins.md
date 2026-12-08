@@ -102,7 +102,7 @@ sizes the result to match the core rail icons:
 
 | Form | Example | Notes |
 |------|---------|-------|
-| Built-in name | `"icon": "chart"` | `graph`, `doc`, `board`, `database`, `chart`, `flask`, `box`, `window`, `page`, `play`, `link` |
+| Built-in name | `"icon": "chart"` | `graph`, `doc`, `board`, `database`, `chart`, `flask`, `box`, `window`, `page`, `play`, `link`, plus the viewer glyphs `body`, `network`, `molecule`, `pathway`, `cell`, `library`, `notebook` |
 | Emoji / short glyph | `"icon": "🧩"` | any 1–3 character string, rendered as text |
 | Asset in your static dir | `"icon": "icons/parsimony.svg"` | resolved against `/plugins/<name>/`; `.svg`/`.png`/`.webp`/`.jpg`/`.gif`/`.ico`, rendered as `<img>` |
 | Absolute / remote URL | `"icon": "https://…/logo.png"` | used verbatim |

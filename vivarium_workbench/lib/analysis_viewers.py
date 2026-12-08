@@ -18,6 +18,13 @@ Each viewer dict:
       "title":       str,
       "description": str,                # optional
       "kind":        "launcher"|"embed", # default "launcher"
+      "icon":        str,                # optional; rail-row icon — a built-in
+                                         #   name ("flask"|"network"|"molecule"|
+                                         #   "pathway"|"cell"|"body"|"library"|…),
+                                         #   an emoji/short glyph, an asset path,
+                                         #   or an inline <svg>. Absent -> the
+                                         #   generic per-kind glyph (launcher ->
+                                         #   window, embed -> box).
       "requires":    list[str],          # optional; capability tags a run/study
                                          #   must advertise to match this tool.
                                          #   Absent/empty -> not run-matched;

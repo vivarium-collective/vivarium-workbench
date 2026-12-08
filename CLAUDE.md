@@ -53,6 +53,14 @@ vivarium-workbench local init --dir ./viva --ref v0.6.14 --dry-run
 # the workspace catalog + composite-run loop as MCP tools; no compose-api/internet.
 vivarium-workbench mcp --workspace .                # register: claude mcp add viva-local -- vwb mcp --workspace .
 
+# Invoke ONE tool in-process (no 'mcp' extra, no server) — for cells / scripts / a
+# connector test harness. Values parse as JSON when they parse, else stay strings.
+vivarium-workbench mcp call                                  # list the tools
+vivarium-workbench mcp call list_composites --workspace .
+vivarium-workbench mcp call run_simulation composite_id=lotka-volterra steps=20 params='{"alpha":1.5}' --workspace .
+# From Python (drives a workspace's viva-local connector over the real protocol):
+#   from vivarium_workbench.lib import mcp_client; mcp_client.describe_sync(ws)
+
 # Run the dashboard against a workspace (renders HTML once, then serves)
 vivarium-workbench serve --workspace /path/to/workspace          # picks a free port
 vivarium-workbench serve --workspace . --port 8000 --host 0.0.0.0

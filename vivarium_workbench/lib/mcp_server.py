@@ -54,8 +54,52 @@ def _workspace_name(ws_root: Path) -> str:
         return ws_root.name
 
 
+def _suggested_next(ws_root: Path) -> list[dict[str, Any]]:
+    """Concrete next tool calls derived from what the workspace currently holds —
+    orientation as *data*, not just the prose playbook. Cheap signals only (study /
+    investigation slug globs); never builds the registry or a discovery cycle, so the
+    callers (``whoami`` / ``catalog``) stay fast. Each entry names a real tool, and
+    carries ``args`` when the useful call needs them. Best-effort: ``[]`` on failure,
+    never raises from a tool."""
+    try:
+        studies = mcp_study._study_slugs(ws_root)
+        investigations = mcp_study._investigation_slugs(ws_root)
+    except Exception:  # noqa: BLE001
+        return []
+    out: list[dict[str, Any]] = []
+    if not studies and not investigations:
+        # Fresh workspace: the composite-run loop is the way in.
+        out.append({"tool": "list_composites", "why": "see what this workspace can run"})
+        out.append({"tool": "run_simulation", "why": "run a composite for a few steps, then fetch_results"})
+    if studies:
+        out.append({
+            "tool": "list_studies",
+            "why": f"{len(studies)} stud{'y' if len(studies) == 1 else 'ies'} here — review phase and derived verdict",
+        })
+        out.append({
+            "tool": "study_results",
+            "args": {"slug": studies[0]},
+            "why": "a study's verdict, key metrics and run series to visualize",
+        })
+    if investigations:
+        out.append({
+            "tool": "list_investigations",
+            "why": f"{len(investigations)} investigation{'' if len(investigations) == 1 else 's'} grouping studies under a question",
+        })
+        out.append({
+            "tool": "discovery_status",
+            "args": {"investigation": investigations[0]},
+            "why": "read-only discovery readout: closure, next action, open frontier",
+        })
+    # The playbook is always the fallback anchor.
+    out.append({"tool": "orient", "why": "the full playbook and every tool's purpose"})
+    return out
+
+
 def tool_whoami(ws_root: Path) -> dict[str, Any]:
-    """Who this server is and what it fronts (a local, anonymous backend)."""
+    """Who this server is and what it fronts (a local, anonymous backend), plus
+    ``suggested_next`` — concrete tool calls derived from the workspace's current
+    state, so a freshly connected client has a grounded starting point."""
     try:
         from vivarium_workbench import __version__ as ver
     except Exception:  # noqa: BLE001
@@ -66,6 +110,7 @@ def tool_whoami(ws_root: Path) -> dict[str, Any]:
         "workspace_path": str(ws_root),
         "anonymous": True,
         "workbench_version": ver,
+        "suggested_next": _suggested_next(ws_root),
     }
 
 
@@ -133,6 +178,8 @@ def tool_catalog(ws_root: Path) -> dict[str, Any]:
         # Curated simulator modules you can add to this workspace with install_module
         # (PyPI-only, so they work even in a sandboxed environment).
         "installable": curated_modules.as_dicts(),
+        # Concrete next tool calls given the workspace's current state.
+        "suggested_next": _suggested_next(ws_root),
     }
     if cat.get("error"):
         out["error"] = cat["error"]
@@ -489,8 +536,51 @@ def tool_install_module(ws_root: Path, name: str, *, timeout: float = 600.0) -> 
     return result
 
 
+INSTRUCTIONS = """\
+viva-local fronts a local process-bigraph workspace. Everything is tracked in the \
+workspace's own files — no internet, no dashboard, no auth. Results come back as \
+STRUCTURED DATA (numeric series, derived verdicts, graded tests); compose your own \
+charts from them rather than expecting rendered HTML.
+
+Three ways to work, smallest first:
+
+1. Run a composite (quickest smoke of a model):
+   list_composites -> run_simulation(composite_id, params={...}, steps=N, wait=true) \
+-> fetch_results(run_id). fetch_results is downsampled to `points`; the full \
+trajectory stays in the run's db.
+
+2. Studies & investigations (a tracked campaign):
+   list_studies / study_detail / study_results (derived verdict + key_metrics + \
+graded tests + numeric series) · run_study(study, variant=, params=, steps=) · \
+investigations: list_investigations / investigation_detail / run_investigation.
+
+3. Discovery loop (engine-guided, honest):
+   discovery_status -> discovery_next (emits typed requests) -> fill exactly ONE \
+honestly (its `produces` artifact; no fabricated numbers; use only provided \
+mechanisms; interpretation is not evidence) -> discovery_apply (the engine's \
+honesty gates protect measured fields).
+
+Add simulators with install_module(name) for curated PyPI packages; a package \
+appears in list_simulators once a workspace composite imports it. Lost? call \
+`orient` for this playbook, or `whoami` / `catalog` for current state."""
+
+
+def tool_orient(ws_root: Path) -> dict[str, Any]:
+    """The playbook for driving this workspace: the three workflows (run a composite;
+    studies/investigations; the discovery loop), the discovery honesty rules, and
+    every tool with its one-line purpose. Call first if unsure how to proceed — the
+    same text is the server's MCP ``instructions``."""
+    who = tool_whoami(ws_root)
+    return {
+        "workspace": who.get("workspace"),
+        "playbook": INSTRUCTIONS,
+        "tools": {name: desc for name, (_fn, desc) in TOOLS.items()},
+    }
+
+
 TOOLS = {
-    "whoami": (tool_whoami, "Who this server fronts: a local, anonymous workbench backend."),
+    "orient": (tool_orient, "The playbook for this workspace: the three workflows, the discovery honesty rules, and every tool's purpose. Call first if unsure."),
+    "whoami": (tool_whoami, "Who this server fronts (a local, anonymous workbench backend) plus suggested_next: state-derived next tool calls."),
     "catalog": (tool_catalog, "The workspace catalog: installed modules, their process classes, and the curated modules you can install."),
     "list_composites": (tool_list_composites, "The runnable composites, each with its full id, short name and declared parameters."),
     "list_simulators": (tool_list_simulators, "The installed process classes (the local answer to viva-mcp's list_simulators)."),
@@ -515,6 +605,25 @@ TOOLS = {
 }
 
 
+def tool_names() -> list[str]:
+    """The names of every tool this server exposes."""
+    return list(TOOLS)
+
+
+def call_tool(ws_root: Path, name: str, params: "dict[str, Any] | None" = None) -> dict[str, Any]:
+    """Invoke a tool by name in-process, the same function the MCP server wraps.
+
+    This is what ``vwb mcp call`` uses: a direct call needs neither fastmcp nor a
+    running server, so a workspace can be driven from the CLI, a cell or a test
+    without the ``mcp`` extra. Raises ``KeyError`` for an unknown tool; argument
+    errors surface as the tool function's own ``TypeError``."""
+    entry = TOOLS.get(name)
+    if entry is None:
+        raise KeyError(name)
+    fn = entry[0]
+    return fn(Path(ws_root).expanduser().resolve(), **(params or {}))
+
+
 def build_mcp(ws_root: Path):
     """Build the FastMCP server bound to ``ws_root``. Lazy-imports fastmcp so the
     ``mcp`` extra stays optional; raises a clear error if it is missing."""
@@ -526,7 +635,12 @@ def build_mcp(ws_root: Path):
             "vwb mcp needs the 'mcp' extra: pip install 'vivarium-workbench[mcp]'"
         ) from e
 
-    mcp = FastMCP("viva-local")
+    mcp = FastMCP("viva-local", instructions=INSTRUCTIONS)
+
+    @mcp.tool()
+    def orient() -> dict:
+        """The playbook for driving this workspace: the three workflows (run a composite; studies/investigations; the discovery loop), the discovery honesty rules, and every tool's purpose. Call first if unsure — same text as the server's instructions."""
+        return tool_orient(ws_root)
 
     @mcp.tool()
     def whoami() -> dict:
