@@ -107,6 +107,19 @@ def test_get_series_extracts_scalar_and_vector(tmp_path):
     assert flux1 == [2.0, 3.0, 4.0, 5.0, 6.0]
 
 
+def test_get_series_honours_the_point_cap(tmp_path):
+    # `subsample` is the MAX points per trace. Floor-division made it a lower bound:
+    # 201 rows at subsample=101 gave stride=201//101=1 and returned all 201. Ceil
+    # makes stride=2 → 101 points. Regression guard for the viva-local fetch_results
+    # size cap (runner documents are size-limited).
+    db = tmp_path / "runs.db"
+    make_fake_runs_db(db, _sample_states(n=201))
+    res = explorer_data.get_series(str(db), paths=[("listeners.mass.cell_mass", None)], subsample=101)
+    assert len(res["time"]) <= 101
+    assert len(res["series"]["listeners.mass.cell_mass"]) == len(res["time"])
+    assert len(res["time"]) >= 100  # a real downsample, not collapsed away
+
+
 def test_get_series_extracts_bulk_pair(tmp_path):
     db = tmp_path / "runs.db"
     make_fake_runs_db(db, _sample_states(n=5))

@@ -82,6 +82,7 @@ const { loadPlugins } = require('../../vivarium_workbench/static/plugin-loader.j
       if (v.id === 'ptools') return Promise.resolve([{ key: 's::r1', label: 'run-one', detail: 'basal' }]);
       return Promise.resolve([{ key: '/p/a.pack.json', label: 'study / scene', detail: '', packUrl: '/p/a.pack.json' }]);
     },
+    hasBundle(v) { return !!v.bundle_package; },
     resolveUrl(ctx, v, sel) {
       resolvedWith = { id: v.id, sel: sel };
       if (v._fail) return Promise.resolve({ url: null, error: 'run not on this machine' });
@@ -136,10 +137,19 @@ const { loadPlugins } = require('../../vivarium_workbench/static/plugin-loader.j
   await embedLink._ev.click({ preventDefault() {} });
   picker = findAll(body, hasClass('viv-viewer-picker'))[0];
   await tick();
+  // The bundle (3D) viewer omits the blank "(default — no run)" option and
+  // preselects the first run instead.
+  const bundleItems = findAll(picker, hasClass('viv-viewer-picker-item'));
+  assert.ok(!bundleItems.some((it) => /default — no run/.test(findAll(it, hasClass('viv-viewer-picker-item-label'))[0].textContent)),
+    'bundle viewer omits the (default — no run) option');
+  assert.ok(bundleItems.some((it) => it.classList && it.classList.contains('selected')),
+    'bundle viewer preselects a run');
   const tabBtn = findAll(picker, hasClass('viv-viewer-picker-btn')).find((b) => b.textContent === 'Open in new tab');
   tabBtn._ev.click({ preventDefault() {} });
   await tick();
   assert.strictEqual(opened, 'http://x/open?v=ecoli-3d', 'Open in new tab opens the resolved url');
+  assert.ok(resolvedWith.sel && resolvedWith.sel.packUrl === '/p/a.pack.json',
+    'bundle viewer resolves with the preselected pack, not the default');
 
   // --- a failed resolve shows the error and keeps the picker open --------------
   viewers[0]._fail = true;

@@ -642,3 +642,36 @@ def test_count_runs_for_study_takes_max_when_both_present(tmp_path, monkeypatch)
 
     spec = yaml.safe_load((sd / "study.yaml").read_text())
     assert _count_runs_for_study(ws, "mixed", spec) == 3
+
+
+# ---------------------------------------------------------------------------
+# CLI usability: the workspace package must be importable on the CLI run path
+# (serve / the viva-local connector prepend it; `vwb run study` did not, so a
+# local-init starter failed with "No module named pbg_smoke").
+# ---------------------------------------------------------------------------
+def test_run_study_baseline_puts_workspace_on_sys_path(tmp_path):
+    import sys
+    from vivarium_workbench.lib import study_runs
+    ws = str(tmp_path)
+    assert ws not in sys.path
+    try:
+        out, code = study_runs.run_study_baseline(tmp_path, {})  # empty body: early-returns after the path insert
+        assert code == 400 and "missing study" in out["error"]
+        assert ws in sys.path
+    finally:
+        while ws in sys.path:
+            sys.path.remove(ws)
+
+
+def test_run_study_variant_puts_workspace_on_sys_path(tmp_path):
+    import sys
+    from vivarium_workbench.lib import study_runs
+    ws = str(tmp_path)
+    assert ws not in sys.path
+    try:
+        out, code = study_runs.run_study_variant(tmp_path, {})
+        assert code == 400 and "missing study or variant" in out["error"]
+        assert ws in sys.path
+    finally:
+        while ws in sys.path:
+            sys.path.remove(ws)
