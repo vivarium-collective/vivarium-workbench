@@ -17,8 +17,8 @@ function ds(config) {
 
 const snap = ds({ mode: 'snapshot', basePath: '/repo' });
 assert.strictEqual(snap.pluginApiUrl('/api/plugins/manifest'), '/repo/api/plugins/manifest.json');
-assert.strictEqual(snap.pluginApiUrl('/api/plugins/viewers-bridge/saved-visualizations?study=x'),
-  '/repo/api/plugins/viewers-bridge/saved-visualizations.json');
+assert.strictEqual(snap.pluginApiUrl('/api/plugins/viewers-bridge/viewers?study=x'),
+  '/repo/api/plugins/viewers-bridge/viewers.json');
 assert.strictEqual(snap.pluginApiUrl('/plugins/viewers-bridge/bridge.js'), '/repo/plugins/viewers-bridge/bridge.js');
 const live = ds({ mode: 'local-server' });
 assert.strictEqual(live.pluginApiUrl('/api/plugins/manifest'), '/api/plugins/manifest');

@@ -219,7 +219,11 @@
     return a;
   }
 
-  function makePanel(plugin, spec) {
+  // opts (optional): { launcher } an already-built rail launcher to use instead of the
+  // nested pluginRow one (the viewer_rows flat rows pass theirs); { render } a function
+  // (ctx)->void to paint the body instead of a named global entry (spec.entry).
+  function makePanel(plugin, spec, opts) {
+    opts = opts || {};
     var dock = global.VivPanelDock;
     if (!dock || typeof dock.make !== 'function') return null;
     var layout = document.querySelector('.viv-layout');
@@ -243,7 +247,10 @@
     if (layout && layout.appendChild) layout.appendChild(panel);
 
     var ctx = panelContext(plugin.name, bodyEl);
-    var launcher = makeLauncher(plugin, spec);
+    var render = (typeof opts.render === 'function')
+      ? function () { opts.render(ctx); }
+      : function () { renderInto(ctx, spec.entry); };
+    var launcher = opts.launcher || makeLauncher(plugin, spec);
     if (launcher && launcher.addEventListener) {
       launcher.addEventListener('click', function (e) {
         if (e && e.preventDefault) e.preventDefault();
@@ -262,9 +269,9 @@
       // this makes the dock engine render the ↗ control, so a plugin panel is at
       // parity with core panels instead of being the odd one that can't pop out.
       popout: function () { if (typeof dock.popout === 'function') dock.popout(spec.id); },
-      onOpen: function () { renderInto(ctx, spec.entry); },
+      onOpen: render,
     });
-    renderInto(ctx, spec.entry);
+    render();
 
     // If THIS window IS the popped-out window for this panel (?popout=<spec.id>),
     // open it full-window. The engine's initPopout() already added body.viv-popout
@@ -343,16 +350,90 @@
     return section;
   }
 
+  // A FLAT rail row: a single .viv-rail-link appended straight into the EXTENSIONS group,
+  // not nested under a plugin umbrella row (no status dot, no plugin-name header). Used by
+  // the viewer_rows surface so each workspace viewer reads as its own first-class entry.
+  function makeFlatLauncher(plugin, spec) {
+    var grp = extensionsGroup();
+    if (!grp || !grp.appendChild) return null;
+    if (grp.removeAttribute) grp.removeAttribute('data-empty');
+    var row = document.createElement('div');
+    row.className = 'viv-plugin-row viv-plugin-row-flat';
+    row.dataset.plugin = plugin.name;
+    var a = document.createElement('a');
+    a.href = '#';
+    a.className = 'viv-rail-link';
+    a.setAttribute('role', 'button');
+    a.setAttribute('aria-pressed', 'false');
+    a.title = spec.title || '';
+    a.dataset.pluginPanel = spec.id;
+    var icon = document.createElement('span');
+    icon.className = 'viv-rail-link-icon';
+    icon.innerHTML = iconMarkup(spec.icon, pUrl('/plugins/' + plugin.name + '/'));
+    var label = document.createElement('span');
+    label.className = 'viv-rail-link-label';
+    label.textContent = spec.title || '';     // viewer-supplied text → textContent
+    a.appendChild(icon);
+    a.appendChild(label);
+    row.appendChild(a);
+    grp.appendChild(row);
+    return a;
+  }
+
+  // One flat rail row for one contributed viewer. A "launcher" viewer launches on click
+  // (POST /launch, open the url); an "embed"/"embed-3d"/… viewer opens a dock panel that
+  // mounts it. Both reuse the plugin's bridge.js helpers (ViewersBridge.*).
+  function makeViewerRow(plugin, viewer) {
+    var vb = global.ViewersBridge || {};
+    var embed = !!(vb.isEmbed && vb.isEmbed(viewer.kind));
+    var spec = {
+      id: 'viewer-' + (viewer.id || ''),
+      title: viewer.title || viewer.id || 'Viewer',
+      icon: embed ? 'box' : 'window',
+      side: 'left',
+    };
+    var a = makeFlatLauncher(plugin, spec);
+    if (!a) return null;
+    if (embed) {
+      // Dock panel that mounts the viewer; our flat launcher drives it (makePanel wires toggle).
+      makePanel(plugin, spec, {
+        launcher: a,
+        render: function (ctx) { if (vb.embedInto) vb.embedInto(ctx, viewer); },
+      });
+    } else {
+      a.classList.add('viv-plugin-window-link');
+      a.addEventListener('click', function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        var ctx = panelContext(plugin.name, null);
+        if (vb.launch) vb.launch(ctx, viewer);
+      });
+    }
+    return a;
+  }
+
+  // viewer_rows surface: fetch the plugin's /viewers and render one flat row per viewer.
+  // Fail-soft — no viewers (or an unreachable worker) simply yields no rows.
+  function makeViewerRows(plugin) {
+    var ctx = panelContext(plugin.name, null);
+    return ctx.api('/viewers').then(function (viewers) {
+      (viewers || []).forEach(function (v) {
+        try { makeViewerRow(plugin, v); } catch (e) { /* one viewer must not break the rest */ }
+      });
+    }).catch(function () { /* no viewers → no rows */ });
+  }
+
   // Load one plugin's assets + panels. Each panel is isolated so one bad panel does
   // not stop the plugin's others; the caller isolates one plugin from the next. A
   // panel's "mode" picks its surface: "dock" (default, a VivPanelDock inset panel),
-  // "page" (owns the main content area), or "window" (opens a URL in a new tab).
+  // "page" (owns the main content area), or "window" (opens a URL in a new tab). A plugin
+  // with "viewer_rows" renders one flat row per /viewers entry instead of static panels.
   function loadOne(p) {
     (p.css || []).forEach(function (href) { try { injectCss(href); } catch (e) { /* skip */ } });
     // sequential so a plugin's window[entry] globals exist before its panels render
     return (p.js || []).reduce(function (c, src) {
       return c.then(function () { return injectJs(src); });
     }, Promise.resolve()).then(function () {
+      if (p.viewer_rows) { return makeViewerRows(p); }   // content-driven flat rows
       (p.panels || []).forEach(function (spec) {
         try {
           var mode = (spec && spec.mode) || 'dock';

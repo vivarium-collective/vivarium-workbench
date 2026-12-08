@@ -5955,6 +5955,12 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
 .viv-rail.viv-rail-collapsed .viv-plugin-row-name{ display:none; }
 .viv-rail.viv-rail-collapsed .viv-plugin-status{ display:none; }
 .viv-rail.viv-rail-collapsed .viv-plugin-row-panels .viv-rail-link{ justify-content:center; align-items:center; padding-left:0; padding-right:0; }
+/* viewer_rows: each contributed viewer is its OWN flat row — a direct .viv-rail-link with
+   no status dot and no plugin-name header, so its icon lines up with the WORKSPACE / STUDY
+   TOOLS entries and it reads as a first-class nav item. */
+.viv-plugin-row-flat{ padding:0; gap:0; }
+.viv-plugin-row-flat > .viv-rail-link{ width:100%; box-sizing:border-box; }
+.viv-rail.viv-rail-collapsed .viv-plugin-row-flat > .viv-rail-link{ justify-content:center; align-items:center; padding-left:0; padding-right:0; }
 
 /* Zero-state hint: visible only while the group has no plugin rows (data-empty). */
 .viv-plugin-empty-hint{ display:none; padding:2px 16px 4px; font-size:0.74em; color:#9aa3b2; }

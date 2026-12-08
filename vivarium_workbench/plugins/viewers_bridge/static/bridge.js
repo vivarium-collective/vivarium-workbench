@@ -1,12 +1,15 @@
-// bridge.js — the viewers-bridge plugin panel entry.
+// bridge.js — the viewers-bridge plugin: the workspace's Explore tools as plugin rows.
 //
-// Renders the workspace's contributed analysis viewers (served by this plugin's
-// /viewers route, which the env worker discovers) into the panel body:
-//   * a "launcher" viewer -> a button that POSTs /launch and opens the returned url;
-//   * an "embed" / "embed-3d" / "embed-simularium" viewer -> a mount element
-//     (its declared assets.mount_id) with its declared assets.js scripts injected.
-// Re-renders on ctx.onContextChange. Every render is fail-soft: a thrown error
-// is contained so it never breaks the host page. See docs/plugins.md.
+// The plugin's UI manifest sets `viewer_rows: true`, so plugin-loader renders ONE flat rail
+// row per viewer the /viewers route returns (discovered in the env worker). Each row uses
+// this module's helpers on click:
+//   * a "launcher" viewer  -> `ViewersBridge.launch(ctx, viewer)`: POSTs /launch and opens
+//     the returned url in a new tab;
+//   * an "embed"/"embed-3d"/"embed-simularium" viewer -> `ViewersBridge.embedInto(ctx, v)`:
+//     mounts the viewer's declared assets into a dock panel body.
+// `isEmbed(kind)` picks between them. Every call is fail-soft: a thrown error is contained so
+// it never breaks the host page. The legacy single-panel entry (ViewersBridgePanel) is kept
+// for back-compat. See docs/plugins.md.
 (function (global) {
   'use strict';
 
@@ -28,8 +31,22 @@
     return typeof kind === 'string' && kind.indexOf('embed') === 0;
   }
 
-  // Inject the embed viewer's declared asset scripts, once each, into the document
-  // head. Best-effort: a missing document or a failed load must not break rendering.
+  // POST /launch for a launcher viewer and open the resolved url. Context-aware (ctx.api
+  // threads the current study/run). Fail-soft: a worker error resolves to nothing opened.
+  function launch(ctx, viewer) {
+    if (!ctx || typeof ctx.api !== 'function' || !viewer) return Promise.resolve();
+    if (ctx.offline) return Promise.resolve();   // launching needs a live workbench
+    return ctx.api('/launch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: viewer.id }),
+    }).then(function (res) {
+      if (res && res.url && global.open) global.open(res.url, '_blank');
+    }).catch(function () { /* launch failure is surfaced by the worker, not thrown */ });
+  }
+
+  // Inject the embed viewer's declared asset scripts, once each, into the document head.
+  // Best-effort: a missing document or a failed load must not break rendering.
   function injectAssets(ctx, viewer) {
     var assets = viewer && viewer.assets;
     var srcs = (assets && assets.js) || [];
@@ -61,13 +78,7 @@
     }
     btn.addEventListener('click', function (e) {
       if (e && e.preventDefault) e.preventDefault();
-      ctx.api('/launch', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: viewer.id }),
-      }).then(function (res) {
-        if (res && res.url && global.open) global.open(res.url, '_blank');
-      }).catch(function () { /* launch failure is surfaced by the worker, not thrown */ });
+      launch(ctx, viewer);
     });
     return btn;
   }
@@ -84,6 +95,15 @@
     return wrap;
   }
 
+  // Mount one embed viewer into ctx.el (the dock-panel body plugin-loader opened for it).
+  function embedInto(ctx, viewer) {
+    try {
+      clear(ctx.el);
+      ctx.el.appendChild(makeEmbed(ctx, viewer));
+    } catch (e) { /* render must never throw */ }
+  }
+
+  // --- Legacy single-panel view: the whole viewers list in one panel body (back-compat). ---
   function renderList(ctx, viewers) {
     clear(ctx.el);
     var list = h(ctx, 'div');
@@ -124,126 +144,6 @@
     });
   }
 
-  function failSoft(ctx, msg) {
-    try {
-      clear(ctx.el);
-      var err = h(ctx, 'div');
-      err.className = 'viv-vb-error';
-      err.textContent = msg;
-      ctx.el.appendChild(err);
-    } catch (e) { /* render must never throw */ }
-  }
-
-  // Base path for subpath-hosted bundles; same idiom as walkthrough.js
-  // (_render3dVizCard) + sim-table.js. "" in local/root hosting.
-  function basePath() {
-    var w = global.window || global;
-    if (w.DataSource && w.DataSource.basePath) return w.DataSource.basePath() || '';
-    return w.__BASE_PATH__ || (w.__DASH_CONFIG__ && w.__DASH_CONFIG__.basePath) || '';
-  }
-
-  // Prefix a root-absolute URL with the base path; leave absolute (http, //)
-  // and already-prefixed URLs alone.
-  function withBase(url) {
-    var bp = basePath();
-    url = url || '';
-    if (!bp || /^https?:|^\/\//.test(url) || url.charAt(0) !== '/') return url;
-    if (url === bp || url.indexOf(bp + '/') === 0) return url;
-    return bp + url;
-  }
-
-  function link(ctx, href, text) {
-    var a = h(ctx, 'a');
-    a.href = href;
-    a.target = '_blank';
-    a.rel = 'noopener';
-    a.textContent = text;
-    return a;
-  }
-
-  // --- Built-in Simularium embed: shown only when the workspace has trajectories. ---
-  function renderSimularium(ctx) {
-    return ctx.api('/simularium').then(function (tools) {
-      clear(ctx.el);
-      (tools || []).forEach(function (tool) {
-        (tool.matched || []).forEach(function (cand) {
-          (cand.trajectories || []).forEach(function (traj) {
-            try {
-              var row = h(ctx, 'div');
-              row.className = 'viv-vb-row';
-              var title = h(ctx, 'div');
-              title.className = 'viv-vb-title';
-              title.textContent = (cand.label || cand.ref || '') + ' / ' + (traj.name || '');
-              row.appendChild(title);
-              var f = h(ctx, 'iframe');
-              f.className = 'viv-vb-simularium';
-              f.src = withBase('/simularium-viewer.html') + '?traj=' + encodeURIComponent(withBase(traj.url));
-              row.appendChild(f);
-              ctx.el.appendChild(row);
-            } catch (e) { /* one trajectory must not break the others */ }
-          });
-        });
-      });
-    }).catch(function () { failSoft(ctx, 'Simularium is unavailable right now.'); });
-  }
-
-  // --- Saved visualizations: 3D scene packs + report cards. ---
-  function packHref(p) {
-    if (p.viewer_url) return p.viewer_url;
-    if (p.viewer_bundle_package) {
-      return withBase('/contributed-viewer/' + encodeURIComponent(p.viewer_bundle_package) +
-        '/index.html') + '?file=' + encodeURIComponent(withBase(p.pack_url));
-    }
-    return withBase(p.pack_url);
-  }
-
-  function renderSavedVisualizations(ctx) {
-    return ctx.api('/saved-visualizations').then(function (data) {
-      clear(ctx.el);
-      var list = h(ctx, 'div');
-      list.className = 'viv-vb-list';
-      var saved = (data && data.saved) || [];
-      var cards = (data && data.report_cards) || [];
-      if (!saved.length && !cards.length) {
-        var empty = h(ctx, 'div');
-        empty.className = 'viv-vb-empty';
-        empty.textContent = 'No saved visualizations yet.';
-        list.appendChild(empty);
-      }
-      saved.forEach(function (p) {
-        try {
-          var row = h(ctx, 'div');
-          row.className = 'viv-vb-row viv-vb-pack';
-          row.appendChild(link(ctx, packHref(p), (p.study || '') + ' / ' + (p.name || '') + ' (3D scene)'));
-          list.appendChild(row);
-        } catch (e) { /* one entry must not break the others */ }
-      });
-      cards.forEach(function (c) {
-        try {
-          var row = h(ctx, 'div');
-          row.className = 'viv-vb-row viv-vb-card';
-          var text = (c.study || '') + ' / ' + (c.name || '') + (c.verdict ? ' [' + c.verdict + ']' : '');
-          row.appendChild(link(ctx, withBase(c.url), text));
-          list.appendChild(row);
-        } catch (e) { /* one entry must not break the others */ }
-      });
-      ctx.el.appendChild(list);
-    }).catch(function () { failSoft(ctx, 'Saved visualizations are unavailable right now.'); });
-  }
-
-  function mount(render) {
-    return function (ctx) {
-      try {
-        render(ctx);
-        if (ctx.onContextChange) ctx.onContextChange(function () { render(ctx); });
-      } catch (e) { /* a plugin panel's render must not break the page */ }
-    };
-  }
-
-  global.ViewersBridgeSimulariumPanel = mount(renderSimularium);
-  global.ViewersBridgeSavedPanel = mount(renderSavedVisualizations);
-
-  // The panel entry the manifest names. Renders now and on every context change.
   function ViewersBridgePanel(ctx) {
     try {
       renderViewers(ctx);
@@ -254,11 +154,19 @@
   }
 
   global.ViewersBridgePanel = ViewersBridgePanel;
+  // Helpers plugin-loader's viewer_rows renderer calls per row.
+  global.ViewersBridge = {
+    launch: launch,
+    embedInto: embedInto,
+    isEmbed: isEmbed,
+    renderViewers: renderViewers,
+    ViewersBridgePanel: ViewersBridgePanel,
+  };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
+      launch: launch, embedInto: embedInto, isEmbed: isEmbed,
       renderViewers: renderViewers, ViewersBridgePanel: ViewersBridgePanel,
-      renderSimularium: renderSimularium, renderSavedVisualizations: renderSavedVisualizations,
     };
   }
 })(typeof window !== 'undefined' ? window : globalThis);

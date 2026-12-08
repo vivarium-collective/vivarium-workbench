@@ -2,15 +2,15 @@
 
 It surfaces the workspace's contributed ``workbench_viewers`` — the generic, repo-agnostic
 "analysis viewers" discovered and launched in the env worker (``lib.analysis_viewers``) — as
-a workbench plugin panel + router. This is the keystone of the Explore → plugins migration:
-once every contributed view is a plugin panel, the core Explore tab can be retired without
-losing any view.
+the workbench's Explore surface. With ``viewer_rows`` in its UI manifest, the client renders
+**one flat rail row per viewer** the ``/viewers`` route returns (each workspace's own explore
+tools become first-class plugin entries), instead of a single aggregated panel.
 
-Unlike a third-party plugin, the bridge is an **always-on built-in**: it replaces core
-behavior, so it loads for every workspace without a ``workspace.yaml`` ``plugins:`` opt-in
-(see ``plugins.discovery.builtin_plugins`` / ``BUILTIN_PLUGIN_NAMES`` and the enabled-filter
-exemption in ``plugins.loader.load_plugins``). It is instantiated directly, never via an
-entry-point.
+It is an in-tree built-in (instantiated directly, never via an entry-point) but, like any
+plugin, it is **opt-in**: it loads only when a workspace enables ``viewers-bridge`` in its
+``workspace.yaml`` ``plugins:`` list or the ``VIVARIUM_WORKBENCH_PLUGINS`` env. It is no
+longer always-on (see ``plugins.discovery.BUILTIN_PLUGIN_NAMES``), so a workspace with no
+viewers never shows an empty Viewers surface.
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ class ViewersBridgePlugin(WorkbenchPlugin):
         reg.capabilities(["runs.db:read"])
         reg.api_router(router)           # routes → /api/plugins/viewers-bridge/*
         reg.static_dir("static")         # assets → /plugins/viewers-bridge/*
-        reg.ui("ui-manifest.json")       # one panel: bridge.js renders the viewers
+        reg.ui("ui-manifest.json")       # viewer_rows: one flat rail row per /viewers entry
 
 
 __all__ = ["ViewersBridgePlugin"]

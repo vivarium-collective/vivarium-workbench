@@ -1,8 +1,9 @@
-"""Task 4: the always-on ``viewers-bridge`` built-in plugin.
+"""The ``viewers-bridge`` built-in plugin (opt-in).
 
 The bridge surfaces the workspace's contributed ``workbench_viewers`` (discovered and
-launched in the env worker, via ``lib.analysis_viewers``) as a plugin panel + router,
-so the Explore tab can be retired without losing any view. These tests monkeypatch
+launched in the env worker, via ``lib.analysis_viewers``) as the Explore surface: with
+``viewer_rows`` the client renders one flat rail row per viewer. It is an in-tree built-in
+but, like any plugin, loads only when the workspace enables it. These tests monkeypatch
 ``analysis_viewers`` so they are fast and deterministic — no real env worker is spun.
 """
 from __future__ import annotations
@@ -10,16 +11,30 @@ from __future__ import annotations
 from vivarium_workbench.lib import analysis_viewers
 
 
-def _ws(tmp_path):
-    (tmp_path / "workspace.yaml").write_text("name: t\n", encoding="utf-8")
+def _ws(tmp_path, plugins=("viewers-bridge",)):
+    lines = ["name: t"]
+    if plugins:
+        lines.append("plugins:")
+        lines.extend(f"  - {p}" for p in plugins)
+    (tmp_path / "workspace.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return tmp_path
 
 
-def test_bridge_is_loaded_for_every_workspace(inproc_client, tmp_path):
-    """Always-on: the built-in bridge loads WITHOUT any ``plugins:`` opt-in."""
-    c = inproc_client(_ws(tmp_path))
+def test_bridge_is_off_by_default(inproc_client, tmp_path):
+    """Opt-in: with no ``plugins:`` opt-in the bridge does NOT load (no empty Viewers surface
+    on a workspace that contributes none)."""
+    c = inproc_client(_ws(tmp_path, plugins=()))
     names = [p["name"] for p in c.get("/api/plugins/manifest").json()]
-    assert "viewers-bridge" in names
+    assert "viewers-bridge" not in names
+
+
+def test_bridge_loads_when_enabled_with_viewer_rows(inproc_client, tmp_path):
+    """Enabled via ``workspace.yaml`` ``plugins:`` — and flagged ``viewer_rows`` so the client
+    renders one flat row per viewer rather than a static panel."""
+    c = inproc_client(_ws(tmp_path))
+    entry = next(p for p in c.get("/api/plugins/manifest").json() if p["name"] == "viewers-bridge")
+    assert entry["viewer_rows"] is True
+    assert entry["panels"] == []
 
 
 def test_viewers_lists_discovered_descriptors(inproc_client, tmp_path, monkeypatch):
