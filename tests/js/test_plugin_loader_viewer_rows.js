@@ -64,8 +64,9 @@ function findAll(root, pred, out) {
 const hasClass = (name) => (n) => (' ' + (n.className || '') + ' ').indexOf(' ' + name + ' ') >= 0;
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
-let dockMake = 0; let lastCtl = null;
-globalThis.VivPanelDock = { make() { dockMake++; lastCtl = { _open: 0, open() { this._open++; }, close() {}, toggle() {} }; return lastCtl; } };
+let dockMake = 0; let lastCtl = null; let lastSpec = null;
+globalThis.VivPanelDock = { make(spec) { dockMake++; lastSpec = spec; lastCtl = { _open: 0, open() { this._open++; }, close() {}, toggle() {} }; return lastCtl; },
+  popout(kind) { throw new Error('a viewer panel must not pop out by kind (it rebuilds nothing): ' + kind); } };
 
 const { loadPlugins, iconMarkup } = require('../../vivarium_workbench/static/plugin-loader.js');
 
@@ -138,6 +139,24 @@ const iconOf = (link) => link.children.find((c) => /\bviv-rail-link-icon\b/.test
   await tick();
   assert.strictEqual(dockMake, dockBefore + 1, 'Open in panel creates a dock panel');
   assert.ok(lastCtl && lastCtl._open >= 1, 'the dock panel is opened');
+
+  // --- "pop out" opens the panel's own page in a window (?popout=viewer-<id> rebuilt nothing) ---
+  const frame = findAll(lastSpec.panel, (n) => n.tagName === 'iframe')[0];
+  assert.ok(frame && frame.src, 'the panel frames the resolved url');
+  const popped = [];
+  const prevOpen = globalThis.open;
+  globalThis.open = (u, name) => { popped.push([u, name]); return null; };
+  lastSpec.popout();
+  assert.deepStrictEqual(popped.map((p) => p[0]), [frame.src], 'pop out opens the url the panel shows');
+  assert.ok(/^viv-popout-viewer-/.test(popped[0][1]), 'in its own named window');
+  // after navigating inside the panel (same-origin), pop out follows the page the user is on
+  const moved = frame.src + '#lineage=elsewhere';
+  frame.contentWindow = { location: { href: moved } };
+  popped.length = 0;
+  lastSpec.popout();
+  assert.deepStrictEqual(popped.map((p) => p[0]), [moved], 'pop out opens the page navigated to');
+  delete frame.contentWindow;
+  globalThis.open = prevOpen;
   assert.strictEqual(resolvedWith.id, 'ptools', 'resolveUrl called for the viewer');
   assert.strictEqual(resolvedWith.sel && resolvedWith.sel.label, 'run-one', 'resolveUrl got the selected run');
   assert.strictEqual(findAll(body, hasClass('viv-viewer-picker')).length, 0, 'picker closes after choosing');

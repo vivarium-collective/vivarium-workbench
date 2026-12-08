@@ -392,6 +392,17 @@
   // Open a contributed-viewer URL in a dock panel (an iframe filling the body). One panel per
   // viewer, created lazily and reused: re-picking a run just swaps the iframe src and reopens.
   var _viewerPanels = {};   // viewer.id -> { ctl, frame }
+
+  function popOutViewer(viewer, frame) {
+    var url = '';
+    try { url = frame.contentWindow && frame.contentWindow.location && frame.contentWindow.location.href; }
+    catch (e) { url = ''; }                       // cross-origin frame: its address isn't readable
+    if (!url || url === 'about:blank') url = frame.src || '';
+    if (url && global.open) {
+      global.open(url, 'viv-popout-viewer-' + viewer.id,
+        'width=1200,height=860,menubar=no,toolbar=no,location=yes,resizable=yes,scrollbars=yes');
+    }
+  }
   function openViewerInPanel(plugin, viewer, url, railLink) {
     var dock = global.VivPanelDock;
     if (!dock || typeof dock.make !== 'function' || !url) return;
@@ -420,7 +431,11 @@
         key: 'viewer-' + viewer.id, label: viewer.title || viewer.id,
         launcher: railLink, resizeHandle: grip,
         docks: ['left', 'right', 'bottom', 'top'], defaultDock: 'left',
-        popout: function () { if (typeof dock.popout === 'function') dock.popout('viewer-' + viewer.id); },
+        // A viewer panel is a frame on whatever url its picker resolved; ?popout=viewer-<id>
+        // can't rebuild it in a new window (it opened empty). Pop out the page itself: the
+        // frame's current address (same-origin when hosted under the workbench, so the page
+        // the user navigated to), else the url it was opened on.
+        popout: function () { popOutViewer(viewer, frame); },
       });
       rec = _viewerPanels[viewer.id] = { ctl: ctl, frame: frame };
     }
