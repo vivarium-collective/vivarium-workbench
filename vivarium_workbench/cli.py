@@ -700,17 +700,30 @@ def cmd_mcp(args: argparse.Namespace) -> int:
 
 def cmd_local_init(args: argparse.Namespace) -> int:
     """One-command local bootstrap: venv + install + starter workspace + smoke."""
-    from vivarium_workbench.lib import local_init
+    from vivarium_workbench.lib import curated_modules, local_init
 
-    plan = local_init.build_plan(
-        args.dir,
-        dev=args.dev,
-        pypi=args.pypi,
-        python=args.python,
-        ref=args.ref,
-        extras="[vivaapi]" if args.vivaapi else "",
-        run_smoke=args.smoke,
-    )
+    if getattr(args, "list_modules", False):
+        print("Curated simulator modules (install with --with <key>[,<key>...] or --with all):")
+        for m in curated_modules.as_dicts():
+            heavy = "  [heavy]" if m["heavy"] else ""
+            print(f"  {m['key']:<12} {m['dist']:<16} {m['summary']}{heavy}")
+        return 0
+
+    with_modules = [s for s in (args.with_modules or "").replace(" ", ",").split(",") if s]
+    try:
+        plan = local_init.build_plan(
+            args.dir,
+            dev=args.dev,
+            pypi=args.pypi,
+            python=args.python,
+            ref=args.ref,
+            extras="[vivaapi]" if args.vivaapi else "",
+            with_modules=with_modules,
+            run_smoke=args.smoke,
+        )
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
     return local_init.execute(plan, dry_run=args.dry_run)
 
 
@@ -1893,6 +1906,14 @@ def _build_parser(commands: "Sequence[Command] | None" = None) -> argparse.Argum
     p_local_init.add_argument(
         "--vivaapi", action="store_true",
         help="Include the viva-api (SMS) backend extra")
+    p_local_init.add_argument(
+        "--with", dest="with_modules", default="", metavar="MODULES",
+        help="Also install curated simulator modules (comma-separated keys or dist "
+             "names, or 'all'), e.g. --with cpm,munk. PyPI-only, so works in any "
+             "mode including the sandbox. See --list-modules.")
+    p_local_init.add_argument(
+        "--list-modules", action="store_true",
+        help="List the curated simulator modules installable with --with, then exit")
     p_local_init.add_argument(
         "--no-smoke", dest="smoke", action="store_false",
         help="Skip the final smoke check")

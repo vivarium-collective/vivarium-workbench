@@ -56,6 +56,7 @@ class LocalInitPlan:
     pypi: bool
     version: str
     extras: str
+    with_modules: list[str]
     run_smoke: bool
     steps: list[Step]
 
@@ -89,6 +90,7 @@ def build_plan(
     python: str | None = None,
     ref: str = "main",
     extras: str = "",
+    with_modules: "list[str] | None" = None,
     run_smoke: bool = True,
 ) -> LocalInitPlan:
     """Construct the (pure) plan. No side effects — safe to render for ``--dry-run``.
@@ -102,9 +104,22 @@ def build_plan(
     ``ref``   → the git ref/tag the pinned (git) install resolves (default ``main``);
                 ignored under ``pypi``.
     ``extras``→ e.g. ``"[vivaapi]"`` to include the viva-api (SMS) backend plugin.
+    ``with_modules`` → extra curated simulator modules to install into the venv
+                (keys or dist names from :mod:`curated_modules`, or ``"all"``).
+                These are PyPI-only, so they work in any install mode, sandbox
+                included. An unknown name raises ``ValueError``.
     """
     if dev and pypi:
         raise ValueError("choose at most one of dev / pypi")
+    from vivarium_workbench.lib import curated_modules
+
+    mods, unknown = curated_modules.resolve(with_modules)
+    if unknown:
+        raise ValueError(
+            "unknown module(s) for --with: " + ", ".join(unknown)
+            + "; choose from: " + ", ".join(curated_modules.known_names()) + ", all"
+        )
+    module_dists = [m.dist for m in mods]
     root = Path(root).expanduser().resolve()
     venv = root / ".venv"
     workspaces = root / "workspaces"
@@ -150,6 +165,13 @@ def build_plan(
         spec = f"vivarium-workbench{extras} @ git+{REPO_BASE}/vivarium-workbench.git@{ref}"
         steps.append(Step("shell", pip + [spec], note=f"install vivarium-workbench @ {ref}"))
 
+    # 2b — curated simulator modules (optional; PyPI-only, so safe in any mode).
+    if module_dists:
+        steps.append(Step(
+            "shell", pip + module_dists,
+            note="add curated simulator modules: " + ", ".join(m.key for m in mods),
+        ))
+
     # 3 — a runnable starter workspace (handled in-process by execute()).
     steps.append(Step("scaffold", note=f"scaffold a starter workspace at {starter}"))
 
@@ -163,7 +185,7 @@ def build_plan(
     return LocalInitPlan(
         root=root, venv=venv, workspaces=workspaces, starter=starter,
         python=python, dev=dev, ref=ref, pypi=pypi, version=version, extras=extras,
-        run_smoke=run_smoke, steps=steps,
+        with_modules=module_dists, run_smoke=run_smoke, steps=steps,
     )
 
 
@@ -176,6 +198,8 @@ def render_plan(plan: LocalInitPlan, *, dry_run: bool = False) -> str:
     else:
         mode = "pinned (" + plan.ref + ")"
     lines = [head, f"  target: {plan.root}", f"  mode:   {mode}"]
+    if plan.with_modules:
+        lines.append(f"  with:   {', '.join(plan.with_modules)}")
     for i, step in enumerate(plan.steps, 1):
         lines.append(f"  {i}. {step.note}")
         if step.kind == "shell":
