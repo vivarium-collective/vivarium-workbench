@@ -1229,6 +1229,29 @@ def cmd_scaffold_workspace(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_publish_runner(args: argparse.Namespace) -> int:
+    """Emit a workspace-agnostic live-runner artifact bundle for a workspace.
+
+    Writes ``index.html`` (the generalised runner page), ``capabilities.json``,
+    ``db-schema.md`` and ``catalog.json`` (the seed catalog derived from the
+    workspace) into ``--out``. The page is backed by the artifact database:
+    visitors queue runs, a connected Claude session drains the queue through the
+    viva-local connector. Generalises the LV-specific Claude-Science prototype."""
+    workspace = Path(args.workspace).resolve()
+    if not (workspace / "workspace.yaml").is_file():
+        print(f"ERROR: not a workspace (no workspace.yaml): {workspace}", file=sys.stderr)
+        return 2
+    from vivarium_workbench.lib.publish_runner import build_runner_bundle
+
+    try:
+        summary = build_runner_bundle(workspace, Path(args.out))
+    except Exception as e:  # noqa: BLE001
+        print(f"error: publish-runner failed: {e}", file=sys.stderr)
+        return 1
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
 def cmd_new_plugin(args: argparse.Namespace) -> int:
     """Scaffold a runnable workbench-plugin skeleton (a new repo's worth of files)."""
     from vivarium_workbench.plugins.scaffold import scaffold_plugin
@@ -2240,6 +2263,14 @@ def _build_parser(commands: "Sequence[Command] | None" = None) -> argparse.Argum
     p_scaffold.add_argument("--package", default=None,
                             help="workspace Python package path (--in-place)")
     p_scaffold.set_defaults(func=cmd_scaffold_workspace)
+
+    p_prunner = sub.add_parser(
+        "publish-runner",
+        help="Emit a workspace-agnostic live-runner artifact page + seed catalog",
+    )
+    p_prunner.add_argument("--workspace", default=".", help="workspace root (default: cwd)")
+    p_prunner.add_argument("--out", required=True, help="output directory for the runner bundle")
+    p_prunner.set_defaults(func=cmd_publish_runner)
 
     p_catadd = sub.add_parser(
         "catalog-add",

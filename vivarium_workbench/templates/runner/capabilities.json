@@ -1,0 +1,10 @@
+{
+  "db": {
+    "rules": [
+      {"path": "catalog",  "read": "view", "write": "owner"},
+      {"path": "requests", "read": "view", "write": "interact"}
+    ]
+  },
+  "user": {},
+  "sample": {}
+}
