@@ -202,6 +202,57 @@ def _apply_base_path(html: str, base_path: str) -> str:
     return re.sub(r'\b(src|href)="(/[^"]+)"', _prefix, html)
 
 
+# The bundle roots whose root-absolute references ``--relative`` rewrites to
+# page-relative ones. ``api`` is the data surface (``data-source.js`` fetches
+# ``/api/*.json``); the rest are assets, the loom dist, per-study shells and the
+# staged figures/reports an iframe loads.
+_RELATIVE_ROOTS = ("assets", "api", "bigraph-loom", "studies", "figures", "reports")
+# A reference like  src="/assets/…"  or  src="/./assets/…"  (the ``--base-path .``
+# form). Group 1 is the opening delimiter (quote or ``(`` for ``url(…)``), group 2
+# the root name; the optional ``/.`` prefix is consumed so it isn't re-emitted.
+_RELATIVE_REF_RE = re.compile(
+    r'''(["'(])/(?:\./)?(''' + "|".join(_RELATIVE_ROOTS) + r''')/'''
+)
+
+
+def _relativize_bundle(out_dir: Path) -> int:
+    """Rewrite every ``*.html`` page in *out_dir* so its root-absolute references
+    under :data:`_RELATIVE_ROOTS` become **page-relative**, making the bundle
+    self-contained under ANY path prefix (a Claude artifact, a GitHub Pages
+    project site, an S3 prefix) instead of only at the domain root.
+
+    For a page at depth ``d`` below the bundle root the prefix is ``"../" * d``
+    (or ``"./"`` at the root), so ``/assets/x`` on the home page becomes
+    ``./assets/x`` and on ``studies/<slug>/index.html`` (depth 2) becomes
+    ``../../assets/x``. The data-source base (``basePath`` in ``__DASH_CONFIG__``)
+    is set to the same prefix without its trailing slash (``.`` at the root) so
+    ``data-source.js`` resolves ``/api/*.json`` relative to the page too.
+
+    Reimplements the standalone ``relativize_bundle.py`` helper inline (built as a
+    post-pass over the output dir — far simpler than threading a per-page prefix
+    through every HTML writer, and it also catches the staged iframe URLs
+    ``_apply_base_path`` never touched). Returns the number of pages changed.
+    """
+    out_dir = Path(out_dir)
+    changed = 0
+    for page in out_dir.rglob("*.html"):
+        text = page.read_text(encoding="utf-8", errors="ignore")
+        depth = len(page.relative_to(out_dir).parts) - 1
+        prefix = "../" * depth or "./"
+        new = _RELATIVE_REF_RE.sub(
+            lambda m: m.group(1) + prefix + m.group(2) + "/", text
+        )
+        base = prefix.rstrip("/") or "."
+        # The data-source base: ``--base-path .`` emits ``basePath: "/."`` and a
+        # bare ``--base-path /`` would emit ``basePath: "/"`` — both mean "root".
+        new = new.replace('basePath: "/."', f'basePath: "{base}"')
+        new = new.replace('basePath: "/"', f'basePath: "{base}"')
+        if new != text:
+            page.write_text(new, encoding="utf-8")
+            changed += 1
+    return changed
+
+
 def _stage_embed_visualizations(spec, ws_root: Path, out_dir: Path,
                                 base_path: str) -> None:
     """Copy a study's ``embed_visualizations`` source files into the bundle and
@@ -932,6 +983,7 @@ def build_bundle(
     *,
     interactive_url: str = "",
     base_path: str = "",
+    relative: bool = False,
     strict: bool = False,
     compose_api_url: str = "",
 ) -> dict:
@@ -955,6 +1007,14 @@ def build_bundle(
             ``data-source.js`` resolves ``/api/*.json`` URLs correctly.
             Pass via ``--base-path`` CLI.  Default ``""`` keeps root-absolute
             (domain-root) behavior unchanged.
+        relative: When True (``--relative`` CLI), emit PAGE-RELATIVE references so
+            the bundle is self-contained under ANY path prefix (a Claude artifact,
+            a GitHub Pages project site, an S3 prefix) — not just the domain root.
+            The bundle is built with ``base_path="."`` and then post-processed by
+            :func:`_relativize_bundle`, which rewrites each page's root-absolute
+            references (under :data:`_RELATIVE_ROOTS`) to ``../``-depth-relative
+            ones and sets ``basePath`` to the page-relative prefix. Additive and
+            mutually exclusive with a non-empty ``base_path``.
         compose_api_url: The compose-api a study page's Re-run link opens
             (docs/published-study.md). The CLI passes the named backend
             (``VIVARIUM_WORKBENCH_BACKEND_BASE_URL``), as ``--make-runs-public`` does.
@@ -965,6 +1025,15 @@ def build_bundle(
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    # ``--relative`` builds the bundle with ``base_path="."`` (so every shell
+    # carries a ``/./assets/…`` ref and ``basePath: "/."``) and then rewrites
+    # those to page-relative in the post-pass below. A caller must not combine it
+    # with an explicit non-empty ``base_path`` — the two are different hosting
+    # models (any-prefix vs one fixed prefix).
+    if relative:
+        if base_path:
+            raise ValueError("relative=True cannot be combined with a non-empty base_path")
+        base_path = "."
     base_path = _normalize_base_path(base_path)
 
     # Point the global workspace root at ws_root so any lib fn that still reads
@@ -976,13 +1045,17 @@ def build_bundle(
     # paths come back resolved — e.g. a ws_root under /tmp (-> /private/tmp on
     # macOS) or any symlinked parent.
     set_workspace_root(ws_root.resolve())
-    return _do_build(
+    summary = _do_build(
         ws_root, out_dir,
         interactive_url=interactive_url,
         base_path=base_path,
         strict=strict,
         compose_api_url=compose_api_url,
     )
+    if relative:
+        n = _relativize_bundle(out_dir)
+        print(f"  relative: rewrote {n} page(s) to page-relative asset paths")
+    return summary
 
 
 def _do_build(
@@ -2028,6 +2101,18 @@ def main(argv=None):
         ),
     )
     parser.add_argument(
+        "--relative", action="store_true",
+        help=(
+            "Emit PAGE-RELATIVE asset/data paths so the bundle is self-contained "
+            "under ANY path prefix (a Claude artifact, a GitHub Pages project "
+            "site, an S3 prefix) — not just the domain root. Each page's "
+            "/assets/, /api/, /bigraph-loom/, /studies/, /figures/ and /reports/ "
+            "references are rewritten to ../-depth-relative ones and basePath is "
+            "set to the page-relative prefix. Additive; cannot be combined with a "
+            "non-empty --base-path (that is for one fixed prefix)."
+        ),
+    )
+    parser.add_argument(
         "--shell", action="store_true",
         help=(
             "Build the HUB SHELL instead of a workspace bundle: the frontend assets "
@@ -2061,11 +2146,15 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.yes and not args.make_runs_public:
         parser.error("--yes only goes with --make-runs-public")
+    if args.relative and args.base_path:
+        parser.error("--relative cannot be combined with --base-path (one is any-prefix, the other a fixed prefix)")
     if args.shell:
         # The hub shell carries no workspace data and talks to no backend at
         # build time, so skip the workspace + named-backend resolution entirely.
         if args.make_runs_public:
             parser.error("--make-runs-public has no meaning with --shell")
+        if args.relative:
+            parser.error("--relative has no meaning with --shell (the hub shell's data source is chosen from the URL)")
         summary = build_shell(Path(args.out))
         print(json.dumps(summary, indent=2))
         return 0
@@ -2082,6 +2171,7 @@ def main(argv=None):
         Path(args.workspace), Path(args.out),
         interactive_url=args.interactive_url,
         base_path=args.base_path,
+        relative=args.relative,
         strict=args.strict,
         compose_api_url=normalize_backend_base_url(named) if named else "",
     )
