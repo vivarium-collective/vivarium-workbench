@@ -40,6 +40,7 @@ from vivarium_workbench.lib import study_run_state
 from vivarium_workbench.lib import study_spec
 from vivarium_workbench.lib.errors import APIError
 from vivarium_workbench.lib.study_crud_mutations import _study_name_from_body
+from vivarium_workbench.lib.workspace_paths import add_ws_to_sys_path
 
 
 def _named_backend_runs_documents(ws_root) -> bool:
@@ -694,6 +695,11 @@ def run_study_baseline(ws_root, body):
     run's manifest.
     """
 
+    # Make the workspace's own package (e.g. pbg_<project>) importable when this
+    # runs from the CLI (`vwb run study`), which — unlike `serve` and the viva-local
+    # connector — does not prepend the workspace root to sys.path. Without it a
+    # local-init starter fails with "No module named pbg_smoke". Idempotent.
+    add_ws_to_sys_path(Path(ws_root))
     skip_analyses = bool(body.get("skip_analyses"))
     name = _study_name_from_body(body)
     if not name:
@@ -837,6 +843,7 @@ def run_study_variant(ws_root, body):
         build_workflow_config, delegation_available, is_delegatable_sweep,
     )
 
+    add_ws_to_sys_path(Path(ws_root))  # CLI path needs the workspace package importable (see run_study_baseline)
     name = _study_name_from_body(body)
     variant_name = (body.get("variant") or "").strip()
     skip_analyses = bool(body.get("skip_analyses"))

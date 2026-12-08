@@ -127,7 +127,10 @@ def _extract_trace(db_path: Path,
         ).fetchone()[0] or 0
         if n_rows == 0:
             return [], []
-        stride = max(1, n_rows // subsample) if n_rows > 0 else 1
+        # Ceil, not floor: floor made `subsample` a lower bound, so e.g. 201 rows
+        # at subsample=101 gave stride=1 (201//101) and returned all 201 points.
+        # Ceil makes `subsample` the documented upper bound (here: stride=2 → ~101).
+        stride = max(1, -(-n_rows // subsample)) if subsample > 0 else 1
         # v2ecoli single-cell composites scope listener stores under agents/0/,
         # so the emitter captures the observable at agents/0/<path>. Try the
         # literal path first, fall back to the per-agent path — the declared-
