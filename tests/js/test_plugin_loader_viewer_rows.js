@@ -67,12 +67,14 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 let dockMake = 0; let lastCtl = null;
 globalThis.VivPanelDock = { make() { dockMake++; lastCtl = { _open: 0, open() { this._open++; }, close() {}, toggle() {} }; return lastCtl; } };
 
-const { loadPlugins } = require('../../vivarium_workbench/static/plugin-loader.js');
+const { loadPlugins, iconMarkup } = require('../../vivarium_workbench/static/plugin-loader.js');
+
+const iconOf = (link) => link.children.find((c) => /\bviv-rail-link-icon\b/.test(c.className || ''));
 
 (async () => {
   const { ext, body } = buildDoc();
   const viewers = [
-    { id: 'ptools', title: 'Pathway Tools', kind: 'launcher' },
+    { id: 'ptools', title: 'Pathway Tools', kind: 'launcher', icon: 'pathway' },
     { id: 'ecoli-3d', title: '3D E. coli viewer', kind: 'embed-3d', bundle_package: 'pbg_parsimony' },
   ];
   let resolvedWith = null;
@@ -105,6 +107,16 @@ const { loadPlugins } = require('../../vivarium_workbench/static/plugin-loader.j
   assert.strictEqual(rows.length, 2, 'one flat row per viewer');
   assert.deepStrictEqual(rows.map((r) => labelText(linkOf(r))), ['Pathway Tools', '3D E. coli viewer']);
   rows.forEach((r) => assert.ok(!r.children.some((c) => /\bviv-plugin-status\b/.test(c.className || '')), 'no status dot'));
+
+  // --- each row renders its own icon ---------------------------------------------
+  // A viewer-declared `icon` (built-in name) is honored; a viewer with none falls
+  // back to the generic per-kind default (embed -> box, launcher -> window).
+  assert.strictEqual(iconOf(linkOf(rows[0])).innerHTML, iconMarkup('pathway', ''),
+    'launcher with icon:"pathway" renders the pathway icon');
+  assert.strictEqual(iconOf(linkOf(rows[1])).innerHTML, iconMarkup('box', ''),
+    'embed viewer with no icon falls back to the box icon');
+  assert.notStrictEqual(iconOf(linkOf(rows[0])).innerHTML, iconMarkup('window', ''),
+    'the pathway icon is not the generic launcher window icon');
 
   // --- clicking a row opens the run-picker popover -------------------------------
   const launcherLink = linkOf(rows[0]);
