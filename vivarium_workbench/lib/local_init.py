@@ -226,7 +226,10 @@ def next_step_message(plan: LocalInitPlan) -> str:
         f"  Serve it:   {serve}\n\n"
         "Next — connect this machine to Claude Science:\n"
         "  In Claude, open Compute → Add compute, run the command it shows here,\n"
-        f'  then say:   "Run this on {host}".\n'
+        f'  then say:   "Run this on {host}".\n\n'
+        "Once connected, the viva-local connector is available — ask Claude to\n"
+        '  "orient the workspace" for the playbook, then run a composite or start a\n'
+        "  study. Full guide: docs/claude-science.md.\n"
     )
 
 

@@ -1,0 +1,141 @@
+# Vivarium in Claude Science
+
+How to run and drive Vivarium from a Claude Science chat (or any MCP client, or a
+connected machine), without the dashboard. This is the **MCP / connector** path; for
+driving the running dashboard over its HTTP API instead, see
+[ai-onboarding.md](ai-onboarding.md).
+
+The short version: Claude installs a local Vivarium in its workspace, connects the
+**viva-local** MCP connector, and calls **`orient`** to learn the workflow. Everything
+is tracked in the workspace's own files — no internet, no dashboard, no auth.
+
+---
+
+## 1. From nothing to a working local run
+
+One command builds a self-contained directory (its own uv venv + `vivarium-workbench`
++ `fastmcp` + a starter workspace) and smoke-checks it:
+
+```bash
+uvx vivarium-workbench local init --pypi      # → ~/claude-science/viva, smoke 4/4
+# or, on a dev machine, editable clones of the framework trio:
+vivarium-workbench local init --dev
+```
+
+`--pypi` needs no network beyond PyPI, so it works in a restricted sandbox such as
+Claude's cloud workspace. The starter workspace ships a `.mcp.json` declaring the
+viva-local connector, pinned to the init venv (so `install_module` persists).
+
+The command prints how to connect the machine to Claude ("Add compute"). On a machine
+you already drive, register the connector directly:
+
+```bash
+claude mcp add viva-local -- vwb mcp --workspace /path/to/workspace
+```
+
+## 2. Orient
+
+Connected, the model's first move is the **`orient`** tool (its text is also the
+server's MCP `instructions`, surfaced on connect). It returns the three workflows, the
+discovery honesty rules, and every tool's one-line purpose. `whoami` / `catalog` /
+`list_composites` report the current state as data.
+
+## 3. The three ways to work
+
+### a. Run a composite — the quickest smoke of a model
+```
+list_composites
+run_simulation(composite_id="lotka-volterra", params={"alpha": 1.5}, steps=20, wait=true)
+fetch_results(run_id)
+```
+`run_simulation` takes a **named composite from the workspace catalog** (full dotted id
+or short name) plus `params` overrides. `fetch_results` returns the observable catalog
+plus a **downsampled** trajectory (`points`, default 50/100); the full series stays in
+the run's `runs.db`. Results are **structured data** — compose your own charts; the
+connector does not hand back rendered HTML.
+
+Install a curated simulator mid-session with `install_module(name)` (PyPI-only; e.g.
+`viva-tellurium`, `viva-cpm`). A package appears in `list_simulators` once a workspace
+composite imports it.
+
+### b. Studies and investigations — a tracked campaign
+A **study** pairs a research question with a baseline composite, variants, and graded
+tests; an **investigation** groups studies under a shared question. See
+[studies-and-investigations.md](studies-and-investigations.md) for the data model.
+
+```
+list_studies / study_detail(slug)
+study_results(slug)        # derived verdict + key_metrics + graded tests + numeric series
+run_study(study, variant=, params=, steps=, wait=true)
+list_investigations / investigation_detail(slug) / run_investigation(name)
+```
+Verdicts, key metrics and findings are **derived** from the runs and graded report
+cards — you author the question, the tests and the model; the rest is computed.
+
+### c. The discovery loop — engine-guided and honest
+The discovery engine proposes the next move; the one non-deterministic step (generation)
+runs **through you, turn by turn**:
+
+```
+discovery_status(investigation)      # closure, next action, open frontier
+discovery_next(investigation, goal=) # emits typed GenerationRequests
+#   → fill exactly ONE honestly: produce its `produces` artifact, with NO fabricated
+#     numbers, using only provided mechanisms; interpretation is not evidence
+discovery_apply(investigation, request, result)   # applied through the honesty gates
+```
+`discovery_apply` validates the result and refuses fabricated or measured-field edits,
+so the engine's audit trail stays trustworthy. State is plain workspace files, tracked
+across calls with no server.
+
+## 4. The live loop (publishing results back)
+
+A Claude Science page (a published artifact) can't reach the connector directly — a
+local stdio connector is not a claude.ai connector, and the artifact viewer blocks
+cross-host requests. So the pattern is: the page writes **requests** into its own
+artifact database; Claude reads them with its artifact tools, runs them through
+viva-local, and writes **results** back, which the page shows live. Claude is the only
+bridge between the page and the simulator.
+
+Publish a read-only snapshot of the dashboard with page-relative paths (so it works
+under any URL prefix — an artifact, a GitHub Pages project site, an S3 prefix):
+
+```bash
+vivarium-workbench-publish --workspace . --out site --relative
+```
+
+## 5. One-shot CLI (no connection needed)
+
+To inspect a tool or run a composite from a shell — same tool surface, in-process, no
+server and no `mcp` extra required:
+
+```bash
+vwb mcp call                                           # list the tools
+vwb mcp call orient --workspace .
+vwb mcp call run_simulation composite_id=lotka-volterra steps=20 params='{"alpha":1.5}' --workspace .
+```
+
+From Python (drives a workspace's connector over the real MCP protocol — a cell,
+notebook, or connector test harness):
+
+```python
+from vivarium_workbench.lib import mcp_client
+info = mcp_client.describe_sync("~/claude-science/viva/workspaces/starter")
+out = mcp_client.run_sync(ws, "lotka-volterra", steps=20, params={"alpha": 1.5})
+```
+
+## Limits to design around
+
+| Limit | Consequence | What to do |
+|---|---|---|
+| A page can't wake Claude on a database write | Each queued batch needs a chat turn | A "run the queue" prompt; or the hosted viva-mcp for direct runs |
+| A local stdio connector is not a claude.ai connector | Pages can't call viva-local themselves | Claude relays through the page database |
+| Artifact documents are size-capped | Full trajectories don't fit | `fetch_results` downsamples; keep ~100 points/series |
+| Results are data, not an image | — | Compose the chart from the returned series |
+
+## Online vs offline
+
+**viva-local** (this page) is the offline/local path. The hosted **viva-mcp** connector
+fronts compose-api (hosted compute, Auth0) and is the zero-install online path; its tool
+names overlap viva-local where the semantics match, so a workflow moves between them with
+little change. Use viva-local for offline, private, or dev work, and as the backup when
+the hosted service is unreachable.
