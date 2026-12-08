@@ -54,8 +54,52 @@ def _workspace_name(ws_root: Path) -> str:
         return ws_root.name
 
 
+def _suggested_next(ws_root: Path) -> list[dict[str, Any]]:
+    """Concrete next tool calls derived from what the workspace currently holds —
+    orientation as *data*, not just the prose playbook. Cheap signals only (study /
+    investigation slug globs); never builds the registry or a discovery cycle, so the
+    callers (``whoami`` / ``catalog``) stay fast. Each entry names a real tool, and
+    carries ``args`` when the useful call needs them. Best-effort: ``[]`` on failure,
+    never raises from a tool."""
+    try:
+        studies = mcp_study._study_slugs(ws_root)
+        investigations = mcp_study._investigation_slugs(ws_root)
+    except Exception:  # noqa: BLE001
+        return []
+    out: list[dict[str, Any]] = []
+    if not studies and not investigations:
+        # Fresh workspace: the composite-run loop is the way in.
+        out.append({"tool": "list_composites", "why": "see what this workspace can run"})
+        out.append({"tool": "run_simulation", "why": "run a composite for a few steps, then fetch_results"})
+    if studies:
+        out.append({
+            "tool": "list_studies",
+            "why": f"{len(studies)} stud{'y' if len(studies) == 1 else 'ies'} here — review phase and derived verdict",
+        })
+        out.append({
+            "tool": "study_results",
+            "args": {"slug": studies[0]},
+            "why": "a study's verdict, key metrics and run series to visualize",
+        })
+    if investigations:
+        out.append({
+            "tool": "list_investigations",
+            "why": f"{len(investigations)} investigation{'' if len(investigations) == 1 else 's'} grouping studies under a question",
+        })
+        out.append({
+            "tool": "discovery_status",
+            "args": {"investigation": investigations[0]},
+            "why": "read-only discovery readout: closure, next action, open frontier",
+        })
+    # The playbook is always the fallback anchor.
+    out.append({"tool": "orient", "why": "the full playbook and every tool's purpose"})
+    return out
+
+
 def tool_whoami(ws_root: Path) -> dict[str, Any]:
-    """Who this server is and what it fronts (a local, anonymous backend)."""
+    """Who this server is and what it fronts (a local, anonymous backend), plus
+    ``suggested_next`` — concrete tool calls derived from the workspace's current
+    state, so a freshly connected client has a grounded starting point."""
     try:
         from vivarium_workbench import __version__ as ver
     except Exception:  # noqa: BLE001
@@ -66,6 +110,7 @@ def tool_whoami(ws_root: Path) -> dict[str, Any]:
         "workspace_path": str(ws_root),
         "anonymous": True,
         "workbench_version": ver,
+        "suggested_next": _suggested_next(ws_root),
     }
 
 
@@ -133,6 +178,8 @@ def tool_catalog(ws_root: Path) -> dict[str, Any]:
         # Curated simulator modules you can add to this workspace with install_module
         # (PyPI-only, so they work even in a sandboxed environment).
         "installable": curated_modules.as_dicts(),
+        # Concrete next tool calls given the workspace's current state.
+        "suggested_next": _suggested_next(ws_root),
     }
     if cat.get("error"):
         out["error"] = cat["error"]
@@ -533,7 +580,7 @@ def tool_orient(ws_root: Path) -> dict[str, Any]:
 
 TOOLS = {
     "orient": (tool_orient, "The playbook for this workspace: the three workflows, the discovery honesty rules, and every tool's purpose. Call first if unsure."),
-    "whoami": (tool_whoami, "Who this server fronts: a local, anonymous workbench backend."),
+    "whoami": (tool_whoami, "Who this server fronts (a local, anonymous workbench backend) plus suggested_next: state-derived next tool calls."),
     "catalog": (tool_catalog, "The workspace catalog: installed modules, their process classes, and the curated modules you can install."),
     "list_composites": (tool_list_composites, "The runnable composites, each with its full id, short name and declared parameters."),
     "list_simulators": (tool_list_simulators, "The installed process classes (the local answer to viva-mcp's list_simulators)."),

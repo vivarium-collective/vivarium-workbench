@@ -73,6 +73,45 @@ def test_catalog_fills_process_classes_for_the_installed_module(ws: Path):
     assert "LotkaVolterraProcess" in classes
 
 
+def test_whoami_suggests_the_run_loop_on_a_fresh_workspace(ws: Path):
+    # orientation as DATA: a fresh scaffold has no studies/investigations, so the
+    # suggestions point at the composite-run loop, with orient as the anchor.
+    sugg = mcp_server.tool_whoami(ws)["suggested_next"]
+    assert isinstance(sugg, list) and sugg
+    tools = [s["tool"] for s in sugg]
+    assert "list_composites" in tools and "run_simulation" in tools
+    assert tools[-1] == "orient"
+    # every suggestion names a REAL tool and gives a reason
+    for s in sugg:
+        assert s["tool"] in mcp_server.TOOLS and s["why"]
+
+
+def test_catalog_carries_the_same_suggested_next(ws: Path):
+    cat = mcp_server.tool_catalog(ws)["suggested_next"]
+    who = mcp_server.tool_whoami(ws)["suggested_next"]
+    assert [s["tool"] for s in cat] == [s["tool"] for s in who]
+
+
+def test_suggested_next_points_at_studies_and_investigations_when_present(ws: Path):
+    from vivarium_workbench.lib import mcp_study
+
+    # place the fixtures exactly where the cheap slug-globs look
+    sdir = mcp_study._studies_dir(ws) / "demo"
+    sdir.mkdir(parents=True, exist_ok=True)
+    (sdir / "study.yaml").write_text("name: demo\n", encoding="utf-8")
+    idir = mcp_study._layout_dir(ws, "investigations", "investigations") / "probe"
+    idir.mkdir(parents=True, exist_ok=True)
+    (idir / "investigation.yaml").write_text("name: probe\n", encoding="utf-8")
+
+    by_tool = {s["tool"]: s for s in mcp_server.tool_whoami(ws)["suggested_next"]}
+    assert "list_studies" in by_tool and "list_investigations" in by_tool
+    # the actionable entries carry the concrete slug the client needs
+    assert by_tool["study_results"]["args"]["slug"] == "demo"
+    assert by_tool["discovery_status"]["args"]["investigation"] == "probe"
+    # with real state, the fresh-workspace run-loop prompt drops out
+    assert "list_composites" not in by_tool
+
+
 def test_list_simulators_returns_installed_process_classes(ws: Path):
     # feedback #8: a local reading of viva-mcp's list_simulators
     out = mcp_server.tool_list_simulators(ws)
