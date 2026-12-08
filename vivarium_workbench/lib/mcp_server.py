@@ -21,6 +21,15 @@ model, and what ``/viva:run`` already does, though ``run_simulation`` accepts
 anonymous). ``list_simulators`` is the local reading of a viva-mcp concept: hosted
 it lists remote engines; here it lists the installed process classes.
 
+Beyond the run loop, this also exposes the workbench's **study / investigation /
+discovery** surface WITHOUT the FastAPI server — the tool bodies live in
+:mod:`vivarium_workbench.lib.mcp_study` and read/write the workspace files
+directly (studies, investigations, runs.db, the discovery-engine cycle). They
+return structured data (verdicts, graded tests, numeric series, closure/frontier)
+for the host to visualize, and expose the discovery engine's generation seam
+turn-by-turn (``discovery_next`` emits typed requests, the host fills one,
+``discovery_apply`` applies it through the engine's honesty gates).
+
 The tool bodies are plain functions (``tool_*``) so they are unit-tested without
 fastmcp; :func:`build_mcp` only wires them onto a FastMCP instance (lazy import,
 so the ``mcp`` extra is optional).
@@ -30,6 +39,8 @@ from __future__ import annotations
 import time
 from pathlib import Path
 from typing import Any
+
+from vivarium_workbench.lib import mcp_study
 
 _TERMINAL = {"completed", "failed", "cancelled", "orphaned"}
 
@@ -477,6 +488,18 @@ TOOLS = {
     "simulation_status": (tool_run_status, "Poll a composite run's status."),
     "list_simulations": (tool_list_runs, "Recent local runs in this workspace."),
     "fetch_results": (tool_fetch_results, "A completed run's emitted observables, figure, and a bounded downsampled trajectory."),
+    # Study / investigation / discovery — structured data over the workspace files,
+    # no workbench server (lib/mcp_study). The host composes its own visualization.
+    "list_studies": (mcp_study.tool_list_studies, "The studies in this workspace with their phase and derived verdict."),
+    "study_detail": (mcp_study.tool_study_detail, "One study's structured state: narrative, model, derived verdict/metrics, graded tests, findings."),
+    "study_results": (mcp_study.tool_study_results, "A study's results to visualize: verdict, key_metrics, graded tests, and numeric run series."),
+    "list_investigations": (mcp_study.tool_list_investigations, "The investigations in this workspace with their status and verdict."),
+    "investigation_detail": (mcp_study.tool_investigation_detail, "One investigation: members, acceptance roll-up, executive verdict, and machine-checked closure."),
+    "run_study": (mcp_study.tool_run_study, "Run a study's baseline or a variant (params/steps overrides); results land in the study's runs.db."),
+    "run_investigation": (mcp_study.tool_run_investigation, "Run every member study of an investigation (synchronous)."),
+    "discovery_status": (mcp_study.tool_discovery_status, "Read-only discovery readout: closure, next action, open frontier, suggestions."),
+    "discovery_next": (mcp_study.tool_discovery_next, "Emit the next typed generation requests for the host to fill honestly."),
+    "discovery_apply": (mcp_study.tool_discovery_apply, "Apply a host-filled generation result through the engine's honesty gates."),
 }
 
 
@@ -547,6 +570,58 @@ def build_mcp(ws_root: Path):
     def fetch_results(run_id: str, max_series: int = 16, points: int = 50) -> dict:
         """A completed run's emitted observables plus a bounded, downsampled trajectory."""
         return tool_fetch_results(ws_root, run_id, max_series=max_series, points=points)
+
+    # --- study / investigation / discovery (lib/mcp_study) ---
+
+    @mcp.tool()
+    def list_studies() -> dict:
+        """The studies in this workspace, each with slug, title, question, phase, execution status, and derived verdict."""
+        return mcp_study.tool_list_studies(ws_root)
+
+    @mcp.tool()
+    def study_detail(slug: str) -> dict:
+        """One study's full structured state: narrative + model summary + DERIVED verdict/key_metrics/outcomes + graded tests, findings, and decisions still needed."""
+        return mcp_study.tool_study_detail(ws_root, slug)
+
+    @mcp.tool()
+    def study_results(slug: str, max_series: int = 16, points: int = 100) -> dict:
+        """A study's results as structured data to visualize: derived verdict + key_metrics, graded tests, and the recorded run's numeric observable series (the host draws the charts)."""
+        return mcp_study.tool_study_results(ws_root, slug, max_series=max_series, points=points)
+
+    @mcp.tool()
+    def list_investigations() -> dict:
+        """The investigations in this workspace, each with its status and verdict."""
+        return mcp_study.tool_list_investigations(ws_root)
+
+    @mcp.tool()
+    def investigation_detail(slug: str) -> dict:
+        """One investigation's structured state: question, member studies, acceptance roll-up, executive verdict + decisions needed, and machine-checked closure."""
+        return mcp_study.tool_investigation_detail(ws_root, slug)
+
+    @mcp.tool()
+    def run_study(study: str, variant: str | None = None, steps: int | None = None, params: dict | None = None, wait: bool = False) -> dict:
+        """Run a study's baseline (or a named variant) with optional steps/params overrides; results land in the study's runs.db. wait=True runs inline and returns the terminal status, else detaches and returns the run id."""
+        return mcp_study.tool_run_study(ws_root, study, variant=variant, steps=steps, params=params, wait=wait)
+
+    @mcp.tool()
+    def run_investigation(investigation: str, steps: int | None = None) -> dict:
+        """Run every member study of an investigation (synchronous — can take a while). Returns the per-study run summary."""
+        return mcp_study.tool_run_investigation(ws_root, investigation, steps=steps)
+
+    @mcp.tool()
+    def discovery_status(investigation: str) -> dict:
+        """Read-only discovery readout for an investigation: machine-checked closure, recommended next action, the open frontier, and suggestions."""
+        return mcp_study.tool_discovery_status(ws_root, investigation)
+
+    @mcp.tool()
+    def discovery_next(investigation: str, goal: str | None = None, include_review: bool = True, limit: int = 10) -> dict:
+        """Emit the next typed generation requests for an investigation. Fill ONE honestly (its 'produces' artifact; no fabricated numbers; provided mechanisms only), then call discovery_apply. goal steers generation."""
+        return mcp_study.tool_discovery_next(ws_root, investigation, goal=goal, include_review=include_review, limit=limit)
+
+    @mcp.tool()
+    def discovery_apply(investigation: str, request: dict, result: dict) -> dict:
+        """Apply a host-filled generation result (request from discovery_next + the artifact you generated). The engine validates and applies it through the honesty gates (measured fields are protected)."""
+        return mcp_study.tool_discovery_apply(ws_root, investigation, request, result)
 
     return mcp
 

@@ -131,12 +131,14 @@ def test_fetch_results_unknown_run_is_a_clean_error(ws: Path):
 
 
 def test_tool_surface_overlaps_viva_mcp_names():
-    # the names a client/skill fails over to must be stable and viva-mcp-shaped
-    assert set(mcp_server.TOOLS) == {
+    # the run-loop names a client/skill fails over to must stay present and
+    # viva-mcp-shaped (the study/investigation/discovery tools are additive — see
+    # test_mcp_study); every tool must be callable with a non-empty description.
+    assert {
         "whoami", "catalog", "list_composites", "list_simulators", "install_module",
         "run_simulation", "rerun", "simulation_status", "list_simulations",
         "fetch_results",
-    }
+    } <= set(mcp_server.TOOLS)
     for _name, (fn, desc) in mcp_server.TOOLS.items():
         assert callable(fn) and isinstance(desc, str) and desc
 
