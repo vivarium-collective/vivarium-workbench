@@ -423,6 +423,40 @@
     if (url && global.open) global.open(url, '_blank', 'noopener');
   }
 
+  // Open a tab NOW, while the click still allows it, and point it at the viewer once its url
+  // is known. A launch can take seconds (it may start the viewer's own server first); a
+  // window.open made after that is no longer tied to the click and the browser's pop-up
+  // blocker silently drops it, so the first click did nothing and only a second one opened.
+  // Returns {go(url), cancel()}; with no tab (opener blocked, tests) go() falls back to
+  // openViewerInTab.
+  function pendingTab(label) {
+    var w = null;
+    try { w = global.open ? global.open('', '_blank') : null; } catch (e) { w = null; }
+    if (w && w.document) {
+      try {
+        w.document.title = label;
+        if (w.document.body) {
+          w.document.body.style.cssText = 'font:14px -apple-system,system-ui,sans-serif;padding:28px;color:#555';
+          w.document.body.textContent = label;
+        }
+      } catch (e) { /* a placeholder only */ }
+    }
+    function absolute(url) {
+      try { return new URL(url, global.location && global.location.href).href; } catch (e) { return url; }
+    }
+    return {
+      go: function (url) {
+        if (w && !w.closed) {
+          try { w.opener = null; } catch (e) { /* ignore */ }
+          w.location.href = absolute(url);
+        } else {
+          openViewerInTab(url);
+        }
+      },
+      cancel: function () { if (w && !w.closed) { try { w.close(); } catch (e) { /* ignore */ } } },
+    };
+  }
+
   // A small popover anchored to the viewer's rail link: a searchable list of runs plus
   // "Open in panel" / "Open in new tab". Selecting a run + a mode resolves the viewer's URL
   // (bundle +?file=<pack> for a 3D viewer, /launch for a launcher) and opens it there.
@@ -562,17 +596,19 @@
     }
     function go(mode) {
       errEl.style.display = 'none';
+      var tab = mode === 'tab' ? pendingTab('Opening ' + (viewer.title || viewer.id || 'viewer') + '…') : null;
       var resolve = vb.resolveUrl ? vb.resolveUrl(ctx, viewer, selected) : Promise.resolve({ url: null });
       resolve.then(function (res) {
         var url = res && res.url;
         if (url) {
-          if (mode === 'tab') openViewerInTab(url);
+          if (tab) tab.go(url);
           else openViewerInPanel(plugin, viewer, url, anchorEl);
           close();
         } else {
+          if (tab) tab.cancel();
           showError(res && res.error);   // keep the popover open so the reason is visible
         }
-      }).catch(function () { showError('Could not open this viewer.'); });
+      }).catch(function () { if (tab) tab.cancel(); showError('Could not open this viewer.'); });
     }
     panelBtn.addEventListener('click', function (e) { if (e && e.preventDefault) e.preventDefault(); go('panel'); });
     tabBtn.addEventListener('click', function (e) { if (e && e.preventDefault) e.preventDefault(); go('tab'); });

@@ -130,9 +130,13 @@ const { loadPlugins } = require('../../vivarium_workbench/static/plugin-loader.j
   assert.strictEqual(resolvedWith.sel && resolvedWith.sel.label, 'run-one', 'resolveUrl got the selected run');
   assert.strictEqual(findAll(body, hasClass('viv-viewer-picker')).length, 0, 'picker closes after choosing');
 
-  // --- "Open in new tab" calls window.open with the resolved url -----------------
-  let opened = null;
-  globalThis.open = (u) => { opened = u; };
+  // --- "Open in new tab" opens a tab AT THE CLICK and points it at the resolved url --
+  // (a window.open made only after the launch returns is dropped by the pop-up blocker)
+  const fakeTab = () => ({ closed: false, opener: {}, location: { href: '' },
+                           document: { title: '', body: { style: {}, textContent: '' } },
+                           close() { this.closed = true; } });
+  let opened = null, tab = fakeTab();
+  globalThis.open = (u) => { if (u) { opened = u; return null; } return tab; };
   const embedLink = linkOf(rows[1]);
   await embedLink._ev.click({ preventDefault() {} });
   picker = findAll(body, hasClass('viv-viewer-picker'))[0];
@@ -146,20 +150,25 @@ const { loadPlugins } = require('../../vivarium_workbench/static/plugin-loader.j
     'bundle viewer preselects a run');
   const tabBtn = findAll(picker, hasClass('viv-viewer-picker-btn')).find((b) => b.textContent === 'Open in new tab');
   tabBtn._ev.click({ preventDefault() {} });
+  assert.ok(tab.document.body.textContent.startsWith('Opening '), 'a placeholder tab is opened at the click');
   await tick();
-  assert.strictEqual(opened, 'http://x/open?v=ecoli-3d', 'Open in new tab opens the resolved url');
+  assert.strictEqual(tab.location.href, 'http://x/open?v=ecoli-3d', 'the tab is pointed at the resolved url');
+  assert.strictEqual(tab.opener, null, 'the viewer tab does not keep a handle on the workbench');
+  assert.strictEqual(opened, null, 'no second window is opened');
   assert.ok(resolvedWith.sel && resolvedWith.sel.packUrl === '/p/a.pack.json',
     'bundle viewer resolves with the preselected pack, not the default');
 
   // --- a failed resolve shows the error and keeps the picker open --------------
   viewers[0]._fail = true;
   opened = null;
+  tab = fakeTab();
   await linkOf(rows[0])._ev.click({ preventDefault() {} });
   picker = findAll(body, hasClass('viv-viewer-picker'))[0];
   await tick();
   findAll(picker, hasClass('viv-viewer-picker-btn')).find((b) => b.textContent === 'Open in new tab')._ev.click({ preventDefault() {} });
   await tick();
   assert.strictEqual(opened, null, 'a failed launch opens nothing');
+  assert.ok(tab.closed, 'and closes the placeholder tab');
   const err = findAll(picker, hasClass('viv-viewer-picker-error'))[0];
   assert.ok(err && /not on this machine/.test(err.textContent), 'the launch error is shown in the picker');
   assert.ok(findAll(body, hasClass('viv-viewer-picker')).length >= 1, 'picker stays open to show the error');
