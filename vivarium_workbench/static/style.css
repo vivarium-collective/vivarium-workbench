@@ -5962,6 +5962,13 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
 .viv-plugin-row-flat > .viv-rail-link{ width:100%; box-sizing:border-box; }
 .viv-rail.viv-rail-collapsed .viv-plugin-row-flat > .viv-rail-link{ justify-content:center; align-items:center; padding-left:0; padding-right:0; }
 
+/* An embed viewer mounted in a dock panel body (viewers-bridge). A bundled viewer
+   (bundle_package) renders as an iframe that fills the panel; an asset-mount viewer
+   gets a full-size mount element. */
+.viv-vb-embed{ width:100%; height:100%; min-height:320px; display:flex; }
+.viv-vb-embed-frame{ flex:1 1 auto; width:100%; height:100%; min-height:320px; border:0; }
+.viv-vb-embed-mount{ flex:1 1 auto; width:100%; height:100%; min-height:320px; }
+
 /* Zero-state hint: visible only while the group has no plugin rows (data-empty). */
 .viv-plugin-empty-hint{ display:none; padding:2px 16px 4px; font-size:0.74em; color:#9aa3b2; }
 .viv-rail-group[data-empty] .viv-plugin-empty-hint{ display:block; }

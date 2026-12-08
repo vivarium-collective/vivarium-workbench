@@ -94,7 +94,27 @@ const hasClass = (name) => (node) => /\S/.test(node.className || '') &&
   const embedRoot = el('div');
   bridge.embedInto({ el: embedRoot }, embed);
   assert.strictEqual(findAll(embedRoot, (n) => n.id === 'vb-embed-movie').length, 1,
-    'embedInto mounts the viewer into the panel body');
+    'embedInto mounts an asset viewer into the panel body');
+
+  // A bundled viewer (bundle_package, e.g. the 3D viewer's pbg_parsimony webapp) renders
+  // as an iframe of /contributed-viewer/<pkg>/, NOT an empty asset mount.
+  const bundled = { id: 'ecoli-3d', title: '3D E. coli viewer', kind: 'embed-3d', bundle_package: 'pbg_parsimony', assets: null };
+  const bundleRoot = el('div');
+  bridge.embedInto({ el: bundleRoot }, bundled);
+  const frames = findAll(bundleRoot, (n) => n.tagName === 'iframe');
+  assert.strictEqual(frames.length, 1, 'bundled viewer renders one iframe');
+  assert.strictEqual(frames[0].src, '/contributed-viewer/pbg_parsimony/index.html',
+    'iframe targets the contributed-viewer bundle route');
+  assert.strictEqual(findAll(bundleRoot, (n) => n.id === 'vb-embed-ecoli-3d').length, 0,
+    'bundled viewer does not also create an empty asset mount');
+
+  // Base-path prefixing for subpath-hosted / published bundles.
+  global.window = { __BASE_PATH__: '/sub' };
+  const bpRoot = el('div');
+  bridge.embedInto({ el: bpRoot }, bundled);
+  assert.strictEqual(findAll(bpRoot, (n) => n.tagName === 'iframe')[0].src,
+    '/sub/contributed-viewer/pbg_parsimony/index.html', 'iframe src is base-path prefixed');
+  delete global.window;
 
   // --- offline launcher in the legacy panel renders disabled, no handler ------
   const offRoot = el('div');

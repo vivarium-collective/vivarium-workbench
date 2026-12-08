@@ -6,7 +6,10 @@
 //   * a "launcher" viewer  -> `ViewersBridge.launch(ctx, viewer)`: POSTs /launch and opens
 //     the returned url in a new tab;
 //   * an "embed"/"embed-3d"/"embed-simularium" viewer -> `ViewersBridge.embedInto(ctx, v)`:
-//     mounts the viewer's declared assets into a dock panel body.
+//     mounts the viewer into a dock panel body. A viewer that declares a `bundle_package`
+//     (e.g. the 3D viewer's pbg_parsimony webapp) is shown as an <iframe> of the generic
+//     `/contributed-viewer/<bundle_package>/` route; otherwise its declared `assets.js` are
+//     injected into a mount element.
 // `isEmbed(kind)` picks between them. Every call is fail-soft: a thrown error is contained so
 // it never breaks the host page. The legacy single-panel entry (ViewersBridgePanel) is kept
 // for back-compat. See docs/plugins.md.
@@ -29,6 +32,25 @@
 
   function isEmbed(kind) {
     return typeof kind === 'string' && kind.indexOf('embed') === 0;
+  }
+
+  // Prefix a root-absolute path with the host base path (subpath-hosted / published
+  // bundles), leaving already-prefixed or absolute (http, //) URLs untouched.
+  function withBase(path) {
+    if (!path || typeof path !== 'string') return path;
+    if (/^([a-z]+:)?\/\//i.test(path)) return path;              // absolute
+    var base = (global.window && global.window.__BASE_PATH__) || '';
+    if (!base) return path;
+    if (path === base || path.indexOf(base + '/') === 0) return path;  // already prefixed
+    return base.replace(/\/$/, '') + path;
+  }
+
+  // The generic contributed-viewer bundle URL for a viewer that declares a bundle_package
+  // (served from <bundle_package>/viewer/index.html via /contributed-viewer/<pkg>/ live, and
+  // baked under contributed-viewer/<pkg>/ in a published bundle).
+  function bundleUrl(viewer) {
+    if (!viewer || !viewer.bundle_package) return null;
+    return withBase('/contributed-viewer/' + encodeURIComponent(viewer.bundle_package) + '/index.html');
   }
 
   // POST /launch for a launcher viewer and open the resolved url. Context-aware (ctx.api
@@ -86,6 +108,21 @@
   function makeEmbed(ctx, viewer) {
     var wrap = h(ctx, 'div');
     wrap.className = 'viv-vb-embed';
+    // A bundled viewer (e.g. the 3D viewer's pbg_parsimony webapp) is a self-contained
+    // page served at /contributed-viewer/<pkg>/ — show it in an iframe filling the panel,
+    // not an empty asset mount.
+    var url = bundleUrl(viewer);
+    if (url) {
+      var frame = h(ctx, 'iframe');
+      frame.className = 'viv-vb-embed-frame';
+      frame.src = url;
+      if (frame.setAttribute) {
+        frame.setAttribute('title', viewer.title || viewer.id || 'viewer');
+        frame.setAttribute('loading', 'lazy');
+      }
+      wrap.appendChild(frame);
+      return wrap;
+    }
     var mountId = (viewer.assets && viewer.assets.mount_id) || ('vb-embed-' + viewer.id);
     var mount = h(ctx, 'div');
     mount.id = mountId;
