@@ -36,25 +36,37 @@ def _build_openapi() -> dict[str, Any]:
 
     Mirrors how the generated client is produced — the SMS provider's routes are added to the
     app at create time (``_include_provider_routers``), so they are in ``openapi()`` here.
+
+    Hermetic on purpose: ``create_app`` loads *enabled* plugins from the global workspace root
+    (``_root``) and the ``VIVARIUM_WORKBENCH_PLUGINS`` env. Opt-in plugins (e.g. viewers-bridge)
+    are NOT part of the base contract, so a prior test that pointed ``_root`` at a
+    plugin-enabling workspace must not leak its routes in. Neutralize both the env allowlist and
+    the workspace root for the build, then restore them.
     """
+    import tempfile
     from unittest import mock
 
-    from vivarium_workbench.lib import backends
+    from vivarium_workbench.lib import _root, backends
     from vivarium_workbench.lib.backends import provider
 
     # Providers ON (default); no reachable backend needed just to enumerate routes. The environment is put back and
     # the providers forgotten afterwards: a pop that outlived this call left every later test on the same worker
     # without the session's closed-port base (tests/conftest.py ``_isolate_viva_api_base``).
-    with mock.patch.dict(os.environ):
-        for name in ("VIVARIUM_WORKBENCH_BACKEND_PROVIDERS", "VIVA_API_BASE", "SMS_API_BASE"):
+    saved_root = _root.get_workspace_root()
+    with mock.patch.dict(os.environ), tempfile.TemporaryDirectory() as empty_ws:
+        for name in ("VIVARIUM_WORKBENCH_BACKEND_PROVIDERS", "VIVA_API_BASE", "SMS_API_BASE",
+                     "VIVARIUM_WORKBENCH_PLUGINS", "VIVARIUM_DASHBOARD_PLUGINS"):
             os.environ.pop(name, None)
         provider.reset()
+        # An empty workspace dir enables no opt-in plugins (no workspace.yaml `plugins:`).
+        _root.set_workspace_root(Path(empty_ws))
         try:
             from vivarium_workbench.api.app import create_app
 
             return create_app().openapi()
         finally:
             backends.reset_registry()
+            _root.set_workspace_root(saved_root)
 
 
 def structural_skeleton(spec: dict[str, Any]) -> dict[str, Any]:

@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from vivarium_workbench.api.deps import get_workspace
-from vivarium_workbench.lib import analysis_viewers
+from vivarium_workbench.lib import analysis_viewers, saved_visualizations
 from vivarium_workbench.plugins.access import PluginAccess, plugin_access
 
 router = APIRouter()
@@ -36,6 +36,22 @@ def list_viewers(
     """GET /api/plugins/viewers-bridge/viewers — JSON-safe descriptors for the current
     context. Best-effort: an unavailable env worker yields ``[]`` (never a 500)."""
     return analysis_viewers.viewers_public(ws)
+
+
+@router.get("/saved-visualizations")
+def list_saved_visualizations(
+    access: PluginAccess = Depends(_access),
+    ws: Path = Depends(get_workspace),
+) -> dict:
+    """GET /api/plugins/viewers-bridge/saved-visualizations — the workspace's saved 3D scene
+    packs + report cards (scanned from the runs DB / viz artifacts). This is the data source
+    the 3D (bundle) viewer's run picker lists: each pack carries a ``pack_url`` and a
+    ``viewer_bundle_package`` so a selected run opens in the matching contributed viewer.
+    Best-effort: a scan error yields the empty shape (never a 500)."""
+    try:
+        return saved_visualizations.build_saved_visualizations(ws)
+    except Exception:  # noqa: BLE001 — the picker degrades to "no saved runs", never a 500
+        return {"saved": [], "report_cards": []}
 
 
 @router.post("/launch")

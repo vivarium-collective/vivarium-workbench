@@ -8,7 +8,7 @@ but, like any plugin, loads only when the workspace enables it. These tests monk
 """
 from __future__ import annotations
 
-from vivarium_workbench.lib import analysis_viewers
+from vivarium_workbench.lib import analysis_viewers, saved_visualizations
 
 
 def _ws(tmp_path, plugins=("viewers-bridge",)):
@@ -55,6 +55,34 @@ def test_viewers_degrades_to_empty_when_worker_unavailable(inproc_client, tmp_pa
     r = c.get("/api/plugins/viewers-bridge/viewers")
     assert r.status_code == 200
     assert r.json() == []
+
+
+def test_saved_visualizations_lists_packs_for_the_run_picker(inproc_client, tmp_path, monkeypatch):
+    """The 3D (bundle) viewer's run picker lists the workspace's saved 3D packs — the data
+    source that lets it open saved runs from the runs DB, as the old Explore viewer did."""
+    payload = {
+        "saved": [{"study": "s1", "name": "scene", "pack_url": "/ws/s1/viz/3d/scene.pack.json",
+                   "viewer_bundle_package": "pbg_parsimony"}],
+        "report_cards": [],
+    }
+    monkeypatch.setattr(saved_visualizations, "build_saved_visualizations", lambda ws_root: payload)
+
+    c = inproc_client(_ws(tmp_path))
+    r = c.get("/api/plugins/viewers-bridge/saved-visualizations")
+    assert r.status_code == 200
+    assert r.json() == payload
+
+
+def test_saved_visualizations_degrades_to_empty_on_error(inproc_client, tmp_path, monkeypatch):
+    """A scan error yields the empty shape with 200 — never a 500 (the picker shows no runs)."""
+    def boom(ws_root):
+        raise RuntimeError("scan failed")
+    monkeypatch.setattr(saved_visualizations, "build_saved_visualizations", boom)
+
+    c = inproc_client(_ws(tmp_path))
+    r = c.get("/api/plugins/viewers-bridge/saved-visualizations")
+    assert r.status_code == 200
+    assert r.json() == {"saved": [], "report_cards": []}
 
 
 def test_launch_threads_context_through_to_resolve_launch(inproc_client, tmp_path, monkeypatch):

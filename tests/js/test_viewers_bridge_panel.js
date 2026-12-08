@@ -128,5 +128,53 @@ const hasClass = (name) => (node) => /\S/.test(node.className || '') &&
   assert.ok(!(offBtns[0]._ev && offBtns[0]._ev.click), 'offline launcher has no click handler');
   assert.strictEqual(offCalls, 0);
 
+  // --- listRuns: a bundle viewer lists saved 3D packs; a launcher lists its targets ------
+  const savedApi = {
+    api(path) {
+      if (path === '/saved-visualizations') return Promise.resolve({ saved: [
+        { study: 's1', name: 'scene', pack_url: '/ws/s1/viz/3d/scene.pack.json', viewer_bundle_package: 'pbg_parsimony' },
+        { study: 's2', name: 'other', pack_url: '/ws/s2/x.pack.json', viewer_bundle_package: 'other_pkg' },
+      ], report_cards: [] });
+      return Promise.reject(new Error('unexpected ' + path));
+    },
+    apiBase: '/api/plugins/viewers-bridge',
+  };
+  const bundleRuns = await bridge.listRuns(savedApi, bundled);
+  assert.strictEqual(bundleRuns.length, 1, 'only packs for this viewer bundle_package are listed');
+  assert.strictEqual(bundleRuns[0].packUrl, '/ws/s1/viz/3d/scene.pack.json');
+  assert.ok(/s1/.test(bundleRuns[0].label), 'pack run is labelled by study/name');
+
+  const launcherRuns = await bridge.listRuns({}, { id: 'ptools', kind: 'launcher',
+    targets: [{ study: 'st', run: 'r1', label: 'run one', detail: 'basal' }] });
+  assert.strictEqual(launcherRuns.length, 1);
+  assert.deepStrictEqual([launcherRuns[0].study, launcherRuns[0].run, launcherRuns[0].label],
+    ['st', 'r1', 'run one'], 'launcher run carries study/run for /launch');
+
+  // --- resolveUrl: bundle viewer -> bundle url +?file=<pack>; launcher -> POST /launch ----
+  const bundleOpen = await bridge.resolveUrl({}, bundled, bundleRuns[0]);
+  assert.strictEqual(bundleOpen,
+    '/contributed-viewer/pbg_parsimony/index.html?file=' + encodeURIComponent('/ws/s1/viz/3d/scene.pack.json'),
+    'bundle viewer opens the contributed viewer with the pack as ?file=');
+  const bundleEmpty = await bridge.resolveUrl({}, bundled, null);
+  assert.strictEqual(bundleEmpty, '/contributed-viewer/pbg_parsimony/index.html',
+    'bundle viewer with no run opens the viewer empty');
+
+  // Launcher resolveUrl POSTs /launch with the selected run threaded as query params.
+  let launchUrl = null;
+  global.fetch = function (u, opts) {
+    launchUrl = u;
+    assert.strictEqual((opts && opts.method), 'POST');
+    assert.deepStrictEqual(JSON.parse(opts.body), { id: 'ptools' });
+    return Promise.resolve({ ok: true, json: function () { return Promise.resolve({ url: 'http://x/marimo' }); } });
+  };
+  const launcherOpen = await bridge.resolveUrl(
+    { apiBase: '/api/plugins/viewers-bridge' },
+    { id: 'ptools', kind: 'launcher' },
+    { study: 'st', run: 'r1' });
+  assert.strictEqual(launcherOpen, 'http://x/marimo', 'launcher opens the /launch url');
+  assert.strictEqual(launchUrl, '/api/plugins/viewers-bridge/launch?study=st&run=r1',
+    'the selected run is threaded as study/run query params');
+  delete global.fetch;
+
   console.log('ok test_viewers_bridge_panel');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -47,10 +47,80 @@
 
   // The generic contributed-viewer bundle URL for a viewer that declares a bundle_package
   // (served from <bundle_package>/viewer/index.html via /contributed-viewer/<pkg>/ live, and
-  // baked under contributed-viewer/<pkg>/ in a published bundle).
-  function bundleUrl(viewer) {
+  // baked under contributed-viewer/<pkg>/ in a published bundle). With a packUrl, append
+  // ?file=<pack> so the viewer loads that saved run's 3D scene.
+  function bundleUrl(viewer, packUrl) {
     if (!viewer || !viewer.bundle_package) return null;
-    return withBase('/contributed-viewer/' + encodeURIComponent(viewer.bundle_package) + '/index.html');
+    var u = withBase('/contributed-viewer/' + encodeURIComponent(viewer.bundle_package) + '/index.html');
+    if (packUrl) u += '?file=' + encodeURIComponent(withBase(packUrl));
+    return u;
+  }
+
+  function hasBundle(viewer) { return !!(viewer && viewer.bundle_package); }
+
+  // Normalize one launcher target/run (descriptor shape) into a picker run item.
+  function _launcherRun(t) {
+    var study = t.study || null, run = (t.run !== undefined ? t.run : null);
+    return {
+      key: (study || '') + '::' + (run || ''),
+      label: t.label || run || study || '(default)',
+      detail: t.detail || '',
+      study: study, run: run, packUrl: null,
+    };
+  }
+
+  // Normalize one saved 3D pack (saved-visualizations shape) into a picker run item.
+  function _packRun(p) {
+    return {
+      key: p.pack_url || ((p.study || '') + '/' + (p.name || '')),
+      label: (p.study ? p.study + ' / ' : '') + (p.name || p.run || '(scene)'),
+      detail: p.detail || p.run || '',
+      study: p.study || null, run: p.run || p.name || null, packUrl: p.pack_url || null,
+    };
+  }
+
+  // The runs a picker offers for a viewer. A bundle viewer (3D) lists the workspace's saved
+  // 3D packs for its bundle_package (from /saved-visualizations); a launcher lists its
+  // descriptor targets (falling back to `runs`). Fail-soft: errors resolve to [].
+  function listRuns(ctx, viewer) {
+    if (!viewer) return Promise.resolve([]);
+    if (hasBundle(viewer)) {
+      if (!ctx || typeof ctx.api !== 'function') return Promise.resolve([]);
+      return ctx.api('/saved-visualizations').then(function (d) {
+        var saved = (d && d.saved) || [];
+        return saved
+          .filter(function (p) { return !p.viewer_bundle_package || p.viewer_bundle_package === viewer.bundle_package; })
+          .map(_packRun);
+      }).catch(function () { return []; });
+    }
+    var targets = (viewer.targets && viewer.targets.length) ? viewer.targets : (viewer.runs || []);
+    return Promise.resolve((targets || []).map(_launcherRun));
+  }
+
+  // Resolve the URL to open for (viewer, selected run). A bundle viewer builds the
+  // contributed-viewer URL (+?file=<pack> when the run has one); a launcher POSTs /launch
+  // with the run's study/run threaded as query params and uses the returned url.
+  function resolveUrl(ctx, viewer, sel) {
+    if (hasBundle(viewer)) return Promise.resolve(bundleUrl(viewer, sel && sel.packUrl));
+    if (!ctx) return Promise.resolve(null);
+    if (ctx.offline) return Promise.resolve(null);   // launching needs a live workbench
+    var q = '';
+    if (sel && (sel.study || sel.run)) {
+      var parts = [];
+      if (sel.study) parts.push('study=' + encodeURIComponent(sel.study));
+      if (sel.run) parts.push('run=' + encodeURIComponent(sel.run));
+      q = '?' + parts.join('&');
+    }
+    // Call the launch route directly (ctx.apiBase) so the SELECTED run's study/run go as
+    // query params, not ctx.api's auto-appended global context.
+    var base = ctx.apiBase || ('/api/plugins/' + (ctx.name || 'viewers-bridge'));
+    return fetch(base + '/launch' + q, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: viewer.id }),
+    }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (res) { return (res && res.url) ? res.url : bundleUrl(viewer); })
+      .catch(function () { return bundleUrl(viewer); });
   }
 
   // POST /launch for a launcher viewer and open the resolved url. Context-aware (ctx.api
@@ -191,11 +261,15 @@
   }
 
   global.ViewersBridgePanel = ViewersBridgePanel;
-  // Helpers plugin-loader's viewer_rows renderer calls per row.
+  // Helpers plugin-loader's viewer_rows renderer + run picker call per row.
   global.ViewersBridge = {
     launch: launch,
     embedInto: embedInto,
     isEmbed: isEmbed,
+    hasBundle: hasBundle,
+    bundleUrl: bundleUrl,
+    listRuns: listRuns,
+    resolveUrl: resolveUrl,
     renderViewers: renderViewers,
     ViewersBridgePanel: ViewersBridgePanel,
   };
@@ -203,6 +277,7 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       launch: launch, embedInto: embedInto, isEmbed: isEmbed,
+      hasBundle: hasBundle, bundleUrl: bundleUrl, listRuns: listRuns, resolveUrl: resolveUrl,
       renderViewers: renderViewers, ViewersBridgePanel: ViewersBridgePanel,
     };
   }

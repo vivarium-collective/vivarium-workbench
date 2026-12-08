@@ -635,9 +635,10 @@ def _export_plugins(ws_root: Path, out_dir: Path) -> None:
     payload so published sites keep the plugin rows offline.
 
     Writes ``api/plugins/manifest.json`` (the live manifest builder's output, plus
-    ``view_only``), ``plugins/<name>/...`` (each plugin's static dir) and
-    ``api/plugins/viewers-bridge/viewers.json`` (the viewer list the ``viewer_rows`` surface
-    renders), via the same lib function the bridge route calls. Fail-soft: no plugins -> ``[]``.
+    ``view_only``), ``plugins/<name>/...`` (each plugin's static dir) and the viewers-bridge
+    GET payloads ``api/plugins/viewers-bridge/{viewers,saved-visualizations}.json`` (the
+    viewer list the ``viewer_rows`` surface renders, and the saved 3D packs its run picker
+    lists), via the same lib functions the bridge routes call. Fail-soft: no plugins -> ``[]``.
     """
     from fastapi import FastAPI
     from vivarium_workbench.plugins.loader import build_manifest, load_plugins
@@ -659,14 +660,23 @@ def _export_plugins(ws_root: Path, out_dir: Path) -> None:
                             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
 
     if any(c.name == "viewers-bridge" for c in contribs):
-        from vivarium_workbench.lib import analysis_viewers
+        from vivarium_workbench.lib import analysis_viewers, saved_visualizations
         bridge = plugins_api / "viewers-bridge"
         bridge.mkdir(parents=True, exist_ok=True)
-        try:
-            viewers = analysis_viewers.viewers_public(ws_root)
-        except Exception:
-            viewers = []
-        _write_json(bridge / "viewers.json", viewers)
+
+        def _safe(fn, default):
+            try:
+                return fn()
+            except Exception:
+                return default
+
+        _write_json(bridge / "viewers.json",
+                    _safe(lambda: analysis_viewers.viewers_public(ws_root), []))
+        # The 3D (bundle) viewer's run picker lists these saved packs; snapshot them so a
+        # published bundle can still browse saved runs offline.
+        _write_json(bridge / "saved-visualizations.json",
+                    _safe(lambda: saved_visualizations.build_saved_visualizations(ws_root),
+                          {"saved": [], "report_cards": []}))
 
 
 def _set_snapshot_config(

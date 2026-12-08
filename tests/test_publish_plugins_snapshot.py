@@ -41,9 +41,11 @@ def test_bundle_writes_manifest_and_plugin_assets(tmp_workspace, tmp_path):
 def test_bundle_snapshots_viewers_payload(tmp_workspace, tmp_path):
     out = _build(tmp_workspace, tmp_path)
     d = out / "api" / "plugins" / "viewers-bridge"
-    # The viewer_rows surface renders from viewers.json; Simularium/Saved panels were dropped.
+    # The viewer_rows surface renders from viewers.json; the 3D viewer's run picker lists the
+    # saved 3D packs from saved-visualizations.json. The Simularium panel/route was dropped.
     assert isinstance(json.loads((d / "viewers.json").read_text()), list)
-    assert not (d / "saved-visualizations.json").exists()
+    saved = json.loads((d / "saved-visualizations.json").read_text())
+    assert set(saved) >= {"saved", "report_cards"}
     assert not (d / "simularium.json").exists()
 
 
