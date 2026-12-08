@@ -151,29 +151,39 @@ const hasClass = (name) => (node) => /\S/.test(node.className || '') &&
     ['st', 'r1', 'run one'], 'launcher run carries study/run for /launch');
 
   // --- resolveUrl: bundle viewer -> bundle url +?file=<pack>; launcher -> POST /launch ----
+  // resolveUrl returns { url, error }.
   const bundleOpen = await bridge.resolveUrl({}, bundled, bundleRuns[0]);
-  assert.strictEqual(bundleOpen,
+  assert.strictEqual(bundleOpen.url,
     '/contributed-viewer/pbg_parsimony/index.html?file=' + encodeURIComponent('/ws/s1/viz/3d/scene.pack.json'),
     'bundle viewer opens the contributed viewer with the pack as ?file=');
   const bundleEmpty = await bridge.resolveUrl({}, bundled, null);
-  assert.strictEqual(bundleEmpty, '/contributed-viewer/pbg_parsimony/index.html',
+  assert.strictEqual(bundleEmpty.url, '/contributed-viewer/pbg_parsimony/index.html',
     'bundle viewer with no run opens the viewer empty');
 
-  // Launcher resolveUrl POSTs /launch with the selected run threaded as query params.
-  let launchUrl = null;
+  // Launcher resolveUrl POSTs /launch (by UID) with the selected run as query params.
+  let launchUrl = null; let launchBody = null;
   global.fetch = function (u, opts) {
-    launchUrl = u;
+    launchUrl = u; launchBody = JSON.parse(opts.body);
     assert.strictEqual((opts && opts.method), 'POST');
-    assert.deepStrictEqual(JSON.parse(opts.body), { id: 'ptools' });
     return Promise.resolve({ ok: true, json: function () { return Promise.resolve({ url: 'http://x/marimo' }); } });
   };
   const launcherOpen = await bridge.resolveUrl(
     { apiBase: '/api/plugins/viewers-bridge' },
-    { id: 'ptools', kind: 'launcher' },
+    { id: 'molecule-browser', uid: 'v2ecoli::molecule-browser', kind: 'launcher' },
     { study: 'st', run: 'r1' });
-  assert.strictEqual(launcherOpen, 'http://x/marimo', 'launcher opens the /launch url');
+  assert.strictEqual(launcherOpen.url, 'http://x/marimo', 'launcher opens the /launch url');
+  assert.deepStrictEqual(launchBody, { id: 'v2ecoli::molecule-browser' },
+    'launch is keyed by the viewer UID, not the short id');
   assert.strictEqual(launchUrl, '/api/plugins/viewers-bridge/launch?study=st&run=r1',
     'the selected run is threaded as study/run query params');
+
+  // A launch that returns no url surfaces its error (e.g. run not on this machine).
+  global.fetch = function () {
+    return Promise.resolve({ ok: false, json: function () { return Promise.resolve({ error: 'no ParCa cache', status: 404 }); } });
+  };
+  const launchErr = await bridge.resolveUrl({ apiBase: '/x' }, { id: 'm', uid: 'u', kind: 'launcher' }, null);
+  assert.strictEqual(launchErr.url, null, 'a failed launch yields no url');
+  assert.strictEqual(launchErr.error, 'no ParCa cache', 'the launch error is surfaced to the picker');
   delete global.fetch;
 
   console.log('ok test_viewers_bridge_panel');

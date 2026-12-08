@@ -82,7 +82,11 @@ const { loadPlugins } = require('../../vivarium_workbench/static/plugin-loader.j
       if (v.id === 'ptools') return Promise.resolve([{ key: 's::r1', label: 'run-one', detail: 'basal' }]);
       return Promise.resolve([{ key: '/p/a.pack.json', label: 'study / scene', detail: '', packUrl: '/p/a.pack.json' }]);
     },
-    resolveUrl(ctx, v, sel) { resolvedWith = { id: v.id, sel: sel }; return Promise.resolve('http://x/open?v=' + v.id); },
+    resolveUrl(ctx, v, sel) {
+      resolvedWith = { id: v.id, sel: sel };
+      if (v._fail) return Promise.resolve({ url: null, error: 'run not on this machine' });
+      return Promise.resolve({ url: 'http://x/open?v=' + v.id, error: null });
+    },
   };
 
   globalThis.fetch = async (u) => {
@@ -136,6 +140,19 @@ const { loadPlugins } = require('../../vivarium_workbench/static/plugin-loader.j
   tabBtn._ev.click({ preventDefault() {} });
   await tick();
   assert.strictEqual(opened, 'http://x/open?v=ecoli-3d', 'Open in new tab opens the resolved url');
+
+  // --- a failed resolve shows the error and keeps the picker open --------------
+  viewers[0]._fail = true;
+  opened = null;
+  await linkOf(rows[0])._ev.click({ preventDefault() {} });
+  picker = findAll(body, hasClass('viv-viewer-picker'))[0];
+  await tick();
+  findAll(picker, hasClass('viv-viewer-picker-btn')).find((b) => b.textContent === 'Open in new tab')._ev.click({ preventDefault() {} });
+  await tick();
+  assert.strictEqual(opened, null, 'a failed launch opens nothing');
+  const err = findAll(picker, hasClass('viv-viewer-picker-error'))[0];
+  assert.ok(err && /not on this machine/.test(err.textContent), 'the launch error is shown in the picker');
+  assert.ok(findAll(body, hasClass('viv-viewer-picker')).length >= 1, 'picker stays open to show the error');
 
   console.log('ok test_plugin_loader_viewer_rows');
 })().catch((e) => { console.error(e); process.exit(1); });

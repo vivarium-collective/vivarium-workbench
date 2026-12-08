@@ -450,6 +450,11 @@
     listEl.className = 'viv-viewer-picker-list';
     pop.appendChild(listEl);
 
+    var errEl = document.createElement('div');
+    errEl.className = 'viv-viewer-picker-error';
+    errEl.style.display = 'none';
+    pop.appendChild(errEl);
+
     var foot = document.createElement('div');
     foot.className = 'viv-viewer-picker-foot';
     var panelBtn = document.createElement('button');
@@ -462,13 +467,27 @@
     foot.appendChild(tabBtn);
     pop.appendChild(foot);
 
-    // Position next to the rail link.
+    // Position next to the rail link, clamped inside the viewport so the footer buttons are
+    // always reachable (the rail sits low, and the run list can be long). Re-run after the
+    // async run list loads, since the popover's height changes then.
     document.body.appendChild(pop);
-    try {
-      var r = anchorEl.getBoundingClientRect();
-      pop.style.left = Math.round(r.right + 8) + 'px';
-      pop.style.top = Math.round(r.top) + 'px';
-    } catch (e) { /* unpositioned is fine in stubbed/edge cases */ }
+    function position() {
+      try {
+        var r = anchorEl.getBoundingClientRect();
+        var vw = global.innerWidth || document.documentElement.clientWidth || 1024;
+        var vh = global.innerHeight || document.documentElement.clientHeight || 768;
+        var pr = pop.getBoundingClientRect();
+        var pw = pr.width || 320, ph = pr.height || 300, gap = 8;
+        // Prefer to the right of the icon; flip to the left if it would overflow.
+        var left = r.right + gap;
+        if (left + pw > vw - gap) left = Math.max(gap, r.left - gap - pw);
+        // Align the top to the icon, then clamp so the whole popover fits vertically.
+        var top = Math.max(gap, Math.min(r.top, vh - ph - gap));
+        pop.style.left = Math.round(left) + 'px';
+        pop.style.top = Math.round(top) + 'px';
+      } catch (e) { /* unpositioned is fine in stubbed/edge cases */ }
+    }
+    position();
 
     function close() {
       if (pop.parentNode) pop.parentNode.removeChild(pop);
@@ -523,17 +542,28 @@
     search.addEventListener('input', function () { paint(search.value); });
 
     if (vb.listRuns) {
-      vb.listRuns(ctx, viewer).then(function (runs) { allRuns = runs || []; paint(search.value); })
-        .catch(function () { allRuns = []; paint(search.value); });
+      vb.listRuns(ctx, viewer).then(function (runs) { allRuns = runs || []; paint(search.value); position(); })
+        .catch(function () { allRuns = []; paint(search.value); position(); });
     }
 
+    function showError(msg) {
+      errEl.textContent = msg || 'Could not open this viewer.';
+      errEl.style.display = '';
+      try { position(); } catch (e) { /* ignore */ }
+    }
     function go(mode) {
-      var resolve = vb.resolveUrl ? vb.resolveUrl(ctx, viewer, selected) : Promise.resolve(null);
-      resolve.then(function (url) {
-        if (mode === 'tab') openViewerInTab(url);
-        else openViewerInPanel(plugin, viewer, url, anchorEl);
-      }).catch(function () { /* resolution failure opens nothing */ });
-      close();
+      errEl.style.display = 'none';
+      var resolve = vb.resolveUrl ? vb.resolveUrl(ctx, viewer, selected) : Promise.resolve({ url: null });
+      resolve.then(function (res) {
+        var url = res && res.url;
+        if (url) {
+          if (mode === 'tab') openViewerInTab(url);
+          else openViewerInPanel(plugin, viewer, url, anchorEl);
+          close();
+        } else {
+          showError(res && res.error);   // keep the popover open so the reason is visible
+        }
+      }).catch(function () { showError('Could not open this viewer.'); });
     }
     panelBtn.addEventListener('click', function (e) { if (e && e.preventDefault) e.preventDefault(); go('panel'); });
     tabBtn.addEventListener('click', function (e) { if (e && e.preventDefault) e.preventDefault(); go('tab'); });

@@ -97,13 +97,16 @@
     return Promise.resolve((targets || []).map(_launcherRun));
   }
 
-  // Resolve the URL to open for (viewer, selected run). A bundle viewer builds the
-  // contributed-viewer URL (+?file=<pack> when the run has one); a launcher POSTs /launch
-  // with the run's study/run threaded as query params and uses the returned url.
+  // Resolve what to open for (viewer, selected run) as ``{url, error}``. A bundle viewer
+  // builds the contributed-viewer URL (+?file=<pack> when the run has one); a launcher POSTs
+  // /launch with the run's study/run threaded as query params. The launch route resolves the
+  // viewer by its UID (``v2ecoli::molecule-browser``), not its short id. A launch that returns
+  // no url (e.g. a run that is not on this machine, or a missing cache) surfaces its ``error``
+  // so the picker can tell the user why, instead of silently opening nothing.
   function resolveUrl(ctx, viewer, sel) {
-    if (hasBundle(viewer)) return Promise.resolve(bundleUrl(viewer, sel && sel.packUrl));
-    if (!ctx) return Promise.resolve(null);
-    if (ctx.offline) return Promise.resolve(null);   // launching needs a live workbench
+    if (hasBundle(viewer)) return Promise.resolve({ url: bundleUrl(viewer, sel && sel.packUrl), error: null });
+    if (!ctx) return Promise.resolve({ url: null, error: 'No workbench context.' });
+    if (ctx.offline) return Promise.resolve({ url: null, error: 'Launching needs a live workbench.' });
     var q = '';
     if (sel && (sel.study || sel.run)) {
       var parts = [];
@@ -117,10 +120,13 @@
     return fetch(base + '/launch' + q, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: viewer.id }),
-    }).then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (res) { return (res && res.url) ? res.url : bundleUrl(viewer); })
-      .catch(function () { return bundleUrl(viewer); });
+      body: JSON.stringify({ id: viewer.uid || viewer.id }),
+    }).then(function (r) { return r.json().catch(function () { return null; }); })
+      .then(function (res) {
+        if (res && res.url) return { url: res.url, error: null };
+        return { url: null, error: (res && res.error) || 'Could not open this viewer.' };
+      })
+      .catch(function () { return { url: null, error: 'Could not reach the workbench.' }; });
   }
 
   // POST /launch for a launcher viewer and open the resolved url. Context-aware (ctx.api
@@ -131,7 +137,7 @@
     return ctx.api('/launch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: viewer.id }),
+      body: JSON.stringify({ id: viewer.uid || viewer.id }),
     }).then(function (res) {
       if (res && res.url && global.open) global.open(res.url, '_blank');
     }).catch(function () { /* launch failure is surfaced by the worker, not thrown */ });
