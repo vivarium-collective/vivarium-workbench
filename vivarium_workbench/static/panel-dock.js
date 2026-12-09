@@ -193,6 +193,25 @@
   function dropFromAllSides(key, exceptSide) {
     ['left', 'right', 'top', 'bottom'].forEach(function (s) { if (s !== exceptSide) removeFromSide(s, key); });
   }
+  // Index of the lane ITEM (bare key or group) that contains key, or -1.
+  function laneItemIndex(lane, key) { for (var i = 0; i < lane.length; i++) if (laneItemKeys(lane[i]).indexOf(key) >= 0) return i; return -1; }
+  // Insert key as its own item before/after the item holding relKey (group-aware); unknown relKey
+  // appends to the last lane. Mutates + returns lanes.
+  function insertKeyRelative(lanes, relKey, key, after) {
+    var li = -1, at = -1;
+    for (var i = 0; i < lanes.length && li < 0; i++) { var x = laneItemIndex(lanes[i], relKey); if (x >= 0) { li = i; at = x; } }
+    if (li < 0) { if (!lanes.length) lanes.push([]); lanes[lanes.length - 1].push(key); }
+    else lanes[li].splice(after ? at + 1 : at, 0, key);
+    return lanes;
+  }
+  // After closing closedKey from a group, which member becomes active: the active one if it
+  // survives, else the right neighbor, else the left, else null.
+  function activeAfterClose(group, closedKey) {
+    var t = group.t, i = t.indexOf(closedKey);
+    if (i < 0 || group.active !== closedKey) return group.active;
+    if (t.length < 2) return null;
+    return i + 1 < t.length ? t[i + 1] : t[i - 1];
+  }
   function registryFor(key) { for (var i = 0; i < REGISTRY.length; i++) if (REGISTRY[i].key === key) return REGISTRY[i]; return null; }
   // Rects of the OTHER open docked panels (for the drop-target hit test).
   function otherPanelRects(exceptKey) {
@@ -280,6 +299,20 @@
     e.panel.style.flex = '';   // let the CSS (flex:var(--vp-grow) 1 0 !important) drive it
     e.panel.style.setProperty('--vp-grow', String(grows[e.key] > 0 ? grows[e.key] : 1));
   }
+  function strip_act(chip, glyph, act, title, fn) {
+    var x = document.createElement('span');
+    x.className = 'vp-tab-' + act; x.dataset.tabAct = act; x.setAttribute('role', 'button');
+    x.setAttribute('title', title); x.setAttribute('aria-label', title); x.textContent = glyph;
+    x.addEventListener('click', function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); fn(); });
+    chip.appendChild(x);
+  }
+  // Close one member: if it was active, hand active to a neighbor among the OPEN members first.
+  function closeTab(side, group, openByKey, k) {
+    var g = { t: group.t.filter(function (m) { return openByKey[m] || m === k; }), active: group.active };
+    var next = activeAfterClose(g, k);
+    if (next && next !== group.active) setActiveTab(side, next);
+    var e = openByKey[k]; if (e && e.close) e.close();
+  }
   // A tab group: strip of one .vp-tab per member + the member panels. Inactive members are
   // hidden by CSS class ONLY (never panel.hidden — isOpen() is !panel.hidden, so they stay open).
   function renderTabGroup(side, group, openByKey, mainFacing, grows) {
@@ -294,7 +327,14 @@
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'vp-tab' + (on ? ' active' : ''); b.dataset.key = k;
       b.setAttribute('role', 'tab'); b.textContent = e.label || k;
-      b.addEventListener('click', function () { setActiveTab(side, k); replaceSide(side); });
+      b.addEventListener('click', function (ev) {
+        if (ev && ev.target && ev.target.closest && ev.target.closest('[data-tab-act]')) return;
+        if (e.didDrag && e.didDrag()) return;   // swallow the click that ends a chip drag
+        setActiveTab(side, k); replaceSide(side);
+      });
+      if (on && e.popout) strip_act(b, '\u2197', 'popout', 'Pop out', function () { e.popout(); });
+      strip_act(b, '\u00d7', 'close', 'Close tab', function () { closeTab(side, group, openByKey, k); });
+      if (e.addDragHandle) e.addDragHandle(b);   // chip drags the MEMBER through its own dock pipeline
       strip.appendChild(b);
     });
     group.t.forEach(function (k) {
@@ -574,10 +614,7 @@
       dock = side; lsSet(K.dock, side);
       dropFromAllSides(key, side);
       removeFromSide(side, key);
-      var ls = sideLanes(side);
-      var li = laneOf(side, relKey);
-      if (li < 0) { if (!ls.length) ls.push([]); ls[ls.length - 1].push(key); }
-      else { var at = ls[li].indexOf(relKey); ls[li].splice(after ? at + 1 : at, 0, key); }
+      var ls = insertKeyRelative(sideLanes(side), relKey, key, after);
       setSideLanes(side, ls);
       if (!isOpen()) setOpen(true); else { replaceAllSides(); syncVars(); }
       if (opts.onDock) opts.onDock(side);
@@ -682,8 +719,10 @@
         // toolbar (dragging one must change zoom, not re-dock the panel). Buttons,
         // links, inputs, selects, textareas, labels and editable regions all keep
         // their own interactions.
-        if (ev.target.closest && ev.target.closest(
-            'button, a[href], input, select, textarea, label, [role="slider"], [contenteditable=""], [contenteditable="true"]')) return;
+        // A tab chip IS a button and is itself the handle; only its nested ×/↗ ([data-tab-act]) are excluded.
+        var _ic = ev.target.closest && ev.target.closest(
+            'button, a[href], input, select, textarea, label, [role="slider"], [contenteditable=""], [contenteditable="true"], [data-tab-act]');
+        if (_ic && _ic !== handle) return;
         ev.preventDefault();   // don't begin a native text selection from the drag handle
         var x0 = ev.clientX, y0 = ev.clientY, ghost = null, zones = null, insEl = null, lblEl = null;
         var target = null, panels = null, active = false;
@@ -751,7 +790,7 @@
           target = C.dropTarget(mx, my, innerWidth, innerHeight, panels);
           // Honor this panel's dock limits (e.g. graph forbids 'top').
           if (target && target.kind === 'edge' && !isAllowed(target.side)) target = null;
-          if (target && (target.kind === 'insert' || target.kind === 'split') && !isAllowed(target.side)) target = null;
+          if (target && (target.kind === 'insert' || target.kind === 'split' || target.kind === 'tab') && !isAllowed(target.side)) target = null;
         }
         function move(m) {
           if (!active) { if (Math.hypot(m.clientX - x0, m.clientY - y0) < THRESH) return; active = true; panels = otherPanelRects(key); mk(); document.body.classList.add('vp-dragging'); }
@@ -881,6 +920,9 @@
       // for (e.g. 'investigations'). On navigation to an owned page the dock engine
       // OPENS that page's panel and CLOSES the sibling page-panels (see routeSwitch).
       route: opts.route || null,
+      popout: typeof opts.popout === 'function' ? opts.popout : null,
+      addDragHandle: function (el) { if (el && !el._vpDragBound) { el._vpDragBound = true; initDrag(el); } },
+      didDrag: function () { return justDragged; },
       open: function () { setOpen(true); },
       close: function () { setOpen(false); },
     });
@@ -1089,6 +1131,7 @@
     _commitKind: function (t) { return (t && t.kind) || null; },
     _otherPanelRects: otherPanelRects,
     _applyCommitForTest: function (dragKey, t) { if (t && t.kind === 'tab') mergeTabs(dragKey, t.relKey); },
+    _activeAfterClose: activeAfterClose, _laneItemIndex: laneItemIndex, _insertKeyRelative: insertKeyRelative,
     _detachFromTab: detachFromTab, _setActiveTab: setActiveTab, _removeFromSide: removeFromSide,
   };
 

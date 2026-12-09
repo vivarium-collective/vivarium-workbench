@@ -1,4 +1,4 @@
-// tests/js/test_dock_tabgroup_replaceside.js — run with: node tests/js/test_dock_tabgroup_replaceside.js
+// tests/js/test_dock_tab_commit.js — run with: node tests/js/test_dock_tab_commit.js
 // Integration: drives the REAL replaceSide with a fake REGISTRY and a persisted tab group in
 // viv.dock.order. Guards the placed/orphan logic: group members must not be seen as unplaced
 // (which would tear the group apart), while a freshly docked bare panel still joins the last lane.
