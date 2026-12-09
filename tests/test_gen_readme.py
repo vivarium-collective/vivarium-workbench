@@ -233,6 +233,18 @@ def test_render_dashboard_hub_mode(tmp_path: Path):
     assert "?data=" not in out
 
 
+def test_render_investigations_hub_mode(tmp_path: Path):
+    # Hub-mode report pages live at <repo>.vivaworkbench.org/reports/... (bundle at
+    # the subdomain root) — NOT the subpath <base>/workbench/reports/... which 404s.
+    _write(tmp_path / "workspace.yaml", "name: x\nhub: true\n")
+    rows = [{"name": "alpha", "title": "Alpha", "status": "active", "question": "Q?"}]
+    out = gen_readme.render_investigations(
+        rows, "https://owner.github.io/repo", tmp_path, "owner/repo"
+    )
+    assert "https://repo.vivaworkbench.org/reports/investigation-alpha.html" in out
+    assert "/workbench/reports/" not in out
+
+
 def test_only_present_markers_are_generated(ws: Path):
     # A README with only the composites marker gets only that block.
     _write(ws / "README.md", """\

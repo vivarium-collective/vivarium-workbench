@@ -151,6 +151,21 @@ def workbench_link(ws_root: Path, slug: str | None, base: str | None) -> str | N
     return hub_url(base)
 
 
+def report_base_url(ws_root: Path, slug: str | None, base: str | None) -> str | None:
+    """Base URL for published investigation reports.
+
+    Reports live at ``<report_base>/reports/investigation-<name>.html``. Hub mode
+    (and a known slug) → the repo's subdomain root (the bundle sits at the root);
+    otherwise the subpath ``<base>/workbench``. ``None`` when there is no base yet.
+    """
+    if not base:
+        return None
+    if slug and hub_enabled(ws_root):
+        repo = slug.split("/", 1)[1] if "/" in slug else slug
+        return f"https://{repo}.vivaworkbench.org"
+    return f"{base}/workbench"
+
+
 def _has_license(ws_root: Path) -> bool:
     """True if the workspace ships a LICENSE file (so a license badge is honest)."""
     return any((Path(ws_root) / n).is_file()
@@ -264,15 +279,22 @@ def render_dashboard(
     )
 
 
-def render_investigations(rows: list[dict], base: str | None) -> str:
+def render_investigations(
+    rows: list[dict], base: str | None, ws_root: Path | None = None, slug: str | None = None
+) -> str:
+    rbase = (
+        report_base_url(ws_root, slug, base)
+        if ws_root is not None
+        else (f"{base}/workbench" if base else None)
+    )
     lines = [GEN_NOTE, "", "| Investigation | Research question |", "|---|---|"]
     for r in rows:
         label = _md_cell(r["title"])
         if r["status"]:
             label += f" _({_md_cell(r['status'])})_"
         cell = (
-            f"[{label}]({base}/workbench/reports/investigation-{r['name']}.html)"
-            if base
+            f"[{label}]({rbase}/reports/investigation-{r['name']}.html)"
+            if rbase
             else label
         )
         lines.append(f"| {cell} | {_md_cell(_first_sentence(r['question']))} |")
@@ -310,7 +332,10 @@ def build_readme(text: str, ws_root: Path) -> str:
     if _has_markers(text, "investigations"):
         base = pages_base(ws_root)
         text = _replace_block(
-            text, "investigations", render_investigations(collect_investigations(ws_root), base)
+            text, "investigations",
+            render_investigations(
+                collect_investigations(ws_root), base, ws_root, repo_slug(ws_root)
+            ),
         )
     return text
 
