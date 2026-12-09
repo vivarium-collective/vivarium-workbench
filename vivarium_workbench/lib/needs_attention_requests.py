@@ -261,8 +261,8 @@ def build_requests_payload(ws_root, inv_slug: str) -> dict:
     }
 
 
-def run_autofix(ws_root, inv_slug: str, *, fill=None, only_auto: bool = True,
-                cap: int = _AUTOFIX_CAP) -> dict:
+def run_autofix(ws_root, inv_slug: str, *, fill=None, apply_cli_verb=None,
+                only_auto: bool = True, cap: int = _AUTOFIX_CAP) -> dict:
     """Dispatch the bridged needs-attention requests to the filler / auditing agent.
 
     The cycle's filler seam (``$VIVA_FILLER_CMD`` via ``subprocess_filler``, or an
@@ -277,7 +277,8 @@ def run_autofix(ws_root, inv_slug: str, *, fill=None, only_auto: bool = True,
     request comes back ``queued_for_review`` — a safe no-op. Returns
     ``{dispatched, outcomes, filler_configured}``."""
     import os
-    from discovery_engine.phases.generation_apply import run_requests, subprocess_filler
+    from discovery_engine.phases.generation_apply import (
+        run_requests, subprocess_cli_applier, subprocess_filler)
 
     b = scan_and_bridge(ws_root, inv_slug)
     reqs = b["requests"]
@@ -285,7 +286,9 @@ def run_autofix(ws_root, inv_slug: str, *, fill=None, only_auto: bool = True,
         reqs = [r for r in reqs if r.gate == "auto"]
     reqs = reqs[:cap]
     fill = fill if fill is not None else subprocess_filler()
-    outcomes = run_requests(reqs, fill=fill, ws_root=ws_root, inv_slug=inv_slug)
+    apply_cli_verb = apply_cli_verb if apply_cli_verb is not None else subprocess_cli_applier()
+    outcomes = run_requests(reqs, fill=fill, ws_root=ws_root, inv_slug=inv_slug,
+                            apply_cli_verb=apply_cli_verb)
     return {
         "investigation": inv_slug,
         "dispatched": len(reqs),
@@ -294,16 +297,25 @@ def run_autofix(ws_root, inv_slug: str, *, fill=None, only_auto: bool = True,
     }
 
 
-def run_fix(ws_root, inv_slug: str, scan_kind: str, ref: str, *, fill=None) -> dict:
+def run_fix(ws_root, inv_slug: str, scan_kind: str, ref: str, *, fill=None,
+            apply_cli_verb=None) -> dict:
     """Dispatch ONE needs-attention item to the filler (user-triggered fix).
 
     Finds the bridged request for ``(scan_kind, ref)`` and fills it. An explicit
     user action is the gate, so the request is forced to ``auto`` for this one
     dispatch even if its kind is normally review-gated. MUTATES the workspace.
-    Returns ``{found, outcome, filler_configured}``."""
+    Returns ``{found, outcome, filler_configured}``.
+
+    DE >=0.9 split generation into two seams: ``fill`` authors the kinds with a
+    native apply handler, while the CLI-verb kinds (``visualize`` / ``propose_study``
+    — an ``uncovered_ac`` fix bridges to ``propose_study``) are applied through
+    ``apply_cli_verb`` (the ``/viva-*`` skill that renders/seeds; ``$VIVA_CLI_APPLIER_CMD``).
+    Without it those kinds silently queue instead of filling, so wire it here too —
+    it is a safe no-op when no applier command is configured."""
     import os
     from dataclasses import replace
-    from discovery_engine.phases.generation_apply import run_requests, subprocess_filler
+    from discovery_engine.phases.generation_apply import (
+        run_requests, subprocess_cli_applier, subprocess_filler)
 
     b = scan_and_bridge(ws_root, inv_slug)
     match = None
@@ -317,7 +329,9 @@ def run_fix(ws_root, inv_slug: str, scan_kind: str, ref: str, *, fill=None) -> d
     # User click = consent: force this single request to auto so it actually fills.
     req = replace(match, gate="auto") if match.gate != "auto" else match
     fill = fill if fill is not None else subprocess_filler()
-    outcomes = run_requests([req], fill=fill, ws_root=ws_root, inv_slug=inv_slug)
+    apply_cli_verb = apply_cli_verb if apply_cli_verb is not None else subprocess_cli_applier()
+    outcomes = run_requests([req], fill=fill, ws_root=ws_root, inv_slug=inv_slug,
+                            apply_cli_verb=apply_cli_verb)
     return {
         "found": True,
         "investigation": inv_slug,

@@ -87,12 +87,21 @@ def test_collect_picks_up_engine_family_findings(tmp_path, monkeypatch):
     assert [f for f in family][0]["investigation"] == "inv"
 
 
-def test_family_constant_is_the_three_checks():
-    assert sc.STUDY_COMPLETENESS_CHECKS == frozenset({
+def test_family_constant_tracks_the_engine_linter():
+    # The family is whatever the discovery-engine linter exports (it grew from 3
+    # to 5 members in DE 0.9 — study_claim_empty + study_missing_tests were added);
+    # the workbench re-exports it version-tolerantly, so track it rather than
+    # hardcode a count. The original core three must remain a subset.
+    from discovery_engine.reporting.linter import (
+        STUDY_COMPLETENESS_CHECKS as ENGINE_CHECKS,
+    )
+
+    assert sc.STUDY_COMPLETENESS_CHECKS == ENGINE_CHECKS
+    assert {
         "status_claims_done_no_runs_recorded",
         "completed_but_verdict_pending",
         "declared_composite_unresolved",
-    })
+    } <= sc.STUDY_COMPLETENESS_CHECKS
 
 
 def test_is_strict_flag_and_env(monkeypatch):
