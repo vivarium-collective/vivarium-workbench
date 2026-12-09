@@ -194,13 +194,19 @@ def tool_list_studies(ws_root: Path) -> dict[str, Any]:
     studies = []
     for slug in _study_slugs(ws_root):
         spec = _load_study_yaml(ws_root, slug) or {}
+        # The surfaced verdict prefers the latest graded RUN (so a stale authored
+        # "passing" can't mask a run whose tests now fail); verdict_source /
+        # verdict_run_age_seconds say whether it came from a run or the file.
+        dv = _safe(sd.run_derived_verdict, spec) or {}
         studies.append({
             "slug": slug,
             "title": spec.get("title") or spec.get("name"),
             "question": spec.get("question") or (spec.get("purpose") or {}).get("question"),
             "phase": spec.get("phase"),
             "execution_status": spec.get("execution_status") or spec.get("status"),
-            "verdict": _safe(sd.verdict, spec) or spec.get("verdict"),
+            "verdict": dv.get("verdict") or _safe(sd.verdict, spec) or spec.get("verdict"),
+            "verdict_source": dv.get("source"),
+            "verdict_run_age_seconds": dv.get("run_age_seconds"),
         })
     return {"workspace": _ws_name(ws_root), "studies": studies}
 
@@ -214,6 +220,7 @@ def tool_study_detail(ws_root: Path, slug: str) -> dict[str, Any]:
         return {"error": f"study not found: {slug!r}", "available": _study_slugs(ws_root)}
     from vivarium_workbench.lib import study_derivations as sd
 
+    dv = _safe(sd.run_derived_verdict, spec) or {}
     return {
         "slug": slug,
         "title": spec.get("title") or spec.get("name"),
@@ -222,7 +229,10 @@ def tool_study_detail(ws_root: Path, slug: str) -> dict[str, Any]:
         "phase": spec.get("phase"),
         "execution_status": spec.get("execution_status") or spec.get("status"),
         "evidence_tier": spec.get("evidence_tier"),
-        "verdict": _safe(sd.verdict, spec) or spec.get("verdict"),
+        "verdict": dv.get("verdict") or _safe(sd.verdict, spec) or spec.get("verdict"),
+        "verdict_source": dv.get("source"),
+        "verdict_run_age_seconds": dv.get("run_age_seconds"),
+        "verdict_run_id": dv.get("run_id"),
         "key_metrics": _safe(sd.key_metrics, spec) or [],
         "conclusion_verdicts": _safe(sd.conclusion_verdicts, spec) or spec.get("conclusion_verdicts") or {},
         "latest_outcomes": _safe(sd.latest_outcomes, spec) or {},
