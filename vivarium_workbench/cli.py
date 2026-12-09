@@ -1294,6 +1294,74 @@ def _open_browser(url: str) -> None:
         pass
 
 
+def cmd_preview(args: argparse.Namespace) -> int:
+    """Build a read-only bundle of the workspace and serve it locally, so the
+    PUBLISHED read-only experience can be eyeballed with no publish → PR → hub
+    rebuild round-trip. It's the exact static snapshot a visitor to
+    vivaworkbench.org sees (no live backend). With ``--hub`` it also builds the
+    hub shell and opens the workspace THROUGH it (``/app/?data=…``), to preview
+    the real vivaworkbench.org/app rendering (where provenance loads from
+    ``snapshot.json``). ``--no-serve`` just builds and prints the output dir."""
+    import http.server
+    import socketserver
+    import tempfile
+    import urllib.parse
+    from vivarium_workbench import publish
+
+    workspace = Path(args.workspace).resolve()
+    if not (workspace / "workspace.yaml").is_file():
+        print(f"ERROR: not a workspace (no workspace.yaml): {workspace}", file=sys.stderr)
+        return 2
+
+    out = Path(args.out).resolve() if getattr(args, "out", None) else Path(
+        tempfile.mkdtemp(prefix="vwb-preview-"))
+    bundle = out / "bundle"
+    print(f"Building read-only bundle → {bundle} …", file=sys.stderr)
+    publish.build_bundle(workspace, bundle, base_path="/bundle")
+    if getattr(args, "hub", False):
+        print(f"Building hub shell → {out / 'app'} …", file=sys.stderr)
+        publish.build_shell(out / "app", base_path="/app")
+
+    if getattr(args, "no_serve", False):
+        print(str(out))
+        return 0
+
+    host = args.host
+    port = args.port or _pick_free_port()
+    out_str = str(out)
+
+    class _Handler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a, **kw):
+            super().__init__(*a, directory=out_str, **kw)
+
+        def log_message(self, *a):  # keep the console quiet
+            pass
+
+    class _Server(socketserver.ThreadingTCPServer):
+        allow_reuse_address = True
+        daemon_threads = True
+
+    if getattr(args, "hub", False):
+        data_url = f"http://{host}:{port}/bundle"
+        open_path = "/app/?data=" + urllib.parse.quote(data_url, safe="")
+    else:
+        open_path = "/bundle/"
+    url = f"http://{host}:{port}{open_path}"
+
+    httpd = _Server((host, port), _Handler)
+    print(f"\nPreviewing the published workbench (read-only snapshot) at:\n  {url}\n"
+          "Ctrl-C to stop.", file=sys.stderr)
+    if not getattr(args, "no_open", False):
+        _open_browser(url)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nstopped", file=sys.stderr)
+    finally:
+        httpd.server_close()
+    return 0
+
+
 def _clear_server_state(ws: Path) -> None:
     for name in ("server-info", "server.pid"):
         try:
@@ -1646,9 +1714,9 @@ BACKEND_COMMANDS = frozenset({"serve", "server-restart", "run", "rerun", "run-co
 NO_BACKEND_COMMANDS = frozenset({
     "add-dashboard", "audit", "catalog-add", "compose-entry", "doctor", "gen-readme", "logs", "migrate-artifacts",
     "local", "mcp", "migrate-fields", "migrate-investigations", "migrate-studies", "new-plugin", "plugins",
-    "prepare-investigation", "publish-runner", "render-loom", "render-viz", "report", "runs", "scaffold-investigation",
-    "scaffold-workspace", "server-open", "server-status", "server-stop", "smoke", "status", "sync", "warm-catalog",
-    "workspace-trust",
+    "prepare-investigation", "preview", "publish-runner", "render-loom", "render-viz", "report", "runs",
+    "scaffold-investigation", "scaffold-workspace", "server-open", "server-status", "server-stop", "smoke",
+    "status", "sync", "warm-catalog", "workspace-trust",
 })
 
 
@@ -1774,6 +1842,24 @@ def _build_parser(commands: "Sequence[Command] | None" = None) -> argparse.Argum
     p_serve.add_argument("--investigation", default=None, metavar="SLUG",
                          help="With --open, open the dashboard at this investigation.")
     p_serve.set_defaults(func=cmd_serve)
+
+    p_preview = sub.add_parser(
+        "preview",
+        help="Build a read-only bundle of the workspace and serve it locally — eyeball the "
+             "PUBLISHED read-only view (or, with --hub, the vivaworkbench.org hub rendering) "
+             "without a publish → PR → hub-rebuild round-trip")
+    p_preview.add_argument("--workspace", default=".", help="Path to workspace root (default: cwd)")
+    p_preview.add_argument("--out", default=None, help="Output dir for the bundle (default: a temp dir)")
+    p_preview.add_argument("--port", type=int, default=0, help="Port (default: pick a free port)")
+    p_preview.add_argument("--host", default="127.0.0.1", help="Bind host (default 127.0.0.1)")
+    p_preview.add_argument(
+        "--hub", action="store_true",
+        help="Also build the vivaworkbench.org hub shell and open the workspace THROUGH it "
+             "(/app/?data=…), to preview the exact hub rendering (provenance via snapshot.json).")
+    p_preview.add_argument("--no-open", action="store_true", help="Don't open a browser")
+    p_preview.add_argument("--no-serve", action="store_true",
+                           help="Build the bundle only; print the output dir and exit (for CI/scripts)")
+    p_preview.set_defaults(func=cmd_preview)
 
     p_doctor = sub.add_parser(
         "doctor", help="Check framework-dependency health (stale process-bigraph / viva-superpowers)")

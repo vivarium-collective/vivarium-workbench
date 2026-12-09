@@ -40,7 +40,7 @@ function find(root, pred) {
 }
 
 // answers: url → body | {status} | 'fail' | a Promise (deferred)
-function load({ features, mount = true, currentPath = '/ws/build-cache/sim7-abcdef0', snapshot = false, provenance = null, siblings = null }) {
+function load({ features, mount = true, currentPath = '/ws/build-cache/sim7-abcdef0', snapshot = false, provenance = null, snapshotJson = null }) {
   const calls = [];
   const events = [];
   const host = new El('div'); host.id = 'viv-branch-source';
@@ -73,6 +73,9 @@ function load({ features, mount = true, currentPath = '/ws/build-cache/sim7-abcd
     open() {},
     alert() {},
     prompt(_msg, val) { prompted = val; return val; },
+    // Snapshot provenance fallback: the hub shell has no __DASH_CONFIG__.provenance,
+    // so branch-source.js loads it from the workspace's snapshot.json via DataSource.
+    DataSource: snapshot ? { loadPublishedSnapshot: async () => snapshotJson } : undefined,
     fetch(url) {
       calls.push(url);
       if (url === '/api/backend/features') {
@@ -90,7 +93,6 @@ function load({ features, mount = true, currentPath = '/ws/build-cache/sim7-abcd
                                     commit: 'abcdef0123', created_at: '2026-11-01' }] });
       }
       if (url === '/api/source/remote-health') return respond({ configured: true, reachable: true, base_url: 'http://b' });
-      if (/workspaces\.json$/.test(url)) return respond(siblings || []);
       return respond({}, 404);
     },
   };
@@ -229,33 +231,46 @@ test('the panel wording is neutral', () => {
 // sync a LOCAL workbench to this exact published version — the same clean
 // "Run on your computer" action row as the live page, copying a
 // `vivarium-workbench sync <published-url>` command. (User request.)
-test('snapshot: "Run on your computer" syncs local to this exact published version', async () => {
+test('snapshot: this-workspace only — provenance + GitHub links + Run-on-your-computer, no navigator', async () => {
   const { win, host, getPrompted } = load({
     snapshot: true,
-    provenance: { repo_slug: 'org/demo', commit: 'abcdef0123456', lockfile: 'uv.lock',
-                  repo_url: 'https://github.com/org/demo' },
-    siblings: [
-      { name: 'demo', branch: 'main', commit: 'abcdef0', url: 'http://localhost/branch/demo/' },
-      { name: 'other', branch: 'main', commit: '1234567', url: 'http://localhost/branch/other/' },
-    ],
+    provenance: { repo_slug: 'org/demo', branch: 'main', commit: 'abcdef0123456',
+                  commit_url: 'https://github.com/org/demo/commit/abcdef0123456',
+                  lockfile: 'uv.lock', repo_url: 'https://github.com/org/demo' },
   });
   await win._renderBranchSource();
   await tick(10);
   const texts = buttonsTexts(host);
-  // the clean action row (matches the live page) is present
-  assert.ok(/Run on your computer/.test(host.textContent), 'Run-on-your-computer row present');
-  assert.ok(texts.includes('Copy command'), 'Copy command button present: ' + texts);
-  // old understated affordances are gone (de-duplicated)
-  assert.ok(!/Reproduce this workspace locally/.test(host.textContent), 'old inline repro line removed');
-  assert.ok(!texts.includes('Sync to local'), 'redundant navigator Sync-to-local removed: ' + texts);
-  // clicking copies a sync command built from the published URL
-  const btn = find(host, (e) => e.id === 'viv-bs-sync-local')[0];
-  assert.ok(btn, 'sync-local button exists');
-  btn.listeners.click[0]();
-  assert.strictEqual(getPrompted(), 'vivarium-workbench sync http://localhost/branch/demo',
-    'syncs to the exact published URL');
-  // the sibling navigator still lets you Switch between published workspaces
-  assert.ok(texts.includes('Switch'), 'sibling Switch retained: ' + texts);
+  const hrefs = find(host, (e) => e.tagName === 'a').map((a) => a.href);
+  // the cross-workspace navigator is GONE (the workspace menu already lists them)
+  assert.ok(!/Other published workspaces/.test(host.textContent), 'navigator heading removed');
+  assert.ok(!texts.includes('Switch'), 'Switch button removed: ' + texts);
+  // GitHub repo + branch + commit links are present for easy access (user ask)
+  assert.ok(hrefs.includes('https://github.com/org/demo'), 'repo link: ' + hrefs);
+  assert.ok(hrefs.includes('https://github.com/org/demo/tree/main'), 'branch link: ' + hrefs);
+  assert.ok(hrefs.includes('https://github.com/org/demo/commit/abcdef0123456'), 'commit link: ' + hrefs);
+  // "Run on your computer" stays; copies the exact sync command
+  assert.ok(/Run on your computer/.test(host.textContent) && texts.includes('Copy command'), 'run-local row');
+  find(host, (e) => e.id === 'viv-bs-sync-local')[0].listeners.click[0]();
+  assert.strictEqual(getPrompted(), 'vivarium-workbench sync http://localhost/branch/demo');
+});
+
+// Hub shell (vivaworkbench.org/app?ws=…): no __DASH_CONFIG__.provenance injected,
+// so the repo/branch/commit facts + GitHub links are loaded at runtime from the
+// workspace's snapshot.json via DataSource.loadPublishedSnapshot().
+test('snapshot hub shell: provenance + GitHub link come from snapshot.json', async () => {
+  const { win, host } = load({
+    snapshot: true,
+    provenance: null,
+    snapshotJson: { source: { repo_slug: 'org/genesis', branch: 'main', commit: 'deadbeef0001',
+                              repo_url: 'https://github.com/org/genesis' } },
+  });
+  await win._renderBranchSource();
+  await tick(10);
+  const hrefs = find(host, (e) => e.tagName === 'a').map((a) => a.href);
+  assert.ok(hrefs.includes('https://github.com/org/genesis'), 'repo link from snapshot.json: ' + hrefs);
+  assert.ok(hrefs.includes('https://github.com/org/genesis/tree/main'), 'branch link from snapshot.json: ' + hrefs);
+  assert.ok(/Run on your computer/.test(host.textContent), 'Run-on-your-computer present');
 });
 
 (async () => {
