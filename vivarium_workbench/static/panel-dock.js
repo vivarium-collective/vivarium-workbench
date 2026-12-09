@@ -196,8 +196,30 @@
   function registryFor(key) { for (var i = 0; i < REGISTRY.length; i++) if (REGISTRY[i].key === key) return REGISTRY[i]; return null; }
   // Rects of the OTHER open docked panels (for the drop-target hit test).
   function otherPanelRects(exceptKey) {
-    return REGISTRY.filter(function (e) { return e.key !== exceptKey && e.isOpen(); })
-      .map(function (e) { var r = e.panel.getBoundingClientRect(); return { key: e.key, side: e.getDock(), left: r.left, top: r.top, right: r.right, bottom: r.bottom }; });
+    function q(el, sel) { return (el && el.querySelector) ? el.querySelector(sel) : null; }
+    function hgt(el) { if (!el || !el.getBoundingClientRect) return 0; var b = el.getBoundingClientRect(); return (b.height !== undefined) ? b.height : (b.bottom - b.top); }
+    var out = [];
+    REGISTRY.forEach(function (e) {
+      if (e.key === exceptKey || !e.isOpen()) return;
+      var host = e.panel, tb, par = e.panel.parentNode;
+      if (par && par.classList && par.classList.contains('vp-tabgroup')) {
+        // Grouped member: its own title bar is hidden; the group's bar is the .vp-tabs strip.
+        // Report the visible (active) member as the whole wrapper; inactive members are display:none.
+        if (e.panel.classList.contains('vp-tab-inactive')) return;
+        host = par; tb = hgt(q(par, '.vp-tabs'));
+      } else tb = hgt(q(e.panel, '.vp-titlebar'));
+      var r = host.getBoundingClientRect();
+      out.push({ key: e.key, side: e.getDock(), left: r.left, top: r.top, right: r.right, bottom: r.bottom, tb: tb || 0 });
+    });
+    return out;
+  }
+  // Merge dragKey into relKey's tab group (pure model + re-layout); returns relKey's side or null.
+  function mergeTabs(dragKey, relKey) {
+    var rel = registryFor(relKey); if (!rel) return null;
+    var side = rel.getDock();
+    mergeIntoTab(side, dragKey, relKey);
+    replaceAllSides();
+    return side;
   }
 
   // ── Per-side stack containers (iTerm-style same-side splitting) ──────────────
@@ -574,6 +596,15 @@
       if (!isOpen()) setOpen(true); else { replaceAllSides(); syncVars(); }
       if (opts.onDock) opts.onDock(side);
     }
+    // Merge this panel into relKey's tab (group), docking on relKey's side.
+    function tabWith(relKey) {
+      var rel = registryFor(relKey); if (!rel || rel.key === key) return;
+      var side = rel.getDock(); if (!isAllowed(side)) return;
+      dock = side; lsSet(K.dock, side);
+      mergeTabs(key, relKey);
+      if (!isOpen()) setOpen(true); else { replaceAllSides(); syncVars(); }
+      if (opts.onDock) opts.onDock(side);
+    }
     // Swap this panel's position (side + order slot + size) with another panel's.
     function swapWith(otherKey) {
       var other = registryFor(otherKey); if (!other || other.key === key) return;
@@ -674,7 +705,16 @@
             z.classList.toggle('on', !!target && target.kind === 'edge' && z.getAttribute('data-zone') === target.side);
           });
           var showInd = !!(target && (target.kind === 'insert' || target.kind === 'split'));
-          insEl.hidden = !showInd; lblEl.hidden = !showInd;
+          var showTab = !!(target && target.kind === 'tab' && rectFor(target.relKey));
+          insEl.hidden = !(showInd || showTab); lblEl.hidden = !(showInd || showTab);
+          if (showTab) {
+            // Highlight the target's title-bar band (the tab drop zone) and say "Tab".
+            var tr = rectFor(target.relKey);
+            insEl.style.cssText = 'left:' + tr.left + 'px;top:' + tr.top + 'px;width:' + (tr.right - tr.left) + 'px;height:' + Math.max(tr.tb, 4) + 'px;opacity:.45;';
+            lblEl.textContent = 'Tab';
+            var tcx = (tr.left + tr.right) / 2, tcy = tr.top + Math.max(tr.tb, 4) / 2;
+            lblEl.style.cssText = 'left:' + Math.round(tcx) + 'px;top:' + Math.round(tcy) + 'px;';
+          }
           if (showInd) {
             var r = rectFor(target.relKey); if (r) {
               var vert = (target.side === 'left' || target.side === 'right');
@@ -729,6 +769,7 @@
             if (target.kind === 'edge') { dockTo(target.side, true); if (!isOpen()) setOpen(true); }
             else if (target.kind === 'insert') { insertRelativeTo(target.side, target.relKey, target.after); }
             else if (target.kind === 'split') { splitLane(target.side, target.relKey, target.after); }
+            else if (target.kind === 'tab') { tabWith(target.relKey); }
           }
         }
         // The release position is authoritative (a fast flick may end far from the last move).
@@ -1045,6 +1086,9 @@
     _laneItemKeys: laneItemKeys, _sideLanes: sideLanes, _groupOf: groupOf, _mergeIntoTab: mergeIntoTab,
     _renderLaneForTest: function (side, lane, openByKey) { return buildLaneEl(side, filterLaneOpen(lane, openByKey), openByKey, true, {}, 1); },
     _registryForTest: REGISTRY, _replaceSide: replaceSide, _stacks: STACKS,
+    _commitKind: function (t) { return (t && t.kind) || null; },
+    _otherPanelRects: otherPanelRects,
+    _applyCommitForTest: function (dragKey, t) { if (t && t.kind === 'tab') mergeTabs(dragKey, t.relKey); },
     _detachFromTab: detachFromTab, _setActiveTab: setActiveTab, _removeFromSide: removeFromSide,
   };
 
