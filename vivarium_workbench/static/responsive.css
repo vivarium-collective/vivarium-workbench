@@ -26,9 +26,6 @@
 .viv-mobile-backdrop,
 .viv-mobile-panelbar { display: none; }
 
-/* The short snapshot-banner message is phone-only (see the breakpoint below). */
-#snapshot-banner .snap-msg-short { display: none; }
-
 @media (max-width: 640px) {
 
   /* ---- Study header: reclaim the vertical space it eats on a phone -------- *
@@ -43,21 +40,6 @@
   /* Inline stepper → show only the "you are here" stage; rest in the details body. */
   .study-status-row .status-stepper .status-step { display: none; }
   .study-status-row .status-stepper .status-step.gate-current { display: inline-flex; }
-
-  /* ---- Read-only snapshot banner: compact so it stops eating the viewport --- *
-   * The full sentence wraps to ~5 lines on a phone; show a terse version at a
-   * smaller size, and let the "Get it on GitHub" link wrap rather than force a
-   * narrow column. */
-  body.snapshot #snapshot-banner {
-    gap: 8px;
-    padding: 5px 12px;
-    font-size: 0.72em;
-    line-height: 1.35;
-    flex-wrap: wrap;
-  }
-  #snapshot-banner .snap-msg-full { display: none; }
-  #snapshot-banner .snap-msg-short { display: inline; font-weight: 600; }
-  body.snapshot #snapshot-banner a { white-space: normal; }
 
   /* ---- Market / Registry controls: keep them to one scrollable row each, so
    * the toolbar doesn't stack into a tall block that squashes the cards. ---- */

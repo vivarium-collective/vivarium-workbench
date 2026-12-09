@@ -83,6 +83,45 @@ function run() {
   assert.strictEqual(wp.repoKey({ path: 'remote:foo' }), 'foo', 'remote path → repo key');
   assert.strictEqual(wp.repoKey({ name: 'bar' }), 'bar', 'name fallback');
 
+  // ── Hub-directory switcher (vivaworkbench.org/app) ─────────────────────────
+  // hubSwitchHref: a CORS bundle → shared frontend ?data= (trailing slash trimmed,
+  // url-encoded); a subdomain-only entry → ?ws=<slug>.
+  assert.strictEqual(
+    wp.hubSwitchHref({ slug: 'viva-genesis', data: 'https://x.github.io/viva-genesis/workbench/' }),
+    '/app/?data=' + encodeURIComponent('https://x.github.io/viva-genesis/workbench'),
+    'data entry → /app/?data=<trimmed,encoded url>');
+  assert.strictEqual(
+    wp.hubSwitchHref({ slug: 'viva-genesis' }),
+    '/app/?ws=viva-genesis',
+    'no data → /app/?ws=<slug>');
+
+  // hubRows: maps directory entries to switcher rows, marking the current one.
+  var dir = [
+    { slug: 'viva-genesis', name: 'Viva Genesis', description: 'origins', data: 'https://x.github.io/viva-genesis/workbench', avatar: 'https://x/g.png' },
+    { slug: 'spatio-flux', name: 'Spatio Flux', data: 'https://x.github.io/spatio-flux/workbench' },
+  ];
+  // current matched by ?data= URL (trailing slash tolerated)
+  var byData = wp.hubRows(dir, 'https://x.github.io/viva-genesis/workbench/', '');
+  assert.strictEqual(byData.length, 2, 'all entries mapped');
+  assert.strictEqual(byData[0].kind, 'hub', 'rows tagged kind: hub');
+  assert.strictEqual(byData[0].status, 'current', 'matched ?data= entry is current (slash-insensitive)');
+  assert.strictEqual(byData[1].status, 'stopped', 'the other is stopped');
+  assert.strictEqual(byData[0].name, 'viva-genesis', 'name = stable slug id');
+  assert.strictEqual(byData[0].label, 'Viva Genesis', 'label = pretty display name');
+  assert.strictEqual(byData[0].avatar, 'https://x/g.png', 'avatar carried through when present');
+  assert.strictEqual(byData[1].avatar, '', 'missing avatar → empty (monogram fallback)');
+  assert.ok(byData[0].switchUrl.indexOf('/app/?data=') === 0, 'row carries a switch URL');
+
+  // current matched by ?ws= slug when no ?data=
+  var byWs = wp.hubRows(dir, '', 'spatio-flux');
+  assert.strictEqual(byWs.filter(function (r) { return r.status === 'current'; })[0].name, 'spatio-flux',
+    'matched ?ws= slug is current');
+
+  // nothing selected → none current; null-safe
+  assert.strictEqual(wp.hubRows(dir, '', '').filter(function (r) { return r.status === 'current'; }).length, 0,
+    'no selection → no current row');
+  assert.strictEqual(wp.hubRows(null, '', '').length, 0, 'null list → empty, not a crash');
+
   console.log('test_workspace_picker.js: all assertions passed');
 }
 

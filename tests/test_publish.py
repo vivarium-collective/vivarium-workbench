@@ -827,9 +827,9 @@ def test_golden_v2e_invest(tmp_path):
     assert (out / "api" / "composite-state").is_dir(), \
         "api/composite-state/ dir missing"
 
-    # Snapshot banner in home shell
+    # No read-only banner (removed — read-only is shown by the grey avatar dot).
     home_html = (out / "index.html").read_text()
-    assert "snapshot-banner" in home_html, "index.html missing #snapshot-banner"
+    assert "snapshot-banner" not in home_html, "the read-only snapshot banner should be gone"
     assert "snapshot-repo-label" in home_html, "index.html missing #snapshot-repo-label"
 
     # Repo switcher hidden by CSS in snapshot mode
