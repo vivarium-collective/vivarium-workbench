@@ -432,6 +432,7 @@ from vivarium_workbench.lib.models import (
     # P1: study-run / test-run POST request bodies (JSONResponse-only routes)
     StudyRunBaselineRequest,
     StudyRunVariantRequest,
+    StudyRunCanonicalRequest,
     StudyTestsRunRequest,
     StudyGradeRequest,
     RunTestsRequest,
@@ -601,7 +602,8 @@ READONLY_ENV = "VIVARIUM_WORKBENCH_READONLY"
 _READONLY_ALLOWED_MUTATIONS = {
     # run triggers (local or remote execution)
     "/api/investigation-run", "/api/investigation-run-one", "/api/investigation-run-unblocked",
-    "/api/study-run-baseline", "/api/study-run-variant", "/api/composite-test-run",
+    "/api/study-run-baseline", "/api/study-run-variant", "/api/study-run-canonical",
+    "/api/composite-test-run",
     # remote-run thin client (WS1, two-phase); its build phase and the legacy
     # pipeline start are the SMS provider's routes, which it declares itself
     # (``ProviderRouter.readonly_allowed``, step P2 Runs a2)
@@ -7351,6 +7353,36 @@ def create_app() -> FastAPI:
           - 200  run-result dict
         """
         body, status = _study_runs.run_study_baseline(ws, req.model_dump(exclude_none=True))
+        return SanitizedJSONResponse(status_code=status, content=body)
+
+    @app.post(
+        "/api/study-run-canonical",
+        tags=["Studies"],
+        summary="Run a study's declared canonical_runs script",
+    )
+    def study_run_canonical(
+        req: StudyRunCanonicalRequest,
+        ws: Path = Depends(get_workspace),
+    ) -> JSONResponse:
+        """Run a Study's bespoke ``canonical_runs`` runner script.
+
+        Body: ``{"study", "canonical_run"?}`` — resolves the study's
+        ``canonical_runs`` entry (the ``default: true`` one, or a named one via
+        ``canonical_run``), confines the ``script`` to the workspace
+        (``lib.path_safety.resolve_inside`` — traversal / absolute escapes / the
+        control dirs are refused), and runs it with no shell, its ``args`` as a
+        list, ``cwd = workspace`` and the workspace's OWN venv interpreter. Fires
+        the grading-relevant post-run stages (outcome sync, report cards) so the
+        study's behavior tests grade against the produced artifacts. CSRF/origin
+        guarded like every mutating route.
+
+        Status codes (via ``lib.study_runs.run_study_canonical``):
+          - 400  missing study / no canonical_runs / unsafe script path / script absent
+          - 404  study not found / named ``canonical_run`` not found
+          - 502/504  the runner failed / timed out
+          - 200  run-result dict (``simulation_id``, ``store_path``, ``evaluation``)
+        """
+        body, status = _study_runs.run_study_canonical(ws, req.model_dump(exclude_none=True))
         return SanitizedJSONResponse(status_code=status, content=body)
 
     @app.post(

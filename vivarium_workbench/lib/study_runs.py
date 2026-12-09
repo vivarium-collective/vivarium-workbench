@@ -671,6 +671,253 @@ def launch_into_study(ws_root, study, spec_id, params, n_steps, *, seed=None,
     )
 
 
+def _canonical_runs(spec: dict) -> list:
+    """The study's declared ``canonical_runs`` entries (dict entries only)."""
+    cruns = spec.get("canonical_runs")
+    if not isinstance(cruns, list):
+        return []
+    return [c for c in cruns if isinstance(c, dict) and c.get("script")]
+
+
+def _default_canonical_entry(spec: dict):
+    """The study's DEFAULT canonical-run entry, or ``None``.
+
+    "Default" means an entry explicitly flagged ``default: true`` (an author's
+    declaration that *this* is how the study is meant to run). A study that
+    declares ``canonical_runs`` but flags none is NOT auto-routed — the caller
+    must name one — so a workspace can stage bespoke runners without changing
+    the behavior of "Run current spec".
+    """
+    for c in _canonical_runs(spec):
+        if c.get("default") is True:
+            return c
+    return None
+
+
+def _select_canonical_entry(spec: dict, body: dict):
+    """Resolve which ``canonical_runs`` entry a request targets.
+
+    Precedence: an explicit ``canonical_run`` name in the body, else the
+    ``default: true`` entry, else — only when exactly one entry is declared —
+    that sole entry. Returns ``(entry_or_None, error_or_None)`` where ``error``
+    is a ``(dict, status)`` tuple ready to return.
+    """
+    entries = _canonical_runs(spec)
+    if not entries:
+        return None, ({"error": "study declares no canonical_runs script"}, 400)
+    requested = (body.get("canonical_run") or "").strip() if body else ""
+    if requested:
+        entry = next((c for c in entries if c.get("name") == requested), None)
+        if entry is None:
+            return None, ({"error": f"canonical_run {requested!r} not found"}, 404)
+        return entry, None
+    entry = _default_canonical_entry(spec)
+    if entry is not None:
+        return entry, None
+    if len(entries) == 1:
+        return entries[0], None
+    return None, ({"error": "study declares multiple canonical_runs but none is "
+                   "default: true; pass canonical_run=<name> to choose one"}, 400)
+
+
+def run_study_canonical(ws_root, body):
+    """Run a Study's declared ``canonical_runs`` script. Returns (dict, status).
+
+    Some studies are reproduced not by building their baseline composite through
+    the generic composite-subprocess path, but by a bespoke runner the workspace
+    ships (``canonical_runs: [{name, script, args, label, default}]``). The
+    script builds the baseline, writes its own structure artifacts / charts, and
+    persists the run store (e.g. spatio-flux's ``spatio_flux/runners/run_study.py``
+    writes ``studies/<slug>/charts/*`` and ``studies/<slug>/runs.<id>.zarr`` — and
+    NO ``runs.db``). The study's ``behavior_tests`` (``kind: artifacts_present``)
+    grade those produced files, so the generic path — which can't reproduce them,
+    and on an older framework can't even resolve the composite — is the wrong run.
+
+    Body:
+      study:         <name>  (or ``name`` / ``investigation``)
+      canonical_run: <entry name>  (optional; default = the ``default: true``
+                     entry, or the sole entry)
+      dry_run:       <bool>  (optional; preview the command, run nothing)
+
+    Security: the ``script`` is confined to the workspace with
+    ``path_safety.resolve_inside`` (traversal / absolute paths / the control
+    dirs are refused), run with no shell, and its ``args`` are passed as a list
+    of plain scalars. It runs with ``cwd = ws_root`` on the workspace's OWN venv
+    interpreter (``env_resolver.resolve_interpreter`` — the script imports the
+    workspace's packages, not the workbench), so the workspace's provisioned
+    dependencies are what execute it.
+    """
+    import subprocess
+
+    from vivarium_workbench.lib import path_safety, run_log, run_store
+    from vivarium_workbench.lib import env_resolver as _env_resolver
+    from vivarium_workbench.lib.errors import APIError
+
+    add_ws_to_sys_path(Path(ws_root))
+    name = _study_name_from_body(body)
+    if not name:
+        return {"error": "missing study"}, 400
+    _materialize_federated_study(ws_root, name)
+    study_dir = _resolve_study_dir(ws_root, name)
+    sf = study_spec.study_spec_file(study_dir)
+    if not sf.is_file():
+        return {"error": "study not found"}, 404
+
+    spec = _projected_study_spec(_migrated_study_spec(sf))
+    entry, err = _select_canonical_entry(spec, body)
+    if err is not None:
+        return err
+
+    # Confine the script path to the workspace: reject ``..`` traversal, an
+    # absolute path that escapes, or a path through .git/.pbg. The returned path
+    # is the normalised one — the one we actually run.
+    try:
+        script_path = path_safety.resolve_inside(
+            ws_root, entry.get("script"), what="canonical_runs script",
+            suffixes=[".py"],
+        )
+    except APIError as e:
+        return e.to_body(), e.status_code
+    if not script_path.is_file():
+        return {"error": f"canonical_runs script not found: {entry.get('script')!r}"}, 400
+
+    args = [str(a) for a in (entry.get("args") or [])]
+    entry_name = entry.get("name") or "canonical"
+    label = entry.get("label") or entry_name
+    slug = spec.get("name") or name
+    run_id = f"{slug}-{entry_name}"
+
+    runtime_cfg = (spec.get("runtime") or {}) if isinstance(spec.get("runtime"), dict) else {}
+    timeout_s = int(runtime_cfg.get("subprocess_timeout_s") or 1800)
+
+    py = _env_resolver.resolve_interpreter(ws_root)
+    cmd = [py, str(script_path), *args]
+
+    if body.get("dry_run"):
+        return {
+            "dry_run": True,
+            "request": {
+                "study": name, "canonical_run": entry_name, "run_id": run_id,
+                "script": str(script_path.relative_to(Path(ws_root).resolve())
+                              if str(script_path).startswith(str(Path(ws_root).resolve()))
+                              else script_path),
+                "args": args, "label": label, "interpreter": py,
+            },
+        }, 200
+
+    started_at = time.time()
+    # Record the launch in the append-only run registry (the JSONL index —
+    # NOT a per-study runs.db, which would shadow the zarr store #1926 relies on
+    # to surface a canonical run's series in tool_study_results).
+    _study_slug, _inv_slug = _run_index_slugs_for_study(ws_root, study_dir)
+    try:
+        run_log.append_run_event(ws_root, {
+            "run_id": run_id, "event": "started", "spec_id": entry.get("script"),
+            "label": label, "started_at": started_at, "status": "running",
+            "origin": "canonical", "study_slug": _study_slug,
+            "investigation_slug": _inv_slug, "params": {"args": args},
+        })
+    except Exception as exc:  # noqa: BLE001 — a registry write must never block the run
+        print(f"[run_log] canonical start-record failed: {exc}", file=sys.stderr)
+
+    try:
+        result = subprocess.run(
+            cmd, cwd=str(ws_root), capture_output=True, text=True, timeout=timeout_s,
+        )
+    except subprocess.TimeoutExpired:
+        _record_canonical_completion(ws_root, run_id, status="failed", store_path=None)
+        return {"simulation_id": run_id, "error": "canonical run timed out"}, 504
+    except (OSError, FileNotFoundError) as e:
+        _record_canonical_completion(ws_root, run_id, status="failed", store_path=None)
+        return {"simulation_id": run_id, "error": f"could not launch canonical runner: {e}"}, 502
+
+    # Where the run emitted, if it followed the canonical ``runs.<id>.zarr``
+    # convention (spatio-flux does). Best-effort; None when the script persists
+    # elsewhere or not at all.
+    store_candidate = run_store.zarr_store_path(study_dir, run_id)
+    store_path = str(store_candidate) if store_candidate.exists() else None
+
+    if result.returncode != 0:
+        _record_canonical_completion(ws_root, run_id, status="failed", store_path=store_path)
+        return {
+            "simulation_id": run_id, "error": "canonical run failed",
+            "returncode": result.returncode,
+            "stdout_tail": (result.stdout or "")[-2000:],
+            "stderr_tail": (result.stderr or "")[-2000:],
+        }, 502
+
+    _record_canonical_completion(ws_root, run_id, status="completed", store_path=store_path)
+
+    response = {
+        "simulation_id": run_id, "canonical": True, "label": label,
+        "script": entry.get("script"), "args": args,
+        "store_path": store_path,
+    }
+    # Post-run flush, scoped to the grading-relevant stages. The canonical script
+    # already renders its own figures and runs its own analysis flush, so we do
+    # NOT re-render viz or re-run spec.analyses[] here — we only (best-effort)
+    # record outcomes + report cards so the study's behavior tests grade against
+    # the just-produced artifacts, exactly as a baseline run would. Each stage is
+    # independently guarded so a grading hiccup never fails a successful run.
+    _canonical_post_run_flush(ws_root, study_dir, run_id, response)
+    return response, 200
+
+
+def _run_index_slugs_for_study(ws_root, study_dir) -> "tuple[str | None, str | None]":
+    """``(study_slug, investigation_slug)`` for a study dir, for tagging the run
+    registry event (mirrors ``composite_subprocess.run_index_slugs_from_db_path``,
+    which keys off a ``runs.db`` path a canonical run doesn't have)."""
+    from vivarium_workbench.lib import composite_subprocess
+    return composite_subprocess.run_index_slugs_from_db_path(str(Path(study_dir) / "runs.db"))
+
+
+def _record_canonical_completion(ws_root, run_id, *, status, store_path):
+    """Append the terminal run-registry event for a canonical run (best-effort)."""
+    from vivarium_workbench.lib import run_log
+    ev = {"run_id": run_id, "event": "completed" if status == "completed" else "failed",
+          "completed_at": time.time(), "status": status}
+    if store_path:
+        ev["store_path"] = store_path
+    try:
+        run_log.append_run_event(ws_root, ev)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[run_log] canonical completion-record failed: {exc}", file=sys.stderr)
+
+
+def _canonical_post_run_flush(ws_root, study_dir, run_id, response):
+    """Grading-relevant post-run stages for a canonical run (each best-effort).
+
+    Deliberately a SUBSET of ``_run_post_run_flush``: a canonical script owns its
+    own viz + analysis flush, so this only records outcomes + report cards (and
+    rolls up to the parent investigation) so the study's ``behavior_tests`` grade
+    against the produced artifacts."""
+    try:
+        from discovery_engine.study import outcomes as study_outcomes
+        study_outcomes.sync(study_dir)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[study_outcomes] canonical sync failed: {exc}", file=sys.stderr)
+    try:
+        from vivarium_workbench.lib import auto_evaluate
+        summary = auto_evaluate.evaluate_on_run_completion(study_dir, run_id, ws_root=ws_root)
+        response["evaluation"] = summary
+    except Exception as exc:  # noqa: BLE001
+        print(f"[auto_evaluate] canonical eval failed: {exc}", file=sys.stderr)
+    try:
+        from vivarium_workbench.lib import conclusion_card
+        conclusion_card.write_conclusion_card(study_dir)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[conclusion_card] canonical write failed: {exc}", file=sys.stderr)
+    try:
+        from vivarium_workbench.lib import behavior_test_card
+        behavior_test_card.write_behavior_test_card(study_dir)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[behavior_test_card] canonical write failed: {exc}", file=sys.stderr)
+    try:
+        lifecycle_mutations._sync_parent_investigation(ws_root, study_dir)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[investigation] canonical rollup failed: {exc}", file=sys.stderr)
+
+
 def run_study_baseline(ws_root, body):
     """Run a Study's baseline composite. Returns (response_dict, status_code).
 
@@ -731,6 +978,22 @@ def run_study_baseline(ws_root, body):
     except ValueError as e:
         return {"error": str(e)}, 400
     spec = _projected_study_spec(spec)
+
+    # Canonical-runs routing: a study can declare a bespoke runner as its DEFAULT
+    # run (``canonical_runs: [{..., default: true}]``). That script is the author's
+    # intended reproduction — it builds the baseline, writes its own artifacts /
+    # charts / run store, and is what the study's ``artifacts_present`` behavior
+    # tests grade. Prefer it over the generic composite-subprocess path, which
+    # can't reproduce those files (and, on an older framework, can't even resolve
+    # the composite — the confirmed spatio-flux 400). Opt out to the generic path
+    # with ``prefer_baseline`` or an explicit ``composite=`` selection. Placed
+    # before the baseline-empty / emit-path resolution so a canonical study never
+    # touches the generic path's registry/emit-path machinery.
+    if (not body.get("prefer_baseline")
+            and not (body.get("composite") or "").strip()
+            and _default_canonical_entry(spec) is not None):
+        return run_study_canonical(ws_root, body)
+
     baseline = spec.get("baseline") or []
     if not isinstance(baseline, list) or not baseline:
         return {"error": "study has no baseline composites"}, 400
