@@ -841,7 +841,8 @@ class _SourceRefused(Exception):
 def _capabilities(session: "ComposeSession") -> list[str] | None:
     """What compose-api says the caller may do (``GET /auth/me``), None when it cannot be read."""
     try:
-        caps = session.whoami().capabilities
+        principal = session.whoami()  # compose-api's GET /auth/me answer, as in _can_register
+        caps = principal.capabilities
     except Exception:  # noqa: BLE001 - only words a refusal is explained in depend on it
         return None
     return [c for c in caps if isinstance(c, str)] if isinstance(caps, list) else None
