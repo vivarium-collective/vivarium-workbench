@@ -285,6 +285,13 @@
   }
   /* Panel inners fill the sheet (any dock panel; the titlebar and edge grip keep their own size). */
   .vp-dockable:not([hidden]) > :not(.vp-titlebar):not(.vp-resize) { height: 100% !important; }
+  /* The Study panel is flat (head + expand + body, not one inner): don't stretch the head/expand
+     to 100% or they eat the sheet and .viv-study-body (flex:1 1 auto) collapses to 0. */
+  #viv-study-panel.vp-dockable:not([hidden]) > .viv-study-head,
+  #viv-study-panel.vp-dockable:not([hidden]) > .viv-study-expand {
+    height: auto !important;
+    flex: 0 0 auto !important;
+  }
 
   /* Hide docking / pop-out / edge-resize affordances on a phone. */
   .vp-resize,
