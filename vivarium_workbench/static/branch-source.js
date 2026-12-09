@@ -49,36 +49,12 @@
     } catch (e) { /* no DOM */ }
   }
 
-  // Snapshot (published static bundle): no live backend. The Source panel
-  // becomes a navigator across the SIBLING published workspaces listed in a
-  // static manifest (default ../workspaces.json), and "Switch" navigates to the
-  // chosen bundle instead of an in-process re-point.
+  // Snapshot (published static bundle / hub shell): no live backend. The Source
+  // panel shows only THIS published workspace — its provenance (repo · branch ·
+  // commit · env, with GitHub links) and the "Run on your computer" sync command.
+  // The cross-workspace navigator was removed; the top-left workspace switcher
+  // already lists every published workspace.
   var SNAP = (window.__DASH_CONFIG__ || {}).mode === "snapshot";
-  function _manifestUrl() {
-    var cfg = window.__DASH_CONFIG__ || {};
-    return cfg.workspacesManifest || "../workspaces.json";
-  }
-  function _currentRepoName() {
-    var bp = (window.__DASH_CONFIG__ || {}).basePath || "";
-    var parts = bp.replace(/\/+$/, "").split("/");
-    return parts[parts.length - 1] || "";
-  }
-  async function _loadSnapshotEntries() {
-    state.error = null;
-    var cur = _currentRepoName();
-    try {
-      var r = await fetch(_manifestUrl());
-      var d = r.ok ? await r.json() : [];
-      var list = Array.isArray(d) ? d : (d.workspaces || []);
-      state.entries = list.map(function (w) {
-        var name = w.name || w.repo;
-        return { repo: name, branch: w.branch || "", commit: w.commit || "",
-                 label: name + (w.branch ? " @ " + w.branch : ""),
-                 url: w.url, current: name === cur };
-      });
-      state.current = state.entries.filter(function (e) { return e.current; })[0] || null;
-    } catch (e) { state.entries = []; }
-  }
 
   function _el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -954,8 +930,27 @@
   // hash), build time, and the one-liner to clone + reproduce it locally. Data
   // comes from __DASH_CONFIG__.provenance, injected by publish.py. No live
   // backend needed — this is the whole point of surfacing it in read-only mode.
+  // Provenance (repo · branch · commit · env) for the published page. A
+  // standalone bundle has it injected by publish.py as __DASH_CONFIG__.provenance;
+  // the shared hub shell (vivaworkbench.org/app?ws=…) does NOT, so fall back to
+  // state.provenance, loaded at runtime from the workspace's snapshot.json.
+  function _provenance() {
+    return state.provenance || (window.__DASH_CONFIG__ || {}).provenance || null;
+  }
+
+  async function _loadSnapshotProvenance() {
+    if ((window.__DASH_CONFIG__ || {}).provenance || state.provenance) return;
+    try {
+      var ds = window.DataSource;
+      var snap = (ds && ds.loadPublishedSnapshot) ? await ds.loadPublishedSnapshot() : null;
+      // snapshot.json's `source` block is the same shape the provenance card reads
+      // (repo_url · repo_slug · branch · commit · commit_url · lockfile).
+      if (snap && snap.source) state.provenance = snap.source;
+    } catch (e) { /* no snapshot.json → the provenance card simply omits */ }
+  }
+
   function _renderProvenance(host) {
-    var p = (window.__DASH_CONFIG__ || {}).provenance;
+    var p = _provenance();
     if (!p || (!p.repo_url && !p.commit)) return;
     var card = _el("div", "viv-bs-provenance");
 
@@ -972,7 +967,19 @@
     if (p.branch) {
       var brRow = _el("div", "viv-bs-row");
       brRow.appendChild(_el("label", "viv-bs-key", "Branch"));
-      brRow.appendChild(_el("span", "viv-bs-commit", p.branch));
+      // Link the branch to its GitHub tree when the repo is known, so the branch
+      // being shown is one click away (user ask).
+      var brVal;
+      if (p.repo_url) {
+        brVal = _el("a", "viv-bs-commit");
+        brVal.href = p.repo_url + "/tree/" + p.branch;
+        brVal.target = "_blank"; brVal.rel = "noopener";
+        brVal.title = "View this branch on GitHub";
+      } else {
+        brVal = _el("span", "viv-bs-commit");
+      }
+      brVal.textContent = p.branch;
+      brRow.appendChild(brVal);
       card.appendChild(brRow);
     }
     if (p.commit) {
@@ -1018,7 +1025,7 @@
   // sync <published-url>` resolves the commit + locked environment from this
   // bundle's own manifest, so the reader needs nothing but the URL they're on.
   function _renderRunLocal(host) {
-    var p = (window.__DASH_CONFIG__ || {}).provenance || {};
+    var p = _provenance() || {};
     var dir = (window.location.origin + window.location.pathname).replace(/[^/]*$/, "").replace(/\/$/, "");
     var cmd = "vivarium-workbench sync " + dir;
     var runBtn = _el("button", "viv-bs-action", "Copy command");
@@ -1047,63 +1054,11 @@
 
     _renderProvenance(host);
     _renderRunLocal(host);
-
-    var entries = state.entries || [];
-    var names = entries.map(function (e) { return e.repo; });
-    if (!state.selected || names.indexOf(state.selected.repo) < 0) {
-      state.selected = state.current || entries[0] || null;
-    }
-    if (!entries.length) {
-      // The provenance card above is the primary content; only add the
-      // sibling-workspaces note when there genuinely could have been more.
-      host.appendChild(_el("p", "viv-bs-note viv-bs-note-siblings",
-        "No other published workspaces linked from this one."));
-      return;
-    }
-    host.appendChild(_el("div", "viv-bs-prov-head", "Other published workspaces"));
-    host.appendChild(_selectRow("Repo", "viv-bs-repo", names,
-      state.selected ? state.selected.repo : null, function (v) {
-        state.selected = entries.filter(function (e) { return e.repo === v; })[0] || null;
-        _renderSnapshot();
-      }));
-
-    var sel = state.selected || {};
-    var brRow = _el("div", "viv-bs-row");
-    brRow.appendChild(_el("label", "viv-bs-key", "Branch"));
-    brRow.appendChild(_el("span", "viv-bs-commit", sel.branch || "—"));
-    host.appendChild(brRow);
-    var cRow = _el("div", "viv-bs-row");
-    cRow.appendChild(_el("label", "viv-bs-key", "Commit"));
-    cRow.appendChild(_el("span", "viv-bs-commit", sel.commit ? _short(sel.commit) : "—"));
-    if (sel.current) cRow.appendChild(_el("span", "viv-bs-current", "current ✓"));
-    host.appendChild(cRow);
-
-    var actions = _el("div", "viv-bs-actions");
-    var switchBtn = _el("button", "viv-bs-action", "Switch"); switchBtn.id = "viv-bs-switch";
-    switchBtn.disabled = !!sel.current;
-    switchBtn.title = sel.current ? "Already viewing this workspace" : "Open this workspace";
-    switchBtn.addEventListener("click", function () {
-      if (!sel.current && sel.url) window.location.href = sel.url;
-    });
-    actions.appendChild(switchBtn);
-    // "Sync to local" lived here too, but it only ever synced the CURRENT page
-    // (not the selected sibling) and now duplicates the "Run on your computer"
-    // row above. Switch is the sibling navigator's only action.
-    host.appendChild(actions);
-
-    var list = _el("ul", "viv-bs-list");
-    entries.forEach(function (e) {
-      var li = _el("li", "viv-bs-list-row" + (e.current ? " current" : ""));
-      var lbl = _el("span", "viv-bs-list-label", e.label + (e.current ? "  (this)" : ""));
-      if (!e.current && e.url) {
-        lbl.style.cursor = "pointer";
-        lbl.title = "Open this workspace";
-        lbl.addEventListener("click", function () { window.location.href = e.url; });
-      }
-      li.appendChild(lbl);
-      list.appendChild(li);
-    });
-    host.appendChild(list);
+    // The "Other published workspaces" navigator + sibling list were removed:
+    // the top-left workspace switcher already lists every published workspace, so
+    // repeating it here was redundant. This page is now only "what you're looking
+    // at" + how to get it — the provenance facts (with GitHub repo/branch/commit
+    // links) and the "Run on your computer" sync command.
   }
 
   function _stopBuildsPoll() {
@@ -1127,7 +1082,7 @@
   async function refresh() {
     var host = document.getElementById("viv-branch-source");
     if (!host) return;
-    if (SNAP) { await _loadSnapshotEntries(); _renderSnapshot(); return; }
+    if (SNAP) { await _loadSnapshotProvenance(); _renderSnapshot(); return; }
     _stopBuildsPoll();
     // /api/workspaces is slow (git status across every workspace). Start it NOW,
     // before the features wait, so a slow features answer never delays it; it is
