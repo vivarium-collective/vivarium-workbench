@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from vivarium_workbench.lib import cycle_runner
+from vivarium_workbench.lib.cycle_proposals_compat import hydrate_proposals as _hydrate_proposals
 
 
 # ---------------------------------------------------------------------------
@@ -395,6 +396,10 @@ def _fetch_viz_catalog(ws_root) -> list:
 
 def _load_context(ws_root, inv_slug: str, M: _Modules) -> dict:
     _, inv_spec, studies = M.discover.load_cycle_inputs(ws_root, inv_slug)
+    # DE >=0.9 persists the per-cycle proposal arrays under `cycle_proposals`;
+    # hydrate the legacy working arrays so the reads in build_cycle_trace
+    # (inv_spec.get("viz_proposals")/("capability_gaps")) are location-agnostic.
+    _hydrate_proposals(inv_spec)
     runs_by_study: dict = {}
     try:
         runs_by_study = M.discover._load_runs_by_study(Path(ws_root), inv_slug, studies)
@@ -1097,6 +1102,7 @@ def _ensure_viz_proposal_persisted(ws_root: Path, inv_slug: str, vp: str, M: Any
     act on the ledger. If ``vp`` is not on disk yet, persist the cycle exactly as
     ``discover cycle`` would (engine ``persist_cycle``; the ledger is content-addressed)."""
     inv_path, inv_spec, studies = M.discover.load_cycle_inputs(ws_root, inv_slug)
+    _hydrate_proposals(inv_spec)
     if any(isinstance(p, dict) and p.get("id") == vp for p in inv_spec.get("viz_proposals") or []):
         return
     vs = M.discover.viz_inventory(ws_root, inv_slug, studies)
@@ -1157,6 +1163,7 @@ def _ensure_capability_gaps_persisted(ws_root: Path, inv_slug: str, cg: str, M: 
     persisted ledger. If ``cg`` isn't on disk yet, persist the cycle exactly as
     ``discover cycle`` would (engine ``persist_cycle``; the gap ledger is content-addressed)."""
     inv_path, inv_spec, studies = M.discover.load_cycle_inputs(ws_root, inv_slug)
+    _hydrate_proposals(inv_spec)
     if any(isinstance(g, dict) and g.get("id") == cg for g in inv_spec.get("capability_gaps") or []):
         return
     vs = None
