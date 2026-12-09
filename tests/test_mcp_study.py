@@ -89,6 +89,34 @@ def test_study_results_shape(ws: Path):
     assert out["has_runs"] is False  # no run recorded yet
 
 
+def test_list_studies_surfaces_run_verdict_provenance(ws: Path):
+    """list_studies/study_detail must surface a run-derived verdict with
+    provenance: a study authored 'passed' whose latest run fails a test shows a
+    run-sourced verdict, not the stale file value (P2)."""
+    import time as _t
+    import yaml as _y
+    sd = ws / "studies" / "demo-study"
+    spec = _y.safe_load((sd / "study.yaml").read_text())
+    spec["pipeline_gate"] = {"gate_evaluator": {"result": "passed"}}
+    spec["runs"] = [{
+        "name": "r1", "run_id": "r1", "status": "completed",
+        "timestamp": _t.time() - 1800,
+        "outcomes": {"growth": {"result": "FAIL"}},
+    }]
+    (sd / "study.yaml").write_text(_y.safe_dump(spec, sort_keys=False))
+
+    row = next(s for s in mcp_study.tool_list_studies(ws)["studies"]
+               if s["slug"] == "demo-study")
+    assert row["verdict"] == "failing-bio"          # run truth, not stale "passing"
+    assert row["verdict_source"] == "run"
+    assert 1700 < row["verdict_run_age_seconds"] < 1900
+
+    det = mcp_study.tool_study_detail(ws, "demo-study")
+    assert det["verdict"] == "failing-bio"
+    assert det["verdict_source"] == "run"
+    assert det["verdict_run_id"] == "r1"
+
+
 def test_list_and_detail_investigation(ws: Path):
     invs = mcp_study.tool_list_investigations(ws)["investigations"]
     assert any(i["slug"] == "demo-inv" for i in invs)
