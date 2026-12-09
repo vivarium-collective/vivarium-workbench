@@ -13,6 +13,12 @@
   var PANEL_ID = 'viv-study-panel';
   var ctl = null;
   var current = '';
+  // A "soft hide" (used by the phone bottom bar when you switch to another panel)
+  // only hides the sheet; it must keep the study loaded + pinned. onClose checks
+  // this so a soft hide does not clear `current` / the graph marker. An explicit
+  // close (the sheet's × / dock-menu "Back to inline") runs with it false and
+  // forgets the study as before.
+  var softHiding = false;
 
   function el(id) { return document.getElementById(id); }
 
@@ -70,8 +76,10 @@
       // reveals the investigation graph above it (one unified divider).
       onResize: function () { _coordinateGraph(); },
       onDock: function () { _coordinateGraph(); },
-      // Closing the Study window clears the graph's "open" marker.
+      // Closing the Study window clears the graph's "open" marker — unless this is
+      // a soft hide (phone bar switch-away), which keeps the study pinned/loaded.
       onClose: function () {
+        if (softHiding) return;
         current = '';
         try {
           if (global._wsStudyTabs) global._wsStudyTabs.active = null;
@@ -133,6 +141,13 @@
       openTab: function () { detach(popoutURL()); },
       dockMenu: function (anchor) { if (ctl) ctl.openDockMenu(anchor); },
       close: function () { if (ctl) ctl.close(); },
+      // Hide the sheet without forgetting the study (phone bar switch-away): the
+      // study stays pinned (current() still returns it) so it persists on the bar.
+      hideSoft: function () {
+        if (!ctl || !ctl.isOpen()) return;
+        softHiding = true;
+        try { ctl.close(); } finally { softHiding = false; }
+      },
       toggle: function () { if (ctl) ctl.toggle(); },
       expand: function () { if (ctl) ctl.expand(); },
       isOpen: function () { return !!(ctl && ctl.isOpen()); },

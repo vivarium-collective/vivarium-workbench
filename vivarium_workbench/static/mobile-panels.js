@@ -53,11 +53,25 @@
     try { return d.panels() || []; } catch (e) { return []; }
   }
 
+  // A study is "pinned" once opened: window.StudyPanel reports the loaded study via
+  // current() until it is explicitly closed. A pinned study stays on the bar even
+  // when its sheet is hidden, so the user can tap back into it (E2).
+  function studyPinned() {
+    try {
+      var sp = window.StudyPanel;
+      return !!(sp && typeof sp.current === "function" && sp.current());
+    } catch (e) { return false; }
+  }
+
   // Relevant = its rail launcher is rendered (live-only / wrong-page panels have a
   // hidden or absent launcher), OR it is currently open (launcher-less panels such
-  // as Graph / Study show while open so they can be switched away from).
+  // as Graph / Study show while open so they can be switched away from), OR — for
+  // the launcher-less Study panel — a study is pinned (opened and not yet closed),
+  // so it persists on the bar after you navigate off it.
   function relevant(all) {
-    return (all || []).filter(function (p) { return rendered(p.launcher) || p.isOpen(); });
+    return (all || []).filter(function (p) {
+      return rendered(p.launcher) || p.isOpen() || (p.key === "study" && studyPinned());
+    });
   }
 
   // Open exactly one panel (closing any other); key "" closes all. Iterate ALL
@@ -67,7 +81,18 @@
   function openOnly(key) {
     discover().forEach(function (p) {
       var want = p.key === key;
-      if (p.isOpen() !== want) p.setOpen(want);
+      if (p.isOpen() === want) return;
+      // Hiding the Study panel to switch away must NOT forget which study is open:
+      // its generic setOpen(false) fires the panel's onClose (clears the loaded
+      // study + graph marker). StudyPanel.hideSoft() hides the sheet while keeping
+      // the study pinned, so it stays on the bar and taps back to the SAME study.
+      // The explicit × on the sheet still fully closes (and unpins) it.
+      if (!want && p.key === "study" && window.StudyPanel &&
+          typeof window.StudyPanel.hideSoft === "function") {
+        window.StudyPanel.hideSoft();
+      } else {
+        p.setOpen(want);
+      }
     });
   }
   function closeAll() { openOnly(""); }
