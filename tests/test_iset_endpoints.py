@@ -463,6 +463,21 @@ def test_iset_detail_includes_effective_status(_ws):
     assert resp["status"] == "planning"
 
 
+def test_iset_detail_tolerates_string_scientific_argument(_ws):
+    # An investigation may author `scientific_argument` as free-text prose instead
+    # of the structured mapping the renderers expect. The bundle build must coerce
+    # it (not crash) — regression: a real v2ecoli investigation with a string
+    # scientific_argument broke the published-dashboard build with
+    # `AttributeError: 'str' object has no attribute 'get'` in build_iset_detail.
+    _write_iset(_ws, "inv", status="planning", studies=["s1"],
+                scientific_argument="free-text argument, not a mapping")
+    _write_study(_ws, "s1", "complete")
+    resp, code = _build_iset_detail_for_test(_ws, "inv")
+    assert code == 200, resp
+    assert resp["scientific_argument"] == {}
+    assert resp["competing_frameworks"] == []
+
+
 # ---------------------------------------------------------------------------
 # Part 4: Pass A multi-axis status — round-trip through iset detail
 # ---------------------------------------------------------------------------
