@@ -4056,8 +4056,8 @@ xarray = [
 
 [[package]]
 name = "viva-superpowers"
-version = "0.33.0"
-source = { git = "https://github.com/vivarium-collective/viva-superpowers.git?branch=main#a260bf32e30c57854ad4f49b22cdbbf70cd30991" }
+version = "0.33.1"
+source = { git = "https://github.com/vivarium-collective/viva-superpowers.git?branch=main#c534a53189bb924bd32edcd3ba3f7c108472da1c" }
 dependencies = [
     { name = "bigraph-schema" },
     { name = "click" },
