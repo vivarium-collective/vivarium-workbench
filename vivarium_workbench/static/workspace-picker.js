@@ -504,7 +504,6 @@
         '<span class="viv-wsp-foot-actions">' +
           '<button type="button" class="viv-wsp-cleanstale" hidden></button>' +
           '<button type="button" class="viv-wsp-showall"></button>' +
-          '<a href="#github" class="viv-wsp-settings" title="Repo / branch / GitHub settings">Branch settings ↗</a>' +
         '</span>';
       menu.appendChild(foot);
 
@@ -601,11 +600,9 @@
     trigger.setAttribute("aria-haspopup", isSnap ? "false" : "listbox");
     trigger.setAttribute("aria-expanded", "false");
     if (isSnap) trigger.title = "Open Source — repository, branch, commit";
-    // The dedicated Source button (next to the name) always jumps to the Source
-    // page, in both live and read-only. Wired here so it works regardless of the
-    // trigger's mode.
-    var srcBtn = document.getElementById("viv-wsp-source-btn");
-    if (srcBtn) srcBtn.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); goSource(); });
+    // The chip is switch-only; the Branch/Source page is reached from the rail's
+    // Branch tab (the dedicated ↗ Source button was removed). goSource() still
+    // backs the standalone-snapshot fallback above (isSnap && !hubMode).
 
     // ── Hub shell: directory-driven switcher + per-workspace branding ──────────
     // Only in snapshot mode, and only when the SAME origin serves a
