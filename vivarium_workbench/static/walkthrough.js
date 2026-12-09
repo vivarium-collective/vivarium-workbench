@@ -22297,7 +22297,7 @@
     if (msg == null) return;
     var btn = document.getElementById('btn-commit-push');
     if (btn) { btn.disabled = true; btn.textContent = 'Pushing…'; }
-    function _reset() { if (btn) { btn.disabled = false; btn.textContent = 'Commit + Push'; } }
+    function _reset() { if (btn) { btn.disabled = false; btn.textContent = 'Commit & Push'; } }
     apiFetch('POST', '/api/branch/push', { message: msg }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (res) {
         _reset();
@@ -22428,6 +22428,10 @@
       // Goal 5: hide "Open PR" button when a PR already exists
       var openPrBtn = document.getElementById('btn-open-pr');
       if (openPrBtn) openPrBtn.hidden = !!s.pr_url;
+      // Hide the whole descriptive row (not just the button) so no orphaned
+      // "Open a pull request" label lingers once a PR exists.
+      var prRow = document.getElementById('viv-act-pr');
+      if (prRow) prRow.hidden = !!s.pr_url;
 
       // Action buttons (Link branch / Push / End workstream). When the
       // dedicated #viv-git-actions container exists (GitHub tab layout) we
@@ -22452,9 +22456,25 @@
         actions.push('<button class="ws-btn ws-end" onclick="_endWork()" title="Switch back to ' + _esc(s.base) + ' (workstream branch is preserved)">End</button>');
       }
       var actionsHost = document.getElementById('viv-git-actions');
-      if (actionsHost) {
-        // Replace any previously-injected actions (preserve the static
-        // Open-PR button that lives in the markup with id="btn-open-pr").
+      if (actionsHost && actionsHost.classList.contains('viv-act-list')) {
+        // Descriptive-row layout (GitHub tab): inject the workstream buttons as
+        // one self-describing row, so they read like the Commit/PR/Publish rows.
+        actionsHost.querySelectorAll('[data-injected-action]').forEach(function (n) { n.remove(); });
+        if (actions.length) {
+          var wsName = s.has_active_workstream ? 'Workstream' : 'Start a workstream';
+          var wsDesc = s.has_active_workstream
+            ? 'You’re on a workstream branch off ' + _esc(s.base) + ' — end it to switch back.'
+            : 'Create a branch off ' + _esc(s.base) + ' to group your authoring work before you push.';
+          var row = document.createElement('div');
+          row.className = 'viv-act';
+          row.dataset.injectedAction = '1';
+          row.innerHTML = '<div class="viv-act-text"><div class="viv-act-name">' + wsName
+            + '</div><div class="viv-act-desc">' + wsDesc + '</div></div>'
+            + '<span class="viv-act-go">' + actions.join(' ') + '</span>';
+          actionsHost.appendChild(row);
+        }
+      } else if (actionsHost) {
+        // Legacy flat container: preserve the static buttons, swap injected ones.
         actionsHost.querySelectorAll('[data-injected-action]').forEach(function (n) { n.remove(); });
         if (actions.length) {
           var tmp = document.createElement('span');

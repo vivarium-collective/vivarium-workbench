@@ -175,7 +175,8 @@ def test_poll_expired_returns_expired(monkeypatch):
                         _post_returns(200, {"error": "expired_token"}))
     out = ga.poll_device_flow(flow["flow_id"])
     assert out == {"status": "expired"}
-    assert ga.status_payload() == {"authenticated": False}
+    # client_id is set here, so device_flow is advertised as available.
+    assert ga.status_payload() == {"authenticated": False, "device_flow": True}
 
 
 def test_poll_denied_returns_denied(monkeypatch):
@@ -237,7 +238,8 @@ def test_no_session_when_nothing_configured(monkeypatch):
     monkeypatch.delenv(ga._CLIENT_ID_ENV, raising=False)
     monkeypatch.delenv("VIVARIUM_WORKBENCH_GH_TOKEN", raising=False)
     assert ga.current_session() is None
-    assert ga.status_payload() == {"authenticated": False}
+    # no client_id configured → device_flow unavailable.
+    assert ga.status_payload() == {"authenticated": False, "device_flow": False}
     assert ga.current_token_env() == {}
 
 
@@ -308,5 +310,6 @@ def test_logout_clears_cache_and_keyring(monkeypatch):
 
     ga.logout()
 
-    assert ga.status_payload() == {"authenticated": False}
+    # client_id stays set across logout, so device_flow is still advertised.
+    assert ga.status_payload() == {"authenticated": False, "device_flow": True}
     assert ga._keyring_get("octocat") is None

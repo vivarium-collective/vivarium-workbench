@@ -550,20 +550,30 @@ def test_bundle_exports_study_native_gallery(tmp_workspace, tmp_path):
 
 def test_snapshot_readonly_css_exists_and_has_key_rules():
     """snapshot-readonly.css must exist as a static asset and contain the
-    key hiding rules for the github rail link and js-authoring.
-    Simulations DB + Visualizations tabs are now read-only enabled (full-surface plan)
-    so their hide rules were removed."""
+    key hiding rules for authoring controls (js-authoring, write bars).
+    Simulations DB + Visualizations tabs are read-only enabled (full-surface plan),
+    and the Branch/GitHub TAB is now read-only enabled too — its page shows the
+    reproducibility card + the "Run on your computer" sync command — so the rail
+    link is no longer hidden (only the live push/PR authoring section is)."""
     css_path = STATIC_DIR / "snapshot-readonly.css"
     assert css_path.is_file(), "snapshot-readonly.css not found in static assets"
     text = css_path.read_text()
     for selector in [
         'body.snapshot',
-        'data-page="github"',
         '.js-authoring',
         '#ce-begin-study-bar',
         '#investigation-run-unblocked',
     ]:
         assert selector in text, f"snapshot-readonly.css missing selector: {selector!r}"
+    # The Branch rail link must NOT be hidden in snapshot anymore — every
+    # published workbench should surface the Branch tab (git authoring stays
+    # suppressed via the #page-github .github-settings rule, not by hiding the tab).
+    assert 'a.menu-link[data-page="github"]' not in text, (
+        'snapshot-readonly.css still hides the Branch rail link; published '
+        'workbenches must show the Branch tab'
+    )
+    # The live GitHub authoring section is still suppressed in snapshot.
+    assert '#page-github .github-settings' in text
 
 
 def test_snapshot_css_bundled_in_home_shell(tmp_workspace, tmp_path):
