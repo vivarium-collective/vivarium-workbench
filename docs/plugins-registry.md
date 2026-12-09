@@ -44,9 +44,23 @@ Cycle) follow the same convention.
 
 ## Known plugins
 
-| Plugin | Repo | Adds | Status |
-|---|---|---|---|
-| `knowledge-layer` | [vivarium-collective/viva-knowledge-layer](https://github.com/vivarium-collective/viva-knowledge-layer) | MIRA knowledge store + Graph / Spec / Canvas / MIRA-store panels | active |
+This table is **generated from the plugin catalog** — the curated
+`viva_superpowers/catalog/plugins.json` in [viva-superpowers](https://github.com/vivarium-collective/viva-superpowers),
+read via `viva_superpowers.catalog.load_plugins()`. Do not hand-edit the rows.
 
-Adding a plugin here: open a PR to this file once the repo exists, declares the
-entry-point, and installs cleanly. Keep the row to one line.
+<!-- BEGIN:known-plugins -->
+<!-- generated from the plugin catalog (viva_superpowers.catalog.load_plugins) by `python -m vivarium_workbench.gen_plugins_registry` — edit the catalog, not this table -->
+
+| Plugin | Repo | Adds | Requires | Status |
+|---|---|---|---|---|
+| `blueprint-studio` | [vivarium-collective/viva-multicell-blueprint-sim](https://github.com/vivarium-collective/viva-multicell-blueprint-sim) | Blueprint Studio authoring panel | — | active |
+| `knowledge-layer` | [vivarium-collective/viva-knowledge-layer](https://github.com/vivarium-collective/viva-knowledge-layer) | MIRA knowledge store; Graph / Spec / Canvas / MIRA-store panels | — | active |
+| `parsimony-3d` | [vivarium-collective/viva-parsimony](https://github.com/vivarium-collective/viva-parsimony) | Parsimony 3D gallery rail page (all workspace 3D packs) | `3d_pack` | active |
+| `v2ecoli` | [vivarium-collective/v2ecoli](https://github.com/vivarium-collective/v2ecoli) | v2ecoli Explorer API routes (chat tools) | — | active |
+<!-- END:known-plugins -->
+
+Adding a plugin: add an entry to the catalog's `plugins.json` (one edit, picked up
+by every surface that reads the catalog — this table, `vwb plugins`, viva-docs),
+then regenerate this table with `python -m vivarium_workbench.gen_plugins_registry`.
+CI (`pytest tests/test_gen_plugins_registry.py`) fails if the committed table drifts
+from the catalog.
