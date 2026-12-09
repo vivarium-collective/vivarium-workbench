@@ -49,6 +49,27 @@
     }
   } catch (e) { /* private mode — the right/closed defaults already apply */ }
 
+  // Default starting layout (first load, or after a "Reset panel layout"): Registry
+  // and Studies share the left dock as a single TAB GROUP, both open — the two core
+  // browse tools are one tab apart, and navigating between their pages just switches
+  // the active tab (see routeSwitch) instead of closing one. Runs once (sentinel),
+  // at load, BEFORE either panel reads its stored open/dock state, and only when the
+  // user has no dock order of their own (an existing layout is never overwritten).
+  // The sentinel is cleared by _vivResetPanels, so "Reset panel layout" returns here.
+  try {
+    if (localStorage.getItem('viv.panels.seed.v1') == null) {
+      localStorage.setItem('viv.panels.seed.v1', '1');
+      if (localStorage.getItem('viv.dock.order') == null) {
+        localStorage.setItem('viv.studies.dock', 'left');
+        localStorage.setItem('viv.registry.dock', 'left');
+        localStorage.setItem('viv.studies.open', '1');
+        localStorage.setItem('viv.registry.open', '1');
+        localStorage.setItem('viv.dock.order',
+          JSON.stringify({ left: [{ t: ['studies', 'registry'], active: 'studies' }] }));
+      }
+    }
+  } catch (e) { /* private mode — defaults apply without persistence */ }
+
   // User-facing recovery: clear ALL remembered panel state (open / dock side /
   // size / lane geometry) and reload, returning every docked panel to its default
   // layout. For escaping a wedged or confusing arrangement (e.g. an empty panel or
@@ -1106,8 +1127,11 @@
     } catch (e) { /* ignore */ }
     return false;
   }
-  // Pure: open the panel that owns currentRoute, close the sibling page-panels. A
-  // route no registered panel owns is a no-op (panels are left as the user left them).
+  // Pure: open the panel that owns currentRoute and bring it to the front; a sibling
+  // page-panel that is TABBED into a group is left in place (navigation just switches
+  // the active tab, never closes a grouped panel), while an un-grouped sibling still
+  // closes so you don't carry one page's floating tool onto another. A route no
+  // registered panel owns is a no-op (panels are left exactly as the user left them).
   function routeSwitch(entries, currentRoute) {
     entries = entries || [];
     var owned = false;
@@ -1117,9 +1141,14 @@
     if (!owned) return;
     entries.forEach(function (e) {
       if (!e || !e.route || typeof e.isOpen !== 'function') return;
+      var side = (typeof e.getDock === 'function') ? e.getDock() : null;
       if (e.route === currentRoute) {
         if (!e.isOpen() && typeof e.open === 'function') e.open();
+        // Bring it to the front of its tab group (if any) so the route's tool shows.
+        if (side && groupOf(side, e.key)) { setActiveTab(side, e.key); replaceSide(side); }
       } else if (e.isOpen() && typeof e.close === 'function') {
+        // A tabbed sibling stays open as an inactive tab — don't close it.
+        if (side && groupOf(side, e.key)) return;
         e.close();
       }
     });
