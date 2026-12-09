@@ -239,6 +239,73 @@
     return s;
   }
 
+  // A lane filtered to OPEN panels. A tab group keeps only its open members: >=2 stay a
+  // group (active falls back to the first), exactly 1 collapses to a bare key, 0 vanishes.
+  // (Render-time only — persisted lanes are untouched.)
+  function filterLaneOpen(lane, openByKey) {
+    var out = [];
+    lane.forEach(function (it) {
+      if (typeof it === 'string') { if (openByKey[it]) out.push(it); return; }
+      var t = it.t.filter(function (k) { return openByKey[k]; });
+      if (t.length === 1) out.push(t[0]);
+      else if (t.length > 1) out.push({ t: t, active: t.indexOf(it.active) >= 0 ? it.active : t[0] });
+    });
+    return out;
+  }
+  function placePanel(e, side, mainFacing, grows) {
+    e.panel.dataset.dock = side;
+    e.panel.classList.toggle('vp-interior-lane', !mainFacing);   // hides the edge grip off the main-facing lane
+    e.panel.style.flex = '';   // let the CSS (flex:var(--vp-grow) 1 0 !important) drive it
+    e.panel.style.setProperty('--vp-grow', String(grows[e.key] > 0 ? grows[e.key] : 1));
+  }
+  // A tab group: strip of one .vp-tab per member + the member panels. Inactive members are
+  // hidden by CSS class ONLY (never panel.hidden — isOpen() is !panel.hidden, so they stay open).
+  function renderTabGroup(side, group, openByKey, mainFacing, grows) {
+    var g = document.createElement('div');
+    g.className = 'vp-tabgroup'; g.dataset.side = side;
+    g.style.setProperty('--vp-grow', String(grows[group.t[0]] > 0 ? grows[group.t[0]] : 1));
+    var strip = document.createElement('div');
+    strip.className = 'vp-tabs'; strip.setAttribute('role', 'tablist');
+    g.appendChild(strip);
+    group.t.forEach(function (k) {
+      var e = openByKey[k], on = (k === group.active);
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'vp-tab' + (on ? ' active' : ''); b.dataset.key = k;
+      b.setAttribute('role', 'tab'); b.textContent = e.label || k;
+      b.addEventListener('click', function () { setActiveTab(side, k); replaceSide(side); });
+      strip.appendChild(b);
+    });
+    group.t.forEach(function (k) {
+      var e = openByKey[k];
+      placePanel(e, side, mainFacing, grows);
+      e.panel.classList.add('vp-in-tabgroup');
+      e.panel.classList.toggle('vp-tab-inactive', k !== group.active);
+      g.appendChild(e.panel);
+      if (e.onPlaced) e.onPlaced(side);
+    });
+    return g;
+  }
+  // One lane element from an already open-filtered lane (bare keys + group nodes).
+  function buildLaneEl(side, lane, openByKey, mainFacing, grows, laneGrow) {
+    var laneEl = document.createElement('div');
+    laneEl.className = 'vp-stack-lane'; laneEl.dataset.side = side;
+    laneEl.style.setProperty('--vp-lane-grow', String(laneGrow > 0 ? laneGrow : 1));
+    lane.forEach(function (it, i) {
+      if (i > 0) {
+        var z = document.createElement('div');
+        z.className = 'vp-stack-sizer'; z.dataset.side = side;
+        laneEl.appendChild(z); initSizer(z, side, false);   // main-axis: resizes panels in the lane
+      }
+      if (typeof it !== 'string') { laneEl.appendChild(renderTabGroup(side, it, openByKey, mainFacing, grows)); return; }
+      var e = openByKey[it];
+      placePanel(e, side, mainFacing, grows);
+      e.panel.classList.remove('vp-in-tabgroup', 'vp-tab-inactive');
+      laneEl.appendChild(e.panel);                    // moves it here from wherever it was
+      if (e.onPlaced) e.onPlaced(side);
+    });
+    return laneEl;
+  }
+
   // Re-place every OPEN panel docked on `side` into that side's stack as LANES, in
   // persisted order, interleaving fresh within-lane sizers and between-lane sizers.
   // A side with no open panels hides its container so it reserves no space.
@@ -247,7 +314,7 @@
     REGISTRY.forEach(function (e) { if (e.isOpen() && e.getDock() === side) openByKey[e.key] = e; });
     // Persisted lanes, filtered to open panels; any freshly-docked open panel not yet
     // in a lane joins the last lane (or a first lane if none).
-    var lanes = sideLanes(side).map(function (l) { return l.filter(function (k) { return openByKey[k]; }); })
+    var lanes = sideLanes(side).map(function (l) { return filterLaneOpen(l, openByKey); })
                                .filter(function (l) { return l.length; });
     var placed = {}; lanes.forEach(function (l) { l.forEach(function (k) { placed[k] = 1; }); });
     Object.keys(openByKey).forEach(function (k) { if (!placed[k]) { if (!lanes.length) lanes.push([]); lanes[lanes.length - 1].push(k); } });
@@ -273,23 +340,7 @@
         lz.className = 'vp-lane-sizer'; lz.dataset.side = side;
         s.appendChild(lz); initSizer(lz, side, true);     // cross-axis: resizes lanes
       }
-      var laneEl = document.createElement('div');
-      laneEl.className = 'vp-stack-lane'; laneEl.dataset.side = side;
-      laneEl.style.setProperty('--vp-lane-grow', String(laneGrows[li] > 0 ? laneGrows[li] : 1));
-      lane.forEach(function (k, i) {
-        if (i > 0) {
-          var z = document.createElement('div');
-          z.className = 'vp-stack-sizer'; z.dataset.side = side;
-          laneEl.appendChild(z); initSizer(z, side, false);   // main-axis: resizes panels in the lane
-        }
-        var e = openByKey[k];
-        e.panel.dataset.dock = side;
-        e.panel.classList.toggle('vp-interior-lane', !mainFacing);   // hides the edge grip off the main-facing lane
-        e.panel.style.flex = '';   // let the CSS (flex:var(--vp-grow) 1 0 !important) drive it
-        e.panel.style.setProperty('--vp-grow', String(grows[k] > 0 ? grows[k] : 1));
-        laneEl.appendChild(e.panel);                    // moves it here from wherever it was
-        if (e.onPlaced) e.onPlaced(side);
-      });
+      var laneEl = buildLaneEl(side, lane, openByKey, mainFacing, grows, laneGrows[li]);
       s.appendChild(laneEl);
     });
     s.hidden = !lanes.length;
@@ -777,7 +828,7 @@
     }
     // Register so sibling panels' drags can see + reorder/swap this one.
     REGISTRY.push({
-      key: key, panel: panel,
+      key: key, panel: panel, label: opts.label || key,
       getDock: function () { return dock; },
       isOpen: isOpen, allows: isAllowed, syncVars: syncVars,
       sizeStr: function (side) { return lsGet(stackSizeKey(side), ''); },
@@ -989,6 +1040,7 @@
     make: make, popout: popout, initPopout: initPopout,
     _onHashChange: onHashChange, _routeSwitch: routeSwitch,
     _laneItemKeys: laneItemKeys, _sideLanes: sideLanes, _groupOf: groupOf, _mergeIntoTab: mergeIntoTab,
+    _renderLaneForTest: function (side, lane, openByKey) { return buildLaneEl(side, filterLaneOpen(lane, openByKey), openByKey, true, {}, 1); },
     _detachFromTab: detachFromTab, _setActiveTab: setActiveTab, _removeFromSide: removeFromSide,
   };
 
