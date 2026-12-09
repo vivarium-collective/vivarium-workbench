@@ -66,6 +66,10 @@
     ctl = global.VivPanelDock.make({
       panel: panel, layout: layout, mainEl: mainEl, key: 'study',
       label: 'Study', launcher: null,
+      // Launcher-less (opened from a graph node / study card), so it has no rail
+      // tab to borrow an icon from: carry a literal one for the phone bottom bar.
+      // A single document with a chart line — one study's detail view.
+      ghostIcon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8.5 16.5l2.5-2.5 2 2 2.5-3"/></svg>',
       docks: ['left', 'right', 'bottom', 'top'],
       dragHandles: head ? [head] : [],
       resizeHandle: 'viv-study-resize-handle',
