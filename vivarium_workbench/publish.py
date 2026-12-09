@@ -24,6 +24,7 @@ Usage::
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -2101,6 +2102,19 @@ def _do_build(
 def main(argv=None):
     """CLI entry point for ``vivarium-dashboard-publish``."""
     import argparse
+
+    # Line-buffer our own stdout/stderr and force unbuffered children (the
+    # env-worker subprocess). Under CI the publish's stdout is a pipe, so
+    # Python block-buffers it: progress prints sit in the buffer for minutes
+    # and flush in bursts, which made the build look like it stalled for 18
+    # minutes between two log lines when it was really just buffering. Real-
+    # time lines let a reader (and us) see which phase a long build is in.
+    try:
+        sys.stdout.reconfigure(line_buffering=True)  # type: ignore[union-attr]
+        sys.stderr.reconfigure(line_buffering=True)  # type: ignore[union-attr]
+    except Exception:  # noqa: BLE001 — best-effort; never block a publish on this
+        pass
+    os.environ.setdefault("PYTHONUNBUFFERED", "1")
 
     parser = argparse.ArgumentParser(
         prog="vivarium-workbench-publish",

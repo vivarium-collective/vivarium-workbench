@@ -17,14 +17,45 @@ from process_bigraph.composite_spec import CompositeSpec, get as _get_spec  # mo
 from vivarium_workbench.lib.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
 
 
-def _prime_registry() -> None:
+_registry_primed = False
+
+
+def reset_registry_priming() -> None:
+    """Let the next :func:`_prime_registry` re-run the global discovery walk.
+
+    For a hot reload that first ``_REGISTRY.clear()``s and wants the walk to
+    re-import + re-register. The batch publish never needs this (it does not
+    mutate the registry mid-build)."""
+    global _registry_primed
+    _registry_primed = False
+
+
+def _prime_registry(*, force: bool = False) -> None:
     """Best-effort: import bigraph-schema packages so decorator-registered
-    generators populate the process-bigraph registry. Monkeypatched in tests."""
+    generators populate the process-bigraph registry.
+
+    Runs the global ``discover_generators()`` walk **at most once per process**.
+    A repeat walk imports the very same installed distributions, so it can
+    register nothing new — yet the walk is expensive: cold, it imports every
+    bigraph-schema-dependent distribution's whole module tree.
+    ``resolve_composite`` primes on every call, so without this guard a publish
+    ran the full walk ~40 times (once per composite/report resolve). On a cold
+    CI runner — where the walk imports a workspace's entire tree (e.g.
+    v2ecoli's ParCa modules) — that repetition is what pushed the read-only
+    publish past its 60-minute job timeout. Workspace-local generators are
+    reached by the separate per-call :func:`_prime_generator_module` targeted
+    import, not this walk, so priming once never hides them. Pass
+    ``force=True`` (or call :func:`reset_registry_priming`) to re-walk after a
+    hot-reload registry clear. Monkeypatched in tests."""
+    global _registry_primed
+    if _registry_primed and not force:
+        return
     try:
         from process_bigraph.composite_generator import discover_generators
         discover_generators()
     except Exception:
         pass
+    _registry_primed = True
 
 
 def _prime_generator_module(spec_id: str) -> bool:
