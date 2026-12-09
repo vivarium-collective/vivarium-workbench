@@ -1556,6 +1556,24 @@ vwb serve --open</code><button class="srl-copy" type="button" data-copy-from="sr
 <!-- ===== PAGE: STUDIES ===== -->
 <section id="page-investigations" class="page" data-page="investigations">
   <div id="iset-explore">
+  <!-- Live "Recent runs" panel — ADDITIVE + FAIL-SOFT. Hidden by default; shown
+       only by assets/recent-runs.js when the bundle is hosted as a claude.ai
+       artifact that declares the runner's db (publish --with-runner-db turns it
+       on). Reads the runner's requests/ collection live (READ-ONLY) and updates
+       as visitors queue runs on the runner page. With no db it never appears —
+       ordinary local-server / plain-snapshot behaviour is unchanged. -->
+  <section id="recent-runs-panel" class="panel recent-runs" style="display:none" aria-live="polite">
+    <div class="recent-runs-hd">
+      <h3>Recent runs <span class="count-badge" id="recent-runs-count"></span></h3>
+      <span class="recent-runs-note">Live from the runner — updates as visitors queue runs.</span>
+    </div>
+    <div class="recent-runs-scroll">
+      <table class="recent-runs-table">
+        <thead><tr><th>Run</th><th>Status</th><th>Observables</th><th>Queued</th></tr></thead>
+        <tbody id="recent-runs-body"></tbody>
+      </table>
+    </div>
+  </section>
   <!-- Browse toggle: flip the same search + sort + card grid between the
        Investigations and the (flat) Studies views. -->
   <div class="iset-browse-tabs registry-tabs" role="tablist">
@@ -3121,6 +3139,10 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
 <script src="assets/confirm-modal.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <script src="assets/server-reload.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* reload watcher unavailable */"></script>
 <script src="assets/client.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* live mode unavailable */"></script>
+<!-- recent-runs.js: live "Recent runs" panel on the workspace-home view, fed by
+     the runner's artifact `db`. Loads AFTER data-source.js (its onRecentRuns seam).
+     Fail-soft: self-hides when there is no db / no injected runner-db config. -->
+<script src="assets/recent-runs.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* recent-runs panel unavailable */"></script>
 <script src="assets/aig-graph.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* aig-graph unavailable */"></script>
 <script src="assets/audit.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* audit view unavailable */"></script>
 <script src="assets/col-resize.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
