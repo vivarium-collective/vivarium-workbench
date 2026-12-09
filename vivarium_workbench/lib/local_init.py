@@ -241,7 +241,10 @@ def _scaffold_starter(workspaces: Path) -> Path:
     """Write the persistent starter workspace; return its root."""
     from vivarium_workbench.lib import smoke
     workspaces.mkdir(parents=True, exist_ok=True)
-    return smoke.scaffold_workspace(workspaces, name="starter")
+    # Real new users get the worked, gradeable example study (the base scaffold
+    # used by the smoke check / test fixtures stays empty).
+    return smoke.scaffold_workspace(
+        workspaces, name="starter", with_example_study=True)
 
 
 def _pin_starter_mcp_json(starter: Path, venv: Path) -> None:
