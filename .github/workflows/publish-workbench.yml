@@ -1,0 +1,132 @@
+name: Publish read-only workbench (reusable)
+
+# Reusable workflow_call that builds a workspace's read-only workbench bundle and
+# publishes it to the CALLER repo's gh-pages. Callers are the per-workspace repos'
+# thin publish-dashboard.yml (scaffolded by `vivarium-workbench add-dashboard`).
+#
+# It builds from vivarium-workbench's OWN uv.lock (checkout + uv sync), NOT a loose
+# `uv pip install vivarium-workbench @ main`. The loose install re-resolves the whole
+# dependency graph and breaks whenever a newer viva-superpowers / viva-discovery-engine
+# pair is published; the lockfile is the consistent, CI-tested set. The caller
+# workspace is added with --no-deps (its sim-deps don't resolve on a clean runner and
+# aren't needed for a static render).
+
+on:
+  workflow_call:
+    inputs:
+      publish_dir:
+        description: "Local build-output dir + the gh-pages subdir in subpath mode (e.g. workbench)."
+        type: string
+        default: "workbench"
+      domain:
+        description: "Custom domain (e.g. ws.vivaworkbench.org). Set → publish at the gh-pages ROOT + CNAME; empty → publish under /<repo>/<publish_dir>/."
+        type: string
+        default: ""
+      workbench_ref:
+        description: "vivarium-workbench ref to build from (match the @<ref> the caller pins)."
+        type: string
+        default: "main"
+
+concurrency:
+  group: publish-workbench
+  cancel-in-progress: true
+
+permissions:
+  contents: write   # push to the caller's gh-pages branch
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      VIVARIUM_WORKBENCH_REQUIRE_LOOM: "1"
+    steps:
+      - name: Check out the workspace (caller repo)
+        uses: actions/checkout@v4
+
+      - name: Check out vivarium-workbench @ ref (for its lockfile)
+        uses: actions/checkout@v4
+        with:
+          repository: vivarium-collective/vivarium-workbench
+          ref: ${{ inputs.workbench_ref }}
+          path: _wb
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.12.9
+
+      - name: Build the read-only bundle (lockfile toolchain; workspace --no-deps)
+        run: |
+          set -euo pipefail
+          # Consistent, CI-tested toolchain from vivarium-workbench's own lock.
+          ( cd _wb && uv sync )
+          # Add the workspace's own package so composites render; --no-deps keeps its
+          # sim-deps (unresolvable on a clean runner, unneeded for a static render) out.
+          ( cd _wb && uv pip install -e "$GITHUB_WORKSPACE" --no-deps \
+              || echo "workspace has no installable build; composites render from spec only" )
+          if [ -n "${{ inputs.domain }}" ]; then
+            BASE_PATH=""
+          else
+            BASE_PATH="/${{ github.event.repository.name }}/${{ inputs.publish_dir }}"
+          fi
+          OUT="$GITHUB_WORKSPACE/reports/published/${{ inputs.publish_dir }}"
+          rm -rf "$OUT"
+          PYTHONPATH="$GITHUB_WORKSPACE${PYTHONPATH:+:$PYTHONPATH}" \
+            _wb/.venv/bin/vivarium-workbench-publish \
+              --workspace "$GITHUB_WORKSPACE" \
+              --out "$OUT" \
+              --base-path "$BASE_PATH" \
+              --interactive-url "https://github.com/${{ github.repository }}"
+          find "$OUT" -name '*.map' -delete
+          touch "$OUT/.nojekyll"
+
+      - name: Publish to gh-pages (create the branch if absent)
+        run: |
+          set -euo pipefail
+          PUBLISH_DIR="${{ inputs.publish_dir }}"
+          DOMAIN="${{ inputs.domain }}"
+          OUT="$GITHUB_WORKSPACE/reports/published/$PUBLISH_DIR"
+          if [ ! -f "$OUT/index.html" ]; then
+            echo "::error::build produced no bundle (no index.html); nothing to publish"
+            exit 1
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin gh-pages 2>/dev/null || true
+          git worktree add --detach /tmp/ghp HEAD
+          cd /tmp/ghp
+          if git rev-parse --verify origin/gh-pages >/dev/null 2>&1; then
+            git checkout -B gh-pages origin/gh-pages
+          else
+            git checkout --orphan gh-pages
+            git rm -rf . >/dev/null 2>&1 || true
+            touch .nojekyll
+          fi
+          if [ -n "$DOMAIN" ]; then
+            # Custom domain: one Pages site == one domain, the bundle IS the root.
+            git rm -rf . >/dev/null 2>&1 || true
+            cp -R "$OUT/." .
+            touch .nojekyll
+            printf '%s\n' "$DOMAIN" > CNAME
+          else
+            # Subpath: publish under /<publish_dir>/ and leave a /dashboard redirect
+            # for old links (skipped when the dir already IS dashboard).
+            rm -rf "$PUBLISH_DIR" && mkdir -p "$PUBLISH_DIR"
+            cp -R "$OUT/." "$PUBLISH_DIR"/
+            if [ "$PUBLISH_DIR" != "dashboard" ]; then
+              mkdir -p dashboard
+              printf '%s' '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=../'"$PUBLISH_DIR"'/"><link rel="canonical" href="../'"$PUBLISH_DIR"'/"><title>Moved to /'"$PUBLISH_DIR"'/</title><p>This read-only workbench moved to <a href="../'"$PUBLISH_DIR"'/">/'"$PUBLISH_DIR"'/</a>.</p>' > dashboard/index.html
+            fi
+          fi
+          git add -A
+          if git diff --cached --quiet; then
+            echo "workbench snapshot unchanged; skipping commit"
+          else
+            git commit -m "gh-pages: republish read-only workbench (automated, ${GITHUB_SHA::7})"
+            git push origin gh-pages
+            echo "published read-only workbench to gh-pages"
+          fi

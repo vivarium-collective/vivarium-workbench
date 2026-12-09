@@ -157,9 +157,18 @@ def test_dashboard_block_local_fallback(ws: Path):
     assert gen_readme.GEN_NOTE in text
 
 
+def test_hub_url():
+    # README links point at the shared hub shell rendering this repo's bundle,
+    # not the per-repo gh-pages page directly.
+    assert gen_readme.hub_url("https://owner.github.io/repo") == (
+        "https://vivaworkbench.org/app/?data="
+        "https%3A%2F%2Fowner.github.io%2Frepo%2Fworkbench"
+    )
+
+
 def test_render_dashboard_with_base():
     out = gen_readme.render_dashboard("https://owner.github.io/repo")
-    assert "https://owner.github.io/repo/workbench/" in out
+    assert "https://vivaworkbench.org/app/?data=" in out
     assert "Open the read-only workbench" in out
     assert "🔬" not in out  # plain, not the old slop callout
 
@@ -177,7 +186,7 @@ def test_render_investigations_links_to_published_report_path():
 def test_render_badges_with_remote(tmp_path: Path):
     out = gen_readme.render_badges(tmp_path, "owner/repo", "https://owner.github.io/repo")
     assert "actions/workflows/workspace-ci.yml/badge.svg" in out
-    assert "https://owner.github.io/repo/workbench/" in out
+    assert "https://vivaworkbench.org/app/?data=" in out
     # No LICENSE file in tmp_path → no license badge.
     assert "github/license" not in out
 
