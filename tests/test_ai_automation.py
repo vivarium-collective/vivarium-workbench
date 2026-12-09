@@ -120,7 +120,11 @@ def test_every_module_that_can_push_is_accounted_for():
                 "remote_pipeline_views.py", "remote_run_jobs.py", "github_auth.py", "study_spec.py",
                 "work_state.py", "remote_link.py", "remote_run.py", "remote_pinned.py",
                 "remote_build_source.py", "source_build_views.py", "iset_close_views.py",
-                "env_worker_provision.py", "composite_test_run_views.py", "run_runner.py", "compose_build.py"}
+                "env_worker_provision.py", "composite_test_run_views.py", "run_runner.py", "compose_build.py",
+                # 2026-12: branch_publish.py `git push`es a branch's read-only bundle to gh-pages from
+                # /api/source/publish-branch — covered by the "/api/source/" EXCLUDED_PATH_PREFIX (a local,
+                # user-initiated publish the assistant must never trigger), same as the SMS build routes.
+                "branch_publish.py"}
     assert found <= expected, f"new push-capable module(s): {sorted(found - expected)} — decide whether their routes must be excluded"
 
 
