@@ -26,7 +26,7 @@ assert.strictEqual(V._activeAfterClose(g, 'a'), 'b', 'closing a non-active keeps
 localStorage.setItem('viv.dock.order', JSON.stringify({ right: [[{ t: ['a', 'b', 'c'], active: 'b' }]] }));
 V._detachFromTab('right', 'b');
 let ls = V._sideLanes('right');
-assert.deepStrictEqual(ls, [[{ t: ['a', 'c'], active: 'a' }]], '2-member group with valid active');
+assert.deepStrictEqual(ls, [[{ t: ['a', 'c'], active: 'c' }]], 'detached active b -> right neighbor c');
 V._detachFromTab('right', 'a');
 assert.deepStrictEqual(V._sideLanes('right'), [['c']], 'dissolves to bare key');
 

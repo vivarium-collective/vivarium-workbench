@@ -151,7 +151,11 @@
       changed = true;
       var t = it.t.filter(function (k) { return k !== key; });
       if (t.length === 1) out.push(t[0]);
-      else if (t.length > 1) out.push({ t: t, active: t.indexOf(it.active) >= 0 ? it.active : t[0] });
+      else if (t.length > 1) {
+        // Removing the ACTIVE member follows the same rule as closing it: right neighbor, else left.
+        var na = it.active === key ? activeAfterClose(it, key) : it.active;
+        out.push({ t: t, active: t.indexOf(na) >= 0 ? na : t[0] });
+      }
     });
     return { lane: out, changed: changed };
   }
@@ -792,7 +796,9 @@
           target = C.dropTarget(mx, my, innerWidth, innerHeight, panels);
           // Honor this panel's dock limits (e.g. graph forbids 'top').
           if (target && target.kind === 'edge' && !isAllowed(target.side)) target = null;
-          if (target && (target.kind === 'insert' || target.kind === 'split' || target.kind === 'tab') && !isAllowed(target.side)) target = null;
+          if (target && (target.kind === 'insert' || target.kind === 'split') && !isAllowed(target.side)) target = null;
+          // A tab target carries no side: validate the destination side of the target panel.
+          if (target && target.kind === 'tab') { var _rel = registryFor(target.relKey); if (!_rel || !isAllowed(_rel.getDock())) target = null; }
         }
         function move(m) {
           if (!active) { if (Math.hypot(m.clientX - x0, m.clientY - y0) < THRESH) return; active = true; panels = otherPanelRects(key); mk(); document.body.classList.add('vp-dragging'); }

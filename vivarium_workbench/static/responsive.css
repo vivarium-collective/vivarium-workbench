@@ -286,6 +286,11 @@
     box-shadow: none !important;
     overflow: auto !important;
   }
+  /* Tab groups are a desktop affordance: the zeroed .vp-stack hides the .vp-tabs strip, so
+   * un-hide inactive members (when OPEN, i.e. not [hidden]) and let the panel-switcher bar
+   * (mobile-panels.js, which opens exactly one panel by id) pick the visible sheet. */
+  .vp-tabs { display: none !important; }
+  .vp-tabgroup > .vp-dockable.vp-tab-inactive:not([hidden]) { display: flex !important; }
   /* Panel inners fill the sheet. */
   #viv-code-rail .viv-code-panel,
   #viv-graph-panel .viv-graph-panel-inner,
