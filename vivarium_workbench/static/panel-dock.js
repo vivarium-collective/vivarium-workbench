@@ -103,23 +103,87 @@
   // Each lane is an ordered list of panel keys stacked along the side's main axis.
   // Legacy flat ['a','b'] (one column) normalizes to [['a','b']] — one lane renders
   // exactly like the pre-lanes single-column layout.
+  // A lane member is a bare panel key (string) OR a tab GROUP {t:[key,...], active:key}.
+  function laneItemKeys(item) { return typeof item === 'string' ? [item] : (item && Array.isArray(item.t) ? item.t.slice() : []); }
+  function normalizeLane(lane) {
+    var seen = {}, out = [];
+    (lane || []).forEach(function (item) {
+      if (typeof item === 'string') {
+        if (!seen[item]) { seen[item] = 1; out.push(item); }
+        return;
+      }
+      if (!item || !Array.isArray(item.t)) return;
+      var t = item.t.filter(function (k) { if (seen[k]) return false; seen[k] = 1; return true; });
+      if (!t.length) return;
+      out.push({ t: t, active: t.indexOf(item.active) >= 0 ? item.active : t[0] });
+    });
+    return out;
+  }
   function sideLanes(side) {
     var a = loadOrder()[side];
     if (!Array.isArray(a) || !a.length) return [];
-    if (!Array.isArray(a[0])) return [a.slice()];                 // legacy flat → one lane
-    return a.map(function (l) { return (l || []).slice(); }).filter(function (l) { return l.length; });
+    if (!Array.isArray(a[0])) a = [a];                            // legacy flat → one lane
+    return a.map(function (l) { return normalizeLane(Array.isArray(l) ? l : []); }).filter(function (l) { return l.length; });
   }
   function setSideLanes(side, lanes) {
     var clean = (lanes || []).map(function (l) { return (l || []).slice(); }).filter(function (l) { return l.length; });
     var o = loadOrder(); if (clean.length) o[side] = clean; else delete o[side]; saveOrder(o);
   }
-  function sideKeys(side) { return sideLanes(side).reduce(function (acc, l) { return acc.concat(l); }, []); }   // flattened (back-compat)
+  function laneKeys(l) { return l.reduce(function (acc, it) { return acc.concat(laneItemKeys(it)); }, []); }
+  function sideKeys(side) { return sideLanes(side).reduce(function (acc, l) { return acc.concat(laneKeys(l)); }, []); }   // flattened (back-compat)
   function setSideKeys(side, keys) { setSideLanes(side, keys && keys.length ? [keys] : []); }                    // single-lane setter
-  function laneOf(side, key) { var ls = sideLanes(side); for (var i = 0; i < ls.length; i++) if (ls[i].indexOf(key) >= 0) return i; return -1; }
+  function laneOf(side, key) { var ls = sideLanes(side); for (var i = 0; i < ls.length; i++) if (laneKeys(ls[i]).indexOf(key) >= 0) return i; return -1; }
+  function groupOf(side, key) {
+    var ls = sideLanes(side);
+    for (var i = 0; i < ls.length; i++) for (var j = 0; j < ls[i].length; j++) {
+      var it = ls[i][j]; if (typeof it !== 'string' && it.t.indexOf(key) >= 0) return it;
+    }
+    return null;
+  }
+  // Pull key out of one lane's items; a group left with one member dissolves to a bare key,
+  // with zero it vanishes. Returns {lane, changed}.
+  function pullKey(lane, key) {
+    var changed = false, out = [];
+    lane.forEach(function (it) {
+      if (typeof it === 'string') { if (it === key) changed = true; else out.push(it); return; }
+      var i = it.t.indexOf(key);
+      if (i < 0) { out.push(it); return; }
+      changed = true;
+      var t = it.t.filter(function (k) { return k !== key; });
+      if (t.length === 1) out.push(t[0]);
+      else if (t.length > 1) out.push({ t: t, active: t.indexOf(it.active) >= 0 ? it.active : t[0] });
+    });
+    return { lane: out, changed: changed };
+  }
   function removeFromSide(side, key) {
     var ls = sideLanes(side), changed = false;
-    ls = ls.map(function (l) { var n = l.filter(function (k) { return k !== key; }); if (n.length !== l.length) changed = true; return n; });
+    ls = ls.map(function (l) { var r = pullKey(l, key); if (r.changed) changed = true; return r.lane; });
     if (changed) setSideLanes(side, ls);
+  }
+  function detachFromTab(side, key) { if (groupOf(side, key)) removeFromSide(side, key); }
+  function setActiveTab(side, key) {
+    var g = groupOf(side, key); if (!g) return;
+    g.active = key;
+    // g belongs to a fresh sideLanes() read; rewrite the whole side with it applied
+    var ls = sideLanes(side);
+    ls.forEach(function (l) { l.forEach(function (it) { if (typeof it !== 'string' && it.t.indexOf(key) >= 0) it.active = key; }); });
+    setSideLanes(side, ls);
+  }
+  function mergeIntoTab(side, dragKey, relKey) {
+    if (dragKey === relKey || laneOf(side, relKey) < 0) return;
+    ['left', 'right', 'top', 'bottom'].forEach(function (s) { removeFromSide(s, dragKey); });
+    var ls = sideLanes(side);
+    for (var i = 0; i < ls.length; i++) for (var j = 0; j < ls[i].length; j++) {
+      var it = ls[i][j];
+      if (typeof it === 'string') {
+        if (it !== relKey) continue;
+        ls[i][j] = { t: [relKey, dragKey], active: dragKey };
+      } else {
+        if (it.t.indexOf(relKey) < 0) continue;
+        it.t.push(dragKey); it.active = dragKey;
+      }
+      setSideLanes(side, ls); return;
+    }
   }
   function ensureInOrder(side, key) {
     if (laneOf(side, key) >= 0) return;
@@ -924,6 +988,8 @@
   global.VivPanelDock = {
     make: make, popout: popout, initPopout: initPopout,
     _onHashChange: onHashChange, _routeSwitch: routeSwitch,
+    _laneItemKeys: laneItemKeys, _sideLanes: sideLanes, _groupOf: groupOf, _mergeIntoTab: mergeIntoTab,
+    _detachFromTab: detachFromTab, _setActiveTab: setActiveTab, _removeFromSide: removeFromSide,
   };
 
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
