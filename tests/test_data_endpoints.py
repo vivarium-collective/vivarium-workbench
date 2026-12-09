@@ -490,27 +490,34 @@ def test_bundle_exports_visualization_classes(tmp_workspace, tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# Task 4 (full-surface): read-only banner + interactive-version link
+# Read-only indicator: no top banner; the grey avatar dot carries the state
 # ---------------------------------------------------------------------------
 
-def test_snapshot_banner_in_template():
-    """index.html.j2 must contain the #snapshot-banner div whose link is a STATIC
-    pointer to the vivarium-dashboard GitHub repo (run-it-locally instructions),
-    not a per-publish hosted-interactive URL."""
+def test_no_readonly_banner_in_template():
+    """The read-only snapshot banner (and its 'Run this workspace locally' panel)
+    was removed — read-only is shown by the grey status dot on the rail avatar."""
     text = (TEMPLATES_DIR / "index.html.j2").read_text()
-    assert "snapshot-banner" in text, "index.html.j2 missing #snapshot-banner"
-    assert "snapshot-interactive-link" in text, \
-        "index.html.j2 missing #snapshot-interactive-link"
-    assert "github.com/vivarium-collective/vivarium-workbench" in text, \
-        "snapshot banner link should point at the vivarium-workbench GitHub repo"
+    assert "snapshot-banner" not in text, "the read-only banner should be removed"
+    assert "snapshot-run-local" not in text, "the run-locally panel should be removed"
+    # The static repo label (snapshot mode) is unaffected.
+    assert "snapshot-repo-label" in text, "index.html.j2 missing #snapshot-repo-label"
 
 
-def test_snapshot_banner_css_rules():
-    """snapshot-readonly.css must define baseline hide + body.snapshot show for #snapshot-banner."""
+def test_readonly_indicator_is_the_avatar_dot():
+    """workspace-picker.js marks the snapshot state with the grey status dot and a
+    'Read-only' tooltip (replacing the removed banner)."""
+    text = (STATIC_DIR / "workspace-picker.js").read_text()
+    assert "Read-only" in text, "workspace-picker.js should set a Read-only tooltip"
+    assert "viv-wsp-stopped" in text, \
+        "the read-only dot should use the grey (stopped) status class"
+
+
+def test_no_banner_css_rules():
+    """The banner CSS was removed with the markup — no dead #snapshot-banner /
+    #snapshot-run-local rules left behind."""
     text = (STATIC_DIR / "snapshot-readonly.css").read_text()
-    assert "#snapshot-banner" in text, "snapshot-readonly.css missing #snapshot-banner rules"
-    assert "body.snapshot #snapshot-banner" in text, \
-        "snapshot-readonly.css missing body.snapshot #snapshot-banner show rule"
+    assert "#snapshot-banner" not in text, "stale #snapshot-banner CSS remains"
+    assert "#snapshot-run-local" not in text, "stale #snapshot-run-local CSS remains"
 
 
 def test_walkthrough_does_not_override_static_banner_link():

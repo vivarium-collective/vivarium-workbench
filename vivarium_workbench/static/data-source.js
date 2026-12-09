@@ -282,6 +282,83 @@
     return _base() + p;
   }
 
+  // ---------------------------------------------------------------------------
+  // Recent runs (live, artifact-DB backed) — ADDITIVE + FAIL-SOFT.
+  //
+  // When the published bundle is hosted as a claude.ai artifact that declares a
+  // `db` (the SAME db a `vwb publish-runner` page writes to), the read-only
+  // dashboard can read the runner's `requests/` collection live and show a
+  // "Recent runs" panel that updates as visitors queue runs through the runner
+  // page. Purely additive: with no `db` global (ordinary local-server, or a plain
+  // snapshot bundle published without --with-runner-db) every function here is a
+  // no-op and the panel never appears — ZERO behaviour change. The dashboard is
+  // READ-ONLY here: it never writes a request.
+  //
+  // Enabled only when publish injected __DASH_CONFIG__.recentRuns = {collection}.
+  // The `db` itself is declared ON THE ARTIFACT at publish time
+  // (declare_capabilities / the bundle's capabilities.json) — it cannot be turned
+  // on from these static files. See docs/published-study.md ("Live recent-runs
+  // panel"). This mirrors the runner page's own `claude.use("db")` detection.
+  // ---------------------------------------------------------------------------
+
+  function recentRunsConfig() {
+    var rr = cfg().recentRuns;
+    if (!rr || typeof rr !== "object") return null;
+    return { collection: String(rr.collection || "requests") };
+  }
+
+  // PURE: map a requests/<id> doc (db-schema.md shape) → a render-ready row.
+  // No browser, no db — unit-testable. The runner page's `requests/<id>` doc is
+  // {composite, short, params, steps, requested_at, status, run_id, source,
+  //  error?, summary:{observable:{max,t_at_max,min,last}}, result?}. We surface
+  // exactly what the panel renders and bake in NO composite-specific observable
+  // names (they come from whatever the composite emitted).
+  function recentRunRow(id, doc) {
+    doc = doc || {};
+    var summary = (doc.summary && typeof doc.summary === "object") ? doc.summary : {};
+    var observables = Object.keys(summary).map(function (name) {
+      var s = summary[name] || {};
+      var num = function (v) { return typeof v === "number" && isFinite(v) ? v : null; };
+      return { name: name, max: num(s.max), t_at_max: num(s.t_at_max), min: num(s.min), last: num(s.last) };
+    });
+    return {
+      run_id: doc.run_id || id || "",
+      id: id || doc.run_id || "",
+      composite: doc.composite || "",
+      short: doc.short || doc.composite || "",
+      status: doc.status || "",
+      requested_at: typeof doc.requested_at === "number" && isFinite(doc.requested_at) ? doc.requested_at : null,
+      params: (doc.params && typeof doc.params === "object") ? doc.params : {},
+      steps: typeof doc.steps === "number" && isFinite(doc.steps) ? doc.steps : null,
+      source: doc.source || "",
+      error: doc.error || "",
+      observables: observables,
+    };
+  }
+
+  // Newest-first by requested_at (missing timestamps sink to the bottom).
+  function _sortRecentRuns(rows) {
+    return rows.slice().sort(function (a, b) { return (b.requested_at || 0) - (a.requested_at || 0); });
+  }
+
+  // snapshot's docs → mapped, sorted rows. Each doc is {id, data()} like the
+  // runner page sees; tolerate a plain {id, data:{...}} too.
+  function _rowsFromSnap(snap) {
+    var docs = (snap && snap.docs) ? snap.docs : [];
+    return _sortRecentRuns(docs.map(function (d) {
+      return recentRunRow(d.id, typeof d.data === "function" ? d.data() : d.data);
+    }));
+  }
+
+  // Resolve the artifact `db` handle the runner page uses, or null. Mirrors the
+  // runner's detection exactly: `window.claude.use("db")` → the db namespace, or
+  // null when this view can't run it (not served / not granted / failed).
+  async function _artifactDb() {
+    var c = global.claude;
+    if (!c || typeof c.use !== "function") return null;
+    try { return await c.use("db"); } catch (e) { return null; }
+  }
+
   var DataSource = {
     /** Plugin API/asset URL: live path as-is; snapshot -> baked <base>/api/plugins/....json. */
     pluginApiUrl: pluginApiUrl,
@@ -528,6 +605,52 @@
      */
     async loadVisualizationClasses() {
       return _get(_visualizationClassesUrl());
+    },
+
+    /** Config for the live recent-runs panel ({collection}) or null (plain bundle). */
+    recentRunsConfig: recentRunsConfig,
+
+    /** PURE requests-doc → view-model row mapper (unit-testable, no browser/db). */
+    recentRunRow: recentRunRow,
+
+    /**
+     * Subscribe to the runner's requests/ collection and call cb(rows) with the
+     * newest-first view-model rows whenever it changes. FAIL-SOFT: returns a
+     * no-op unsubscribe and NEVER fires when there is no recentRuns config or no
+     * artifact `db` (ordinary local-server / plain snapshot bundle). READ-ONLY.
+     * @param {function(Array):void} cb
+     * @returns {function():void} unsubscribe
+     */
+    onRecentRuns: function (cb) {
+      var conf = recentRunsConfig();
+      if (!conf || typeof cb !== "function") return function () {};
+      var cancelled = false;
+      var unsub = function () {};
+      _artifactDb().then(function (db) {
+        if (cancelled || !db) return;
+        try {
+          unsub = db.collection(conf.collection).onSnapshot(
+            function (snap) { cb(_rowsFromSnap(snap)); },
+            function () { /* read error — stay silent, panel hidden */ }
+          ) || function () {};
+        } catch (e) { /* no-op */ }
+      }, function () { /* use() rejected — no-op */ });
+      return function () { cancelled = true; try { unsub(); } catch (e) {} };
+    },
+
+    /**
+     * One-shot read of the runner's requests/ collection → newest-first rows.
+     * FAIL-SOFT: resolves [] when there is no recentRuns config or no db.
+     * @returns {Promise<Array>}
+     */
+    async loadRecentRuns() {
+      var conf = recentRunsConfig();
+      if (!conf) return [];
+      var db = await _artifactDb();
+      if (!db) return [];
+      try {
+        return _rowsFromSnap(await db.collection(conf.collection).get());
+      } catch (e) { return []; }
     },
   };
 

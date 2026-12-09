@@ -60,6 +60,10 @@ def test_accept_persists_and_flips_affordance_to_build(tmp_path):
     out = ct.accept_capability_gap(ws, _SLUG, _GAP_ID, "needed for the coupled bridge")
     assert out["ok"] is True and out["gap"]["status"] == "accepted"
     on_disk = yaml.safe_load((ws / "investigations" / _SLUG / "investigation.yaml").read_text())
+    # DE >=0.9 persists the gap under `cycle_proposals`; hydrate the legacy working
+    # array so the on-disk status read is location-agnostic.
+    from discovery_engine.discover.cycle_proposals import hydrate_cycle_proposals
+    hydrate_cycle_proposals(on_disk)
     assert on_disk["capability_gaps"][0]["status"] == "accepted"
     row = _gap_row(out["after"])
     assert row["buildable_gap"] is True and row["acceptable_gap"] is False

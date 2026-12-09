@@ -93,6 +93,18 @@ def pages_base(ws_root: Path) -> str | None:
     return f"https://{owner}.github.io/{repo}"
 
 
+def hub_url(base: str) -> str:
+    """The shared hub-shell URL that renders this workspace's published bundle.
+
+    The bundle lives at ``<base>/workbench``; the workspace-agnostic shell at
+    vivaworkbench.org renders any bundle via ``?data=<url>``. README links point
+    here (one always-latest frontend) rather than at the per-repo gh-pages page.
+    """
+    from urllib.parse import quote
+
+    return "https://vivaworkbench.org/app/?data=" + quote(f"{base}/workbench", safe="")
+
+
 def _has_license(ws_root: Path) -> bool:
     """True if the workspace ships a LICENSE file (so a license badge is honest)."""
     return any((Path(ws_root) / n).is_file()
@@ -172,7 +184,7 @@ def render_badges(ws_root: Path, slug: str | None, base: str | None) -> str:
     if base:
         badges.append(
             "[![read-only workbench](https://img.shields.io/badge/read--only_workbench-live-2ea44f)]"
-            f"({base}/workbench/)"
+            f"({hub_url(base)})"
         )
     if _has_license(ws_root):
         badges.append(
@@ -188,7 +200,7 @@ def render_dashboard(base: str | None) -> str:
     back to the local-serve instruction when the repo isn't on GitHub yet.
     """
     if base:
-        url = f"{base}/workbench/"
+        url = hub_url(base)
         return (
             f"{GEN_NOTE}\n\n"
             f"**[Open the read-only workbench]({url})** to browse every composite, study, and "

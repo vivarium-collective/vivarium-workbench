@@ -61,10 +61,10 @@ def test_autofix_safe_noop_without_filler(tmp_ws_uncovered_ac, monkeypatch):
     assert d["dispatched"] == 0
 
 
-def test_fix_dispatches_single_with_stub_filler(tmp_ws_uncovered_ac):
-    from discovery_engine.phases.generation import GenerationResult
-
-    # Find the bridged request's (scan_kind, ref) to target the fix.
+def test_fix_dispatches_single_with_stub_applier(tmp_ws_uncovered_ac):
+    # uncovered_ac bridges to propose_study, a CLI-verb kind (DE >=0.9): it is
+    # applied through the apply_cli_verb seam (/viva:study), not the fill seam, so
+    # a user "fix" click must forward that seam or the request silently queues.
     b = scan_and_bridge(tmp_ws_uncovered_ac, "the-inv")
     assert b["requests"], "expected at least one bridged request"
     req = b["requests"][0]
@@ -73,16 +73,14 @@ def test_fix_dispatches_single_with_stub_filler(tmp_ws_uncovered_ac):
 
     called = {}
 
-    def stub_fill(r):
+    def stub_apply(r):
         called["id"] = r.id
         assert r.gate == "auto"       # user click forces this one to auto
-        return GenerationResult(request_id=r.id, artifact={},
-                                filler={"kind": "test", "id": "stub"},
-                                status="applied")
+        return {"status": "applied", "applied_to": ["studies/b2/study.yaml"]}
 
-    out = run_fix(tmp_ws_uncovered_ac, "the-inv", scan_kind, ref, fill=stub_fill)
+    out = run_fix(tmp_ws_uncovered_ac, "the-inv", scan_kind, ref, apply_cli_verb=stub_apply)
     assert out["found"] is True
-    assert called.get("id") == req.id         # the filler was actually invoked
+    assert called.get("id") == req.id         # the CLI-verb applier was actually invoked
     assert out["outcome"] and "outcome" in out["outcome"]
 
 

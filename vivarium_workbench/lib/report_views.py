@@ -980,6 +980,12 @@ def build_iset_detail(ws_root: Path, name: str) -> Optional[dict]:
         origin_repo = _lw.repo
         read_only = True
 
+    # DE >=0.9 persists the per-cycle proposal arrays under `cycle_proposals`;
+    # hydrate the legacy working arrays so the Decisions-tab read of
+    # spec.get("revision_proposals") below is location-agnostic.
+    from vivarium_workbench.lib.cycle_proposals_compat import hydrate_proposals
+    hydrate_proposals(spec)
+
     # Make the workspace's own package importable (mirrors _ws_add_to_sys_path).
     ws_str = str(ws_root)
     if ws_str not in sys.path:

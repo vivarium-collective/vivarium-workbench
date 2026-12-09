@@ -25,9 +25,7 @@
 .viv-mobile-topbar,
 .viv-mobile-backdrop,
 .viv-mobile-panelbar { display: none; }
-
-/* The short snapshot-banner message is phone-only (see the breakpoint below). */
-#snapshot-banner .snap-msg-short { display: none; }
+.viv-mobile-morelist { display: none; }
 
 @media (max-width: 640px) {
 
@@ -43,21 +41,6 @@
   /* Inline stepper → show only the "you are here" stage; rest in the details body. */
   .study-status-row .status-stepper .status-step { display: none; }
   .study-status-row .status-stepper .status-step.gate-current { display: inline-flex; }
-
-  /* ---- Read-only snapshot banner: compact so it stops eating the viewport --- *
-   * The full sentence wraps to ~5 lines on a phone; show a terse version at a
-   * smaller size, and let the "Get it on GitHub" link wrap rather than force a
-   * narrow column. */
-  body.snapshot #snapshot-banner {
-    gap: 8px;
-    padding: 5px 12px;
-    font-size: 0.72em;
-    line-height: 1.35;
-    flex-wrap: wrap;
-  }
-  #snapshot-banner .snap-msg-full { display: none; }
-  #snapshot-banner .snap-msg-short { display: inline; font-weight: 600; }
-  body.snapshot #snapshot-banner a { white-space: normal; }
 
   /* ---- Market / Registry controls: keep them to one scrollable row each, so
    * the toolbar doesn't stack into a tall block that squashes the cards. ---- */
@@ -267,11 +250,7 @@
     min-height: 0 !important;
   }
 
-  #viv-ai-panel:not([hidden]),
-  #viv-code-rail:not([hidden]),
-  #viv-graph-panel:not([hidden]),
-  #viv-studies-panel:not([hidden]),
-  #viv-registry-panel:not([hidden]) {
+  .vp-dockable:not([hidden]) {
     position: fixed !important;
     /* top:48px clears the topbar; bottom clears the switcher bar (+ its safe area). */
     inset: 48px 0 calc(56px + env(safe-area-inset-bottom)) 0 !important;
@@ -286,19 +265,23 @@
     box-shadow: none !important;
     overflow: auto !important;
   }
-  /* Panel inners fill the sheet. */
-  #viv-code-rail .viv-code-panel,
-  #viv-graph-panel .viv-graph-panel-inner,
-  #viv-studies-panel .viv-studies-panel-inner,
-  #viv-registry-panel .viv-registry-panel-inner { height: 100% !important; }
+  /* Tab groups are a desktop affordance: the zeroed .vp-stack hides the .vp-tabs strip, so
+   * un-hide inactive members (when OPEN, i.e. not [hidden]) and let the panel-switcher bar
+   * (mobile-panels.js, which opens exactly one panel at a time) pick the visible sheet. */
+  .vp-tabs { display: none !important; }
+  .vp-tabgroup > .vp-dockable.vp-tab-inactive:not([hidden]) { display: flex !important; }
+  /* Panel inners fill the sheet (any dock panel; the titlebar and edge grip keep their own size). */
+  .vp-dockable:not([hidden]) > :not(.vp-titlebar):not(.vp-resize) { height: 100% !important; }
+  /* The Study panel is flat (head + expand + body, not one inner): don't stretch the head/expand
+     to 100% or they eat the sheet and .viv-study-body (flex:1 1 auto) collapses to 0. */
+  #viv-study-panel.vp-dockable:not([hidden]) > .viv-study-head,
+  #viv-study-panel.vp-dockable:not([hidden]) > .viv-study-expand {
+    height: auto !important;
+    flex: 0 0 auto !important;
+  }
 
   /* Hide docking / pop-out / edge-resize affordances on a phone. */
   .vp-resize,
-  #viv-ai-resize,
-  #viv-code-resize-handle,
-  #viv-graph-resize-handle,
-  #viv-studies-resize-handle,
-  #viv-registry-resize-handle,
   .vp-dock-menu,
   .vp-icon[data-act="dock"],
   #aig-dock-panel-btn,
@@ -374,8 +357,69 @@
     background: rgba(96, 165, 250, 0.16);
   }
 
+  /* "More" overflow list: panels beyond the inline cap, a sheet just above the bar. */
+  .viv-mobile-morelist {
+    position: fixed;
+    right: 8px;
+    bottom: calc(56px + env(safe-area-inset-bottom) + 8px);
+    z-index: 660;
+    min-width: 170px;
+    max-height: 60vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    padding: 4px;
+    background: var(--panel, #fff);
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+  }
+  .viv-mobile-morelist[hidden] { display: none; }
+  .vpm-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #374151;
+    font: 600 14px/1 inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .vpm-item .vpb-ico, .vpm-item .vpb-ico svg { display: inline-flex; width: 22px; height: 22px; }
+  .vpm-item:active { background: #f3f4f6; }
+  .vpm-item.active {
+    color: var(--accent, #2563eb);
+    background: var(--accent-soft, rgba(37, 99, 235, 0.1));
+  }
+  :root[data-theme="dark"] .viv-mobile-morelist {
+    background: var(--card, #1f2937);
+    border-color: var(--border, #374151);
+  }
+  :root[data-theme="dark"] .vpm-item { color: var(--text, #e5e7eb); }
+  :root[data-theme="dark"] .vpm-item.active { color: var(--accent, #60a5fa); background: rgba(96, 165, 250, 0.16); }
+
   /* When the bar is present, keep page content from hiding behind it. */
   body.viv-has-panelbar .viv-content {
     padding-bottom: calc(56px + env(safe-area-inset-bottom) + 14px);
   }
+
+  /* Tab strips scroll horizontally instead of wrapping/overflowing. */
+  .registry-tabs,
+  .iset-browse-tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; gap: 18px; }
+  .registry-tabs::-webkit-scrollbar,
+  .iset-browse-tabs::-webkit-scrollbar { display: none; }
+  .registry-tabs > *,
+  .iset-browse-tabs > * { flex: none; white-space: nowrap; }
+  /* Rail-customize drawer: finger-sized rows/controls that stay inside the drawer. */
+  .viv-rail-customize-pop { max-width: 100%; box-sizing: border-box; }
+  .viv-rail-customize-list { max-height: 50vh; gap: 4px; }
+  .viv-rail-customize-item { min-height: 44px; gap: 10px; font-size: 0.95em; }
+  .viv-rail-customize-item input { width: 22px; height: 22px; flex: none; }
+  .viv-rail-customize-item span { min-width: 0; overflow-wrap: anywhere; }
+  #viv-rail-customize-trigger,
+  #viv-rail-customize-reset { min-height: 44px; min-width: 44px; }
 }

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vivarium-workbench"
-version = "0.6.18"
+version = "0.6.19"
 description = "Web-based workbench for Vivarium / process-bigraph workspaces"
 authors = [{name = "Vivarium Collective", email = "team@vivarium-collective.org"}]
 requires-python = ">=3.11"
@@ -128,7 +128,7 @@ dependencies = [
     # `discovery_engine` (see root_packages + import-linter below). Pinned to a
     # PyPI semver range, not git branch=main, so installs are coherent and bumps
     # are visible Renovate PRs rather than silent commit drift.
-    "viva-discovery-engine>=0.3,<0.8",
+    "viva-discovery-engine>=0.9.8,<0.10",
     # viva-superpowers requires viva-basic-processes, which is not yet on
     # PyPI. Declare it BARE here and supply the git URL via [tool.uv.sources]
     # below — NOT as an inline `pkg @ git+...` direct reference. A baked-in
@@ -166,7 +166,7 @@ dependencies = [
 # NOT published to PyPI (Jim, 2026-11-24; only the core is), so from PyPI this extra does not resolve: it serves the
 # image (`uv sync --extra vivaapi`), the dev setup, and uv installs from git, where uv takes the plugin from the same
 # commit (README "Install").
-vivaapi = ["vivarium-workbench-vivaapi==0.6.18"]
+vivaapi = ["vivarium-workbench-vivaapi==0.6.19"]
 # Call compose-api as the person signed in with its CLI (`compose-api auth login`), not only with COMPOSE_API_TOKEN
 # (lib/remote_run_compose.py; docs/backend-compose-api.md, "Signing in"). The client's [auth] extra reads the CLI's
 # profiles and its stored login from the OS credential store; 0.7.100 is the first release with
@@ -243,16 +243,15 @@ default-groups = ["plugins"]
 [tool.uv.sources]
 # The backend plugin, from this workspace (see [tool.uv.workspace] above).
 vivarium-workbench-vivaapi = { workspace = true }
-# viva-discovery-engine: resolves from PyPI (>=0.3,<0.8 -> 0.7.x). Ceiling raised
-# 0.7->0.8 so the workbench resolves alongside viva-superpowers>=0.27 (which floors
-# DE at >=0.7); DE 0.7 is purely additive over 0.6 for every API the workbench
-# imports (phases/study/reporting/projection/investigation/discover), so pin-only.
-# The AI-drivable
-# generation contract (emit/apply/runner), the consistent_with_zero evidence
-# grading (DE #43), and the 0.4-0.6 additions (generative cycle, engine-native
-# CLI verbs, linkage_index relocation, versioned EvidenceSnapshot) are published
-# there. 0.3->0.6 is additive: no discovery_engine modules deleted or renamed
-# (the subpackage reorg already landed in 0.3.0), full suite shows no regression.
+# viva-discovery-engine: resolves from PyPI (>=0.9.8,<0.10 -> 0.9.8). Ceiling raised
+# 0.7->0.9 together with viva-superpowers (which now floors DE at >=0.9.8), to pick
+# up the kind-less-measures evaluator fix (DE #293 -- an unset measure.kind with a
+# run-data shape now grades natively instead of being bounced to the agent). The
+# intervening 0.8 (generalized evidence providers) and 0.9 (evidence registration,
+# the shared round-trip-YAML writer config #289, and the card_grade -> reporting.
+# card_grade reorg #45, still reachable via a back-compat shim) releases are
+# behaviorally compatible with every discovery_engine API the workbench imports;
+# verified by the full suite.
 # viva-superpowers: sourced from git (NOT PyPI 0.22.0) because only main has
 # migrated off pbg-emitters onto viva-emitters>=0.2.3 — the whole point of this
 # change. Pinned to a REV, not `branch = "main"`, matching the deliberate choice
