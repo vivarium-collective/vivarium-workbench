@@ -880,57 +880,28 @@ def _render_default_viz(*, db_file: str, run_id: str, core) -> dict:
     """A default 'observables over time' figure for composites that declare
     no visualizations.
 
-    Uses TimeSeriesFromObservables, which reads runs.db directly and plots
-    every numeric leaf found in this run's emitter output. The observable
-    names are derived from the gathered output's non-"time" numeric keys.
+    Plots every numeric leaf found in this run's emitter output. The observable
+    names are derived from the gathered output's non-"time" numeric keys, then
+    the trajectories are read back with the SAME nested-aware extractor
+    ``fetch_results`` / the Composite Explorer use (``explorer_data.get_series``)
+    and rendered directly.
+
+    Historically this handed the observable *names* to
+    ``TimeSeriesFromObservables``, which re-read runs.db itself with a one-level
+    flatten of ``history.state``. For a composite whose observables are nested
+    under a store (e.g. lotka-volterra's ``stores.prey`` / ``stores.predator``),
+    that flatten only surfaced the top-level scalar ``global_time`` and dropped
+    every nested series — so the inline chart plotted a single ``global_time``
+    trace even though the numeric series were recorded correctly. Resolving the
+    series here (nested-aware, like ``fetch_results``) fixes that.
+
     Best-effort; returns {} on any failure.
     """
     try:
-        from vivarium_workbench.lib.investigations import (
-            build_viz_composite, gather_emitter_outputs,
-        )
-        from process_bigraph.visualizations import (
-            TimeSeriesPlot, TimeSeriesFromObservables,
-        )
-        from process_bigraph import Composite
+        from vivarium_workbench.lib.investigations import gather_emitter_outputs
+        from vivarium_workbench.lib import explorer_data, zarr_default_viz
     except ImportError:
         return {}
-
-    # Register viz classes the same way _render_canonical_viz does so
-    # `local:<ClassName>` addresses resolve through core.link_registry.
-    registry = _safe_link_registry_dict(core)
-    try:
-        from process_bigraph.visualizations import (
-            ParamVsObservable, Distribution, PhaseSpace, Heatmap,
-        )
-        for cls in (
-            TimeSeriesPlot, TimeSeriesFromObservables,
-            ParamVsObservable, Distribution, PhaseSpace, Heatmap,
-        ):
-            try:
-                core.register_link(cls.__name__, cls)
-                registry[cls.__name__] = cls
-            except Exception:
-                pass
-    except ImportError:
-        pass
-
-    try:
-        from process_bigraph.visualization import Visualization
-        def _walk(cls):
-            for sub in cls.__subclasses__():
-                yield sub
-                yield from _walk(sub)
-        for sub in _walk(Visualization):
-            if sub.__name__ in registry:
-                continue
-            try:
-                core.register_link(sub.__name__, sub)
-                registry[sub.__name__] = sub
-            except Exception:
-                pass
-    except Exception:
-        pass
 
     # Scope to this run AND cap per-row blob size: the generic fallback must
     # never json.loads a whole-cell-scale state per row into an unbounded
@@ -950,34 +921,34 @@ def _render_default_viz(*, db_file: str, run_id: str, core) -> dict:
         "by_sim": by_sim_filtered,
     }
 
-    # Derive numeric observable names from the gathered output, then hand
-    # them plus the db path to TimeSeriesFromObservables which reads
-    # runs.db itself and plots all requested series.
+    # Derive numeric observable names from the gathered output (nested leaves
+    # already flattened to dotted paths like ``stores.prey``), then read each
+    # back as an aligned trajectory with the nested-aware extractor.
     obs_names = _numeric_observables(gathered_filtered)
     if not obs_names:
         return {}
 
-    viz_spec = {
-        "name": "observables_over_time",
-        "address": "local:TimeSeriesFromObservables",
-        "config": {
-            "title": "Observables over time",
-            "observables": obs_names,
-            "runs_db_path": db_file,
-            "run_id": run_id,
-        },
-    }
+    # db_file is ``<ws>/.pbg/composite-runs.db``; pass the workspace so
+    # read_source can honour a relocated store layout (as fetch_results does).
     try:
-        doc = build_viz_composite(viz_spec, gathered_filtered, registry)
-        viz_composite = Composite({"state": doc}, core=core)
-        viz_composite.run(1)
-        html = viz_composite.state.get("output_store")
-        if isinstance(html, dict):
-            html = html.get("value") or html.get("_value") or ""
-        return {"observables_over_time": html} if isinstance(html, str) and html else {}
+        workspace = Path(db_file).resolve().parents[1]
+    except (IndexError, OSError):
+        workspace = None
+    try:
+        data = explorer_data.get_series(
+            str(db_file), [(name, None) for name in obs_names],
+            run_id=run_id, workspace=workspace,
+        )
     except Exception:
         traceback.print_exc()
         return {}
+
+    traces = zarr_default_viz.series_to_traces(
+        obs_names, data.get("time") or [], data.get("series") or {})
+    if not traces:
+        return {}
+    html = zarr_default_viz.traces_to_html(traces, title="Observables over time")
+    return {"observables_over_time": html}
 
 
 def _remote_failure_reason(exc: Exception) -> str:
