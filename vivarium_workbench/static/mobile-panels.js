@@ -9,8 +9,8 @@
  * rail, Graph a contextual toolbar button that's easy to miss).
  *
  * This injects a single phone-only bottom bar that is BOTH the launcher and the
- * switcher — one consistent control, every panel one tap away. The panel order and
- * icons mirror the desktop rail:
+ * switcher — one consistent control, every panel one tap away. Panels and their
+ * icons are discovered from VivPanelDock.panels() (desktop rail order):
  *
  *     [ ▣ Content ] [ Studies ] [ Cycle ] [ Registry ] [ Chat ] [ Code ] [ Graph ]
  *
@@ -41,85 +41,38 @@
     return !!(node && !node.hidden && node.getClientRects().length);
   }
 
-  // The active SPA page id ("investigations", "studies", "market", …). Prefer the
-  // #page-<id>.active section, fall back to the active rail link, then the hash.
-  function activePage() {
-    var pg = document.querySelector('[id^="page-"].active');
-    if (pg) return pg.id.replace(/^page-/, "");
-    var a = document.querySelector(".menu-link.active[data-page]");
-    if (a) return a.getAttribute("data-page") || "";
-    var h = (location.hash || "").replace(/^#/, "").split(/[?&]/)[0];
-    return h || "investigations";
+  // Panels are DISCOVERED at runtime from VivPanelDock.panels() (registration
+  // order, fresh wrapper objects per call -> compare by key, never identity). If
+  // the dock (or its panels() accessor) is absent — old bundle / not loaded yet —
+  // there is nothing to list and the bar stays inert.
+  function discover() {
+    var d = window.VivPanelDock;
+    if (!d || typeof d.panels !== "function") return [];
+    try { return d.panels() || []; } catch (e) { return []; }
   }
 
-  // Each dockable panel: how to tell it's relevant, whether it's open, and how to
-  // open/close it. The chat & code setters are TOGGLES (no open/close API); they
-  // are only ever called when the current state differs from the target, so the
-  // toggle always flips to the intended state.
-  var PANELS = [
-    {
-      key: "studies", label: "Studies", panelId: "viv-studies-panel",
-      available: function () { return rendered(el("viv-studies-toggle")) && !!el("viv-studies-panel"); },
-      setOpen: function (want) { if (window.StudiesPanel) { want ? StudiesPanel.open() : StudiesPanel.close(); } },
-    },
-    {
-      key: "cycle", label: "Cycle", panelId: "viv-cycle-panel",
-      available: function () { return rendered(el("viv-cycle-toggle")) && !!el("viv-cycle-panel"); },
-      setOpen: function (want) { if (window.CyclePanel) { want ? CyclePanel.open() : CyclePanel.close(); } },
-    },
-    {
-      key: "registry", label: "Registry", panelId: "viv-registry-panel",
-      available: function () { return rendered(el("viv-registry-toggle")) && !!el("viv-registry-panel"); },
-      setOpen: function (want) { if (window.RegistryPanel) { want ? RegistryPanel.open() : RegistryPanel.close(); } },
-    },
-    {
-      key: "chat", label: "Chat", panelId: "viv-ai-panel",
-      available: function () { return rendered(el("viv-ai-toggle")) && !!el("viv-ai-panel"); },
-      setOpen: function () { var t = el("viv-ai-toggle"); if (t) t.click(); },
-    },
-    {
-      key: "code", label: "Code", panelId: "viv-code-rail",
-      available: function () { return rendered(el("viv-code-toggle")) && !!el("viv-code-rail"); },
-      setOpen: function () { if (window.ProcessCode && ProcessCode.toggle) ProcessCode.toggle(); },
-    },
-    {
-      // No persistent launcher — opened from the inline investigation-graph toolbar
-      // and auto-closed when leaving the investigations page (walkthrough.js), so
-      // relevance tracks that page exactly.
-      key: "graph", label: "Graph", panelId: "viv-graph-panel",
-      available: function () { return activePage() === "investigations" && !!el("viv-graph-panel") && !!window.GraphPanel; },
-      setOpen: function (want) { if (window.GraphPanel) { want ? GraphPanel.open() : GraphPanel.close(); } },
-    },
-  ];
-
-  function isOpen(p) { var e = el(p.panelId); return !!(e && !e.hidden); }
+  // Relevant = its rail launcher is rendered (live-only / wrong-page panels have a
+  // hidden or absent launcher), OR it is currently open (launcher-less panels such
+  // as Graph / Study show while open so they can be switched away from).
+  function relevant(all) {
+    return (all || []).filter(function (p) { return rendered(p.launcher) || p.isOpen(); });
+  }
 
   // Open exactly one panel (closing any other); key "" closes all. Iterate ALL
-  // panels — not just the currently-relevant ones — so a panel left open by a
-  // previous page is always tidied up to the single-panel-at-a-time invariant.
+  // panels — not just the relevant ones — so a panel left open by a previous page
+  // is always tidied up to the single-panel-at-a-time invariant. setOpen is only
+  // called when the state differs (some panels' setters are toggles).
   function openOnly(key) {
-    PANELS.forEach(function (p) {
+    discover().forEach(function (p) {
       var want = p.key === key;
-      if (isOpen(p) !== want) p.setOpen(want);
+      if (p.isOpen() !== want) p.setOpen(want);
     });
   }
   function closeAll() { openOnly(""); }
 
-  // Panel icons mirror the desktop rail launchers (templates/index.html.j2) so the
-  // same panel reads identically on a phone and on the desktop — the geometry is
-  // copied verbatim from each rail toggle's SVG, wrapped in the bar's own svg style
-  // (stroke-width 1.8 for a consistent weight across the bar). "content" is a
-  // phone-only affordance (return to the page) and "graph" has no rail launcher, so
-  // both keep their bespoke icons.
-  var ICON = {
-    content: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9 H20.5"/></svg>',
-    studies: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2"/><rect x="8" y="2" width="8" height="4" rx="1.1"/><circle cx="8.6" cy="11" r=".75" fill="currentColor" stroke="none"/><circle cx="8.6" cy="14.5" r=".75" fill="currentColor" stroke="none"/><circle cx="8.6" cy="18" r=".75" fill="currentColor" stroke="none"/><path d="M11.5 11h5M11.5 14.5h5M11.5 18h3.5"/></svg>',
-    cycle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 8 4 2.1-4 2.1-4-2.1 4-2.1Z"/><path d="m8 12.2 4 2.1 4-2.1"/><path d="M4.2 8.6A8.2 8.2 0 0 1 18 5.6l2 1.9"/><path d="M20 3.2v4.3h-4.3"/><path d="M19.8 15.4A8.2 8.2 0 0 1 6 18.4l-2-1.9"/><path d="M4 20.8v-4.3h4.3"/></svg>',
-    registry: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="5.5" r="2"/><rect x="2.6" y="10" width="3.8" height="3.8" rx=".6"/><path d="M4.5 16.3 6.8 18.6 4.5 20.9 2.2 18.6Z"/><path d="M9.5 5.5h11M9.5 11.9h11M9.5 18.6h11"/></svg>',
-    chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3.5h14A2 2 0 0 1 21 5.5v10a2 2 0 0 1-2 2H9L3 21V5.5a2 2 0 0 1 2-2Z"/><circle cx="7.5" cy="10.5" r=".7" fill="currentColor" stroke="none"/><circle cx="12" cy="10.5" r=".7" fill="currentColor" stroke="none"/><circle cx="16.5" cy="10.5" r=".7" fill="currentColor" stroke="none"/></svg>',
-    code: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 4l-4 16"/></svg>',
-    graph: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.3"/><circle cx="18" cy="9" r="2.3"/><circle cx="9" cy="18" r="2.3"/><path d="M8 7.2 L16 8.4 M7.5 8 L8.5 16"/></svg>',
-  };
+  // Only the phone-only "return to the page" glyph is bespoke; every panel's icon
+  // comes from the panel itself (p.icon), so new dock panels need no change here.
+  var CONTENT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9 H20.5"/></svg>';
 
   function btnHTML(key, label, icon) {
     return (
@@ -133,7 +86,8 @@
   function refresh() {
     var bar = el(BAR_ID);
     if (!bar) return;
-    var avail = PANELS.filter(function (p) { return p.available(); });
+    var all = discover();
+    var avail = relevant(all);
     // Nothing relevant → no bar at all (don't reserve space for an empty switcher).
     if (!avail.length) {
       bar.hidden = true;
@@ -148,13 +102,13 @@
     var sig = avail.map(function (p) { return p.key; }).join(",");
     if (bar._sig !== sig) {
       bar._sig = sig;
-      var html = btnHTML("", "Content", ICON.content);
-      avail.forEach(function (p) { html += btnHTML(p.key, p.label, ICON[p.key]); });
+      var html = btnHTML("", "Content", CONTENT_ICON);
+      avail.forEach(function (p) { html += btnHTML(p.key, p.label, p.icon); });
       bar.innerHTML = html;
     }
     // Highlight whichever panel is open (one at a time on a phone), else Content.
     var activeKey = "";
-    PANELS.forEach(function (p) { if (isOpen(p)) activeKey = p.key; });
+    all.forEach(function (p) { if (p.isOpen()) activeKey = p.key; });
     Array.prototype.forEach.call(bar.querySelectorAll(".vpb-btn"), function (b) {
       var on = b.getAttribute("data-key") === activeKey;
       b.classList.toggle("active", on);
@@ -189,9 +143,9 @@
       if (!key) {
         closeAll();
       } else {
-        var p = PANELS.filter(function (x) { return x.key === key; })[0];
+        var p = discover().filter(function (x) { return x.key === key; })[0];
         // Tapping the already-open panel toggles back to the content.
-        if (p && isOpen(p)) closeAll(); else openOnly(key);
+        if (p && p.isOpen()) closeAll(); else openOnly(key);
       }
       scheduleRefresh();
     });
@@ -211,6 +165,9 @@
     window.setTimeout(refresh, 300);
     window.setTimeout(refresh, 1200);
   }
+
+  // Test seams (pure logic; underscore = internal, like VivPanelDock._onHashChange).
+  window.VivMobilePanels = { _relevant: relevant, _openOnly: openOnly, refresh: refresh };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", build);
