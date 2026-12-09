@@ -267,15 +267,6 @@ html:not([data-ws-boot]) #viv-boot-overlay { display: none; }
   cursor: pointer; font: inherit; color: #0f172a; text-align: left;
   box-shadow: none; transition: background .12s, border-color .12s;
 }
-/* Source icon lives INSIDE the trigger box, on the right → jumps straight to the
-   Source page (repo · branch · commit). Subtle (no box of its own). */
-.viv-wsp-source-btn {
-  flex: 0 0 auto; width: 24px; height: 24px; padding: 0; margin-left: 1px;
-  display: inline-flex; align-items: center; justify-content: center;
-  border: none; border-radius: 6px; background: transparent; color: #94a3b8;
-  cursor: pointer; font-size: 14px; line-height: 1; transition: background .12s, color .12s;
-}
-.viv-wsp-source-btn:hover { background: #eef2ff; color: #4f46e5; }
 .viv-wsp-trigger:hover { background: #f1f5f9; border-color: transparent; }
 .viv-wsp-trigger:focus-visible { outline: 2px solid #6366f1; outline-offset: 1px; }
 .viv-wsp-trigger-label { font-size: 9.5px; letter-spacing: .09em; text-transform: uppercase; color: #94a3b8; font-weight: 700; }
@@ -304,7 +295,6 @@ body.snapshot .viv-wsp-trigger .viv-wsp-dot { color: #94a3b8; }
 .viv-rail.viv-rail-collapsed .viv-wsp-trigger {
   width: 32px; margin: 0 auto; padding: 6px; justify-content: center; gap: 0;
 }
-.viv-rail.viv-rail-collapsed .viv-wsp-source-btn,
 .viv-rail.viv-rail-collapsed .viv-wsp-trigger-names,
 .viv-rail.viv-rail-collapsed .viv-wsp-trigger-caret { display: none; }
 .viv-rail.viv-rail-collapsed .viv-wsp-trigger-current { flex: 0 0 auto; gap: 0; }
@@ -381,8 +371,6 @@ body.snapshot .viv-wsp-trigger .viv-wsp-dot { color: #94a3b8; }
    already used for .inv-run-done. */
 :root[data-theme="dark"] .viv-wsp-trigger { color: var(--text); }
 :root[data-theme="dark"] .viv-wsp-trigger:hover { background: var(--hover); }
-:root[data-theme="dark"] .viv-wsp-source-btn { color: var(--text-muted); }
-:root[data-theme="dark"] .viv-wsp-source-btn:hover { background: rgba(99,102,241,0.16); color: #a5b4fc; }
 :root[data-theme="dark"] .viv-wsp-trigger-label,
 :root[data-theme="dark"] .viv-wsp-trigger-branch,
 :root[data-theme="dark"] .viv-wsp-trigger-caret,
@@ -881,8 +869,6 @@ a.viv-bs-commit:hover { text-decoration: underline; }
           </span>
         </span>
         <span class="viv-wsp-trigger-caret" aria-hidden="true">▾</span>
-        <button class="viv-wsp-source-btn" id="viv-wsp-source-btn" type="button"
-                title="Open Source — repository · branch · commit" aria-label="Open Source page">↗</button>
         <!-- Shown only when the rail is collapsed: a hover flyout naming the workspace. -->
         <span class="viv-ws-flyout" aria-hidden="true">
           <strong>{% if workspace_home %}<a class="viv-ws-home-link" href="{{ workspace_home }}" target="_blank" rel="noopener" onclick="event.stopPropagation()">{{ workspace_name }}</a>{% else %}{{ workspace_name }}{% endif %}</strong>
@@ -1021,10 +1007,18 @@ a.viv-bs-commit:hover { text-decoration: underline; }
         </span>
         <span class="viv-rail-link-label">Runs DB</span>
       </a>
-      <!-- The Branch page (#github) is no longer a rail item — it's reached by
-           clicking the workspace source display at the top of the rail (see
-           #viv-workspace-switcher). Hash route #github kept for back-compat.
-           Studies / Chat / Code moved to the dockable-panels group below. -->
+      <!-- Branch: the Source/Branch page (#page-github) — repo · branch · commit,
+           re-point source, and (locally) publish a branch to vivaworkbench.org.
+           Its own rail tab again; the workspace-switcher chip above is now
+           switch-only. Hash route #github unchanged. -->
+      <a href="#github"            class="viv-rail-link menu-link" data-page="github">
+        <span class="viv-rail-link-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="viv-rail-link-svg">
+            <circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10a6 6 0 0 1-6 6H8"/>
+          </svg>
+        </span>
+        <span class="viv-rail-link-label">Branch</span>
+      </a>
     </nav>
     </div><!-- /.viv-rail-group[workspace] -->
 
@@ -1206,68 +1200,9 @@ a.viv-bs-commit:hover { text-decoration: underline; }
   <!-- MAIN: topbar + content -->
   <div class="viv-main">
 
-    <!-- Read-only snapshot banner — hidden in local mode; shown when body.snapshot is set.
-         The link points at the vivarium-workbench repo (clone + `vivarium-workbench
-         serve` to run the full interactive workbench locally); there is no hosted
-         interactive version. -->
-    <div id="snapshot-banner">
-      <span class="snap-msg-full">Read-only snapshot &mdash; sync this workspace to your machine for the full interactive version.</span>
-      <span class="snap-msg-short">Read-only snapshot</span>
-      <button id="snapshot-run-local-btn" type="button" aria-expanded="false" aria-controls="snapshot-run-local">Run this workspace locally &rarr;</button>
-      <a id="snapshot-interactive-link"
-         href="https://github.com/vivarium-collective/vivarium-workbench#readme"
-         target="_blank" rel="noopener">What is this?</a>
-    </div>
-
-    <!-- "Run this workspace locally" handoff (read-only snapshot only). `vwb sync`
-         clones this bundle's pinned commit, verifies its uv.lock, materializes the
-         env, and registers it as a local workspace; then `vwb serve` opens it. The
-         manifest URL is resolved client-side from manifest.json beside this page so
-         the copied command is correct wherever the bundle is hosted. -->
-    <div id="snapshot-run-local" hidden>
-      <p class="srl-lead">Run this exact workspace on your own machine &mdash; same pinned commit and environment, fully interactive:</p>
-      <ol class="srl-steps">
-        <li><span class="srl-note">Install the workbench once:</span>
-          <pre class="srl-cmd"><code>uv tool install vivarium-workbench</code><button class="srl-copy" type="button" data-copy="uv tool install vivarium-workbench">Copy</button></pre></li>
-        <li><span class="srl-note">Sync this workspace (clone + pin), then open it:</span>
-          <pre class="srl-cmd"><code id="srl-sync-cmd">vwb sync &lt;manifest&gt;
-vwb serve --open</code><button class="srl-copy" type="button" data-copy-from="srl-sync-cmd">Copy</button></pre></li>
-      </ol>
-      <p class="srl-fine"><code>vwb sync</code> verifies the published <code>uv.lock</code> before registering the workspace, so what you run locally matches this snapshot. See <a href="https://github.com/vivarium-collective/vivarium-workbench#readme" target="_blank" rel="noopener">the docs</a> for the compose-api/viva-api remote-run backends.</p>
-    </div>
-    <script>
-    (function () {
-      // Fill the sync command with the absolute URL of manifest.json beside this
-      // page (works at a domain root or any subpath, e.g. gh-pages /<repo>/).
-      try {
-        var manifestUrl = new URL('manifest.json', document.baseURI).href;
-        var el = document.getElementById('srl-sync-cmd');
-        if (el) { el.textContent = 'vwb sync ' + manifestUrl + '\nvwb serve --open'; }
-      } catch (e) { /* leave the <manifest> placeholder */ }
-
-      var btn = document.getElementById('snapshot-run-local-btn');
-      var panel = document.getElementById('snapshot-run-local');
-      if (btn && panel) {
-        btn.addEventListener('click', function () {
-          var open = panel.hasAttribute('hidden');
-          if (open) { panel.removeAttribute('hidden'); } else { panel.setAttribute('hidden', ''); }
-          btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-        });
-      }
-
-      document.querySelectorAll('#snapshot-run-local .srl-copy').forEach(function (b) {
-        b.addEventListener('click', function () {
-          var src = b.getAttribute('data-copy-from');
-          var text = src ? (document.getElementById(src) || {}).textContent : b.getAttribute('data-copy');
-          if (!text) { return; }
-          var done = function () { var o = b.textContent; b.textContent = 'Copied'; setTimeout(function () { b.textContent = o; }, 1200); };
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(text).then(done, function () {});
-          }
-        });
-      });
-    })();
-    </script>
+    <!-- Read-only snapshot: no top banner. The read-only state is shown by the
+         grey status dot on the rail avatar (its tooltip says "Read-only"), set in
+         workspace-picker.js when body.snapshot is active. -->
 
     <!-- Top banner removed — was a non-functional breadcrumb + "Coming soon" Share/settings placeholders + a decorative avatar. -->
 
@@ -1556,6 +1491,24 @@ vwb serve --open</code><button class="srl-copy" type="button" data-copy-from="sr
 <!-- ===== PAGE: STUDIES ===== -->
 <section id="page-investigations" class="page" data-page="investigations">
   <div id="iset-explore">
+  <!-- Live "Recent runs" panel — ADDITIVE + FAIL-SOFT. Hidden by default; shown
+       only by assets/recent-runs.js when the bundle is hosted as a claude.ai
+       artifact that declares the runner's db (publish --with-runner-db turns it
+       on). Reads the runner's requests/ collection live (READ-ONLY) and updates
+       as visitors queue runs on the runner page. With no db it never appears —
+       ordinary local-server / plain-snapshot behaviour is unchanged. -->
+  <section id="recent-runs-panel" class="panel recent-runs" style="display:none" aria-live="polite">
+    <div class="recent-runs-hd">
+      <h3>Recent runs <span class="count-badge" id="recent-runs-count"></span></h3>
+      <span class="recent-runs-note">Live from the runner — updates as visitors queue runs.</span>
+    </div>
+    <div class="recent-runs-scroll">
+      <table class="recent-runs-table">
+        <thead><tr><th>Run</th><th>Status</th><th>Observables</th><th>Queued</th></tr></thead>
+        <tbody id="recent-runs-body"></tbody>
+      </table>
+    </div>
+  </section>
   <!-- Browse toggle: flip the same search + sort + card grid between the
        Investigations and the (flat) Studies views. -->
   <div class="iset-browse-tabs registry-tabs" role="tablist">
@@ -3121,6 +3074,10 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
 <script src="assets/confirm-modal.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <script src="assets/server-reload.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* reload watcher unavailable */"></script>
 <script src="assets/client.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* live mode unavailable */"></script>
+<!-- recent-runs.js: live "Recent runs" panel on the workspace-home view, fed by
+     the runner's artifact `db`. Loads AFTER data-source.js (its onRecentRuns seam).
+     Fail-soft: self-hides when there is no db / no injected runner-db config. -->
+<script src="assets/recent-runs.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* recent-runs panel unavailable */"></script>
 <script src="assets/aig-graph.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* aig-graph unavailable */"></script>
 <script src="assets/audit.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* audit view unavailable */"></script>
 <script src="assets/col-resize.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>

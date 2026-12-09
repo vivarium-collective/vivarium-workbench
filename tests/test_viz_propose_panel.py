@@ -9,6 +9,13 @@ from vivarium_workbench.lib import cycle_trace as ct
 pytestmark = pytest.mark.skipif(not ct.engine_available(), reason="engine unavailable")
 
 
+def _hydrate_cycle_proposals(spec: dict) -> None:
+    # DE >=0.9 persists viz_proposals under `cycle_proposals`; hydrate the legacy
+    # working array so a raw-yaml read of inv["viz_proposals"] is location-agnostic.
+    from discovery_engine.discover.cycle_proposals import hydrate_cycle_proposals
+    hydrate_cycle_proposals(spec)
+
+
 def _ws(tmp_path, vis=()):
     ws = tmp_path / "ws"
     sd = ws / "studies" / "s5"
@@ -64,6 +71,7 @@ def test_accept_writes_entry_and_next_cycle_is_viz_missing(tmp_path, inproc_clie
     ent = yaml.safe_load((sd / "study.yaml").read_text())["visualizations"][0]
     assert ent["origin"] == {"kind": "viz_proposal", "ref": vp}
     inv = yaml.safe_load((ws / "investigations/inv/investigation.yaml").read_text())
+    _hydrate_cycle_proposals(inv)
     assert inv["viz_proposals"][0]["status"] == "accepted"
     kinds = [f["kind"] for f in _frontier(c)]
     assert "viz_missing" in kinds and "viz_proposed" not in kinds
@@ -82,6 +90,7 @@ def test_reject_is_terminal_and_blank_rationale_refused(tmp_path, inproc_client)
     assert not [f for f in _frontier(c) if f["kind"].startswith("viz_")]
     assert not yaml.safe_load((sd / "study.yaml").read_text())["visualizations"]
     inv = yaml.safe_load((ws / "investigations/inv/investigation.yaml").read_text())
+    _hydrate_cycle_proposals(inv)
     assert inv["viz_proposals"][0]["status"] == "rejected"
 
 

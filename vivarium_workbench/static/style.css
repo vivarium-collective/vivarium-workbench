@@ -870,8 +870,6 @@ body.viv-rail-resizing-active #viv-rail-studies-section{ contain:layout; }
 .viv-wsp-trigger-branch{ font-size:0.74em; color:#6b7280; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .viv-ws-remote-tag{ font-size:0.7em; color:#b45309; background:#fef3c7; border-radius:4px; padding:0 4px; }
 .viv-wsp-trigger-caret{ flex:0 0 auto; color:#9ca3af; font-size:0.72em; }
-.viv-wsp-source-btn{ flex:0 0 auto; border:none; background:transparent; color:#9ca3af; cursor:pointer; font-size:0.92em; padding:2px 5px; border-radius:5px; }
-.viv-wsp-source-btn:hover{ color:#4f46e5; background:#eef2ff; }
 .viv-ws-flyout{ display:none; }
 :root[data-theme="dark"] .viv-ws-avatar{ background:#1e293b; }
 :root[data-theme="dark"] .viv-ws-home-link{ color:#e5e7eb; }
@@ -1263,8 +1261,7 @@ body.viv-rail-resizing-active #viv-rail-studies-section{ contain:layout; }
 .viv-rail.viv-rail-collapsed .viv-workspace-switcher{ display:flex; justify-content:center; margin:12px 0 4px; position:relative; overflow:visible; }
 .viv-rail.viv-rail-collapsed .viv-wsp-trigger{ justify-content:center; gap:0; }
 .viv-rail.viv-rail-collapsed .viv-wsp-trigger-current,
-.viv-rail.viv-rail-collapsed .viv-wsp-trigger-caret,
-.viv-rail.viv-rail-collapsed .viv-wsp-source-btn{ display:none; }
+.viv-rail.viv-rail-collapsed .viv-wsp-trigger-caret{ display:none; }
 .viv-rail.viv-rail-collapsed .viv-ws-avatar{ flex-basis:30px; width:30px; height:30px; }
 .viv-rail.viv-rail-collapsed .viv-ws-avatar-img,
 .viv-rail.viv-rail-collapsed .viv-ws-avatar-mono .viv-ws-mono{ width:30px; height:30px; }
@@ -7515,3 +7512,34 @@ details[open] > .mdef-cfg-sum::before{ content:'▾ '; }
 :root[data-theme="dark"] .res-view-title{ color:#e2e8f0; }
 :root[data-theme="dark"] .res-view-body{ background:#0f172a; }
 :root[data-theme="dark"] .res-view-pre{ color:#e2e8f0; }
+
+/* Live "Recent runs" panel (published read-only dashboard, artifact-DB backed).
+   Shown only when the bundle is hosted as an artifact that declares the runner's
+   `db`; otherwise assets/recent-runs.js leaves #recent-runs-panel display:none.
+   Styling mirrors the workbench panels + status chips. */
+.recent-runs{ margin-bottom:18px }
+.recent-runs-hd{ display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:10px }
+.recent-runs-hd h3{ margin:0; font-size:1.05em }
+.recent-runs-note{ font-size:0.82em; color:#6b7280 }
+.recent-runs-scroll{ overflow-x:auto }
+.recent-runs-table{ border-collapse:collapse; width:100%; font-size:0.88em }
+.recent-runs-table th,.recent-runs-table td{ text-align:left; padding:7px 8px; border-bottom:1px solid var(--border); vertical-align:top }
+.recent-runs-table th{ font-weight:600; color:#6b7280; font-size:0.92em }
+.recent-runs-table .rr-name{ font-weight:600; color:#0f172a }
+.recent-runs-table .rr-sub{ font-size:0.9em; color:#6b7280 }
+.recent-runs-table .rr-obs{ font-variant-numeric:tabular-nums; color:#334155; line-height:1.45 }
+.recent-runs-table .rr-when{ white-space:nowrap; color:#6b7280 }
+.recent-runs-table .rr-err{ font-size:0.9em; color:#991b1b; margin-top:3px }
+.rr-chip{ display:inline-block; padding:2px 9px; border-radius:999px; font-size:0.82em; font-weight:600; white-space:nowrap; border:1px solid transparent }
+.rr-chip.rr-queued{ background:#fef3c7; color:#92400e }
+.rr-chip.rr-running{ background:#dbeafe; color:#1e40af }
+.rr-chip.rr-done{ background:#dcfce7; color:#166534 }
+.rr-chip.rr-failed{ background:#fee2e2; color:#991b1b }
+.rr-chip.rr-unknown{ background:#f1f5f9; color:#374151 }
+:root[data-theme="dark"] .recent-runs-table .rr-name{ color:#e2e8f0 }
+:root[data-theme="dark"] .recent-runs-table .rr-obs{ color:#c6d1e0 }
+:root[data-theme="dark"] .rr-chip.rr-queued{ background:#3a3210; color:#fde68a }
+:root[data-theme="dark"] .rr-chip.rr-running{ background:#13284d; color:#bfdbfe }
+:root[data-theme="dark"] .rr-chip.rr-done{ background:#103a31; color:#bbf7d0 }
+:root[data-theme="dark"] .rr-chip.rr-failed{ background:#4a1a15; color:#fecaca }
+:root[data-theme="dark"] .rr-chip.rr-unknown{ background:var(--surface-3); color:#c6d1e0 }

@@ -827,9 +827,9 @@ def test_golden_v2e_invest(tmp_path):
     assert (out / "api" / "composite-state").is_dir(), \
         "api/composite-state/ dir missing"
 
-    # Snapshot banner in home shell
+    # No read-only banner (removed — read-only is shown by the grey avatar dot).
     home_html = (out / "index.html").read_text()
-    assert "snapshot-banner" in home_html, "index.html missing #snapshot-banner"
+    assert "snapshot-banner" not in home_html, "the read-only snapshot banner should be gone"
     assert "snapshot-repo-label" in home_html, "index.html missing #snapshot-repo-label"
 
     # Repo switcher hidden by CSS in snapshot mode
@@ -1431,3 +1431,38 @@ def test_relative_cannot_combine_with_base_path(tmp_workspace, tmp_path):
     out = tmp_path / "bad"
     with pytest.raises(ValueError, match="cannot be combined"):
         publish.build_bundle(tmp_workspace, out, base_path="/foo", relative=True)
+
+
+# ---------------------------------------------------------------------------
+# Rail: Branch tab + switch-only chip (design 2026-12-08)
+# ---------------------------------------------------------------------------
+
+def test_rail_has_branch_tab(tmp_workspace, tmp_path):
+    """The left rail carries a Branch nav link that routes to the existing
+    Source/Branch page (#page-github)."""
+    from vivarium_workbench import publish
+
+    out = tmp_path / "bundle"
+    publish.build_bundle(tmp_workspace, out)
+    html = (out / "index.html").read_text(encoding="utf-8")
+    # A NAV ANCHOR (not the #page-github <section>) that routes to the Branch page…
+    assert re.search(
+        r'<a[^>]+href="#github"[^>]+viv-rail-link', html
+    ), "no Branch rail-link anchor pointing at #github"
+    # …carrying the label "Branch".
+    assert re.search(
+        r'viv-rail-link-label">\s*Branch\s*<', html
+    ), "no rail link labeled 'Branch'"
+
+
+def test_chip_has_no_source_button(tmp_workspace, tmp_path):
+    """The workspace-switcher chip is switch-only: no ↗ Source button, but it
+    keeps the read-only branch label and the Branch page still exists."""
+    from vivarium_workbench import publish
+
+    out = tmp_path / "bundle"
+    publish.build_bundle(tmp_workspace, out)
+    html = (out / "index.html").read_text(encoding="utf-8")
+    assert "viv-wsp-source-btn" not in html, "the ↗ Source button entry point is still present"
+    assert "viv-wsp-trigger-branch" in html, "read-only branch label was dropped"
+    assert 'id="page-github"' in html, "the Branch page itself must stay"

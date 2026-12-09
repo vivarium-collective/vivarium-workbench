@@ -329,6 +329,14 @@ def resolve_revision_proposal(ws_root: Path, body: dict) -> "tuple[dict, int]":
     result: dict = {}
 
     def _mutate(spec: dict) -> "tuple[Any, tuple | None]":
+        # DE >=0.9 persists revision_proposals under `cycle_proposals`; hydrate the
+        # legacy working array so the lookup below finds the proposal, then fold the
+        # status flip back into the container (dropping the legacy shadow).
+        from vivarium_workbench.lib.cycle_proposals_compat import (
+            finalize_proposals,
+            hydrate_proposals,
+        )
+        hydrate_proposals(spec)
         entry, err = _find_by_id_or_index(
             spec.get("revision_proposals"), body.get("id"), body.get("index"))
         if err is not None:
@@ -342,6 +350,7 @@ def resolve_revision_proposal(ws_root: Path, body: dict) -> "tuple[dict, int]":
             entry["review_note"] = note
         result["id"] = entry.get("id")
         result["status"] = status
+        finalize_proposals(spec)
         return spec, None
 
     err, code = _apply_investigation_mutation(target, _mutate)

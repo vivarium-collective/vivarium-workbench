@@ -954,6 +954,11 @@
       didDrag: function () { return justDragged; },
       open: function () { setOpen(true); },
       close: function () { setOpen(false); },
+      // Public discovery fields (read by VivPanelDock.panels()).
+      label: opts.label || key,
+      icon: opts.ghostIcon || '',
+      launcher: opts.launcher || null,
+      setOpen: function (o) { setOpen(!!o); },
     });
     panel.classList.add('vp-dockable');
     panel.dataset.vpKey = key;
@@ -1161,6 +1166,13 @@
 
   global.VivPanelDock = {
     make: make, popout: popout, initPopout: initPopout,
+    // Runtime discovery: one plain object per registered panel (registration order).
+    panels: function () {
+      return REGISTRY.map(function (e) {
+        return { key: e.key, label: e.label, icon: e.icon, panel: e.panel,
+                 launcher: e.launcher, isOpen: e.isOpen, setOpen: e.setOpen };
+      });
+    },
     _onHashChange: onHashChange, _routeSwitch: routeSwitch,
     _laneItemKeys: laneItemKeys, _sideLanes: sideLanes, _groupOf: groupOf, _mergeIntoTab: mergeIntoTab,
     _renderLaneForTest: function (side, lane, openByKey) { return buildLaneEl(side, filterLaneOpen(lane, openByKey), openByKey, true, {}, 1); },
