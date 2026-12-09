@@ -9,6 +9,7 @@ every guard and URL decision unit-testable without a remote.
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -91,35 +92,47 @@ def plan_publish(ws_root: Path | str) -> dict:
     }
 
 
-def _extra_header_arg(token: str) -> str:
-    """A git ``-c`` value authenticating HTTPS pushes to github.com as the session.
-    The token is base64-encoded inside the Authorization header (``basic_auth_header``),
-    so it never appears in argv, a URL, or error text."""
-    return f"http.https://github.com/.extraHeader={github_auth.basic_auth_header(token)}"
+def _auth_env(token: str | None) -> dict | None:
+    """An environment that authenticates HTTPS git to github.com as the session,
+    via git's own env-config (``GIT_CONFIG_COUNT``/``KEY_n``/``VALUE_n``) — so the
+    credential is in NO command line and cannot be echoed by a failed command's
+    argv/error text. The token is base64-encoded inside the Authorization header.
+    Returns ``None`` when there is no token (a local file remote needs no auth)."""
+    if not token:
+        return None
+    env = dict(os.environ)
+    try:
+        n = int(env.get("GIT_CONFIG_COUNT") or 0)
+    except ValueError:
+        n = 0
+    env["GIT_CONFIG_COUNT"] = str(n + 1)
+    env[f"GIT_CONFIG_KEY_{n}"] = "http.https://github.com/.extraHeader"
+    env[f"GIT_CONFIG_VALUE_{n}"] = github_auth.basic_auth_header(token)
+    return env
 
 
-def _run(args: list[str], *, runner, check: bool = True):
-    return runner(args, capture_output=True, text=True, check=check)
+def _run(args: list[str], *, runner, check: bool = True, env: dict | None = None):
+    return runner(args, capture_output=True, text=True, check=check, env=env)
 
 
 def _push_to_gh_pages(ws_root, plan: dict, bundle_dir, *, token=None,
                       runner=subprocess.run) -> None:
     """Publish *bundle_dir* to the caller repo's gh-pages at
     ``plan['gh_pages_subdir']/``, replacing ONLY that subdir. Creates gh-pages if
-    absent. Authenticates with *token* (via an extraHeader) when given; a local
-    file remote needs none. Cleans up the temporary worktree on exit."""
+    absent. Authenticates as the session (via ``_auth_env``) when *token* is given;
+    a local file remote needs none. Cleans up the temporary worktree on exit."""
     ws_root = Path(ws_root)
     subdir = plan["gh_pages_subdir"]
-    auth = ["-c", _extra_header_arg(token)] if token else []
+    env = _auth_env(token)  # credential in env-config, never argv
     base = Path(tempfile.mkdtemp(prefix="viva-ghp-"))
     work = base / "ghp"  # must not pre-exist for `worktree add`
     try:
         _run(["git", "-C", str(ws_root), "worktree", "add", "--detach", str(work)],
              runner=runner)
-        exists = _run(["git", "-C", str(work), *auth, "ls-remote", "--exit-code",
-                       "origin", "gh-pages"], runner=runner, check=False)
+        exists = _run(["git", "-C", str(work), "ls-remote", "--exit-code",
+                       "origin", "gh-pages"], runner=runner, check=False, env=env)
         if exists.returncode == 0:
-            _run(["git", "-C", str(work), *auth, "fetch", "origin", "gh-pages"], runner=runner)
+            _run(["git", "-C", str(work), "fetch", "origin", "gh-pages"], runner=runner, env=env)
             _run(["git", "-C", str(work), "checkout", "-B", "gh-pages", "FETCH_HEAD"], runner=runner)
         else:
             _run(["git", "-C", str(work), "checkout", "--orphan", "gh-pages"], runner=runner)
@@ -139,7 +152,7 @@ def _push_to_gh_pages(ws_root, plan: dict, bundle_dir, *, token=None,
               "-c", "user.email=github-actions[bot]@users.noreply.github.com",
               "-c", "user.name=vivarium-workbench",
               "commit", "-m", msg], runner=runner)
-        _run(["git", "-C", str(work), *auth, "push", "origin", "gh-pages"], runner=runner)
+        _run(["git", "-C", str(work), "push", "origin", "gh-pages"], runner=runner, env=env)
     finally:
         _run(["git", "-C", str(ws_root), "worktree", "remove", "--force", str(work)],
              runner=runner, check=False)
@@ -153,10 +166,10 @@ def publish_branch(ws_root, *, runner=subprocess.run) -> dict:
     from vivarium_workbench import publish  # local import: heavy, and avoids a cycle
 
     plan = plan_publish(ws_root)
-    if github_auth.current_session() is None:
+    session = github_auth.current_session()
+    if session is None:
         raise BranchPublishError(
             "no_auth", "sign in to GitHub on the Branch page before publishing")
-    session = github_auth.current_session()
     base = Path(tempfile.mkdtemp(prefix="viva-branch-bundle-"))
     bundle_dir = base / "bundle"
     try:
@@ -168,7 +181,15 @@ def publish_branch(ws_root, *, runner=subprocess.run) -> dict:
             )
         except Exception as e:  # noqa: BLE001 — surfaced as a typed error
             raise BranchPublishError("build_failed", f"bundle build failed: {e}") from e
-        _push_to_gh_pages(ws_root, plan, bundle_dir, token=session.token, runner=runner)
+        try:
+            _push_to_gh_pages(ws_root, plan, bundle_dir, token=session.token, runner=runner)
+        except subprocess.CalledProcessError as e:
+            # A rejected/failed push (non-fast-forward, auth, network). Scrub before
+            # surfacing — mask_token belts the env-config approach that already keeps
+            # the credential out of argv — and map to a distinct status, never a 500.
+            raise BranchPublishError(
+                "push_failed",
+                f"git push to gh-pages failed: {github_auth.mask_token(str(e))}") from e
     finally:
         shutil.rmtree(base, ignore_errors=True)
     return {"ok": True, "url": plan["hub_url"], "branch": plan["branch"], "slug": plan["slug"]}

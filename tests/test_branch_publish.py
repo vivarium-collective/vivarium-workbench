@@ -112,10 +112,40 @@ def test_plan_publish_no_git_raises(tmp_path):
 
 # ---- Task 2: build + push ------------------------------------------------- #
 
-def test_extra_header_hides_token():
-    arg = bp._extra_header_arg("ghp_SECRET123")
-    assert arg.startswith("http.https://github.com/.extraHeader=")
-    assert "ghp_SECRET123" not in arg  # base64-encoded, never plaintext in argv
+def test_auth_env_keeps_token_out_of_argv():
+    env = bp._auth_env("ghp_SECRET123")
+    cfg = {k: v for k, v in env.items() if k.startswith("GIT_CONFIG")}
+    # Credential lives in git's env-config (GIT_CONFIG_*), never on a command line.
+    assert any("extraHeader" in v for v in cfg.values())
+    # Plaintext token never appears (base64-encoded inside the Authorization header).
+    joined = "".join(f"{k}={v}" for k, v in cfg.items())
+    assert "ghp_SECRET123" not in joined
+    assert bp._auth_env(None) is None  # no session → no auth env
+
+
+def test_publish_branch_push_failure_is_masked(tmp_path, monkeypatch):
+    """A push failure must become BranchPublishError('push_failed') with the token
+    scrubbed — never a raw CalledProcessError whose argv/text leaks the credential."""
+    import subprocess as _sp
+    import types
+
+    import vivarium_workbench.publish as _publish
+
+    ws = _repo(tmp_path)
+    monkeypatch.setattr(bp.github_auth, "current_session",
+                        lambda: types.SimpleNamespace(token="ghp_SECRET999", login="me"))
+    monkeypatch.setattr(_publish, "build_bundle", lambda *a, **k: {"out": str(a[1])})
+
+    def boom_push(ws_root, plan, bundle_dir, *, token=None, runner=None):
+        # Simulate git push rejected — the real failure carries argv/text.
+        raise _sp.CalledProcessError(1, ["git", "push", "origin", "gh-pages"],
+                                     stderr="! [rejected] gh-pages -> gh-pages (fetch first)")
+    monkeypatch.setattr(bp, "_push_to_gh_pages", boom_push)
+
+    with pytest.raises(bp.BranchPublishError) as e:
+        bp.publish_branch(ws)
+    assert e.value.code == "push_failed"
+    assert "ghp_SECRET999" not in e.value.message
 
 
 def test_publish_branch_no_auth_raises(tmp_path, monkeypatch):
@@ -173,6 +203,7 @@ def _mini_ws(tmp_path):
 @pytest.mark.parametrize("code,status", [
     ("dirty", 409), ("detached", 409), ("no_remote", 400),
     ("no_git", 400), ("no_auth", 401), ("build_failed", 500),
+    ("push_failed", 502),
 ])
 def test_publish_branch_endpoint_maps_errors(inproc_client, tmp_path, monkeypatch, code, status):
     c = inproc_client(workspace=_mini_ws(tmp_path))
