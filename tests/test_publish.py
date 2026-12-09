@@ -1453,3 +1453,16 @@ def test_rail_has_branch_tab(tmp_workspace, tmp_path):
     assert re.search(
         r'viv-rail-link-label">\s*Branch\s*<', html
     ), "no rail link labeled 'Branch'"
+
+
+def test_chip_has_no_source_button(tmp_workspace, tmp_path):
+    """The workspace-switcher chip is switch-only: no ↗ Source button, but it
+    keeps the read-only branch label and the Branch page still exists."""
+    from vivarium_workbench import publish
+
+    out = tmp_path / "bundle"
+    publish.build_bundle(tmp_workspace, out)
+    html = (out / "index.html").read_text(encoding="utf-8")
+    assert "viv-wsp-source-btn" not in html, "the ↗ Source button entry point is still present"
+    assert "viv-wsp-trigger-branch" in html, "read-only branch label was dropped"
+    assert 'id="page-github"' in html, "the Branch page itself must stay"

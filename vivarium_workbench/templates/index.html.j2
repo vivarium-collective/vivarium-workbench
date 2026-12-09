@@ -267,15 +267,6 @@ html:not([data-ws-boot]) #viv-boot-overlay { display: none; }
   cursor: pointer; font: inherit; color: #0f172a; text-align: left;
   box-shadow: none; transition: background .12s, border-color .12s;
 }
-/* Source icon lives INSIDE the trigger box, on the right → jumps straight to the
-   Source page (repo · branch · commit). Subtle (no box of its own). */
-.viv-wsp-source-btn {
-  flex: 0 0 auto; width: 24px; height: 24px; padding: 0; margin-left: 1px;
-  display: inline-flex; align-items: center; justify-content: center;
-  border: none; border-radius: 6px; background: transparent; color: #94a3b8;
-  cursor: pointer; font-size: 14px; line-height: 1; transition: background .12s, color .12s;
-}
-.viv-wsp-source-btn:hover { background: #eef2ff; color: #4f46e5; }
 .viv-wsp-trigger:hover { background: #f1f5f9; border-color: transparent; }
 .viv-wsp-trigger:focus-visible { outline: 2px solid #6366f1; outline-offset: 1px; }
 .viv-wsp-trigger-label { font-size: 9.5px; letter-spacing: .09em; text-transform: uppercase; color: #94a3b8; font-weight: 700; }
@@ -304,7 +295,6 @@ body.snapshot .viv-wsp-trigger .viv-wsp-dot { color: #94a3b8; }
 .viv-rail.viv-rail-collapsed .viv-wsp-trigger {
   width: 32px; margin: 0 auto; padding: 6px; justify-content: center; gap: 0;
 }
-.viv-rail.viv-rail-collapsed .viv-wsp-source-btn,
 .viv-rail.viv-rail-collapsed .viv-wsp-trigger-names,
 .viv-rail.viv-rail-collapsed .viv-wsp-trigger-caret { display: none; }
 .viv-rail.viv-rail-collapsed .viv-wsp-trigger-current { flex: 0 0 auto; gap: 0; }
@@ -381,8 +371,6 @@ body.snapshot .viv-wsp-trigger .viv-wsp-dot { color: #94a3b8; }
    already used for .inv-run-done. */
 :root[data-theme="dark"] .viv-wsp-trigger { color: var(--text); }
 :root[data-theme="dark"] .viv-wsp-trigger:hover { background: var(--hover); }
-:root[data-theme="dark"] .viv-wsp-source-btn { color: var(--text-muted); }
-:root[data-theme="dark"] .viv-wsp-source-btn:hover { background: rgba(99,102,241,0.16); color: #a5b4fc; }
 :root[data-theme="dark"] .viv-wsp-trigger-label,
 :root[data-theme="dark"] .viv-wsp-trigger-branch,
 :root[data-theme="dark"] .viv-wsp-trigger-caret,
@@ -881,8 +869,6 @@ a.viv-bs-commit:hover { text-decoration: underline; }
           </span>
         </span>
         <span class="viv-wsp-trigger-caret" aria-hidden="true">▾</span>
-        <button class="viv-wsp-source-btn" id="viv-wsp-source-btn" type="button"
-                title="Open Source — repository · branch · commit" aria-label="Open Source page">↗</button>
         <!-- Shown only when the rail is collapsed: a hover flyout naming the workspace. -->
         <span class="viv-ws-flyout" aria-hidden="true">
           <strong>{% if workspace_home %}<a class="viv-ws-home-link" href="{{ workspace_home }}" target="_blank" rel="noopener" onclick="event.stopPropagation()">{{ workspace_name }}</a>{% else %}{{ workspace_name }}{% endif %}</strong>

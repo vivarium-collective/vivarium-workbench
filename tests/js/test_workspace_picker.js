@@ -122,6 +122,12 @@ function run() {
     'no selection → no current row');
   assert.strictEqual(wp.hubRows(null, '', '').length, 0, 'null list → empty, not a crash');
 
+  // Chip is switch-only: no dangling reference to the removed ↗ Source button.
+  var fs = require('fs');
+  var path = require('path');
+  var src = fs.readFileSync(path.join(__dirname, '../../vivarium_workbench/static/workspace-picker.js'), 'utf8');
+  assert.ok(!src.includes('viv-wsp-source-btn'), 'source ↗ button reference removed from picker');
+
   console.log('test_workspace_picker.js: all assertions passed');
 }
 
