@@ -316,7 +316,7 @@
     // in a lane joins the last lane (or a first lane if none).
     var lanes = sideLanes(side).map(function (l) { return filterLaneOpen(l, openByKey); })
                                .filter(function (l) { return l.length; });
-    var placed = {}; lanes.forEach(function (l) { l.forEach(function (k) { placed[k] = 1; }); });
+    var placed = {}; lanes.forEach(function (l) { l.forEach(function (it) { laneItemKeys(it).forEach(function (k) { placed[k] = 1; }); }); });
     Object.keys(openByKey).forEach(function (k) { if (!placed[k]) { if (!lanes.length) lanes.push([]); lanes[lanes.length - 1].push(k); } });
 
     var s = ensureStack(side);
@@ -351,7 +351,10 @@
   function persistGrows(side) {
     var o = stackGrows(side);
     REGISTRY.forEach(function (e) {
-      if (e.isOpen() && e.getDock() === side) o[e.key] = parseFloat(e.panel.style.getPropertyValue('--vp-grow')) || 1;
+      if (!(e.isOpen() && e.getDock() === side)) return;
+      // A tab-group member's share lives on its .vp-tabgroup wrapper (the sizer drags the wrapper).
+      var host = (e.panel.parentNode && e.panel.parentNode.classList && e.panel.parentNode.classList.contains('vp-tabgroup')) ? e.panel.parentNode : e.panel;
+      o[e.key] = parseFloat(host.style.getPropertyValue('--vp-grow')) || 1;
     });
     try { localStorage.setItem(stackGrowKey(side), JSON.stringify(o)); } catch (ex) { /* private mode */ }
   }
@@ -1041,6 +1044,7 @@
     _onHashChange: onHashChange, _routeSwitch: routeSwitch,
     _laneItemKeys: laneItemKeys, _sideLanes: sideLanes, _groupOf: groupOf, _mergeIntoTab: mergeIntoTab,
     _renderLaneForTest: function (side, lane, openByKey) { return buildLaneEl(side, filterLaneOpen(lane, openByKey), openByKey, true, {}, 1); },
+    _registryForTest: REGISTRY, _replaceSide: replaceSide, _stacks: STACKS,
     _detachFromTab: detachFromTab, _setActiveTab: setActiveTab, _removeFromSide: removeFromSide,
   };
 
