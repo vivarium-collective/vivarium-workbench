@@ -641,3 +641,84 @@ def test_inner_composite_of_verbose_plain_node_is_not_an_error():
     inner, err = _inner_composite_of_verbose(_PlainProcess())
     assert inner is None
     assert err is None
+
+
+def _make_runnable_generator_ws(root, pkg):
+    """A workspace whose package registers a runnable @composite_generator AND
+    ships a study referencing it — but with NO `.venv`, so the spawned worker
+    runs on the test interpreter (which does not have ``pkg`` installed), exactly
+    the field-test condition (a `.venv`-less ``pbg_smoke`` workspace)."""
+    import yaml
+
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "workspace.yaml").write_text(f"name: {pkg}\npackage_path: {pkg}\n")
+    pdir = root / pkg
+    (pdir / "composites").mkdir(parents=True)
+    (pdir / "__init__.py").write_text("from . import composites\n")
+    (pdir / "processes.py").write_text(
+        "from process_bigraph import Process\n"
+        "class Inc(Process):\n"
+        "    config_schema = {'rate': {'_type': 'float', '_default': 1.0}}\n"
+        "    def inputs(self): return {'level': 'float'}\n"
+        "    def outputs(self): return {'level': 'float'}\n"
+        "    def update(self, state, interval=1.0):\n"
+        "        return {'level': self.config['rate'] * interval}\n"
+    )
+    (pdir / "core.py").write_text(
+        "from process_bigraph import allocate_core\n"
+        "from process_bigraph.emitter import RAMEmitter\n"
+        f"from {pkg}.processes import Inc\n"
+        "def build_core():\n"
+        "    core = allocate_core()\n"
+        "    core.register_link('Inc', Inc)\n"
+        "    core.register_link('RAMEmitter', RAMEmitter)\n"
+        "    return core\n"
+    )
+    (pdir / "composites" / "__init__.py").write_text(
+        "from process_bigraph.composite_generator import composite_generator\n"
+        "@composite_generator(name='growth', description='')\n"
+        "def growth(core=None):\n"
+        "    return {'state': {\n"
+        "        'inc': {'_type': 'process', 'address': 'local:Inc',\n"
+        "                'config': {'rate': 2.0},\n"
+        "                'inputs': {'level': ['stores', 'level']},\n"
+        "                'outputs': {'level': ['stores', 'level']}, 'interval': 1.0},\n"
+        "        'stores': {'level': 1.0},\n"
+        "        'emitter': {'_type': 'step', 'address': 'local:RAMEmitter',\n"
+        "                    'config': {'emit': {'level': 'float'}},\n"
+        "                    'inputs': {'level': ['stores', 'level']}},\n"
+        "    }}\n"
+    )
+    sd = root / "studies" / "g1"
+    sd.mkdir(parents=True)
+    (sd / "study.yaml").write_text(yaml.safe_dump({
+        "name": "g1", "title": "g", "objective": "x",
+        "baseline": [{"name": "core", "composite": f"{pkg}.composites.growth",
+                      "params": {}}],
+    }))
+    return root
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="socketpair transport is POSIX")
+def test_run_study_imports_workspace_package_without_a_venv(tmp_path):
+    """Regression: `run_study` on a `.venv`-less workspace must still import the
+    workspace's OWN package so its @composite_generators register — otherwise the
+    baseline composite resolves to "not found" and the study run fails (HTTP 502).
+
+    The worker is spawned on the test interpreter (`sys.executable`), which does
+    NOT have ``pbg_runstudy_novenv`` installed; before the fix the worker never
+    imported it, so `discover_generators()`'s `if not _REGISTRY` guard left the
+    generator unregistered and every study run died "composite ... not found".
+    """
+    pytest.importorskip("viva_superpowers")
+    pytest.importorskip("process_bigraph")
+    pkg = "pbg_runstudy_novenv"
+    ws = _make_runnable_generator_ws(tmp_path / "ws", pkg)
+    assert not (ws / ".venv").exists()
+    with EnvWorker(ws, timeout=180) as w:
+        res = w.call("run_study", {"workspace": str(ws), "study_slug": "g1",
+                                    "run_spec": {"steps": 3, "variants": []}})
+    assert res.get("errors") == [], res.get("errors")
+    run_refs = res.get("run_refs") or []
+    assert run_refs, "run_study produced no run_refs"
+    assert run_refs[0].get("status") == "completed", run_refs[0]
