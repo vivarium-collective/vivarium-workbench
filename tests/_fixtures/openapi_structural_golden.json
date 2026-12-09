@@ -9516,6 +9516,27 @@
         ]
       }
     },
+    "/api/source/publish-branch": {
+      "post": {
+        "operationId": "source_publish_branch_api_source_publish_branch_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishBranchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Publish the current git branch to vivaworkbench.org (gh-pages)",
+        "tags": [
+          "Workspaces & sources"
+        ]
+      }
+    },
     "/api/source/remote-health": {
       "get": {
         "operationId": "source_remote_health_route_api_source_remote_health_get",
@@ -18093,6 +18114,34 @@
         "workspace"
       ],
       "title": "ProvenanceManifest",
+      "type": "object"
+    },
+    "PublishBranchResponse": {
+      "additionalProperties": true,
+      "description": "200-path payload for ``POST /api/source/publish-branch``.\n\n``{\"ok\": True, \"url\": <hub URL>, \"branch\": <name>, \"slug\": <dir slug>}``.\nError paths (``{\"error\", \"code\"}``, HTTP 4xx/5xx) are returned via\n``JSONResponse``, not this model.\n\nSource: ``lib.branch_publish.publish_branch``.",
+      "properties": {
+        "branch": {
+          "default": "",
+          "title": "Branch",
+          "type": "string"
+        },
+        "ok": {
+          "default": true,
+          "title": "Ok",
+          "type": "boolean"
+        },
+        "slug": {
+          "default": "",
+          "title": "Slug",
+          "type": "string"
+        },
+        "url": {
+          "default": "",
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "title": "PublishBranchResponse",
       "type": "object"
     },
     "ReadoutRow": {
