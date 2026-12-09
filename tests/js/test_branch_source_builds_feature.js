@@ -117,7 +117,7 @@ test('features known without builds: no Cloud scope, no build rows, no builds re
   assert.ok(!texts.includes('Cloud') && !texts.includes('Local'), 'no scope toggle: ' + texts);
   assert.ok(!texts.includes('Build on cloud'), 'no Build on cloud: ' + texts);
   assert.strictEqual(find(host, (e) => e.id === 'viv-bs-build').length, 0);
-  assert.ok(texts.includes('Use this environment') && texts.includes('Open in new tab'), 'local actions stay');
+  assert.ok(texts.includes('Switch') && texts.includes('Open ↗'), 'local actions stay');
   assert.ok(!/Cloud uses/.test(host.textContent), 'subtitle does not offer Cloud');
   // the active source is a materialized build (would have opened on Cloud): it reads Local
   assert.strictEqual(win.VivEnv.scope(), 'local');
@@ -139,7 +139,7 @@ test('features known with builds: as before (Cloud toggle, build rows, builds re
   const texts = buttonsTexts(host);
   assert.ok(texts.includes('Local') && texts.includes('Cloud'), 'scope toggle: ' + texts);
   assert.ok(texts.includes('Build on cloud'));
-  assert.ok(/Cloud uses/.test(host.textContent));
+  assert.ok(/Cloud is a reusable/.test(host.textContent));
   assert.strictEqual(win.VivEnv.scope(), 'remote');
   assert.strictEqual(win.VivEnv.isCloud(), true);
   assert.strictEqual(win.VivEnv.runBuild().simulator_id, 7);

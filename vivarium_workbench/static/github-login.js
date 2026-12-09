@@ -66,6 +66,43 @@
       chip.title = 'Start GitHub OAuth Device Flow';
       chip.onclick = startFlow;
     }
+    // Whatever the state, clicking the identity opens the sign-in panel — clear
+    // and discoverable — rather than silently logging out (the old gh-CLI
+    // behavior) or erroring on a device flow that isn't configured.
+    chip.onclick = toggleSigninPanel;
+    chip.title = 'Manage GitHub sign-in';
+    updateSigninPanel(status);
+  }
+
+  // Sign-in panel (#viv-gh-signin): the two working ways to connect to GitHub —
+  // browser OAuth (when an OAuth App client_id is set) and a personal access
+  // token — each leading to a real GitHub page. Hidden until opened.
+  function toggleSigninPanel(force) {
+    const panel = document.getElementById('viv-gh-signin');
+    if (!panel) return;
+    const show = (force === true) || (force !== false && panel.hasAttribute('hidden'));
+    if (show) panel.removeAttribute('hidden'); else panel.setAttribute('hidden', '');
+  }
+
+  function updateSigninPanel(status) {
+    const lead = document.getElementById('viv-gh-signin-lead');
+    const signoutRow = document.getElementById('viv-gh-act-signout');
+    const manageBtn = document.getElementById('viv-gh-manage');
+    const tokenAuthed = status.authenticated && status.source !== 'gh_cli';
+    if (lead) {
+      if (status.authenticated && status.source === 'gh_cli') {
+        lead.textContent = 'Signed in as @' + (status.login || '?') + ' via the gh CLI on this machine. '
+          + 'Add a token or sign in with GitHub for browser-based push.';
+      } else if (status.authenticated) {
+        lead.textContent = 'Signed in as @' + (status.login || '?') + ' with a token stored for this workbench.';
+      } else {
+        lead.textContent = 'Not signed in. Choose a way to connect this workbench to GitHub.';
+      }
+    }
+    // Sign-out only applies to a dashboard-stored token; the gh CLI session is
+    // managed outside the workbench.
+    if (signoutRow) { if (tokenAuthed) signoutRow.removeAttribute('hidden'); else signoutRow.setAttribute('hidden', ''); }
+    if (manageBtn) manageBtn.textContent = status.authenticated ? 'Manage sign-in' : 'Sign in to GitHub';
   }
 
   async function refreshChip() {
@@ -192,6 +229,19 @@
     }
     const body = await resp.json().catch(() => ({}));
     if (!resp.ok) {
+      // Device flow needs an OAuth App client_id on the server. When it's not
+      // configured, don't dead-end with an alert — point to the token path,
+      // which always works, and open its field.
+      if (body.error === 'no_client_id') {
+        const desc = document.getElementById('viv-gh-device-desc');
+        if (desc) desc.textContent = 'Browser sign-in isn’t set up on this server — use a personal access token below instead.';
+        const box = document.getElementById('viv-gh-token-box');
+        if (box) box.style.display = 'block';
+        const input = document.getElementById('viv-gh-token-input');
+        if (input) input.focus();
+        toggleSigninPanel(true);
+        return;
+      }
       const hint = body.hint ? ` — ${body.hint}` : '';
       const detail = body.detail ? ` (${body.detail})` : '';
       window.alert(`Could not start sign-in: ${body.error || resp.status}${detail}${hint}`);
@@ -303,6 +353,15 @@
   // -----------------------------------------------------------------------
   // Boot
   // -----------------------------------------------------------------------
+
+  // Discoverable controls: "Manage sign-in" (and the identity chip) open the
+  // panel; the device button starts OAuth; the sign-out button forgets a token.
+  const manageBtn = document.getElementById('viv-gh-manage');
+  if (manageBtn) manageBtn.onclick = function () { toggleSigninPanel(); };
+  const deviceBtn = document.getElementById('viv-gh-device-btn');
+  if (deviceBtn) deviceBtn.onclick = startFlow;
+  const signoutBtn = document.getElementById('viv-gh-signout-btn');
+  if (signoutBtn) signoutBtn.onclick = doLogout;
 
   refreshChip();
   wireTokenFallback();

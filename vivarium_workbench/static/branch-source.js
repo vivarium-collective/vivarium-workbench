@@ -87,6 +87,58 @@
     return e;
   }
 
+  // A descriptive action row: plain name + one-line "what it does" + the button
+  // on the right. Replaces the bare button grid so every action explains itself.
+  function _actRow(name, desc, btn) {
+    var row = _el("div", "viv-act");
+    var text = _el("div", "viv-act-text");
+    text.appendChild(_el("div", "viv-act-name", name));
+    if (desc) text.appendChild(_el("div", "viv-act-desc", desc));
+    row.appendChild(text);
+    if (btn) {
+      if (btn.classList && btn.classList.add) btn.classList.add("viv-act-go");
+      else btn.className = (btn.className || "") + " viv-act-go";
+      row.appendChild(btn);
+    }
+    return row;
+  }
+
+  // Turn a publish failure into a next step, not a dead end. The API returns a
+  // stable `code` (dirty / no_auth / detached / no_remote / no_git / …); map each
+  // to what to do, and for the common "dirty tree" case offer to commit right now.
+  function _publishGuide(code, message) {
+    if (code === "dirty") {
+      var go = window.confirm(
+        "Publishing builds a clean, read-only copy of this branch, so it needs your "
+        + "changes committed first — and you have uncommitted changes.\n\n"
+        + "Commit & push them now? Then click “Publish to web” again.\n\n"
+        + "OK = commit & push now   ·   Cancel = leave them (commit or stash yourself)");
+      if (go && typeof window._commitAndPush === "function") window._commitAndPush();
+      return;
+    }
+    if (code === "no_auth") {
+      window.alert("Publishing pushes to GitHub, but you’re not signed in for push.\n\n"
+        + "Open “Manage sign-in” in the GitHub section below, add a token, then publish again.");
+      return;
+    }
+    if (code === "detached") {
+      window.alert("This checkout isn’t on a branch (detached HEAD).\n\n"
+        + "Check out a branch, then publish.");
+      return;
+    }
+    if (code === "no_remote") {
+      window.alert("This repo has no GitHub “origin” remote to publish to.\n\n"
+        + "Add one (git remote add origin …), then publish.");
+      return;
+    }
+    if (code === "no_git") {
+      window.alert("This workspace isn’t a git repository, so there’s nothing to publish.");
+      return;
+    }
+    // build_failed / push_failed / bad_branch / unknown → show the detail.
+    window.alert("Publish failed: " + (message || "error"));
+  }
+
   function _short(c) { return (c || "").slice(0, 10); }
   function _dateSuffix(iso) { return iso ? " · " + String(iso).slice(0, 10) : ""; }
   // A human label for a build/workspace row: short sha + date (remote) or label (local).
@@ -320,15 +372,20 @@
     var host = document.getElementById("viv-branch-source");
     if (!host) return;
     host.innerHTML = "";
-    host.appendChild(_el("h3", "viv-bs-title", "Environment"));
-    // One-line scope cue so the two cards read as distinct jobs: this card is
-    // "where the tab runs"; the GitHub card below is "sync & collaborate".
+    // Publish lives in the GitHub "Share" row below (appended there on render),
+    // so it survives this host.innerHTML reset — drop any stale copy first.
+    var _oldPub = document.getElementById("viv-act-publish");
+    if (_oldPub) _oldPub.remove();
+    host.appendChild(_el("h3", "viv-bs-title", "Working on"));
     var buildsOff = _buildsOff();
-    var _sub = _el("div", "viv-bs-subtitle", buildsOff
-      ? "Choose where to work with this project. Local uses a checkout on your computer."
-      : "Choose where to work with this project. Local uses a checkout on your computer; Cloud uses a reusable environment managed by Workbench.");
-    _sub.style.cssText = "color:#93a1b5; font-size:12px; margin:-4px 0 12px";
-    host.appendChild(_sub);
+    // Local is self-evident (a checkout on your computer); only Cloud needs a
+    // word, and only when builds are enabled. No jargon when there's one option.
+    if (!buildsOff) {
+      var _sub = _el("div", "viv-bs-subtitle",
+        "Local is a checkout on your computer; Cloud is a reusable environment managed by Workbench.");
+      _sub.style.cssText = "color:#93a1b5; font-size:12px; margin:-4px 0 12px";
+      host.appendChild(_sub);
+    }
 
     // Read-only (remote-server) mode: the switchable sources are the workspaces
     // checked out ON the server — these are the "local" workspace-catalog entries
@@ -478,15 +535,30 @@
     }
     host.appendChild(commitRow);
 
-    // Actions
-    var actions = _el("div", "viv-bs-actions");
+    // The on-disk location of the active local source — the one orienting detail
+    // the Repo/Branch/Commit rows don't carry (so the cryptic one-row list below
+    // can be hidden when there's nothing else to pick).
+    var _selPath = (state.selected && state.selected.path) || (state.current && state.current.path);
+    if (_selPath && state.scope !== "remote") {
+      var pathRow = _el("div", "viv-bs-row");
+      pathRow.appendChild(_el("label", "viv-bs-key", ""));
+      pathRow.appendChild(_el("div", "viv-bs-path", _selPath));
+      host.appendChild(pathRow);
+    }
+
+    // Actions — grouped by intent, each a descriptive row (name + what it does).
+    // "Open & run" is the everyday group; "Share" (Commit/PR/Publish) is the row
+    // below, in the GitHub card.
+    host.appendChild(_el("div", "viv-bs-grouplabel", "Open & run"));
+    host.appendChild(_el("div", "viv-bs-grouplead", "Look at this branch, or get it running."));
+    var actions = _el("div", "viv-act-list");
     // Switch HERE — re-point THIS tab to the selected source in place. A remote
     // build downloads its workspace the first time (a few minutes; cached builds
     // are instant); a local workspace switches in-process. Distinct from "Open in
     // new tab" (which leaves this tab untouched).
     var remoteScope = state.scope === "remote";
 
-    var switchHereBtn = _el("button", "viv-bs-action", remoteScope ? "Use this environment" : "Use this environment");
+    var switchHereBtn = _el("button", "viv-bs-action", "Switch");
     switchHereBtn.id = "viv-bs-switch-here";
     switchHereBtn.title = remoteScope
       ? "Switch THIS tab to the selected remote build — downloads its ENTIRE workspace (hundreds of "
@@ -502,7 +574,7 @@
       else alert("Nothing to switch to — pick a repo/branch with a build or workspace.");
     });
 
-    var openBtn = _el("button", "viv-bs-action", "Open in new tab"); openBtn.id = "viv-bs-open";
+    var openBtn = _el("button", "viv-bs-action", "Open ↗"); openBtn.id = "viv-bs-open";
     openBtn.title = "Open the selected source in a NEW browser tab, leaving this tab unchanged "
       + "(each tab stays bound to its own source) — instant, and doesn't download anything.";
     openBtn.addEventListener("click", function () {
@@ -516,14 +588,21 @@
     // "Switch here" downloads the whole workspace and re-points this tab — so
     // emphasize Open (first, tinted) and de-emphasize Switch. A local workspace
     // switch is cheap, so there Switch here stays first.
+    // Row names + "what it does". "Open in a new tab" / "Switch this tab to it"
+    // are the plain names users scan; the buttons stay short (Open ↗ / Switch).
+    var openRow = _actRow("Open in a new tab",
+      "Look at this branch in a new tab. Nothing here changes — the quickest way to just look.", openBtn);
+    var switchRow = _actRow("Switch this tab to it", remoteScope
+      ? "Re-point the current tab to this cloud build (downloads its workspace the first time)."
+      : "Re-point the current tab at this source, in place of what it shows now.", switchHereBtn);
     if (remoteScope) {
       openBtn.style.cssText = "font-weight:600; border-color:#4bb3ae; color:#0d6e6b; background:#ecfdf9";
-      switchHereBtn.style.cssText = "opacity:.6";
-      actions.appendChild(openBtn);
-      actions.appendChild(switchHereBtn);
+      switchHereBtn.style.cssText = "opacity:.75";
+      actions.appendChild(openRow);
+      actions.appendChild(switchRow);
     } else {
-      actions.appendChild(switchHereBtn);
-      actions.appendChild(openBtn);
+      actions.appendChild(switchRow);
+      actions.appendChild(openRow);
     }
 
     // Commit + Push moved to the GitHub card below (that card owns git sync;
@@ -565,9 +644,12 @@
           alert("Build failed: network error");
         });
     });
-    if (!buildsOff) actions.appendChild(buildBtn);
+    // "Build on cloud" only makes sense in Cloud scope (in Local it's disabled
+    // noise). Hidden here keeps the common Local view to just Open & Run.
+    if (!buildsOff && remoteScope) actions.appendChild(_actRow("Register a cloud build",
+      "Build this branch's current HEAD on the cloud so it can run remotely.", buildBtn));
 
-    var syncBtn = _el("button", "viv-bs-action", "Run locally"); syncBtn.id = "viv-bs-sync";
+    var syncBtn = _el("button", "viv-bs-action", "Copy command"); syncBtn.id = "viv-bs-sync";
     syncBtn.title = "Get a copy of this exact source on YOUR machine: pops a "
       + "‘vivarium-workbench sync <url>’ command that materializes this repo@commit workspace "
       + "(pinned by its uv.lock) locally. Copy-and-run it in a terminal — it does not change this tab.";
@@ -581,7 +663,8 @@
         console.log(note);
       }).catch(function () { alert("Could not fetch manifest"); });
     });
-    actions.appendChild(syncBtn);
+    actions.appendChild(_actRow("Run on your computer",
+      "Copy a terminal command that recreates this exact source on your own machine.", syncBtn));
 
     // Publish THIS branch to vivaworkbench.org. Local only (the published
     // snapshot has no backend to push from). Builds the read-only bundle and
@@ -589,7 +672,7 @@
     // back the hub URL. Guards (clean tree, signed in, branch checked out) are
     // enforced server-side and surfaced as the error message.
     if (state.scope === "local" && !SNAP) {
-      var pubBtn = _el("button", "viv-bs-action", "Publish branch to web");
+      var pubBtn = _el("button", "viv-bs-action", "Publish to web ↗");
       pubBtn.id = "viv-bs-publish-branch";
       pubBtn.title = "Build this branch’s read-only workbench and publish it to "
         + "vivaworkbench.org (pushed to this repo’s gh-pages). Needs a clean working "
@@ -606,7 +689,7 @@
               window.prompt("Published " + (res.d.branch || "this branch")
                 + " → open or copy this link:", res.d.url);
             } else {
-              alert("Publish failed: " + ((res.d && res.d.error) || "error"));
+              _publishGuide((res.d && res.d.code) || "", (res.d && res.d.error) || "");
             }
           })
           .catch(function () {
@@ -614,7 +697,14 @@
             alert("Publish failed: network error");
           });
       });
-      actions.appendChild(pubBtn);
+      // Share action: sit next to Commit & Push / Open PR in the GitHub row
+      // below (as a descriptive row), so everything that pushes work outward is
+      // in one place. Falls back to the local actions group if that row's absent.
+      var _pubRow = _actRow("Publish a shareable site",
+        "Build a read-only copy of this branch and publish it to vivaworkbench.org.", pubBtn);
+      _pubRow.id = "viv-act-publish";
+      var _gitActions = document.getElementById("viv-git-actions");
+      (_gitActions || actions).appendChild(_pubRow);
     }
 
     host.appendChild(actions);
@@ -649,8 +739,9 @@
     // across ALL builds of the repo (every branch) so you can paste any commit.
     // Only shown when there's actually more than one source to pick from — a lone
     // current workspace doesn't need a filter box (it read as idle noise).
+    var showList = matches.length > 1 || (state.filter || "").trim();
     var search = null;
-    if (matches.length > 1 || (state.filter || "").trim()) {
+    if (showList) {
       // Section header — the list below is the browsable CATALOG (every
       // registered build / known workspace), conceptually distinct from the
       // Repo/Branch/Commit picker + actions above, which point THIS tab. The
@@ -676,10 +767,11 @@
       host.appendChild(search);
     }
 
-    var list = _el("ul", "viv-bs-list");
-    host.appendChild(list);
+    var list = showList ? _el("ul", "viv-bs-list") : null;
+    if (list) host.appendChild(list);
 
     function _fillList() {
+      if (!list) return;
       list.innerHTML = "";
       var f = (state.filter || "").trim().toLowerCase();
       var rows = matches;
@@ -836,7 +928,7 @@
       }
     }
     if (search) search.addEventListener("input", function () { state.filter = search.value; _fillList(); });
-    _fillList();
+    if (list) _fillList();
   }
 
   function _selectRow(key, id, options, value, onChange, labelFn) {
