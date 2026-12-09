@@ -17,13 +17,15 @@ subclasses + the `v2ecoli` `ANALYSIS_REGISTRY` analyses) now lives under
 
 ### Viewer assets
 
-The 3D viewer is the bundle shipped inside the optional `pbg_parsimony`
-package (`pbg_parsimony/viewer/{index.html,viewer.js,obj-worker.js}`). The
-dashboard serves it under `/parsimony-viewer/*`, resolved at request time from
-the installed package — the same pattern as `/bigraph-loom/*`. It is
-**feature-detected**: `_parsimony_viewer_dir()` returns `None` when
-`pbg_parsimony` is not installed, the route 404s, and the gallery hides the 3D
-cards.
+The 3D viewer is the bundle shipped inside the optional `viva_parsimony`
+package (`viva_parsimony/viewer/{index.html,viewer.js,obj-worker.js}`). The
+dashboard serves it under the **generic** contributed-viewer route
+`/contributed-viewer/<package>/*` (here `<package>` = `viva_parsimony`, the
+`bundle_package` the viewer declares), resolved at request time from the
+installed package — the same pattern as `/bigraph-loom/*`, but with no
+package-specific knowledge in core. It is **feature-detected**:
+`lib.static_serving.resolve_contributed_viewer_asset()` returns a 404 when the
+declared package is not installed, and the gallery hides the 3D cards.
 
 ### Saved packs (how a 3D scene is discovered)
 
@@ -59,7 +61,7 @@ workspace (flat and investigation-nested layouts) and returns, per pack:
 gallery embeds each pack with:
 
 ```html
-<iframe src="/parsimony-viewer/index.html?file=<pack_url>" loading="lazy"></iframe>
+<iframe src="/contributed-viewer/viva_parsimony/index.html?file=<pack_url>" loading="lazy"></iframe>
 ```
 
 The viewer (`viewer.js`) reads the pack from `?file=` (or `window.PARSIMONY_PACK`),
