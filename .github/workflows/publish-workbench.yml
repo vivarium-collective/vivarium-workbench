@@ -26,6 +26,10 @@ on:
         description: "vivarium-workbench ref to build from (match the @<ref> the caller pins)."
         type: string
         default: "main"
+      hub:
+        description: "Hub mode: the ?ws= slug to funnel this subdomain into the shared frontend. Set → publish at the domain ROOT (requires `domain`) AND overwrite index.html with a redirect to vivaworkbench.org/?ws=<hub>, so the repo stops serving a frozen baked frontend. Empty → off."
+        type: string
+        default: ""
 
 concurrency:
   group: publish-workbench
@@ -89,6 +93,7 @@ jobs:
           set -euo pipefail
           PUBLISH_DIR="${{ inputs.publish_dir }}"
           DOMAIN="${{ inputs.domain }}"
+          HUB="${{ inputs.hub }}"
           OUT="$GITHUB_WORKSPACE/reports/published/$PUBLISH_DIR"
           if [ ! -f "$OUT/index.html" ]; then
             echo "::error::build produced no bundle (no index.html); nothing to publish"
@@ -112,6 +117,23 @@ jobs:
             cp -R "$OUT/." .
             touch .nojekyll
             printf '%s\n' "$DOMAIN" > CNAME
+            if [ -n "$HUB" ]; then
+              # Hub mode: keep the data bundle (api/, snapshot.json, study shells) at
+              # the root, but overwrite the subdomain's own index.html so visitors are
+              # funneled to the single always-latest frontend at vivaworkbench.org
+              # instead of this frozen baked copy.
+              cat > index.html <<HTML
+          <!doctype html>
+          <html lang="en"><head><meta charset="utf-8">
+          <meta http-equiv="refresh" content="0; url=https://vivaworkbench.org/?ws=${HUB}">
+          <link rel="canonical" href="https://vivaworkbench.org/?ws=${HUB}">
+          <title>Vivarium Workbench — ${HUB}</title>
+          <script>location.replace("https://vivaworkbench.org/?ws=${HUB}" + (location.hash || ""));</script>
+          </head><body style="font:16px/1.5 -apple-system,sans-serif;margin:3rem;color:#5b6472">
+          Opening ${HUB} in the Vivarium Workbench… <a href="https://vivaworkbench.org/?ws=${HUB}">continue</a>.
+          </body></html>
+          HTML
+            fi
           else
             # Subpath: publish under /<publish_dir>/ and leave a /dashboard redirect
             # for old links (skipped when the dir already IS dashboard).

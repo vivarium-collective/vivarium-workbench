@@ -37,3 +37,17 @@ def test_gh_pages_push_modes():
     assert "CNAME" in body, "custom-domain mode must (re)write the CNAME"
     assert "url=../" in body, "subdir mode must leave a /dashboard redirect"
     assert "contents: write" in body, "needs write permission to push gh-pages"
+
+
+def test_hub_mode_input_and_redirect():
+    """Hub mode = custom-domain publish (bundle at root + CNAME) PLUS overwriting
+    index.html with a redirect into the single shared frontend at vivaworkbench.org,
+    so the repo's own subdomain stops serving a frozen baked frontend."""
+    doc = yaml.safe_load(WF.read_text())
+    inputs = doc.get("on", doc.get(True))["workflow_call"]["inputs"]
+    assert "hub" in inputs, "reusable workflow must accept a `hub` input (the ?ws= slug)"
+    body = WF.read_text()
+    # The redirect overlay funnels the subdomain into the apex shell.
+    assert "vivaworkbench.org/?ws=" in body, "hub mode must redirect index.html into /app/ via ?ws="
+    # Hub reuses the custom-domain root publish (bundle IS the gh-pages root + CNAME).
+    assert 'inputs.hub' in body, "push step must branch on the hub input"
