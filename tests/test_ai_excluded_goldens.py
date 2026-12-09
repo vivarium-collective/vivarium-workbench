@@ -37,6 +37,7 @@ EXCLUDED_OPERATIONS = [
     ("POST", "/api/chat/turn"), ("POST", "/api/compose-build/register"), ("POST", "/api/compose-build/start"),
     ("POST", "/api/expert-doc"), ("POST", "/api/remote-run-build"),
     ("POST", "/api/remote-run-start"), ("POST", "/api/remote-run-visibility"), ("POST", "/api/source/build-remote"), ("POST", "/api/source/materialize-repo"),
+    ("POST", "/api/source/publish-branch"),
     ("POST", "/api/source/switch"), ("POST", "/api/source/switch-build"), ("POST", "/api/work-create-pr"),
     ("POST", "/api/work-link-branch"), ("POST", "/api/work-push"), ("POST", "/api/workspaces/add"),
     ("POST", "/api/workspaces/cleanup-stale"), ("POST", "/api/workspaces/forget"), ("POST", "/api/workspaces/start"),
