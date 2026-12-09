@@ -177,6 +177,48 @@ taken back; making a run private again is the compose-api CLI's (`compose-api si
   are left alone.
 - **Exit status:** 0 done, declined, or nothing to do; 1 stopped or refused; 2 not asked.
 
+## Live recent-runs panel (`--with-runner-db`)
+
+A published bundle can show a live **"Recent runs"** panel on the workspace-home
+(Investigations) view, fed by the **runner's** artifact database — the same `db` a
+`vwb publish-runner` page writes to. As visitors queue runs on the runner page and a
+connected Claude session drains the queue, the panel updates in place. It reuses the
+runner's `requests/` schema verbatim (`templates/runner/db-schema.md`) and is
+**read-only** — the dashboard never writes a request.
+
+The feature is **additive and fail-soft**. It is off by default; with no database the
+panel never appears and an ordinary `local-server` or plain `snapshot` bundle behaves
+exactly as before.
+
+Enable it at publish time:
+
+```bash
+vivarium-workbench-publish --workspace . --out /tmp/bundle --with-runner-db
+```
+
+This does two things:
+
+1. Injects `recentRuns: { collection: "requests" }` into the home page's
+   `window.__DASH_CONFIG__`, which turns on `static/recent-runs.js` (via
+   `DataSource.onRecentRuns`).
+2. Ships a bundle-root `capabilities.json` declaring the runner's `db` (the same
+   rules the runner page ships, so the dashboard and the runner can share one `db`).
+
+The panel reads the database through `claude.use("db")` — exactly how the runner page
+gets its handle — and no-ops when that returns `null` (signed out, not granted, or not
+an artifact).
+
+### The one manual step
+
+A static bundle **cannot turn its own database on**. The `db` capability is declared
+*on the hosted artifact* at publish time — it is not something the HTML files can do by
+themselves. So after you host the bundle as a claude.ai artifact, the artifact must
+have the `db` capability declared (its rules are the shipped `capabilities.json`:
+`requests` read=`view`/write=`interact`, `catalog` read=`view`/write=`owner`). In
+Claude this is the `declare_capabilities` step; the bundle's `capabilities.json`
+documents exactly what to declare. Until the artifact has the `db`, the panel simply
+stays hidden — nothing breaks.
+
 ## What the workbench does not do
 
 It does not serve a bundle, authenticate readers, store snapshots or keep a "latest" pointer. Those belong to a host. A
@@ -187,3 +229,4 @@ has to check each reader.
 
 [README, Public read-only](../README.md#public-read-only--published-snapshot) · [studies-and-investigations.md](studies-and-investigations.md)
 · [backend-compose-api.md](backend-compose-api.md) · `publish.py` · `lib/published_study.py`
+· `lib/publish_runner.py` + `templates/runner/db-schema.md` (the runner page + its `requests/` schema)

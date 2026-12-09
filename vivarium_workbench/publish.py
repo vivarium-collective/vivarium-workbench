@@ -737,6 +737,7 @@ def _set_snapshot_config(
     inputs_download_base: str = "",
     provenance: dict | None = None,
     compose_api_url: str = "",
+    recent_runs: dict | None = None,
 ) -> str:
     """Swap the ``__DASH_CONFIG__`` mode from *local-server* to *snapshot*.
 
@@ -757,6 +758,12 @@ def _set_snapshot_config(
       non-empty.
     - ``composeApiUrl`` — the compose-api a study's Re-run link opens
       (``static/rerun-link.js``; docs/published-study.md). Only injected when non-empty.
+    - ``recentRuns`` — ``{collection}`` for the live recent-runs panel, injected
+      only when the bundle is published ``--with-runner-db``. The panel
+      (``static/recent-runs.js``) reads the runner's ``requests/`` collection from
+      the artifact ``db`` when one is present, and is a no-op otherwise. The ``db``
+      itself is declared on the artifact at publish time (the bundle's
+      ``capabilities.json``) — see docs/published-study.md. Only injected when non-empty.
     """
     import json as _json
 
@@ -777,6 +784,8 @@ def _set_snapshot_config(
             config_js += ', provenance: ' + _js(prov)
     if compose_api_url:
         config_js += ', composeApiUrl: ' + _js(compose_api_url)
+    if recent_runs:
+        config_js += ', recentRuns: ' + _js(recent_runs)
     config_js += ' };'
     return html.replace(
         'window.__DASH_CONFIG__ = { mode: "local-server" };',
@@ -986,6 +995,7 @@ def build_bundle(
     relative: bool = False,
     strict: bool = False,
     compose_api_url: str = "",
+    with_runner_db: bool = False,
 ) -> dict:
     """Export the workspace at *ws_root* into a static bundle at *out_dir*.
 
@@ -1018,6 +1028,13 @@ def build_bundle(
         compose_api_url: The compose-api a study page's Re-run link opens
             (docs/published-study.md). The CLI passes the named backend
             (``VIVARIUM_WORKBENCH_BACKEND_BASE_URL``), as ``--make-runs-public`` does.
+        with_runner_db: When True (``--with-runner-db`` CLI), wire the bundle for
+            the live "Recent runs" panel: inject ``recentRuns: {collection}`` into
+            the home page's ``__DASH_CONFIG__`` and ship a bundle-root
+            ``capabilities.json`` declaring the runner's ``db``. The panel reads
+            the runner's ``requests/`` collection when the bundle is hosted as an
+            artifact that has that ``db``, and is a hidden no-op otherwise.
+            Default ``False`` leaves a plain publish byte-for-byte unchanged.
     """
     from vivarium_workbench.lib._root import set_workspace_root
 
@@ -1051,6 +1068,7 @@ def build_bundle(
         base_path=base_path,
         strict=strict,
         compose_api_url=compose_api_url,
+        with_runner_db=with_runner_db,
     )
     if relative:
         n = _relativize_bundle(out_dir)
@@ -1066,6 +1084,7 @@ def _do_build(
     base_path: str = "",
     strict: bool = False,
     compose_api_url: str = "",
+    with_runner_db: bool = False,
 ) -> dict:
     """Internal build routine — reads the workspace at ws_root via lib fns."""
     from vivarium_workbench.lib.static_serving import STATIC_DIR
@@ -1969,8 +1988,22 @@ def _do_build(
     home_html = _set_snapshot_config(
         home_html, interactive_url=interactive_url, base_path=base_path,
         inputs_download_base=inputs_download_base, provenance=provenance,
+        recent_runs={"collection": "requests"} if with_runner_db else None,
     )
     (out_dir / "index.html").write_text(home_html, encoding="utf-8")
+
+    # --with-runner-db: ship the artifact-DB declaration so the hosted artifact can
+    # expose the runner's `db` to the (read-only) recent-runs panel. The declaration
+    # is turned on ON THE ARTIFACT at publish time (declare_capabilities / this
+    # capabilities.json), NOT from the static files — see docs/published-study.md,
+    # "Live recent-runs panel". Same rules the runner page ships, so the dashboard
+    # and the runner can share one `db`.
+    if with_runner_db:
+        from vivarium_workbench.lib.publish_runner import _TEMPLATE_DIR as _RUNNER_TEMPLATE_DIR
+        _write_json(
+            out_dir / "capabilities.json",
+            json.loads((_RUNNER_TEMPLATE_DIR / "capabilities.json").read_text(encoding="utf-8")),
+        )
 
     # ------------------------------------------------------------------
     # 5. Render per-study shells → bundle/studies/<slug>/index.html
@@ -2143,6 +2176,19 @@ def main(argv=None):
         "--yes", action="store_true",
         help="With --make-runs-public: do not ask first (the only way to use it without a terminal).",
     )
+    parser.add_argument(
+        "--with-runner-db", action="store_true", dest="with_runner_db",
+        help=(
+            "Wire the bundle for the live 'Recent runs' panel: inject "
+            "recentRuns:{collection:'requests'} into the home page config and ship a "
+            "bundle-root capabilities.json declaring the runner's `db`. The panel reads "
+            "the runner's requests/ collection live when the bundle is hosted as a "
+            "claude.ai artifact that has that db, and stays hidden otherwise (additive, "
+            "fail-soft). The db must still be turned ON for the hosted artifact "
+            "(declare_capabilities) — see docs/published-study.md. Default: off (a plain "
+            "publish is unchanged)."
+        ),
+    )
     args = parser.parse_args(argv)
     if args.yes and not args.make_runs_public:
         parser.error("--yes only goes with --make-runs-public")
@@ -2174,6 +2220,7 @@ def main(argv=None):
         relative=args.relative,
         strict=args.strict,
         compose_api_url=normalize_backend_base_url(named) if named else "",
+        with_runner_db=args.with_runner_db,
     )
     print(json.dumps(summary, indent=2))
     if args.make_runs_public:
