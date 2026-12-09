@@ -316,17 +316,6 @@ body {
 .store-node-glyph .store-node-value,
 .store-node-ports .store-node-value { font-size: 19px; color: var(--bk-ink); }
 
-/* ── Edge labels (process-column semantic zoom) ─────────────────────────── */
-.loom-edge-label {
-  font-size: 12px;
-  color: #475569;
-  background: rgba(255, 255, 255, 0.85);
-  padding: 1px 4px;
-  border-radius: 3px;
-  pointer-events: none;
-  white-space: nowrap;
-}
-
 /* ── Focus highlighting ─────────────────────────────────────────────────
  * A focused process's wires (hover or click-pin) are emphasized; the rest of
  * the wiring fades so the focused neighbourhood stands out at any zoom. Inline
@@ -381,10 +370,12 @@ body {
 /* ── Process nodes ───────────────────────────────────────────────────── */
 
 .process-node {
-  background: var(--bk-ground);
-  border: 1.5px solid var(--bk-navy);
-  border-radius: 6px;
-  padding: 12px 26px;
+  /* The node box is now a TRANSPARENT FOOTPRINT: the content lane PLUS the two
+     reserved port gutters. The visible card chrome (border / background) lives
+     on .process-node-center; the port name labels sit in the gutters OUTSIDE
+     that card. Keeping the footprint identical means the layout reserves the
+     same room per card, so moving labels outward can't collide with neighbours. */
+  padding: 0;
   min-width: 100px;
   min-height: 50px;
   text-align: center;
@@ -393,7 +384,7 @@ body {
   position: relative;
 }
 
-.process-node:hover { border-color: var(--bk-teal); }
+.process-node:hover .process-node-center { border-color: var(--bk-teal); }
 
 /* Minimal grammar figure (?style=minimal): the process is just its name in a
    clean sharp-cornered bar (warm-white ground, like the book's opening SVG),
@@ -410,11 +401,15 @@ body {
   margin: 0 auto;
   display: flex; flex-direction: column; justify-content: center;
 }
-.process-node.is-minimal .process-node-center { display: flex; flex-direction: column; justify-content: center; }
+/* Minimal (compact figure) mode keeps its chrome on the node box itself, so
+   suppress the center-lane card chrome there. */
+.process-node.is-minimal .process-node-center { display: flex; flex-direction: column; justify-content: center; border: 0; background: transparent; min-height: 0; }
+.process-node.is-minimal { border: 1.5px solid var(--bk-navy); border-radius: 6px; }
 .process-node.is-minimal .process-node-title { text-align: center; }
 
-/* Snap-to-fit button — top-right corner, revealed on hover so it never clutters
-   the card (and never shows in the static SVG export, which has no hover). */
+/* Snap-to-fit button — top-right corner OF THE CARD (inset past the right port
+   gutter), revealed on hover so it never clutters the card (and never shows in the
+   static SVG export, which has no hover). */
 .process-node-fit-btn {
   position: absolute;
   top: 5px;
@@ -437,8 +432,9 @@ body {
 .process-node:hover .process-node-fit-btn { opacity: 0.85; }
 .process-node-fit-btn:hover { opacity: 1; background: #eef2ff; border-color: #6366f1; }
 
-/* Open-source button — sits just left of the fit button, same hover-reveal.
-   The </> glyph mirrors the Processes tab's "Code" affordance. */
+/* Open-source button — sits just left of the fit button (both inset onto the
+   card, past the right port gutter), same hover-reveal. The </> glyph mirrors the
+   Processes tab's "Code" affordance. */
 .process-node-source-btn {
   position: absolute;
   top: 5px;
@@ -463,18 +459,18 @@ body {
 
 /* Step kind colors — distinguish emitters and visualizations from regular processes.
  * Classification is driven by ProcessNode._classifyStep based on the node's address. */
-.process-node-emitter {
+.process-node-emitter .process-node-center {
   border-color: #f97316;            /* orange-500 */
   background: #fff7ed;              /* orange-50 */
 }
-.process-node-emitter:hover { border-color: #ea580c; }
+.process-node-emitter:hover .process-node-center { border-color: #ea580c; }
 .process-node-emitter .process-type { color: #c2410c; }
 
-.process-node-visualization {
+.process-node-visualization .process-node-center {
   border-color: #a855f7;            /* purple-500 */
   background: #faf5ff;              /* purple-50 */
 }
-.process-node-visualization:hover { border-color: #9333ea; }
+.process-node-visualization:hover .process-node-center { border-color: #9333ea; }
 .process-node-visualization .process-type { color: #7e22ce; }
 
 .process-body {
@@ -528,7 +524,10 @@ body {
   background: var(--port-dot, #ffffff) !important;
 }
 
-.port-handle-input { border-color: var(--bk-teal) !important; }
+/* Dots sit on the CARD (center-lane) edges, inset from the node footprint by one
+   gutter, so wires attach to the visible card, not the transparent footprint. */
+.port-handle-input  { border-color: var(--bk-teal) !important; left:  var(--port-col, 128px) !important; }
+.port-handle-output { right: var(--port-col, 128px) !important; }
 .port-handle-input:hover { background: var(--bk-teal) !important; }
 .port-handle-output:hover { background: var(--bk-navy) !important; }
 
@@ -601,8 +600,11 @@ body {
    must NOT appear inside this max() — it's a keyword, not a <length>, so
    Chromium treats the whole max() as invalid and drops it (min-height→0),
    which collapsed every many-port card onto its absolutely-positioned ports. */
-.process-node { min-height: max(var(--proc-min-h, 168px), var(--ports-min-h, 0px)); }
-/* Border dots sit half-outside the card edge — don't clip them. */
+/* The VISIBLE card (center lane) carries the port-driven height, so it is as
+   tall as its ports need and the dots/labels distribute along its edges. The
+   node footprint then collapses to the card's height. */
+.process-node-center { min-height: max(var(--proc-min-h, 168px), var(--ports-min-h, 0px)); }
+/* Border dots + outside port labels sit beyond the card edge — don't clip them. */
 .process-node { overflow: visible; }
 
 /* ---- Ports INSIDE the card: input names in a left column, outputs in a right
@@ -612,15 +614,19 @@ body {
 .port-in-label {
   position: absolute; transform: translateY(-50%);
   display: flex; flex-direction: column; line-height: 1.12;
-  max-width: 140px; white-space: nowrap;
+  white-space: nowrap;
   pointer-events: auto; cursor: pointer;   /* clickable → port info popover */
 }
-.port-in-label.is-in  { left: 13px;  align-items: flex-start; text-align: left; }
-.port-in-label.is-out { right: 13px; align-items: flex-end;   text-align: right; }
-/* Name + bound-store swatch on one row; on the OUTPUT (right) column the swatch
-   sits after the name so it hugs the card edge nearest its wire. */
-.port-in-head { display: flex; align-items: center; gap: 7px; }
-.port-in-label.is-out .port-in-head { flex-direction: row-reverse; }
+/* Port name labels live OUTSIDE the card, in the two reserved gutters: inputs
+   fill the left gutter (right-aligned, hugging the card's left edge), outputs
+   fill the right gutter (left-aligned, hugging the right edge). box-sizing keeps
+   the padding inside the gutter width so a label never spills into a neighbour. */
+.port-in-label { box-sizing: border-box; }
+.port-in-label.is-in  { left: 0;  width: var(--port-col, 128px); align-items: flex-end;   text-align: right; padding-right: 9px; }
+.port-in-label.is-out { right: 0; width: var(--port-col, 128px); align-items: flex-start; text-align: left;  padding-left: 9px; }
+/* The name sits alone on its row, hugging the card edge nearest its wire (the
+   store-colored connection dot on the border carries the port's wire hue). */
+.port-in-head { display: flex; align-items: center; }
 .port-in-label:hover .port-in-name { text-decoration: underline; text-underline-offset: 2px; }
 .port-in-label.is-open .port-in-name { color: var(--bk-teal); }
 .port-in-name {
@@ -657,26 +663,6 @@ body {
   line-height: 1.3; max-width: calc(var(--port-col, 140px) - 13px);
   white-space: normal;
 }
-/* The bound-store swatch: a small dot matching the port's wire color, so name↔store
-   is matchable even where the wire is long or crosses others (#1). */
-.port-in-swatch {
-  display: inline-block; width: 8px; height: 8px; border-radius: 50%;
-  background: var(--port-dot, var(--bk-muted)); flex: 0 0 auto;
-}
-/* Port-column resizer: a thin drag bar at the inner edge of the port columns.
-   Positioned by an inline `left: var(--port-col)`; drag widens the column,
-   drag fully shut collapses the ports (see ProcessNode). Hover-revealed. */
-.port-col-resizer {
-  position: absolute; top: 10px; bottom: 10px; width: 8px;
-  transform: translateX(-4px); cursor: ew-resize; z-index: 6;
-  opacity: 0; border-radius: 3px; transition: opacity .1s;
-}
-.process-node:hover .port-col-resizer { opacity: 1; background: rgba(99, 102, 241, 0.18); }
-.port-col-resizer:hover { background: rgba(99, 102, 241, 0.45) !important; }
-.port-col-resizer.is-collapsed {
-  opacity: 1; background: transparent; border-left: 2px dashed #6366f1; width: 2px; transform: none;
-}
-
 /* Port info popover — opens on click, shows where the port connects + its type. */
 .port-popover {
   position: absolute; top: 50%; z-index: 300;
@@ -751,7 +737,21 @@ body {
    196px), so the two port-column margins can never squeeze the process NAME into
    a one-character vertical sliver — the card grows wider instead (shrink-to-fit
    react-flow node). This is the "make the process wider by default" floor. */
-.process-node-center { min-width: var(--center-min, 196px); box-sizing: border-box; }
+.process-node-center {
+  min-width: var(--center-min, 196px); box-sizing: border-box;
+  /* The visible card chrome now lives here (moved off .process-node), so the
+     border wraps only the content lane and the port labels read OUTSIDE it. */
+  background: var(--bk-ground);
+  border: 1.5px solid var(--bk-navy);
+  border-radius: 6px;
+  padding: 12px 20px;
+  /* Anchor for the on-card controls (resizer + fit/source buttons), which are
+     direct children of the card and must hug its edges, not the footprint. */
+  position: relative;
+}
+/* The inner content lane: fitScale + is-sized scroll live here, so the card
+   border and the on-card controls stay put. */
+.process-node-scroll { position: relative; }
 .process-node-contract .process-node-center,
 .process-node-full     .process-node-center { margin: 0 var(--port-col, 108px); }
 /* No-contract tiers use bigger port labels, so give the center more side
@@ -851,9 +851,6 @@ body {
 .process-node-ports .port-in-sem,
 .process-node-types .port-in-sem,
 .process-node-config .port-in-sem { font-size: 17px; max-width: calc(var(--port-col, 158px) - 15px); }
-.process-node-ports .port-in-swatch,
-.process-node-types .port-in-swatch,
-.process-node-config .port-in-swatch { width: 11px; height: 11px; }
 /* The "draft process" line + address, enlarged to fill the body at these tiers. */
 .process-node-ports .process-node-meta,
 .process-node-types .process-node-meta,
@@ -890,7 +887,7 @@ body {
   font-style: italic;
 }
 /* Give a Composite-Process card a faint blue edge so it reads as "openable". */
-.process-node:has(.process-node-drill) { box-shadow: 0 0 0 1.5px #bfdbfe inset; }
+.process-node:has(.process-node-drill) .process-node-center { box-shadow: 0 0 0 1.5px #bfdbfe inset; }
 
 /* In-card mini-map of a Composite Process's inner composite (shown in place of
    the contract at high zoom). */
@@ -947,9 +944,18 @@ body {
 .process-node.is-sized { display: flex; flex-direction: column; }
 .process-node.is-sized .process-node-center {
   flex: 1 1 auto; min-height: 0; min-width: 0;
-  overflow: auto; scrollbar-width: none; -ms-overflow-style: none;
+  /* The card keeps overflow visible so the on-card resize handles (its direct
+     children, straddling the border) are not clipped; the inner lane does the
+     scrolling. */
+  overflow: visible;
 }
-.process-node.is-sized .process-node-center::-webkit-scrollbar { width: 0; height: 0; }
+/* The inner lane is the fixed viewport: content taller/wider than the card
+   scrolls here with a hidden scrollbar (the card border stays at its set size). */
+.process-node.is-sized .process-node-scroll {
+  max-height: 100%; overflow: auto;
+  scrollbar-width: none; -ms-overflow-style: none;
+}
+.process-node.is-sized .process-node-scroll::-webkit-scrollbar { width: 0; height: 0; }
 
 /* Optional per-node illustration (Detail → Figures). A fixed target height (not
    just a cap) so small native icons render BIG; width scales to keep aspect. */
@@ -1141,7 +1147,7 @@ body {
 .port-row-tooltip-sem { margin-top: 3px; color: #94a3b8; font-style: italic; }
 
 /* Locked (clicked) process card: a persistent ring + a lock glyph on the title. */
-.process-node.is-locked {
+.process-node.is-locked .process-node-center {
   outline: 2px solid #6366f1;
   outline-offset: 1px;
   box-shadow: 0 0 0 4px rgba(99,102,241,0.15);
@@ -1153,7 +1159,7 @@ body {
    can navigate the hierarchy at a glance. `is-lineage` = on the path (bright
    blue ring, raised); `is-dim` = off it (faded, but still legible for context). */
 .store-node.is-lineage,
-.process-node.is-lineage {
+.process-node.is-lineage .process-node-center {
   outline: 2.5px solid #2563eb;
   outline-offset: 1px;
   box-shadow: 0 0 0 5px rgba(37,99,235,0.18);
@@ -1161,7 +1167,7 @@ body {
 /* `is-wired` = a node that READS/WRITES the selection (wire-connected, not
    contained). A distinct teal ring so wiring reads apart from containment. */
 .store-node.is-wired,
-.process-node.is-wired {
+.process-node.is-wired .process-node-center {
   outline: 2.5px solid #0d9488;
   outline-offset: 1px;
   box-shadow: 0 0 0 5px rgba(13,148,136,0.16);

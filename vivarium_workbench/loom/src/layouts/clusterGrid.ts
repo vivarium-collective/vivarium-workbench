@@ -140,19 +140,19 @@ export function fullFootprint(n: Node): { w: number; h: number } {
     const nPorts = (Array.isArray(d?.inputPorts) ? d!.inputPorts.length : 0)
       + (Array.isArray(d?.outputPorts) ? d!.outputPorts.length : 0);
     const h = Math.max(FULL.cardHeight + nPorts * PORT_ROW_H, detailProcHeight(n));
-    // Width: a compact figure pins a narrow --proc-card-w; otherwise a card with
-    // a non-wrapping rich center (governing equation or symbol legend) is as wide
-    // as its two port gutters plus a 300px center lane (matching ProcessNode
-    // `boxMinW`) — reserve THAT so neighbour stores never land under the wide
-    // card. A plain process (no equation/symbols) keeps the tighter full-tier
-    // width, so dense multi-process composites stay dense.
+    // Width: the port NAME labels now sit in the two gutters OUTSIDE the card, so
+    // EVERY process's footprint is its center lane plus both port gutters — reserve
+    // that or a neighbour packs under the gutter and the two cards' outside labels
+    // collide. A rich center (governing equation / symbol legend) needs the wide
+    // 300px lane (matching ProcessNode `boxMinW`/`centerMin`); a plain process needs
+    // only the 196px name lane, so dense multi-process composites stay dense.
     const c = deriveContract(d as never);
     const richCenter = !!c
       && ((c.math && c.math.length > 0) || (c.symbols && Object.keys(c.symbols).length > 0));
+    const centerLane = richCenter ? 300 : 196;
     const procW = readProcCardWidth();
     const w = procW != null ? procW
-      : richCenter ? Math.max(FULL.cardWidth, estPortCol(n) * 2 + 300 + 52)
-        : FULL.cardWidth;
+      : Math.max(FULL.cardWidth, estPortCol(n) * 2 + centerLane + 52);
     return { w, h };
   }
   const d = n.data as {
