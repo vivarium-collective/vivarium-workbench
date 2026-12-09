@@ -2938,6 +2938,19 @@ class StudyRunVariantRequest(_Passthrough):
     steps: Optional[int] = None
 
 
+class StudyRunCanonicalRequest(_Passthrough):
+    """POST /api/study-run-canonical request body — ``{"study", "canonical_run"?}``.
+
+    Runs a study's declared ``canonical_runs`` script (a bespoke workspace runner)
+    confined to the workspace. A missing study, an unknown ``canonical_run``, or a
+    study that declares none is rejected by ``lib.study_runs.run_study_canonical``.
+    """
+
+
+    study: str = ""
+    canonical_run: Optional[str] = None
+
+
 class StudyTestsRunRequest(_Passthrough):
     """POST /api/study-tests-run request body — ``{"study"}``.
 

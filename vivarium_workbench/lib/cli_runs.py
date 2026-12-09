@@ -32,7 +32,15 @@ def _post_server(base_url: str, route: str, payload: dict) -> tuple[dict, int]:
 
 
 def run_study(ws_root, study, *, variant=None, steps=None, params=None,
-              dry_run=False, detach=False, server=None) -> tuple[dict, int]:
+              dry_run=False, detach=False, server=None,
+              canonical=None, prefer_baseline=False) -> tuple[dict, int]:
+    """Run a study's baseline, a named ``variant``, or its ``canonical_runs`` script.
+
+    ``canonical`` (a canonical-run entry name, or ``True`` for the default entry)
+    routes to the study's declared runner script; ``prefer_baseline`` forces the
+    generic baseline-composite path even when the study declares a default
+    ``canonical_runs`` entry (which ``run_study_baseline`` would otherwise prefer).
+    """
     if server and dry_run:
         return (
             {"error": "--dry-run is local-only; drop --server to preview a run"},
@@ -45,13 +53,24 @@ def run_study(ws_root, study, *, variant=None, steps=None, params=None,
         body["overrides"] = dict(params)
     if variant:
         body["variant"] = variant
+    if prefer_baseline:
+        body["prefer_baseline"] = True
+    if isinstance(canonical, str) and canonical:
+        body["canonical_run"] = canonical
     if server:
-        route = "/api/study-run-variant" if variant else "/api/study-run-baseline"
+        if canonical is not None and not variant:
+            route = "/api/study-run-canonical"
+        else:
+            route = "/api/study-run-variant" if variant else "/api/study-run-baseline"
         return _post_server(server, route, body)
     if dry_run:
         body["dry_run"] = True
     if variant:
         return study_runs.run_study_variant(ws_root, body)
+    # An explicit canonical request runs the script directly (the default-entry
+    # auto-route lives in run_study_baseline, so a bare run still goes there).
+    if canonical is not None:
+        return study_runs.run_study_canonical(ws_root, body)
     return study_runs.run_study_baseline(ws_root, body)
 
 

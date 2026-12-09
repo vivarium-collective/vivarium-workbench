@@ -11521,6 +11521,45 @@
         ]
       }
     },
+    "/api/study-run-canonical": {
+      "post": {
+        "operationId": "study_run_canonical_api_study_run_canonical_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudyRunCanonicalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run a study's declared canonical_runs script",
+        "tags": [
+          "Studies"
+        ]
+      }
+    },
     "/api/study-run-delete": {
       "post": {
         "operationId": "study_run_delete_api_study_run_delete_post",
@@ -21098,6 +21137,30 @@
         }
       },
       "title": "StudyRunBaselineRequest",
+      "type": "object"
+    },
+    "StudyRunCanonicalRequest": {
+      "additionalProperties": true,
+      "description": "POST /api/study-run-canonical request body \u2014 ``{\"study\", \"canonical_run\"?}``.\n\nRuns a study's declared ``canonical_runs`` script (a bespoke workspace runner)\nconfined to the workspace. A missing study, an unknown ``canonical_run``, or a\nstudy that declares none is rejected by ``lib.study_runs.run_study_canonical``.",
+      "properties": {
+        "canonical_run": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Canonical Run"
+        },
+        "study": {
+          "default": "",
+          "title": "Study",
+          "type": "string"
+        }
+      },
+      "title": "StudyRunCanonicalRequest",
       "type": "object"
     },
     "StudyRunDeleteBody": {
