@@ -261,6 +261,30 @@
     var origLabel = btn.textContent;
     btn.disabled = true;
     btn.textContent = "Opening…";   // the launch can start the viewer's server: say so
+    // Open the tab now, while the click allows it: the launch can take seconds (starting the
+    // viewer's server), and a window.open after that is dropped by the pop-up blocker, so the
+    // first click did nothing and only a second one opened. It is pointed at the viewer once
+    // the url is known, and closed if the launch fails.
+    var tab = null;
+    try { tab = window.open("", "_blank"); } catch (e1) { tab = null; }
+    if (tab && tab.document) {
+      try {
+        tab.document.title = "Opening " + origLabel + "…";
+        if (tab.document.body) {
+          tab.document.body.style.cssText = "font:14px -apple-system,system-ui,sans-serif;padding:28px;color:#555";
+          tab.document.body.textContent = "Opening " + origLabel + "…";
+        }
+      } catch (e1) { /* a placeholder only */ }
+    }
+    function _openResolved(u) {
+      if (tab && !tab.closed) {
+        try { tab.opener = null; } catch (e1) { /* ignore */ }
+        try { tab.location.href = new URL(u, window.location.href).href; } catch (e1) { tab.location.href = u; }
+      } else {
+        window.open(u, "_blank", "noopener");
+      }
+    }
+    function _closeTab() { if (tab && !tab.closed) { try { tab.close(); } catch (e1) { /* ignore */ } } }
     fetch(url).then(function (r) {
       return r.text().then(function (t) {
         var d = {};
@@ -272,14 +296,16 @@
       btn.disabled = false;
       btn.textContent = origLabel;
       var b = res.body || {};
-      if (res.status === 200 && b.url) window.open(b.url, "_blank", "noopener");
+      if (res.status === 200 && b.url) _openResolved(b.url);
       else {
+        _closeTab();
         var msg = "Launch failed: " + (b.error || res.status);
         if (typeof _showToast === "function") _showToast(msg, { danger: true }); else alert(msg);
       }
     }).catch(function (err) {
       btn.disabled = false;
       btn.textContent = origLabel;
+      _closeTab();
       var msg = "Launch failed: " + err;
       if (typeof _showToast === "function") _showToast(msg, { danger: true }); else alert(msg);
     });
