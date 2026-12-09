@@ -43,4 +43,13 @@ r = V._insertKeyRelative(lanes(), 'z', 'n', true);
 assert.deepStrictEqual(r[1], ['z', 'n'], 'other lane');
 r = V._insertKeyRelative(lanes(), 'missing', 'n', true);
 assert.deepStrictEqual(r[1], ['z', 'n'], 'unknown relKey -> last lane end');
+
+// same-side edge drop of a grouped member detaches it; ungrouped keeps its slot
+localStorage.setItem('viv.dock.order', JSON.stringify({ right: [['x', { t: ['a', 'b', 'c'], active: 'a' }]] }));
+V._dropFromAllSides('b', 'right');
+assert.deepStrictEqual(V._sideLanes('right'), [['x', { t: ['a', 'c'], active: 'a' }]], 'member pulled from group');
+V._dropFromAllSides('x', 'right');
+assert.deepStrictEqual(V._sideLanes('right'), [['x', { t: ['a', 'c'], active: 'a' }]], 'ungrouped same-side unchanged');
+V._dropFromAllSides('c', 'right');
+assert.deepStrictEqual(V._sideLanes('right'), [['x', 'a']], 'group dissolves at one member');
 console.log('ok test_dock_tab_detach');

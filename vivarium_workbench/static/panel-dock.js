@@ -192,6 +192,8 @@
   }
   function dropFromAllSides(key, exceptSide) {
     ['left', 'right', 'top', 'bottom'].forEach(function (s) { if (s !== exceptSide) removeFromSide(s, key); });
+    // Same-side edge drop of a GROUPED member: pull it out of its group (ungrouped keeps its slot).
+    if (exceptSide && groupOf(exceptSide, key)) removeFromSide(exceptSide, key);
   }
   // Index of the lane ITEM (bare key or group) that contains key, or -1.
   function laneItemIndex(lane, key) { for (var i = 0; i < lane.length; i++) if (laneItemKeys(lane[i]).indexOf(key) >= 0) return i; return -1; }
@@ -299,7 +301,7 @@
     e.panel.style.flex = '';   // let the CSS (flex:var(--vp-grow) 1 0 !important) drive it
     e.panel.style.setProperty('--vp-grow', String(grows[e.key] > 0 ? grows[e.key] : 1));
   }
-  function strip_act(chip, glyph, act, title, fn) {
+  function stripAct(chip, glyph, act, title, fn) {
     var x = document.createElement('span');
     x.className = 'vp-tab-' + act; x.dataset.tabAct = act; x.setAttribute('role', 'button');
     x.setAttribute('title', title); x.setAttribute('aria-label', title); x.textContent = glyph;
@@ -332,8 +334,8 @@
         if (e.didDrag && e.didDrag()) return;   // swallow the click that ends a chip drag
         setActiveTab(side, k); replaceSide(side);
       });
-      if (on && e.popout) strip_act(b, '\u2197', 'popout', 'Pop out', function () { e.popout(); });
-      strip_act(b, '\u00d7', 'close', 'Close tab', function () { closeTab(side, group, openByKey, k); });
+      if (on && e.popout) stripAct(b, '\u2197', 'popout', 'Pop out', function () { e.popout(); });
+      stripAct(b, '\u00d7', 'close', 'Close tab', function () { closeTab(side, group, openByKey, k); });
       if (e.addDragHandle) e.addDragHandle(b);   // chip drags the MEMBER through its own dock pipeline
       strip.appendChild(b);
     });
@@ -1131,6 +1133,7 @@
     _commitKind: function (t) { return (t && t.kind) || null; },
     _otherPanelRects: otherPanelRects,
     _applyCommitForTest: function (dragKey, t) { if (t && t.kind === 'tab') mergeTabs(dragKey, t.relKey); },
+    _dropFromAllSides: dropFromAllSides,
     _activeAfterClose: activeAfterClose, _laneItemIndex: laneItemIndex, _insertKeyRelative: insertKeyRelative,
     _detachFromTab: detachFromTab, _setActiveTab: setActiveTab, _removeFromSide: removeFromSide,
   };
