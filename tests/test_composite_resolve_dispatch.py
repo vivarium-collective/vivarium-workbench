@@ -5,8 +5,6 @@ build (``backends.session_build`` asks the providers). With the plugin absent or
 the workspace resolves as a plain local one, which a static spec does too (so that test stays core), while a generator
 only the session's environment can import is a local miss (docs/backend-adapters.md step P3, K2a).
 """
-from pathlib import Path
-
 import pytest
 
 from vivarium_workbench.lib import composite_resolve as cr
@@ -17,6 +15,38 @@ def test_dispatch_local_when_no_viv_build(tmp_path, monkeypatch):
     monkeypatch.setattr(cr, "resolve_composite", lambda ws, sid, ov=None: called.update({"local": (sid, ov)}) or {"name": "local"})
     out = cr.resolve_composite_for_request(tmp_path, "pkg.x", {"k": 1})
     assert out == {"name": "local"} and called["local"] == ("pkg.x", {"k": 1})
+
+
+def test_dispatch_local_falls_back_to_worker_discovery_when_in_process_misses(tmp_path, monkeypatch):
+    """A plain local workspace (no .viv-build.json) served by a shared workbench
+    whose OWN venv can't import the workspace's @composite_generator module
+    (e.g. the latest workbench serving sms-ecoli from its own DE-0.9.x venv,
+    which has no v2ecoli): resolve_composite misses in-process (None), but the
+    generator's real declared parameters are still recoverable out-of-process via
+    the env-worker discovery. resolve_composite_for_request must apply the SAME
+    fallback the session-build branch uses, so the Configure tab gets real
+    parameters instead of a 404 — not only materialized session builds."""
+    monkeypatch.setattr(cr, "resolve_composite", lambda ws, sid, ov=None: None)
+    monkeypatch.setattr(
+        cr, "_local_generator_payload",
+        lambda ws, sid: {"id": sid, "kind": "generator",
+                         "parameters": {"seed": {"type": "integer", "default": 0}}}
+        if sid == "v2ecoli.composites.ecoli_baseline.ecoli_baseline" else None,
+    )
+    out = cr.resolve_composite_for_request(
+        tmp_path, "v2ecoli.composites.ecoli_baseline.ecoli_baseline", {})
+    assert out is not None
+    assert out["kind"] == "generator"
+    assert out["parameters"]["seed"]["default"] == 0
+
+
+def test_dispatch_local_returns_none_when_both_paths_miss(tmp_path, monkeypatch):
+    """The 404 contract is preserved: a plain-local id that NEITHER the in-process
+    resolve nor the worker discovery can see still returns None (→ 404), so a
+    genuinely-unknown composite is not masked by a params payload."""
+    monkeypatch.setattr(cr, "resolve_composite", lambda ws, sid, ov=None: None)
+    monkeypatch.setattr(cr, "_local_generator_payload", lambda ws, sid: None)
+    assert cr.resolve_composite_for_request(tmp_path, "pkg.absent", {}) is None
 
 
 @pytest.mark.plugin
