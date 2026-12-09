@@ -1046,6 +1046,26 @@
   function _runTargetClickable() {
     return !!(window.VivEnv && typeof window.VivEnv.setScope === 'function');
   }
+  // A Cloud Run the readiness check refuses because no ready version records this checkout's commit (`not-built`,
+  // remote_run_compose._recorded_version): show, on every card, what to do next — each step's text and its command,
+  // copyable — rather than only the reason in the badge's tooltip.
+  function _nextStepsHtml(pf) {
+    if (!pf || pf.target !== 'deployment' || pf.reason !== 'not-built' || !Array.isArray(pf.next_steps)) return '';
+    return '<div style="font-weight:600;color:#a15c12">A Cloud Run would be refused: no ready version of ' +
+        _esc(pf.environment || 'this environment') + ' was built from this checkout’s commit' +
+        (pf.head ? ' (' + _esc(String(pf.head).slice(0, 7)) + ')' : '') + '.</div>' +
+      pf.next_steps.map(function (s) {
+        return '<div style="margin-top:6px">' + _esc(s.text || '') + '</div>' + (s.command ? _runCmdChip(s.command) : '');
+      }).join('');
+  }
+  function _applyNextSteps(pf) {
+    var html = _nextStepsHtml(pf);
+    document.querySelectorAll('.pcard-next-steps[data-role="next-steps"]').forEach(function (d) {
+      d.innerHTML = html;
+      d.style.display = html ? 'block' : 'none';
+    });
+  }
+  window._applyNextSteps = _applyNextSteps;
   function _applyRunTargetBadges(pf) {
     var badges = document.querySelectorAll('.pcard-runtarget[data-role="runtarget"]');
     if (!badges.length) return;
@@ -1062,6 +1082,7 @@
       b.style.cursor = clickable ? 'pointer' : '';
       b.setAttribute('data-clickable', clickable ? '1' : '0');
     });
+    _applyNextSteps(pf !== undefined ? pf : window._lastRunTargetPreflight);
     var offer = _signInOffered(pf !== undefined ? pf : window._lastRunTargetPreflight);
     document.querySelectorAll('.pcard-signin[data-role="signin"]').forEach(function (a) {
       a.style.display = offer ? 'inline-block' : 'none';
@@ -1213,6 +1234,9 @@
           // "Commit and build" (static/compose-build.js): hidden unless the preflight says this workspace can
           // build a commit for compose-api; filled by window.ComposeBuild.
           '<div class="pcard-build" data-role="compose-build" style="display:none;padding:0 12px 4px"></div>' +
+          // What to do when a Cloud Run would be refused for want of a version of this commit (_applyNextSteps).
+          '<div class="pcard-next-steps" data-role="next-steps" style="display:none;margin:0 12px 6px;padding:6px 10px;' +
+            'border:1px solid #f3c58a;border-radius:6px;background:#fdf0e3;font-size:12px;color:#5b3a0e"></div>' +
           // Thin restore strip — shown only while the header is collapsed
           // (pcard-hdr-hidden); click to bring the bar back.
           '<button class="pcard-hdr-restore" type="button" onclick="_toggleCardHeader(this)" title="Show the composite bar">▸ ' + _esc(c.name) + '</button>' +

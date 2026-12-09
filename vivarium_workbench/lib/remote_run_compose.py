@@ -266,7 +266,13 @@ def resolve_environment(session: "ComposeSession", ws_root: Path, *, version: bo
     ``version`` is the prebuilt environment's version registered for HEAD's commit, which a run then names
     (``environment_version``; docs/backend-compose-api.md, "Building a commit"), else None and the run gets the
     environment's default (:func:`compose_build.head_version`; not looked up with ``version=False``).
-    Raises :class:`ComposeDispatchError` (409) for a named environment compose-api lacks.
+    An entry with no prebuilt environment but a mash-up of its own (compose-api's environment of exactly that entry,
+    :func:`_own_mash_up`) runs in that mash-up, at the version that records HEAD's commit as the entry's
+    (:func:`_recorded_version`), never at the mash-up's default, which may be another commit's code. Either way such an
+    entry has ``source`` True: Commit and build makes its commits versions of that mash-up
+    (``compose_build._start_source``), and the first of them makes the mash-up.
+    Raises :class:`ComposeDispatchError` (409) for a named environment compose-api lacks, and (409 ``not-built``, with
+    the steps that make the run possible) for a checkout whose commit no ready version of its own mash-up records.
     """
     from vivarium_workbench.lib.env_compat import get_env
 
@@ -296,8 +302,17 @@ def resolve_environment(session: "ComposeSession", ws_root: Path, *, version: bo
     prebuilt = [environments[b] for b in (entry.bundles or [])
                 if b in environments and environments[b].kind == "prebuilt" and environments[b].simulator] if entry else []
     if not prebuilt:
+        own = _own_mash_up(environments, entry)
+        if own is not None:
+            mash_up = {"name": own.name, "simulator": None, "image": None, "entry": entry,
+                       "module_roots": list(entry.module_roots or []), "stale": bool(own.stale), "version": None,
+                       "mash_up": True, "source": True}
+            return {**mash_up, "version": _recorded_version(session, ws_root, mash_up)} if version else mash_up
+        # an entry with no image of its own: its commits are built as versions of its own mash-up (Commit and build,
+        # compose_build._start_source), which the first of them makes; until then a run names no environment
         return {"name": None, "simulator": None, "image": None, "entry": entry,
-                "module_roots": list(entry.module_roots or []) if entry else [], "stale": False, "version": None}
+                "module_roots": list(entry.module_roots or []) if entry else [], "stale": False, "version": None,
+                "source": entry is not None}
     env = prebuilt[0]
     return with_version({"name": env.name, "simulator": env.simulator, "image": env.image, "entry": entry,
                          "module_roots": _module_roots(entries, env.name), "stale": bool(env.stale)})
@@ -311,6 +326,135 @@ def _module_roots(entries: "list[Any]", environment: str) -> list[str]:
         if environment in (entry.bundles or []):
             roots.extend(r for r in (entry.module_roots or []) if r not in roots)
     return roots
+
+
+def _own_mash_up(environments: "dict[str, Any]", entry: Any) -> Any:
+    """The mash-up of exactly ``entry`` (compose-api keeps one environment per set of entries), else None."""
+    if entry is None:
+        return None
+    return next((e for e in environments.values()
+                 if e.kind == "mash-up" and sorted(r.id for r in (e.entries or [])) == [entry.id]), None)
+
+
+#: How many ready versions the refusal offers to check out: the newest, enough to find a recent commit.
+OFFERED_VERSIONS = 3
+
+
+def _recorded_version(session: "ComposeSession", ws_root: Path, env: dict) -> int:
+    """The number of the version of ``env`` (an entry's own mash-up) that records HEAD's commit as the entry's
+    (:func:`compose_build.source_version`), when it is ``ready`` with its classes read back. Raises
+    :class:`ComposeDispatchError` (409 ``not-built``) otherwise, with ``next_steps`` that say how to get a runnable
+    version; the client's errors propagate (a listing that cannot be read is never "not built")."""
+    from vivarium_workbench.lib import compose_build
+
+    from compose_api_client.ext import NotFoundError
+
+    name, entry, head = env["name"], env["entry"], _head(ws_root)
+    entry_id = entry.id
+    listing = session.environment_versions(name)
+    found = compose_build.source_version(listing, entry_id, head) if head else None
+    state = getattr(getattr(found, "state", None), "value", getattr(found, "state", None))
+    wait = [{"text": "Run again once it is ready. To see its state:",
+             "command": f"compose-api environments versions {name}"}]
+    if found is not None and state == "ready":
+        try:
+            if compose_build.read_back(session, name, found.number):
+                return int(found.number)
+        except NotFoundError:
+            # compose-api lists every version, but answers 404 for one the caller may not use (its access roles)
+            why = (f"compose-api lists {name}@{found.number}, built from this checkout's commit {head[:7]}, but does "
+                   "not let this caller use it")
+            steps = [{"text": "Check which account the workbench's calls sign in as (one with access to "
+                              f"{entry_id!r}):", "command": "compose-api auth status --verify"}]
+        else:
+            why = f"compose-api has not yet read back the classes of {name}@{found.number}, built from this commit"
+            steps = wait
+    elif state in ("resolving", "building"):
+        why = f"version {name}@{found.number}, built from this checkout's commit {head[:7]}, is {state}"
+        steps = wait
+    else:
+        why = (f"compose-api has no ready version of {name} (the environment of registry entry {entry_id!r}) built "
+               f"from this checkout's commit {head[:7] or '(none: the workspace has no commit)'}"
+               + (f": {name}@{found.number} is {state}" if found is not None else ""))
+        steps = _not_built_steps(listing, name, entry, head, ws_root, session=session)
+    raise ComposeDispatchError({
+        "error": f"{why}, so the run is not sent: the default version"
+                 + (f" ({name}@{listing.default})" if getattr(listing, "default", None) else "")
+                 + " may run another commit's code. Next: "
+                 + " ".join(s["text"] + (f" `{s['command']}`" if s.get("command") else "") for s in steps),
+        "reason": "not-built", "environment": name, "registry_entry": entry_id, "head": head or None,
+        "signed_in": _carries_credential(session), "next_steps": steps}, 409)
+
+
+def _commit_and_build_would_work(session: "ComposeSession", ws_root: Path, entry: Any, head: str) -> bool:
+    """Whether compose-api says it would build ``entry`` at ``head`` for this caller (``POST
+    /registry/mash-ups/versions/check``, which makes nothing), on the branch Commit and build would push it to. False
+    when it says not, when the checkout is not on such a branch, or when it cannot be asked (an older compose-api, a
+    failed call): the steps then fall back to the registry's own route."""
+    from vivarium_workbench.lib import compose_build, work_state
+
+    if not head or not hasattr(session, "check_mash_up_version"):
+        return False
+    r = compose_build._git(ws_root, "symbolic-ref", "--quiet", "--short", "HEAD", timeout=10)
+    branch = r.stdout.strip() if r.returncode == 0 else ""
+    if not branch or work_state.is_protected_branch(branch):
+        return False
+    try:
+        session.check_mash_up_version({entry.id: {"branch": branch, "commit": head}})
+    except Exception:  # noqa: BLE001 - see the docstring: not knowing is "no", and the other route is offered
+        return False
+    return True
+
+
+def _not_built_steps(listing: Any, name: str, entry: Any, head: str, ws_root: Path, *,
+                     session: "ComposeSession | None" = None) -> "list[dict]":
+    """What a person can do when no ready version records HEAD: run a ready version's commit (fetched, on a branch of
+    its own, with a way back), or have a version made from this commit. When compose-api's check says it would build
+    this commit for this caller (:func:`_commit_and_build_would_work`), that is Commit and build; otherwise compose-api
+    makes one only at its registry's pin of the entry (an environment administrator's ``create`` resolves the entries
+    at their pins)."""
+    import shlex
+
+    from vivarium_workbench.lib import compose_build
+
+    ws = shlex.quote(str(ws_root))
+    ready = sorted(((v.number, compose_build.entry_commit(v, entry.id)) for v in (listing.versions or [])
+                    if getattr(v.state, "value", v.state) == "ready"), reverse=True)
+    offered = [(number, commit) for number, commit in ready if commit][:OFFERED_VERSIONS]
+    steps: list[dict] = []
+    if offered:
+        if compose_build.changed_paths(ws_root):
+            steps.append({"text": "This checkout has uncommitted changes, which a run exports with the code: commit "
+                                  "them, or set them aside before switching commits:",
+                          "command": f"git -C {ws} stash --include-untracked"})
+        steps += [{"text": f"Run version {number} (built from {commit[:7]}): fetch its commit onto a branch of its own, "
+                           "then run again:",
+                   "command": f"git -C {ws} fetch origin {commit} && git -C {ws} switch -c {name}-v{number} {commit}"}
+                  for number, commit in offered]
+        r = compose_build._git(ws_root, "symbolic-ref", "--quiet", "--short", "HEAD", timeout=10)
+        branch = r.stdout.strip() if r.returncode == 0 else ""
+        if branch:
+            steps.append({"text": "Afterwards, back to your branch:",
+                          "command": f"git -C {ws} switch {shlex.quote(branch)}"})
+    if session is not None and not _carries_credential(session):
+        steps.append({"text": f"Or run this commit: sign in to compose-api ({_sign_in_advice()}); Commit and build "
+                              f"then asks it to build a version of {name} from it."})
+        return steps
+    if session is not None and _commit_and_build_would_work(session, ws_root, entry, head):
+        steps.append({"text": f"Or run this commit: Commit and build (the composite's compose-api card) has "
+                              f"compose-api build a version of {name} from it, yours alone; then run again."})
+        return steps
+    if head_matches_entry(ws_root, entry):
+        text = (f"Or run this commit: the registry already pins {entry.id!r} at it, so an environment administrator "
+                f"makes a version of {name} from it:")
+    else:
+        text = (f"Or run this commit: compose-api makes a version of {name} only at its registry's pin of "
+                f"{entry.id!r}, so the pin must first move to {head[:7] or 'a commit'} (a change to compose-api's "
+                "registry, made by its maintainers); then an environment administrator makes the version:")
+    steps.append({"text": text, "command": f"compose-api environments create {name} --note "
+                                           + shlex.quote(f"{entry.id} at {head[:7]}")})
+    return steps
+
 
 
 # -- the document --------------------------------------------------------------------------------------------------
@@ -651,6 +795,9 @@ def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, param
                 "error": f"the checkout moved since the run was launched (HEAD was {str(pinned['commit'])[:7]}): "
                          "launch it again", "reason": "checkout-moved"}, 409)
         env = {**resolve_environment(session, ws_root, version=False), "version": pinned.get("environment_version")}
+        if env.get("mash_up") and env["version"] is None:
+            # The entry's own mash-up appeared after the launch (which then pinned no version): never its default.
+            env = resolve_environment(session, ws_root)
     try:
         document = export_document(ws_root, composite_id, params, emit_paths)
     except ComposeDispatchError:
@@ -754,11 +901,18 @@ def dispatch_preflight(ws_root: Path) -> dict:
     try:
         env = check_environment(Path(ws_root))
     except ComposeDispatchError as e:
+        if e.body.get("reason") == "not-built":  # an entry's own mash-up: Commit and build is the way to a version
+            from vivarium_workbench.lib import compose_build
+
+            build = compose_build.availability(Path(ws_root), {"source": True})
+            return {**out, **e.body, "ok": False, "message": e.body.get("error"), "build": build}
         return {**out, **e.body, "ok": False, "message": e.body.get("error")}
     except CliError as e:
         body, _ = _backend_error(e)
         return {**out, **body, "ok": False, "message": body["error"]}
     if env["name"] is None:
+        from vivarium_workbench.lib import compose_build
+
         entry, signed_in = env["entry"], env["signed_in"]
         level = getattr(entry.level, "value", entry.level) if entry else None
         which = (f"compose-api has no prebuilt environment for this workspace (registry entry {entry.id!r}, "
@@ -768,6 +922,7 @@ def dispatch_preflight(ws_root: Path) -> dict:
                  "entry's pinned code, not this checkout")
         return {**out, "ok": True, "reason": "inferred", "environment": None,
                 "registry_entry": entry.id if entry else None, "registry_level": level, "signed_in": signed_in,
+                **({"build": compose_build.availability(Path(ws_root), env)} if env.get("source") else {}),
                 "message": f"{which}. It runs the composite in an environment that covers its classes, or builds "
                            "one from their registry entries' pinned commits: a build needs a signed-in caller"
                            + ("" if signed_in else f" ({_sign_in_advice()})")

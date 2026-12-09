@@ -38,7 +38,10 @@ function page(statusQueue, opts) {
       delete body.__http;
     }
     else if (route === '/api/compose-build/changes') body = { branch: 'feature', workstream: true, changed: ['model.py'], nested: [] };
-    else if (route === '/api/compose-build/start') { status = 202; body = { commit: NEW, branch: 'feature', committed: ['model.py'], dispatched: true }; }
+    else if (route === '/api/compose-build/start') {
+      const r = opts.start || { status: 202, body: { commit: NEW, branch: 'feature', committed: ['model.py'], dispatched: true } };
+      status = r.status; body = r.body;
+    }
     else if (route === '/api/compose-build/register') {
       const r = opts.register || { status: 201, body: { environment: 'viva-biogears', number: 3, state: 'building' } };
       status = r.status; body = r.body;
@@ -210,6 +213,30 @@ const enabled = (html, action) => {
   assert.strictEqual(p.timers.length, 1, 'and asks again');
   await p.tick();
   assert.ok(p.slot.innerHTML.includes('compose-build-track'));
+
+  // Falsifies: after compose-api's check refused a click (the commit made here, not pushed: HEAD moved), the card keeps
+  // describing the old HEAD with its uncommitted changes and an enabled button, instead of reading its state again.
+  const SRC_PF = (head) => PF(head, { environment: 'mash-66ce760a00', signed_in: true,
+    build: { available: true, reason: null, route: 'source', dirty: true } });
+  const refusedCheck = { would_build: false, reason: 'forbidden', error: 'this account is not an environment builder there' };
+  p = page([
+    { commit: OLD, phase: 'idle', route: 'source', stages: [], dirty: true },
+    { commit: NEW, phase: 'idle', route: 'source', stages: [], dirty: false, check: refusedCheck },
+  ], { start: { status: 403, body: { commit: NEW, branch: 'feature', pushed: false, reason: 'forbidden',
+    error: 'compose-api will not build x at bbbbbbb (HTTP 403): no; bbbbbbb is committed here and not pushed' } } });
+  p.CB.apply(SRC_PF(OLD));
+  await flush();
+  const before = p.sent.filter((x) => x.url.includes('/api/compose-build/status')).length;
+  const badgesBefore = p.badges();
+  await p.click('compose-build-start');
+  assert.strictEqual(posts(p, '/api/compose-build/start').length, 1);
+  assert.ok(p.toasts.some((t) => t.danger && t.m.includes('committed here and not pushed')), JSON.stringify(p.toasts));
+  assert.ok(p.sent.filter((x) => x.url.includes('/api/compose-build/status')).length > before, 'the status is read again');
+  assert.ok(p.badges() > badgesBefore, 'and the readiness check');
+  p.CB.apply(SRC_PF(NEW));   // the readiness check's answer for the new HEAD
+  await flush();
+  assert.ok(!enabled(p.slot.innerHTML, 'compose-build-start'), 'the refused build is greyed out: '
+    + p.slot.innerHTML.slice(0, 200));
 
   console.log('test_compose_build_flow.js: all assertions passed');
 })().catch((e) => { console.error(e); process.exit(1); });

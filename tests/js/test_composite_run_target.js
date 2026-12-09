@@ -38,7 +38,7 @@ function world(badges, answers) {
   };
   // eslint-disable-next-line no-new-func
   const api = new Function('window', 'document', 'fetch',
-    ['_selectedBuildTip', '_computeRunTarget', '_runTargetClickable', '_signInOffered', '_applyRunTargetBadges',
+    ['_selectedBuildTip', '_computeRunTarget', '_runTargetClickable', '_signInOffered', '_nextStepsHtml', '_applyNextSteps', '_applyRunTargetBadges',
       '_checkCompositeRunTargets'].map(extract).join('\n') +
     '\nreturn {apply: _applyRunTargetBadges, check: _checkCompositeRunTargets};')(win, doc, fetch);
   return { api, win, calls };

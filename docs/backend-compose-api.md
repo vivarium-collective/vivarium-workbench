@@ -19,6 +19,7 @@ advertises `/viva/v1`.
 | What a stopped run keeps | compose-api 0.7.108 (biosimulations/compose-api#581): the results file written every few minutes and on SIGTERM, listed as a `results` dataset; production simulation 12966, cancelled (`tests/_fixtures/compose_api/README.md`) |
 | Address rules | compose-api `compose_api/registry/validation.py`: only `local:<module>.<Class>`; `local:!` and other protocols are always refused |
 | Cancel | compose-api `DELETE /simulations/{simulation_id}` (`cancel-simulation`, biosimulations/compose-api#346) |
+| The source route (Commit and build for an entry with no image of its own) | compose-api's builder versions, not yet released (biosimulations/compose-api#622, `docs/plan-builder-versions.md`): `POST /registry/mash-ups/versions` admits a holder of the builder role and makes a version of an entry's single-entry mash-up at `{branch, commit}` on GitHub's runners, restricted to its maker and never the default; `POST /registry/mash-ups/versions/check` gives the same answers with nothing made. A private entry is not open to builders yet. compose-api 0.7.124 (anonymous GETs, 2026-12-04) serves a mash-up's versions and the registry but neither route; those reads are `tests/_fixtures/compose_build/production_*.json`. v2ecoli is a private entry and absent from anonymous reads |
 | Building a commit | compose-api 0.7.110 (main 3552a84): `POST /registry/environments/{name}/versions` takes `{resolved_at, image, note}` (`extra="forbid"`), needs an environment administrator (`EnvironmentAdmin`, `api/routers/registry.py`), and never makes the version the default; a run names one with `environment_version=N` while it is `ready` or `building` (`environments/versions.py` RUNNABLE). GitHub's `POST …/actions/workflows/{id}/dispatches` with `return_run_details: true` answers the run it started (github/rest-api-description). viva-biogears' dispatched run 46528356607 pushed `sha-fe771848…`, labelled `org.opencontainers.image.revision` = that commit (`tests/_fixtures/compose_build/README.md`) |
 
 ## Detection
@@ -127,7 +128,25 @@ The code is not shipped. `GET /registry/entries` and `GET /registry/environments
    (`kind: prebuilt`, in the entry's `bundles`), its name becomes the run's `environment=`, so its default version runs,
    unless a version was built from HEAD's commit ([Building a commit](#building-a-commit)): the run then names it too
    (`environment_version=N`), and the document is checked against that version's own classes.
-3. If the entry has none, the run names **no environment**, and compose-api infers one from the classes the document
+3. If the entry has no prebuilt environment but a **mash-up of its own** (the environment compose-api keeps for exactly
+   that entry: v2ecoli's, vivarium-tyssue's, viva-maboss's...), the run names that mash-up and the version that records
+   HEAD's commit as the entry's (`spec.entries[].install.commit`; the newest ready one, the default included;
+   `compose_build.source_version`). It never falls back to the default,
+   which may be another commit's code. When no ready version records HEAD (or its classes are not yet read back), the
+   readiness check and the launch both refuse with **409** `not-built`, and say what to do next (`next_steps`, each a
+   `text` and a copyable `command`, shown on every composite card; a refused ▶ Run fills the same panel):
+   - run a ready version's commit: set uncommitted changes aside first when there are any (`git stash
+     --include-untracked`), fetch the commit onto a branch of its own (`git fetch origin <commit> && git switch -c
+     <mash-up>-v<N> <commit>`, the newest three), and afterwards return (`git switch <your branch>`);
+   - wait for a version of HEAD that is still `resolving` or `building` (`compose-api environments versions <mash-up>`);
+   - have one made from this commit: **Commit and build** ([The source route](#the-source-route)) when compose-api's
+     check says it would build this commit for this caller (asked for HEAD on its branch; a signed-out caller is told to
+     sign in first); otherwise compose-api makes a mash-up's version only at the registry's pin of the entry, so unless
+     the registry already pins HEAD, the pin must first move to it; then an environment administrator runs
+     `compose-api environments create <mash-up>`;
+   - a version compose-api lists but answers 404 for (the caller may not use it): check the account the calls sign in
+     as (`compose-api auth status --verify`).
+4. If the entry has neither, the run names **no environment**, and compose-api infers one from the classes the document
    names: a ready environment that covers them, or else a `mash-up` it builds from the registry entries for a
    signed-in caller and caches by its entry set (`docs/plan-environment-composition.md` in compose-api, D7.1 to D7.7).
    `GET /registry/entries` does not say whether an entry can be composed, so compose-api decides and its refusal is
@@ -137,7 +156,7 @@ The code is not shipped. `GET /registry/entries` and `GET /registry/environments
    a signed-in caller ([Signing in](#signing-in); an anonymous one is a **401** that says so) and waits for the build;
    later runs reuse it. The preflight answers `reason: inferred`, with the entry, its level, and whether the
    workbench's calls are signed in (`signed_in`).
-4. No registry entry has the repository: the same as 3, with no entry. compose-api admits a document by its classes,
+5. No registry entry has the repository: the same as 4, with no entry. compose-api admits a document by its classes,
    each under its own registry entry, not by the repository it came from. So a workspace that composes other entries'
    classes, as viva-multiscale-nfkb composes viva-tellurium's, viva-maboss's, viva-pde-particle's and
    viva-basic-processes', needs no entry of its own. Each class runs its own entry's pinned code, not the checkout.
@@ -262,7 +281,7 @@ mapping in an environment that declares none (`compose_api/environments/runner.p
 | cancel (`/api/remote-run-cancel`) | `DELETE /simulations/{id}`, which needs a signed-in caller ([Signing in](#signing-in)). A 401 says so |
 | visibility (`/api/remote-run-visibility`, `{simulation_id, visibility}`) | `PATCH /simulations/{id}` (`ComposeApiRuns.change_visibility`, the optional `runs` method; the run feature `visibility`), which only the run's owner or an admin may call: 401 not signed in, 403 not the owner, 404 not readable, 409 compared with runs this caller may not change (compose-api's words), 400 a value other than `public` / `private` (nothing sent). Not in the read-only allow-list, and excluded from the chat's tools (`lib/ai_tools.EXCLUDED_PATHS`) |
 | trace (`/api/remote-run-trace?simulation_id=compose-<id>`, or `composite_run_id=`) | `GET /results/simulation/trace/chrome` (`ComposeApiRuns.trace`; the core routes a compose run there by its record or id form, under either key, with or without providers) |
-| build (`/api/compose-build/start`, `/changes`, `/status`, `/register`; [Building a commit](#building-a-commit)) | `GET /registry/environments/{name}/versions`, `GET …/versions/{n}` (a version's read-back, `interfaces`), `POST …/versions` (administrators), `GET /auth/me`; and GitHub Actions and the image registry, not compose-api. Start and register are CSRF-guarded, not in the read-only allow-list, and excluded from the chat's tools |
+| build (`/api/compose-build/start`, `/changes`, `/status`, `/register`; [Building a commit](#building-a-commit)) | `GET /registry/environments/{name}/versions`, `GET …/versions/{n}` (a version's read-back, `interfaces`), `POST …/versions` (administrators), `GET /auth/me`; and GitHub Actions and the image registry, not compose-api. The source route reads a mash-up's versions and compliance, posts `POST /registry/mash-ups/versions/check` and then `POST /registry/mash-ups/versions` (an environment builder, or an administrator), reads `GET /auth/me` only to explain a 403, and uses neither GitHub Actions nor the image registry itself. Start and register are CSRF-guarded, not in the read-only allow-list, and excluded from the chat's tools |
 | trace support (`/api/remote-run-trace-support`) | no request: when compose-api is the named backend the core answers `supported: true, capability: "get-simulation-trace-chrome"` itself (compose-api has no capabilities route); otherwise the `unrouted` backend answers, or `no-backend` with providers off (P2 Runs b2) |
 
 ### Stopped runs
@@ -334,7 +353,8 @@ workspace's CI, registered by digest as a new version that is **not** the defaul
 Where compose-api allows user versions (biosimulations/compose-api#611, not released yet), someone who is not an
 administrator registers it too, as a version only they can run (step 4).
 Moving a registry entry's commit by API (compose-api's `docs/plan-entry-updates.md`, PR #481) is not released, so a
-workspace whose classes run in a composed environment cannot build a commit this way. The preflight says so
+workspace whose classes run in a composed environment cannot build a commit this way, unless its registry entry is
+built from source ([The source route](#the-source-route)). The preflight says so otherwise
 (`build.available: false`), and `start` refuses it (409 `no-image-environment`) before anything is committed.
 
 The card shows two buttons, always both (Alex's decision, 2026-12-02): **⬆ Commit and build** and **▶ Run remotely**,
@@ -438,6 +458,75 @@ its version is pinned at launch, in the server.
 **Not here:** which environments take user versions (each declares `user_builds` in compose-api's registry, reviewed),
 and a cleanup policy for the versions builds leave behind. Both are compose-api's to decide.
 
+### The source route
+
+For a workspace whose registry entry has no prebuilt environment (v2ecoli, and most of the registry), compose-api builds
+the commit itself, from the entry's own repository: no image workflow and no registration (`compose_build._start_source`;
+`remote_run_compose.resolve_environment` marks such an entry `source`). One route serves every such entry; an entry with
+a prebuilt environment keeps the image route above, and a workspace no registry entry has has neither. compose-api
+builds a holder of its **environment builder role**'s commits on its builder repository's GitHub runners, and an
+administrator's in the cluster, for an entry flagged `updates: branches` only (compose-api's
+`docs/plan-builder-versions.md`). The role is granted once, by an environment administrator, to a person; after that a
+student's loop is the one the feature exists for: edit the model locally, **Commit and build**, **Run remotely**, with
+no administrator in it. That is a property the tests check: no phase of this route is `needs-admin` or `register`, and no
+status text names an administrator (`tests/test_compose_build_source.py` takes every state of the version through the
+real status and the page's real code).
+
+1. **Ask first.** Before anything is committed, the status of a HEAD with no version carries compose-api's answer to
+   whether it would build it for this caller (`check`: `POST /registry/mash-ups/versions/check` for HEAD on its branch,
+   which makes nothing). A lasting refusal (403, 422) is shown in compose-api's words and greys Commit and build out: no
+   builder role, a private entry (not open to builders yet). Too many versions building, a failed call, or a compose-api
+   without the check leave the button on; the click is then answered by compose-api. It is not asked on main, at the registry's own
+   pin of the entry, or for a commit that already has a version.
+2. **Commit, check, push.** Refused before anything is committed: a caller compose-api sees as signed out (401
+   `unauthenticated`, saying how to sign in), and main or a detached HEAD (409). The commit is made, then compose-api is
+   asked whether it would build that commit (the same check), and the commit is pushed only if so: a refusal leaves it
+   committed here and unpushed (`pushed: false`), and says so. A compose-api without the check (an older release) is
+   asked for the version after the push, as before. The route needs the compose-api sign-in and the GitHub
+   sign-in to push, and no image workflow.
+3. **Build.** `POST /registry/mash-ups/versions {entries: {<entry id>: {branch, commit}}, note: "vivarium-workbench:
+   <owner/repo>@<commit>"}` makes a version of the entry's single-entry mash-up (`mash-<hash>`), restricted to its maker
+   and never the default. A version the caller may run that already records the commit and is resolving, building or
+   ready is reused, so one click builds once; a failed or retired version of the caller's own is asked for again.
+   compose-api's own words are shown for a 404, 409 or 422 (a commit that is not on a branch of the entry's own
+   repository, one another person built, a private entry). The client keeps no text for a 403, a 429, or a 5xx, so
+   those say what each means here: a 403 is told apart by `GET /auth/me`'s capabilities (without
+   `environments:build-own` the account is not a builder, and an environment administrator grants the role; with it,
+   the service builds no builder's commits yet), `too-many-building`, and `uncertain` (502; the version may exist, and
+   clicking again finds it). A refusal after the push (compose-api's state moved since the check) names the pushed
+   commit.
+4. **Progress.** `GET /api/compose-build/status` finds the commit's version among the mash-up's versions by the commit
+   each records (`spec.entries[].install.commit`) and draws its stages. A builder version (its spec records `builder`)
+   is Pushed, Built on GitHub (`resolving`: GitHub's runners lock and build it), Pulled (`building`: compose-api pulls
+   the image), Compliance and Ready; compose-api fails its GitHub run itself, once GitHub says the run ended or at its
+   deadline (a day by default), and pulls the image again after a restart, so the workbench never calls it stuck. An administrator's version is Pushed, Locking, Building, Compliance and Ready, and
+   is shown as failed after 30 minutes still resolving or building (`SOURCE_BUILD_TIMEOUT`), since compose-api may have
+   lost its build. The compliance cases are shown beside the version and never stop it.
+5. **Run.** A run names the mash-up and the version (`environment=` and `environment_version=`), found by one rule
+   (`compose_build.source_version`) for the status, Start and every run: of the versions compose-api lists, which are
+   the ones the caller may run, those that record HEAD's commit as the entry's, the newest ready one, else the newest.
+   The default counts, so a clean HEAD at the registry's pin runs the default's own code. A run is sent only when that
+   version is ready with its classes read back; otherwise it is refused with `not-built` and its next steps (above). The
+   default is never substituted: it would be another person's code. An entry with no mash-up yet runs as before
+   (compose-api chooses its environment), and its first Commit and build makes the mash-up.
+6. **No register step.** `POST /api/compose-build/register` answers 409 `source-route`.
+
+**Git LFS.** compose-api installs a commit from git with no LFS, so a Git LFS pointer in the commit is all a build has
+(v2ecoli's `models/parca/parca_state.pkl.gz` is one on both student heads, and a run of it fails reading it). The
+confirmation (`GET /api/compose-build/changes`, `lfs`) warns, before the commit, of the files HEAD tracks as pointers
+and of the paths about to be committed that `.gitattributes` sends through LFS (`git check-attr`), and it gives both
+halves of the fix: commit the real file, and remove that path's `filter=lfs` rule, since with the rule in place
+committing the real file stores a pointer again (`test_with_git_lfs_committing_the_file_does_store_a_pointer…` shows
+both against real git-lfs). The warning is shown for this route only.
+
+**What this needs.** A `compose-api-client` that has `ComposeSession.create_mash_up_version` and
+`ComposeSession.check_mash_up_version` (the release of compose-api with builder versions), so the pin is raised in the
+release that ships this. Without it the new tests skip, and `test_the_client_carries_what_the_source_route_reads` fails
+and says so. The tests run the real client and the workbench's code against a stand-in at the HTTP edge: the registry
+reads are the recorded production answers, and the routes' requests, answers and refusals are checked against the
+client's own OpenAPI document and compose-api's routes.
+Whether a real compose-api locks, builds and runs a student's commit is shown only by a live probe.
+
 ## Onboarding a workspace
 
 As compose-api's maintainer described it on 2026-10-29 (biosimulations/compose-api#353; the design is its
@@ -515,5 +604,6 @@ bundle's host must allow are in [published-study.md](published-study.md), "Re-ru
     `LIVE_BUILD_CHECKOUT` (viva-biogears at PR #27's head) and `LIVE_GITHUB_TOKEN`, the whole status of that built
     commit read from GitHub, ghcr.io and compose-api (`needs-admin` for an anonymous caller).
   - **The loom:** `ExploreRunBar.test.tsx` checks that `explore:run` starts one run, from the embedding page only.
+- **The source route** (`tests/test_compose_build_source.py`, `tests/js/test_compose_build_source.js`): real git, including real git-lfs, and the real `compose_api_client` and workbench code against a stand-in at the HTTP edge (recorded production answers, `tests/_fixtures/compose_build/README.md`); the page's code reads the real status and readiness answers through `tests/js/_compose_build_bridge.js`.
 - What neither proves: that a deployment runs the document, or builds the environment. Only a live run against
   compose-api does.

@@ -32,7 +32,7 @@ function card(windowExtras) {
   const window = Object.assign({}, windowExtras);
   // eslint-disable-next-line no-new-func
   const apply = new Function('window', 'document',
-    ['_selectedBuildTip', '_computeRunTarget', '_signInOffered', '_runTargetClickable', '_applyRunTargetBadges']
+    ['_selectedBuildTip', '_computeRunTarget', '_signInOffered', '_runTargetClickable', '_nextStepsHtml', '_applyNextSteps', '_applyRunTargetBadges']
       .map(extract).join('\n') + '\nreturn _applyRunTargetBadges;')(window, document);
   return { apply, badge, signIn };
 }

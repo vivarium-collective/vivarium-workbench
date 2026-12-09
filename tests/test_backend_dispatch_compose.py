@@ -989,7 +989,7 @@ def test_a_repository_no_entry_has_resolves_to_an_inferred_environment(ws, stub,
     with rc._session() as session:
         env = rc.resolve_environment(session, ws)
     assert env == {"name": None, "simulator": None, "image": None, "entry": None, "module_roots": [], "stale": False,
-                   "version": None}
+                   "version": None, "source": False}  # no entry to build a commit of: no source route
 
 
 def test_a_workspace_with_no_git_origin_is_inferred_too(ws, stub, backend_env):
@@ -3220,10 +3220,12 @@ def test_start_commits_the_confirmed_changes_pushes_the_workstream_branch_and_di
                           text=True).stdout == ""
 
 
-def test_start_refuses_a_workspace_without_an_image_environment_before_committing(ws, stub, backend_env,
-                                                                                  inproc_client, monkeypatch):
-    """Falsified if "Commit and build" commits and pushes for a workspace compose-api runs in an environment
-    it composes from registry entries (no image of its own), where no build could make it runnable."""
+def test_start_for_an_entry_without_an_image_takes_the_source_route_and_commits_nothing_signed_out(
+        ws, stub, backend_env, inproc_client, monkeypatch):
+    """Falsified if "Commit and build", for a workspace whose registry entry has no image of its own, takes the image
+    route (it has no image to build: compose-api builds the entry's commit as a version of its own mash-up,
+    lib/compose_build.py's source route), or commits and pushes before refusing a caller compose-api sees as signed
+    out (the source route needs a compose-api sign-in, not GitHub's)."""
     from vivarium_workbench.lib import github_auth
 
     _live_registry(stub)
@@ -3239,7 +3241,8 @@ def test_start_refuses_a_workspace_without_an_image_environment_before_committin
         res = inproc_client(ws).post("/api/compose-build/start", json={"message": "x"})
     finally:
         github_auth._set_cached_session(None)
-    assert (res.status_code, res.json()["reason"]) == (409, "no-image-environment")
+    assert (res.status_code, res.json()["reason"]) == (401, "unauthenticated")
+    assert "sign in to compose-api" in res.json()["error"]
     assert subprocess.run(["git", "-C", str(ws), "rev-parse", "HEAD"], capture_output=True, text=True).stdout == before
 
 
