@@ -412,4 +412,20 @@
   body.viv-has-panelbar .viv-content {
     padding-bottom: calc(56px + env(safe-area-inset-bottom) + 14px);
   }
+
+  /* Tab strips scroll horizontally instead of wrapping/overflowing. */
+  .registry-tabs,
+  .iset-browse-tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; gap: 18px; }
+  .registry-tabs::-webkit-scrollbar,
+  .iset-browse-tabs::-webkit-scrollbar { display: none; }
+  .registry-tabs > *,
+  .iset-browse-tabs > * { flex: none; white-space: nowrap; }
+  /* Rail-customize drawer: finger-sized rows/controls that stay inside the drawer. */
+  .viv-rail-customize-pop { max-width: 100%; box-sizing: border-box; }
+  .viv-rail-customize-list { max-height: 50vh; gap: 4px; }
+  .viv-rail-customize-item { min-height: 44px; gap: 10px; font-size: 0.95em; }
+  .viv-rail-customize-item input { width: 22px; height: 22px; flex: none; }
+  .viv-rail-customize-item span { min-width: 0; overflow-wrap: anywhere; }
+  #viv-rail-customize-trigger,
+  #viv-rail-customize-reset { min-height: 44px; min-width: 44px; }
 }
