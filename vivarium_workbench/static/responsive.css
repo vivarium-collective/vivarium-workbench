@@ -265,6 +265,11 @@
     box-shadow: none !important;
     overflow: auto !important;
   }
+  /* Tab groups are a desktop affordance: the zeroed .vp-stack hides the .vp-tabs strip, so
+   * un-hide inactive members (when OPEN, i.e. not [hidden]) and let the panel-switcher bar
+   * (mobile-panels.js, which opens exactly one panel at a time) pick the visible sheet. */
+  .vp-tabs { display: none !important; }
+  .vp-tabgroup > .vp-dockable.vp-tab-inactive:not([hidden]) { display: flex !important; }
   /* Panel inners fill the sheet (any dock panel; the titlebar and edge grip keep their own size). */
   .vp-dockable:not([hidden]) > :not(.vp-titlebar):not(.vp-resize) { height: 100% !important; }
   /* The Study panel is flat (head + expand + body, not one inner): don't stretch the head/expand

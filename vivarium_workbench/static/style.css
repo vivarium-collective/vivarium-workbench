@@ -7094,6 +7094,8 @@ body.viv-popout .viv-mobile-panelbar{ display:none !important; }
 body.viv-popout-chat #viv-ai-panel,
 body.viv-popout-code #viv-code-rail,
 body.viv-popout-studies #viv-studies-panel,
+body.viv-popout-registry #viv-registry-panel,
+body.viv-popout-cycle #viv-cycle-panel,
 body.viv-popout-graph #viv-graph-panel{
   display:flex !important; position:fixed !important; inset:0 !important;
   width:auto !important; height:auto !important; max-width:none !important;
