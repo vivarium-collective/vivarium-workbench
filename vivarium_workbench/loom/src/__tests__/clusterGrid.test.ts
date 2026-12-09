@@ -155,13 +155,14 @@ describe('force layout on the real v2ecoli baseline', () => {
     // Viewport-like: not a wide sliver, not a tall pillar.
     expect(aspect).toBeGreaterThan(0.4);
     expect(aspect).toBeLessThan(4);
-    // Dense enough that a full-tier card is big at the overview (≳0.19, up from
+    // Dense enough that a full-tier card is big at the overview (≳0.15, up from
     // the old grid packing's ~0.088). The detail-aware footprint — cards that
-    // render a description / config reserve their real (taller) height, and a
-    // card with a governing equation or symbol legend reserves a wider center
-    // lane — lowers this a touch from the earlier ~0.28, in exchange for no
-    // overlap at full detail (see the NO-OVERLAP case above).
-    expect(fitZoom).toBeGreaterThan(0.19);
+    // render a description / config reserve their real (taller) height, and EVERY
+    // process reserves its two outside port-label gutters plus its center lane
+    // (the names now sit OUTSIDE the card) — lowers this from the earlier ~0.28,
+    // in exchange for no overlap at full detail and no collision between adjacent
+    // cards' outside labels (see the NO-OVERLAP case above).
+    expect(fitZoom).toBeGreaterThan(0.15);
   });
 
   it('exports the GRID constant', () => {
