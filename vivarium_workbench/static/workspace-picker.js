@@ -230,9 +230,18 @@
       try { window.location.hash = "#github"; } catch (e) { /* ignore */ }
       if (typeof window._switchPage === "function") window._switchPage("github");
     }
+    // Read-only snapshot: the grey status dot on the avatar IS the read-only
+    // indicator (there is no top banner). Its tooltip says so on hover.
+    var RO_TIP = "Read-only — viewing a published snapshot";
     if (isSnap) {
       var d = trigger.querySelector(".viv-wsp-dot");
-      if (d) { d.classList.remove("viv-wsp-ready", "viv-wsp-remote"); d.classList.add("viv-wsp-stopped"); }
+      if (d) {
+        d.classList.remove("viv-wsp-ready", "viv-wsp-remote");
+        d.classList.add("viv-wsp-stopped");
+        d.setAttribute("title", RO_TIP);
+      }
+      var av = trigger.querySelector(".viv-ws-avatar");
+      if (av) av.setAttribute("title", RO_TIP);
     }
 
     var menu = null, searchEl = null, listEl = null, all = [], activeIdx = -1;
@@ -667,10 +676,8 @@
           hubMode = true;
           trigger.setAttribute("aria-haspopup", "listbox");
           trigger.style.cursor = "pointer";
-          // A grey "stopped" dot was set for snapshot; show the hub workspace as
-          // loaded/ready instead.
-          var d = trigger.querySelector(".viv-wsp-dot");
-          if (d) { d.classList.remove("viv-wsp-stopped", "viv-wsp-remote"); d.classList.add("viv-wsp-ready"); }
+          // Keep the grey dot: the hub shell is read-only, and the dot is the
+          // read-only indicator (tooltip set above). It does NOT go green here.
 
           if (cur) applyIdentity(cur.label, cur.avatar);
 
