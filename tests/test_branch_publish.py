@@ -100,3 +100,99 @@ def test_plan_publish_no_remote_raises(tmp_path):
     with pytest.raises(bp.BranchPublishError) as e:
         bp.plan_publish(ws)
     assert e.value.code == "no_remote"
+
+
+def test_plan_publish_no_git_raises(tmp_path):
+    plain = tmp_path / "nogit"
+    plain.mkdir()
+    with pytest.raises(bp.BranchPublishError) as e:
+        bp.plan_publish(plain)
+    assert e.value.code == "no_git"
+
+
+# ---- Task 2: build + push ------------------------------------------------- #
+
+def test_extra_header_hides_token():
+    arg = bp._extra_header_arg("ghp_SECRET123")
+    assert arg.startswith("http.https://github.com/.extraHeader=")
+    assert "ghp_SECRET123" not in arg  # base64-encoded, never plaintext in argv
+
+
+def test_publish_branch_no_auth_raises(tmp_path, monkeypatch):
+    ws = _repo(tmp_path)
+    monkeypatch.setattr(bp.github_auth, "current_session", lambda: None)
+    with pytest.raises(bp.BranchPublishError) as e:
+        bp.publish_branch(ws)
+    assert e.value.code == "no_auth"
+
+
+def _bare_with_ghpages(tmp_path) -> Path:
+    bare = tmp_path / "remote.git"
+    _git(tmp_path, "init", "--bare", "-q", str(bare))
+    seed = tmp_path / "seed"
+    _git(tmp_path, "clone", "-q", str(bare), str(seed))
+    _git(seed, "checkout", "-q", "--orphan", "gh-pages")
+    (seed / "workbench").mkdir()
+    (seed / "workbench" / "index.html").write_text("MAIN")  # main's page
+    (seed / "workbench" / "branch" / "other").mkdir(parents=True)
+    (seed / "workbench" / "branch" / "other" / "index.html").write_text("OTHER")
+    _git(seed, "config", "user.email", "t@e.st")
+    _git(seed, "config", "user.name", "t")
+    _git(seed, "add", "-A")
+    _git(seed, "commit", "-qm", "seed gh-pages")
+    _git(seed, "push", "-q", "origin", "gh-pages")
+    return bare
+
+
+def test_push_to_gh_pages_isolates_subdir(tmp_path):
+    """The push replaces ONLY workbench/branch/<slug>/ — main's workbench/ and a
+    sibling branch dir are untouched (Review Focus: path isolation)."""
+    bare = _bare_with_ghpages(tmp_path)
+    ws = _repo(tmp_path, remote=str(bare))  # file remote; origin = the bare
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    (bundle / "index.html").write_text("BRANCH")
+    plan = {"gh_pages_subdir": "workbench/branch/feat-x", "branch": "feat/x"}
+
+    bp._push_to_gh_pages(ws, plan, bundle, token=None)
+
+    check = tmp_path / "check"
+    _git(tmp_path, "clone", "-q", "-b", "gh-pages", str(bare), str(check))
+    assert (check / "workbench" / "branch" / "feat-x" / "index.html").read_text() == "BRANCH"
+    assert (check / "workbench" / "index.html").read_text() == "MAIN"        # untouched
+    assert (check / "workbench" / "branch" / "other" / "index.html").exists()  # untouched
+
+
+# ---- Task 2: the endpoint ------------------------------------------------- #
+
+def _mini_ws(tmp_path):
+    (tmp_path / "workspace.yaml").write_text("name: demo\n")
+    return tmp_path
+
+
+@pytest.mark.parametrize("code,status", [
+    ("dirty", 409), ("detached", 409), ("no_remote", 400),
+    ("no_git", 400), ("no_auth", 401), ("build_failed", 500),
+])
+def test_publish_branch_endpoint_maps_errors(inproc_client, tmp_path, monkeypatch, code, status):
+    c = inproc_client(workspace=_mini_ws(tmp_path))
+
+    def boom(_ws):
+        raise bp.BranchPublishError(code, f"{code} message")
+    monkeypatch.setattr(bp, "publish_branch", boom)
+    r = c.post("/api/source/publish-branch")
+    assert r.status_code == status
+    assert r.json().get("code") == code
+
+
+def test_publish_branch_endpoint_success(inproc_client, tmp_path, monkeypatch):
+    c = inproc_client(workspace=_mini_ws(tmp_path))
+    monkeypatch.setattr(bp, "publish_branch", lambda _ws: {
+        "ok": True, "url": "https://vivaworkbench.org/app/?data=X",
+        "branch": "feat/x", "slug": "feat-x"})
+    r = c.post("/api/source/publish-branch")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ok"] is True
+    assert body["url"] == "https://vivaworkbench.org/app/?data=X"
+    assert body["branch"] == "feat/x"

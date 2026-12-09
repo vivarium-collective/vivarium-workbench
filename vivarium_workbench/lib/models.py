@@ -2505,6 +2505,21 @@ class SourceSwitchRequest(_Passthrough):
     name: str = ""
 
 
+class PublishBranchResponse(_Passthrough):
+    """200-path payload for ``POST /api/source/publish-branch``.
+
+    ``{"ok": True, "url": <hub URL>, "branch": <name>, "slug": <dir slug>}``.
+    Error paths (``{"error", "code"}``, HTTP 4xx/5xx) are returned via
+    ``JSONResponse``, not this model.
+
+    Source: ``lib.branch_publish.publish_branch``.
+    """
+    ok: bool = True
+    url: str = ""
+    branch: str = ""
+    slug: str = ""
+
+
 class SourceSwitchResponse(_Passthrough):
     """200-path payload for ``POST /api/source/switch``.
 
