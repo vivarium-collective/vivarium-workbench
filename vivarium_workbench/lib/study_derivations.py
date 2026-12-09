@@ -70,6 +70,95 @@ def latest_outcomes(spec: dict) -> dict:
     return {}
 
 
+def run_derived_verdict(spec: dict) -> dict:
+    """The study's verdict WITH provenance, preferring the latest graded run.
+
+    A study's authored ``verdict`` / ``gate_status`` is a FILE value: it can
+    disagree with what the runs actually show (a stale "passing" authored before
+    a run that now fails its tests). This derives the verdict from the canonical
+    run's graded ``outcomes`` when any are present, and reports where it came
+    from so a caller can show "passing (from a run 2h ago)" vs "passing (authored
+    in file)".
+
+    Returns::
+
+        {
+          "verdict": <verdict str | authored value | "">,
+          "source":  "run" | "file" | "none",
+          "run_id":  <canonical run id | None>,
+          "run_age_seconds": <float | None>,   # now - run timestamp, when known
+          "counts":  {"PASS": n, "FAIL": n, "SKIP": n, "PARTIAL": n},
+        }
+
+    ``source`` ``"run"`` means the verdict was computed from graded outcomes;
+    ``"file"`` means it fell back to the authored gate verdict (no graded run);
+    ``"none"`` means neither was available.
+    """
+    file_verdict = verdict(spec) or spec.get("verdict") or ""
+    canon = canonical_run(spec) if isinstance(spec, dict) else None
+    outcomes = canon.get("outcomes") if isinstance(canon, dict) else None
+
+    counts = {"PASS": 0, "FAIL": 0, "SKIP": 0, "PARTIAL": 0}
+    if isinstance(outcomes, dict):
+        for o in outcomes.values():
+            res = str((o or {}).get("result", "")).strip().upper() if isinstance(o, dict) else ""
+            if res in counts:
+                counts[res] += 1
+
+    graded = sum(counts.values())
+    if graded:
+        if counts["FAIL"]:
+            run_verdict = "failing-bio"
+        elif counts["PARTIAL"]:
+            run_verdict = "calibrating"
+        elif counts["PASS"] and not counts["SKIP"]:
+            run_verdict = "passing"
+        else:
+            # only skips (or pass+skip): ran but couldn't be concluded in code.
+            run_verdict = "blocked"
+        return {
+            "verdict": run_verdict,
+            "source": "run",
+            "run_id": (canon.get("run_id") or canon.get("name")) if isinstance(canon, dict) else None,
+            "run_age_seconds": _run_age_seconds(canon),
+            "counts": counts,
+        }
+
+    return {
+        "verdict": file_verdict,
+        "source": "file" if file_verdict else "none",
+        "run_id": None,
+        "run_age_seconds": None,
+        "counts": counts,
+    }
+
+
+def _run_age_seconds(run: dict | None) -> float | None:
+    """Seconds since a run's recorded timestamp (float epoch), or None.
+
+    Run entries carry a float epoch ``timestamp`` (composite_runs writes
+    ``time.time()``); an ISO-string timestamp is parsed best-effort. Returns
+    None when no usable timestamp is present or it is in the future by more than
+    a small clock-skew margin."""
+    if not isinstance(run, dict):
+        return None
+    ts = run.get("timestamp")
+    epoch: float | None = None
+    if isinstance(ts, (int, float)):
+        epoch = float(ts)
+    elif isinstance(ts, str) and ts.strip():
+        from datetime import datetime
+        try:
+            epoch = datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            epoch = None
+    if epoch is None:
+        return None
+    import time
+    age = time.time() - epoch
+    return age if age >= -60.0 else None
+
+
 def key_metrics(spec: dict) -> list[dict]:
     """Behavior-test outcomes as metric chips (PASS/FAIL + the observed value)."""
     metrics = []

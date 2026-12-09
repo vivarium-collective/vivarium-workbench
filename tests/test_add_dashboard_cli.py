@@ -64,6 +64,24 @@ def test_add_dashboard_custom_domain_publishes_at_root(tmp_path):
     assert 'BASE_PATH=""' in script, "custom-domain build must use root base-path"
 
 
+def test_add_dashboard_hub_mode(tmp_path):
+    """--hub scaffolds a caller that publishes at the repo's subdomain root and
+    funnels it into the shared frontend: domain=<repo>.vivaworkbench.org, root
+    base-path, and hub=<repo> passed through to the reusable workflow."""
+    ws = _mk_ws(tmp_path)
+    rc = main(["add-dashboard", "--workspace", str(ws),
+               "--org", "vivarium-collective", "--repo", "mosaic-compose", "--hub"])
+    assert rc == 0
+    wf = ws / ".github" / "workflows" / "publish-dashboard.yml"
+    doc = yaml.safe_load(wf.read_text())
+    with_inputs = doc["jobs"]["publish"]["with"]
+    assert with_inputs["hub"] == "mosaic-compose", "caller must pass the ?ws= slug as hub"
+    assert with_inputs["domain"] == "mosaic-compose.vivaworkbench.org", \
+        "hub mode auto-derives the per-repo subdomain"
+    # Hub publishes at the gh-pages root, so the local preview build is root base-path.
+    assert 'BASE_PATH=""' in (ws / "scripts" / "publish_dashboard.sh").read_text()
+
+
 def test_add_dashboard_requires_workspace(tmp_path):
     # No workspace.yaml → refuses with a nonzero exit.
     rc = main(["add-dashboard", "--workspace", str(tmp_path), "--repo", "x"])

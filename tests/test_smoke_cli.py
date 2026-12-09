@@ -33,6 +33,38 @@ def test_scaffold_includes_lotka_volterra_demo(tmp_path):
     assert "LotkaVolterraProcess" in (ws / "pbg_smoke" / "core.py").read_text()
 
 
+def test_default_scaffold_has_no_studies(tmp_path):
+    # The base scaffold (hermetic smoke check + "empty workspace" fixtures) must
+    # stay study-free; the gradeable example is opt-in (vwb local init passes it).
+    ws = smoke.scaffold_workspace(tmp_path)
+    assert not (ws / "studies").exists() or not any(
+        (ws / "studies").iterdir())
+
+
+def test_scaffold_ships_gradeable_example_study(tmp_path):
+    import yaml
+
+    ws = smoke.scaffold_workspace(tmp_path, with_example_study=True)
+    study = ws / "studies" / "lotka-volterra-persists" / "study.yaml"
+    assert study.is_file()
+    spec = yaml.safe_load(study.read_text())
+    assert spec["name"] == "lotka-volterra-persists"
+    # baseline runs the shipped lotka-volterra composite (dotted spec id so the
+    # run engine resolves it without the catalog cache warmed)
+    assert spec["baseline"][0]["composite"] == "pbg_smoke.composites.lotka-volterra"
+    # the tests grade NATIVELY: each measure names a real emitted observable and
+    # each pass_if threshold is a real number -- never the un-fillable
+    # `field: TBD` / `value: None` scaffold placeholder that can only SKIP.
+    by_name = {t["name"]: t for t in spec["behavior_tests"]}
+    assert set(by_name) == {"prey-persists", "predator-persists"}
+    for obs in ("prey", "predator"):
+        t = by_name[f"{obs}-persists"]
+        assert t["measure"] == {"kind": "derived_scalar", "field": obs}
+        assert t["pass_if"] == {"op": "min_gt", "value": 0}
+        assert t["measure"]["field"] != "TBD"
+        assert t["pass_if"]["value"] is not None
+
+
 def test_scaffold_writes_viva_local_connector(tmp_path):
     import json
 

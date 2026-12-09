@@ -2272,6 +2272,25 @@ def _run_study(params: dict) -> dict:
         result["errors"].append({"stage": "params", "error": "missing study_slug"})
         return result
 
+    # Register the workspace's OWN @composite_generators in THIS worker process
+    # before resolving the study's baseline/variant composites. run_study_baseline
+    # -> study_run_state.build_composite_state looks spec_id up in the generator
+    # _REGISTRY, but its `if not _REGISTRY: discover_generators()` guard does NOT
+    # import a workspace package that is only on sys.path and not pip-installed —
+    # which is exactly the no-`.venv` case, where this worker runs on the fallback
+    # (workbench) interpreter. Without this priming the workspace generator never
+    # registers and every study run dies "composite ... not found" (HTTP 502,
+    # reported by a Claude Science field test on a `.venv`-less `pbg_smoke`
+    # workspace). Prime it the same way _list_generators / _resolve_composite_state
+    # do. Best-effort: a workspace with no package just yields no local generators.
+    if workspace and workspace not in sys.path:
+        sys.path.insert(0, workspace)
+    _import_workspace_package(workspace)
+    try:
+        _ensure_generators_discovered()
+    except Exception:  # noqa: BLE001 — best-effort; resolve whatever registered
+        pass
+
     try:
         from vivarium_workbench.lib import study_runs as _study_runs
     except Exception as exc:  # noqa: BLE001 — not installed on this interpreter
@@ -4657,6 +4676,29 @@ def main(argv=None) -> int:
     parser.add_argument("--workspace", required=True)
     args = parser.parse_args(argv)
     _workspace = args.workspace
+
+    # Make the workspace's OWN package importable in this worker process, once,
+    # for every capability — not just the ~two dozen that each repeat
+    # `sys.path.insert(0, _workspace)` before importing workspace code. The
+    # worker is launched as `python <env_worker.py> --workspace <dir>` (a script
+    # invocation, so sys.path[0] is THIS file's directory, not the workspace),
+    # with cwd=<workspace> but no PYTHONPATH — so neither `-c`/`-m`'s cwd-on-path
+    # trick nor an inherited PYTHONPATH applies here. When the worker runs on the
+    # fallback (workbench) interpreter because the workspace has no `.venv`
+    # (env_resolver._fallback_interpreter), a pure-Python workspace package like
+    # `pbg_smoke` is otherwise unimportable, and a capability that forgot the
+    # per-call insert fails deep inside: `run_study` had no insert, so the
+    # workspace's `@composite_generator`s never registered and every study run
+    # died with "composite not found" / HTTP 502 (reported by a Claude Science
+    # field test on a `.venv`-less workspace).
+    #
+    # Prepend (matching the existing per-capability inserts, which this hoists)
+    # and idempotently: when a real workspace `.venv` has the package installed,
+    # the worker runs on THAT interpreter and the editable install resolves to
+    # the same tree, so this is a no-op in practice and never shadows a genuinely
+    # provisioned environment.
+    if _workspace and os.path.isdir(_workspace) and _workspace not in sys.path:
+        sys.path.insert(0, _workspace)
 
     # This process IS the env worker: generator discovery reached from inside it
     # (composites_full -> composite_lookup.composites_data) runs here, in-process,

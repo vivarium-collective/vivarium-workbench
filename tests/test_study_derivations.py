@@ -122,3 +122,58 @@ def test_list_form_conclusion_verdicts_does_not_crash():
     assert cv["biological_validation"]["result"] == "PASS"
     assert cv["biological_validation"]["basis"] == ""   # no per-track basis from list form
     assert set(D.derived_block(spec)) == {"conclusion_verdicts", "verdict", "insight", "key_metrics"}
+
+
+# --- run-derived verdict + provenance (P2: stale authored verdict) ----------
+import time as _time  # noqa: E402
+
+
+def test_run_derived_verdict_prefers_failing_run_over_stale_authored():
+    """A study authored 'passed' whose latest run FAILS a test must surface a
+    run-derived 'failing-bio' with source='run' and a run age — not the stale
+    file value (vivarium-workbench field test: list_studies showed a passing
+    study whose fresh run failed its growth tests)."""
+    spec = {
+        "pipeline_gate": {"gate_evaluator": {"result": "passed"}},
+        "runs": [{
+            "name": "r1", "run_id": "r1", "status": "completed",
+            "timestamp": _time.time() - 3600,
+            "outcomes": {"growth": {"result": "FAIL"}, "persist": {"result": "PASS"}},
+        }],
+    }
+    assert D.verdict(spec) == "passing"  # the stale authored/file value
+    dv = D.run_derived_verdict(spec)
+    assert dv["verdict"] == "failing-bio"
+    assert dv["source"] == "run"
+    assert dv["run_id"] == "r1"
+    assert 3500 < dv["run_age_seconds"] < 3700
+    assert dv["counts"] == {"PASS": 1, "FAIL": 1, "SKIP": 0, "PARTIAL": 0}
+
+
+def test_run_derived_verdict_all_pass_is_passing_from_run():
+    spec = {"runs": [{"name": "r", "run_id": "r", "status": "completed",
+                      "timestamp": _time.time(),
+                      "outcomes": {"a": {"result": "PASS"}, "b": {"result": "PASS"}}}]}
+    dv = D.run_derived_verdict(spec)
+    assert (dv["verdict"], dv["source"]) == ("passing", "run")
+
+
+def test_run_derived_verdict_falls_back_to_authored_file_value():
+    """No graded run → the authored gate verdict, labelled source='file'."""
+    dv = D.run_derived_verdict({"pipeline_gate": {"gate_evaluator": {"result": "passed"}}})
+    assert dv["verdict"] == "passing"
+    assert dv["source"] == "file"
+    assert dv["run_id"] is None and dv["run_age_seconds"] is None
+
+
+def test_run_derived_verdict_only_skips_is_blocked_from_run():
+    spec = {"runs": [{"name": "r", "run_id": "r", "status": "completed",
+                      "timestamp": _time.time(),
+                      "outcomes": {"a": {"result": "SKIP"}}}]}
+    dv = D.run_derived_verdict(spec)
+    assert (dv["verdict"], dv["source"]) == ("blocked", "run")
+
+
+def test_run_derived_verdict_nothing_is_none():
+    dv = D.run_derived_verdict({"name": "s"})
+    assert dv["source"] == "none" and dv["verdict"] == ""

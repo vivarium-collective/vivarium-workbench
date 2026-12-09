@@ -61,6 +61,68 @@ def _study_runs_db(ws_root: Path, slug: str) -> Path:
     return _studies_dir(ws_root) / slug / "runs.db"
 
 
+def _study_run_store(ws_root: Path, slug: str) -> "Path | None":
+    """The study's run store, or ``None`` when it has no recorded run.
+
+    Prefers the SQLite ``runs.db`` (the dashboard's canonical artifact); when
+    that is absent, falls back to the newest XArray/zarr store (e.g. spatio-flux
+    writes ``runs.<id>.zarr`` and NO ``runs.db``). ``explorer_data`` already
+    reads both kinds — the only gap was discovery, so a zarr-only study reported
+    ``has_runs: false`` and returned no series.
+    """
+    study_dir = _studies_dir(ws_root) / slug
+    db = study_dir / "runs.db"
+    if db.is_file():
+        return db
+    try:
+        zarrs = [z for z in study_dir.glob("*.zarr") if z.exists()]
+    except OSError:
+        zarrs = []
+    if zarrs:
+        return max(zarrs, key=lambda p: p.stat().st_mtime)
+    return None
+
+
+def _observable_pairs(obs: "dict | None", limit: int) -> list[tuple[str, "int | None"]]:
+    """Flatten ``explorer_data.list_observables`` into ordered ``(path, index)``
+    pairs, de-duplicated and capped at ``limit``.
+
+    ``list_observables`` returns ``{"categories": {<cat>: [{path, index, ...}]}}``
+    for every backend (sqlite / zarr / parquet). The older/legacy flat shapes
+    (``paths`` / ``observables`` / ``series``) are still accepted so a caller
+    that hands this function one of those keeps working.
+    """
+    out: list[tuple[str, int | None]] = []
+    seen: set[tuple[str, int | None]] = set()
+
+    def _add(path: object, index: object) -> None:
+        if not isinstance(path, str) or not path:
+            return
+        key = (path, index if isinstance(index, int) else None)
+        if key not in seen:
+            seen.add(key)
+            out.append(key)
+
+    cats = obs.get("categories") if isinstance(obs, dict) else None
+    if isinstance(cats, dict):
+        for leaves in cats.values():
+            for leaf in leaves or []:
+                if isinstance(leaf, dict):
+                    _add(leaf.get("path"), leaf.get("index"))
+    elif isinstance(obs, dict):
+        legacy = obs.get("paths") or obs.get("observables") or obs.get("series") or []
+        if isinstance(legacy, dict):
+            legacy = list(legacy)
+        for item in legacy:
+            if isinstance(item, str):
+                _add(item, None)
+            elif isinstance(item, (list, tuple)) and item:
+                _add(item[0], item[1] if len(item) > 1 else None)
+            elif isinstance(item, dict):
+                _add(item.get("path"), item.get("index"))
+    return out[:limit]
+
+
 def _load_study_yaml(ws_root: Path, slug: str) -> "dict | None":
     p = _studies_dir(ws_root) / slug / "study.yaml"
     if not p.is_file():
@@ -132,13 +194,19 @@ def tool_list_studies(ws_root: Path) -> dict[str, Any]:
     studies = []
     for slug in _study_slugs(ws_root):
         spec = _load_study_yaml(ws_root, slug) or {}
+        # The surfaced verdict prefers the latest graded RUN (so a stale authored
+        # "passing" can't mask a run whose tests now fail); verdict_source /
+        # verdict_run_age_seconds say whether it came from a run or the file.
+        dv = _safe(sd.run_derived_verdict, spec) or {}
         studies.append({
             "slug": slug,
             "title": spec.get("title") or spec.get("name"),
             "question": spec.get("question") or (spec.get("purpose") or {}).get("question"),
             "phase": spec.get("phase"),
             "execution_status": spec.get("execution_status") or spec.get("status"),
-            "verdict": _safe(sd.verdict, spec) or spec.get("verdict"),
+            "verdict": dv.get("verdict") or _safe(sd.verdict, spec) or spec.get("verdict"),
+            "verdict_source": dv.get("source"),
+            "verdict_run_age_seconds": dv.get("run_age_seconds"),
         })
     return {"workspace": _ws_name(ws_root), "studies": studies}
 
@@ -152,6 +220,7 @@ def tool_study_detail(ws_root: Path, slug: str) -> dict[str, Any]:
         return {"error": f"study not found: {slug!r}", "available": _study_slugs(ws_root)}
     from vivarium_workbench.lib import study_derivations as sd
 
+    dv = _safe(sd.run_derived_verdict, spec) or {}
     return {
         "slug": slug,
         "title": spec.get("title") or spec.get("name"),
@@ -160,7 +229,10 @@ def tool_study_detail(ws_root: Path, slug: str) -> dict[str, Any]:
         "phase": spec.get("phase"),
         "execution_status": spec.get("execution_status") or spec.get("status"),
         "evidence_tier": spec.get("evidence_tier"),
-        "verdict": _safe(sd.verdict, spec) or spec.get("verdict"),
+        "verdict": dv.get("verdict") or _safe(sd.verdict, spec) or spec.get("verdict"),
+        "verdict_source": dv.get("source"),
+        "verdict_run_age_seconds": dv.get("run_age_seconds"),
+        "verdict_run_id": dv.get("run_id"),
         "key_metrics": _safe(sd.key_metrics, spec) or [],
         "conclusion_verdicts": _safe(sd.conclusion_verdicts, spec) or spec.get("conclusion_verdicts") or {},
         "latest_outcomes": _safe(sd.latest_outcomes, spec) or {},
@@ -183,19 +255,20 @@ def tool_study_results(ws_root: Path, slug: str, *, max_series: int = 16, points
 
     observables: list = []
     series: dict = {}
-    runs_db = _study_runs_db(ws_root, slug)
-    if runs_db.is_file():
+    store = _study_run_store(ws_root, slug)
+    if store is not None:
         try:
             from vivarium_workbench.lib import explorer_data
 
-            obs = explorer_data.list_observables(str(runs_db), workspace=ws_root) or {}
-            paths = (obs.get("paths") or obs.get("observables") or obs.get("series") or [])
-            if isinstance(paths, dict):
-                paths = list(paths)
-            observables = list(paths)[:max_series]
-            if observables:
+            obs = explorer_data.list_observables(str(store), workspace=ws_root) or {}
+            # list_observables returns {"categories": {...}} for every backend;
+            # get_series wants (path, index) pairs — the old code read neither
+            # shape, so every runs-backed study returned empty series.
+            pairs = _observable_pairs(obs, max_series)
+            observables = [p for p, _ in pairs]
+            if pairs:
                 series = explorer_data.get_series(
-                    str(runs_db), observables, subsample=points, workspace=ws_root
+                    str(store), pairs, subsample=points, workspace=ws_root
                 ) or {}
         except Exception:  # noqa: BLE001 — series are best-effort; verdict/tests always returned
             observables, series = observables, {}
@@ -206,7 +279,7 @@ def tool_study_results(ws_root: Path, slug: str, *, max_series: int = 16, points
         "tests": _tests_summary(spec),
         "observables": observables,
         "series": series,
-        "has_runs": runs_db.is_file(),
+        "has_runs": store is not None,
     }
 
 

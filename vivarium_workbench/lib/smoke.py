@@ -212,6 +212,58 @@ state:
 """
 
 
+# A worked, GRADEABLE example study so a fresh `vwb local init` user has
+# something that runs and grades to PASS on day one — the starter's proof that
+# the Study → Simulate → Evaluate pipeline works end to end. The measures grade
+# natively against the lotka-volterra composite's emitted `prey`/`predator`
+# observables (`derived_scalar` + `min_gt 0`): run the baseline for ~20 steps,
+# then grade, and both tests return PASS with a numeric margin — never SKIP.
+#
+# This deliberately avoids the `measure: {field: TBD}, pass_if: {value: None}`
+# placeholder that an un-filled scaffold leaves behind (which can't grade:
+# `field: TBD` names no observable and `float(None)` is not a threshold).
+_EXAMPLE_STUDY_YAML = """\
+schema_version: 4
+name: lotka-volterra-persists
+title: Lotka-Volterra persistence
+created: "{created}"
+status: planned
+phase: Design
+question: "Do both populations persist (stay above zero) over a short Lotka-Volterra run?"
+description: >-
+  A worked, gradeable example. Run the `lotka-volterra` baseline for ~20 steps,
+  then grade: both behavior tests check that neither population collapses to
+  zero, and PASS on a fresh run. Edit the measures/thresholds to ask your own
+  question — just keep `field` a real emitted observable and `pass_if.value` a
+  number, or the test can't grade.
+baseline:
+  - name: baseline
+    composite: pbg_smoke.composites.lotka-volterra
+    params: {{}}
+behavior_tests:
+  - name: prey-persists
+    classification: primary
+    description: "Prey never collapses to zero over the run."
+    measure:
+      kind: derived_scalar
+      field: prey
+    pass_if:
+      op: min_gt
+      value: 0
+    requires_simulation: baseline
+  - name: predator-persists
+    classification: primary
+    description: "Predator never collapses to zero over the run."
+    measure:
+      kind: derived_scalar
+      field: predator
+    pass_if:
+      op: min_gt
+      value: 0
+    requires_simulation: baseline
+"""
+
+
 # A `.mcp.json` beside workspace.yaml so Claude Code / Cowork auto-offers the
 # local `viva-local` connector for this workspace. `uv run --with fastmcp` self-
 # provisions the optional `mcp` extra, so this works against any install without
@@ -256,13 +308,21 @@ Full guide: https://github.com/vivarium-collective/vivarium-workbench/blob/main/
 """
 
 
-def scaffold_workspace(dest: Path, name: str = "smoke-ws") -> Path:
+def scaffold_workspace(
+    dest: Path, name: str = "smoke-ws", *, with_example_study: bool = False
+) -> Path:
     """Write the minimal runnable workspace under ``dest/<name>``; return its root.
 
     The default ``smoke-ws`` is the throwaway used by the hermetic smoke check;
     callers wanting a persistent starter workspace (``vwb local init``) pass their
     own ``name``. The package stays ``pbg_smoke`` so the composite resolves
-    regardless of the workspace name."""
+    regardless of the workspace name.
+
+    ``with_example_study`` seeds a worked, gradeable example study
+    (``lotka-volterra-persists``). It is off by default so the base scaffold —
+    which backs the hermetic smoke check and the "fresh/empty workspace" test
+    fixtures — stays empty; ``vwb local init`` passes it so a real new user has
+    something that runs and grades to PASS on day one."""
     ws = Path(dest) / name
     pkg = ws / "pbg_smoke"
     comps = pkg / "composites"
@@ -279,6 +339,16 @@ def scaffold_workspace(dest: Path, name: str = "smoke-ws") -> Path:
         _COMPOSITE_YAML, encoding="utf-8")
     (comps / "lotka-volterra.composite.yaml").write_text(
         _LV_COMPOSITE_YAML, encoding="utf-8")
+    # A worked, gradeable example study (baseline → simulate → grade PASS) so a
+    # fresh `vwb local init` has something that actually grades on day one. Gated
+    # so the base scaffold (smoke check + "empty workspace" fixtures) stays empty.
+    if with_example_study:
+        import datetime as _dt
+        study_dir = ws / "studies" / "lotka-volterra-persists"
+        study_dir.mkdir(parents=True, exist_ok=True)
+        (study_dir / "study.yaml").write_text(
+            _EXAMPLE_STUDY_YAML.format(created=_dt.date.today().isoformat()),
+            encoding="utf-8")
     (ws / ".mcp.json").write_text(_MCP_JSON, encoding="utf-8")
     (ws / "ORIENTATION.md").write_text(_ORIENTATION_MD, encoding="utf-8")
     return ws

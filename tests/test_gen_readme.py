@@ -202,6 +202,49 @@ def test_render_badges_no_remote_is_empty(tmp_path: Path):
     assert "badge" not in out  # nothing to point at → just the gen-note, no broken badges
 
 
+def test_ws_hub_url():
+    # Hub-mode repos publish their bundle at <repo>.vivaworkbench.org and funnel
+    # visitors through the shared shell via ?ws=<repo> — NOT ?data=<base>/workbench.
+    assert gen_readme.ws_hub_url("owner/repo") == "https://vivaworkbench.org/?ws=repo"
+
+
+def test_hub_enabled_reads_workspace_yaml(tmp_path: Path):
+    on = tmp_path / "on"
+    _write(on / "workspace.yaml", "name: x\nhub: true\n")
+    assert gen_readme.hub_enabled(on) is True
+    off = tmp_path / "off"
+    _write(off / "workspace.yaml", "name: y\n")
+    assert gen_readme.hub_enabled(off) is False
+    # No workspace.yaml at all → not hub.
+    assert gen_readme.hub_enabled(tmp_path / "missing") is False
+
+
+def test_render_badges_hub_mode(tmp_path: Path):
+    _write(tmp_path / "workspace.yaml", "name: x\nhub: true\n")
+    out = gen_readme.render_badges(tmp_path, "owner/repo", "https://owner.github.io/repo")
+    assert "https://vivaworkbench.org/?ws=repo" in out
+    assert "?data=" not in out  # hub mode uses ?ws=, never the subpath ?data= form
+
+
+def test_render_dashboard_hub_mode(tmp_path: Path):
+    _write(tmp_path / "workspace.yaml", "name: x\nhub: true\n")
+    out = gen_readme.render_dashboard("https://owner.github.io/repo", tmp_path, "owner/repo")
+    assert "https://vivaworkbench.org/?ws=repo" in out
+    assert "?data=" not in out
+
+
+def test_render_investigations_hub_mode(tmp_path: Path):
+    # Hub-mode report pages live at <repo>.vivaworkbench.org/reports/... (bundle at
+    # the subdomain root) — NOT the subpath <base>/workbench/reports/... which 404s.
+    _write(tmp_path / "workspace.yaml", "name: x\nhub: true\n")
+    rows = [{"name": "alpha", "title": "Alpha", "status": "active", "question": "Q?"}]
+    out = gen_readme.render_investigations(
+        rows, "https://owner.github.io/repo", tmp_path, "owner/repo"
+    )
+    assert "https://repo.vivaworkbench.org/reports/investigation-alpha.html" in out
+    assert "/workbench/reports/" not in out
+
+
 def test_only_present_markers_are_generated(ws: Path):
     # A README with only the composites marker gets only that block.
     _write(ws / "README.md", """\

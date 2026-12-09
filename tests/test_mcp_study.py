@@ -89,6 +89,96 @@ def test_study_results_shape(ws: Path):
     assert out["has_runs"] is False  # no run recorded yet
 
 
+def test_list_studies_surfaces_run_verdict_provenance(ws: Path):
+    """list_studies/study_detail must surface a run-derived verdict with
+    provenance: a study authored 'passed' whose latest run fails a test shows a
+    run-sourced verdict, not the stale file value (P2)."""
+    import time as _t
+    import yaml as _y
+    sd = ws / "studies" / "demo-study"
+    spec = _y.safe_load((sd / "study.yaml").read_text())
+    spec["pipeline_gate"] = {"gate_evaluator": {"result": "passed"}}
+    spec["runs"] = [{
+        "name": "r1", "run_id": "r1", "status": "completed",
+        "timestamp": _t.time() - 1800,
+        "outcomes": {"growth": {"result": "FAIL"}},
+    }]
+    (sd / "study.yaml").write_text(_y.safe_dump(spec, sort_keys=False))
+
+    row = next(s for s in mcp_study.tool_list_studies(ws)["studies"]
+               if s["slug"] == "demo-study")
+    assert row["verdict"] == "failing-bio"          # run truth, not stale "passing"
+    assert row["verdict_source"] == "run"
+    assert 1700 < row["verdict_run_age_seconds"] < 1900
+
+    det = mcp_study.tool_study_detail(ws, "demo-study")
+    assert det["verdict"] == "failing-bio"
+    assert det["verdict_source"] == "run"
+    assert det["verdict_run_id"] == "r1"
+
+
+def _write_sqlite_run(study_dir: Path) -> None:
+    """A minimal process_bigraph SQLiteEmitter-shaped runs.db (simulations +
+    history, one state blob per step) with two observables."""
+    import json
+    import sqlite3
+
+    db = study_dir / "runs.db"
+    con = sqlite3.connect(str(db))
+    con.executescript(
+        "CREATE TABLE simulations (simulation_id TEXT PRIMARY KEY, name TEXT,"
+        " started_at TEXT, completed_at TEXT, elapsed_seconds REAL);"
+        "CREATE TABLE history (simulation_id TEXT, step INTEGER, global_time REAL, state TEXT);"
+    )
+    con.execute("INSERT INTO simulations VALUES (?,?,?,?,?)",
+                ("r", "base", "t0", "t1", 1.0))
+    for step in range(6):
+        state = {"prey": 10.0 + step, "predator": 5.0 + step}
+        con.execute("INSERT INTO history VALUES (?,?,?,?)",
+                    ("r", step, float(step), json.dumps(state)))
+    con.commit()
+    con.close()
+
+
+def test_study_results_surfaces_sqlite_series(ws: Path):
+    """A runs.db-backed study must return its observable paths AND numeric series.
+
+    Regression: tool_study_results read list_observables' legacy ``paths`` key,
+    but that reader returns ``{"categories": {...}}`` — so observables/series came
+    back empty for every study that had actually run (has_runs true, series {})."""
+    _write_sqlite_run(ws / "studies" / "demo-study")
+    out = mcp_study.tool_study_results(ws, "demo-study")
+    assert out["has_runs"] is True
+    assert "prey" in out["observables"] and "predator" in out["observables"]
+    series = out["series"].get("series") or {}
+    assert series.get("prey") == [10.0, 11.0, 12.0, 13.0, 14.0, 15.0]
+    assert out["series"].get("time")  # a time axis is present
+
+
+def test_study_results_discovers_zarr_run_store(ws: Path):
+    """A study whose run store is an XArray ``runs.<id>.zarr`` (spatio-flux writes
+    these and NO runs.db) must report has_runs true and return its series —
+    discovery previously looked only for runs.db."""
+    xr = pytest.importorskip("xarray")
+    pytest.importorskip("zarr")
+    DataTree = getattr(xr, "DataTree", None)
+    if DataTree is None:  # older xarray shipped DataTree in the datatree pkg
+        DataTree = pytest.importorskip("datatree").DataTree
+
+    study_dir = ws / "studies" / "demo-study"
+    base = "experiment_id=E/variant=0/lineage_seed=0"
+    tree = DataTree.from_dict({
+        base: xr.Dataset({"time_gen=1": ("t", [0.0, 1.0, 2.0])}),
+        f"{base}/stores/species/prey": xr.Dataset({"generation=1": ("t", [10.0, 11.0, 12.0])}),
+        f"{base}/stores/species/predator": xr.Dataset({"generation=1": ("t", [5.0, 6.0, 7.0])}),
+    })
+    tree.to_zarr(str(study_dir / "runs.E.zarr"))
+
+    out = mcp_study.tool_study_results(ws, "demo-study")
+    assert out["has_runs"] is True
+    assert any("prey" in p for p in out["observables"])
+
+
 def test_list_and_detail_investigation(ws: Path):
     invs = mcp_study.tool_list_investigations(ws)["investigations"]
     assert any(i["slug"] == "demo-inv" for i in invs)

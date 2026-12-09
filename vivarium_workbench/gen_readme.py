@@ -105,6 +105,67 @@ def hub_url(base: str) -> str:
     return "https://vivaworkbench.org/app/?data=" + quote(f"{base}/workbench", safe="")
 
 
+def hub_enabled(ws_root: Path) -> bool:
+    """True if the workspace is published in hub mode (``hub: true`` in workspace.yaml).
+
+    Hub-mode repos publish their data bundle at ``<repo>.vivaworkbench.org`` and
+    redirect into the shared frontend; their README link is the ``?ws=`` form
+    (see ``ws_hub_url``), not the per-repo ``?data=<base>/workbench`` form. The
+    publish workflow's ``VIVARIUM_WORKBENCH_PUBLIC=hub`` actions variable is what
+    actually drives the publish; this declared flag is how gen-readme (which runs
+    offline, including in CI ``--check``) knows to emit the matching link.
+    """
+    import yaml
+
+    p = Path(ws_root) / "workspace.yaml"
+    if not p.is_file():
+        return False
+    try:
+        data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    except Exception:
+        return False
+    return bool(isinstance(data, dict) and data.get("hub"))
+
+
+def ws_hub_url(slug: str) -> str:
+    """The hub-shell URL for a hub-mode repo: ``vivaworkbench.org/?ws=<repo>``.
+
+    ``slug`` is ``owner/repo``; the shell resolves ``?ws=<repo>`` to the repo's
+    ``<repo>.vivaworkbench.org`` bundle. No ``/workbench`` suffix — the hub bundle
+    lives at the subdomain root.
+    """
+    repo = slug.split("/", 1)[1] if "/" in slug else slug
+    return f"https://vivaworkbench.org/?ws={repo}"
+
+
+def workbench_link(ws_root: Path, slug: str | None, base: str | None) -> str | None:
+    """The README's read-only-workbench link, hub-aware.
+
+    Hub mode (and a known repo slug) → the ``?ws=`` form; otherwise the subpath
+    ``?data=<base>/workbench`` form. ``None`` when there is no published base yet.
+    """
+    if not base:
+        return None
+    if slug and hub_enabled(ws_root):
+        return ws_hub_url(slug)
+    return hub_url(base)
+
+
+def report_base_url(ws_root: Path, slug: str | None, base: str | None) -> str | None:
+    """Base URL for published investigation reports.
+
+    Reports live at ``<report_base>/reports/investigation-<name>.html``. Hub mode
+    (and a known slug) → the repo's subdomain root (the bundle sits at the root);
+    otherwise the subpath ``<base>/workbench``. ``None`` when there is no base yet.
+    """
+    if not base:
+        return None
+    if slug and hub_enabled(ws_root):
+        repo = slug.split("/", 1)[1] if "/" in slug else slug
+        return f"https://{repo}.vivaworkbench.org"
+    return f"{base}/workbench"
+
+
 def _has_license(ws_root: Path) -> bool:
     """True if the workspace ships a LICENSE file (so a license badge is honest)."""
     return any((Path(ws_root) / n).is_file()
@@ -184,7 +245,7 @@ def render_badges(ws_root: Path, slug: str | None, base: str | None) -> str:
     if base:
         badges.append(
             "[![read-only workbench](https://img.shields.io/badge/read--only_workbench-live-2ea44f)]"
-            f"({hub_url(base)})"
+            f"({workbench_link(ws_root, slug, base)})"
         )
     if _has_license(ws_root):
         badges.append(
@@ -193,14 +254,18 @@ def render_badges(ws_root: Path, slug: str | None, base: str | None) -> str:
     return f"{GEN_NOTE}\n\n" + "\n".join(badges)
 
 
-def render_dashboard(base: str | None) -> str:
+def render_dashboard(
+    base: str | None, ws_root: Path | None = None, slug: str | None = None
+) -> str:
     """A plain one-line link to the published read-only workbench.
 
     Uses the GitHub Pages URL derived from the workspace's git remote; falls
-    back to the local-serve instruction when the repo isn't on GitHub yet.
+    back to the local-serve instruction when the repo isn't on GitHub yet. In
+    hub mode (``ws_root`` + ``slug`` given and ``hub: true``) the link is the
+    ``?ws=`` form instead of the subpath ``?data=`` form.
     """
     if base:
-        url = hub_url(base)
+        url = workbench_link(ws_root, slug, base) if ws_root is not None else hub_url(base)
         return (
             f"{GEN_NOTE}\n\n"
             f"**[Open the read-only workbench]({url})** to browse every composite, study, and "
@@ -214,15 +279,22 @@ def render_dashboard(base: str | None) -> str:
     )
 
 
-def render_investigations(rows: list[dict], base: str | None) -> str:
+def render_investigations(
+    rows: list[dict], base: str | None, ws_root: Path | None = None, slug: str | None = None
+) -> str:
+    rbase = (
+        report_base_url(ws_root, slug, base)
+        if ws_root is not None
+        else (f"{base}/workbench" if base else None)
+    )
     lines = [GEN_NOTE, "", "| Investigation | Research question |", "|---|---|"]
     for r in rows:
         label = _md_cell(r["title"])
         if r["status"]:
             label += f" _({_md_cell(r['status'])})_"
         cell = (
-            f"[{label}]({base}/workbench/reports/investigation-{r['name']}.html)"
-            if base
+            f"[{label}]({rbase}/reports/investigation-{r['name']}.html)"
+            if rbase
             else label
         )
         lines.append(f"| {cell} | {_md_cell(_first_sentence(r['question']))} |")
@@ -251,13 +323,19 @@ def build_readme(text: str, ws_root: Path) -> str:
             text, "badges", render_badges(ws_root, repo_slug(ws_root), pages_base(ws_root))
         )
     if _has_markers(text, "dashboard"):
-        text = _replace_block(text, "dashboard", render_dashboard(pages_base(ws_root)))
+        text = _replace_block(
+            text, "dashboard",
+            render_dashboard(pages_base(ws_root), ws_root, repo_slug(ws_root)),
+        )
     if _has_markers(text, "composites"):
         text = _replace_block(text, "composites", render_composites(collect_composites(ws_root)))
     if _has_markers(text, "investigations"):
         base = pages_base(ws_root)
         text = _replace_block(
-            text, "investigations", render_investigations(collect_investigations(ws_root), base)
+            text, "investigations",
+            render_investigations(
+                collect_investigations(ws_root), base, ws_root, repo_slug(ws_root)
+            ),
         )
     return text
 
