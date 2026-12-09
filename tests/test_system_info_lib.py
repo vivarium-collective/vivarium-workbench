@@ -204,5 +204,46 @@ class TestBuildWorkspaceHome:
         assert result["imports"] == {}
         # name defaults to the directory name
         assert result["name"] == tmp_path.name
+        # branding fields are always present (empty when unset)
+        assert result["avatar"] == ""
+        assert result["home"] == ""
+
+    def test_avatar_url_passthrough(self, tmp_path: Path) -> None:
+        """A URL/data-uri avatar in workspace.yaml is emitted verbatim."""
+        from vivarium_workbench.lib.system_info import build_workspace_home
+        ws_root = tmp_path / "ws"
+        ws_root.mkdir()
+        (ws_root / "workspace.yaml").write_text(yaml.safe_dump({
+            "name": "viva-genesis",
+            "avatar": "https://example.com/genesis.png",
+            "homepage": "https://example.com/genesis",
+        }))
+        result = build_workspace_home(ws_root)
+        assert result["avatar"] == "https://example.com/genesis.png"
+        assert result["home"] == "https://example.com/genesis"
+
+    def test_avatar_relative_path_inlined(self, tmp_path: Path) -> None:
+        """A workspace-relative avatar path is inlined as a data URI so it
+        survives in a static bundle a cross-origin shell can read."""
+        from vivarium_workbench.lib.system_info import build_workspace_home
+        ws_root = tmp_path / "ws"
+        ws_root.mkdir()
+        # a 1x1 PNG
+        png = bytes.fromhex(
+            "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4"
+            "890000000a49444154789c6360000002000154a24f900000000049454e44ae426082"
+        )
+        (ws_root / "logo.png").write_bytes(png)
+        (ws_root / "workspace.yaml").write_text(yaml.safe_dump({
+            "name": "has-avatar",
+            "icon": "logo.png",
+        }))
+        result = build_workspace_home(ws_root)
+        assert result["avatar"].startswith("data:image/")
+
+    def test_no_avatar(self, ws: Path) -> None:
+        from vivarium_workbench.lib.system_info import build_workspace_home
+        result = build_workspace_home(ws)
+        assert result["avatar"] == ""
 
 

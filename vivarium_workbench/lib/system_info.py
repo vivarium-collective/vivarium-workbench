@@ -200,9 +200,25 @@ def build_workspace_home(ws_root: Path) -> dict:
             except Exception:  # noqa: BLE001
                 investigations.append({"name": inv_dir.name, "status": "error"})
 
+    # Rail identity (same source the live server + publish use): the avatar
+    # (workspace.yaml `avatar:`/`icon:`; a workspace-relative path is inlined as
+    # a data URI so it survives in a static bundle a cross-origin shell can read)
+    # and the home the workspace name links to.  Emitting them here lets the
+    # shared hub shell brand a workspace it opens by ?data= from the bundle's own
+    # api/workspace.json, with no per-workspace server.
+    avatar = str(ws.get("avatar") or ws.get("icon") or "").strip()
+    if avatar and not avatar.lower().startswith(("http://", "https://", "data:")):
+        try:
+            from vivarium_workbench.lib.report import _inline_avatar_data_uri
+            avatar = _inline_avatar_data_uri(ws_root, avatar)
+        except Exception:  # noqa: BLE001
+            avatar = ""
+
     return {
         "name":           ws.get("name", ws_root.name),
         "description":    ws.get("description", ""),
         "imports":        ws.get("imports") or {},
         "investigations": investigations,
+        "avatar":         avatar,
+        "home":           str(ws.get("homepage") or "").strip(),
     }
