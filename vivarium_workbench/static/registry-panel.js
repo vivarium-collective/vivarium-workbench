@@ -33,6 +33,12 @@
   var items = [];               // flat [{address, name, kind, source, module, pkg, description}]
 
   function el(id) { return document.getElementById(id); }
+  // The rail launcher's own icon markup, reused as the dock panel's icon so the
+  // phone bottom-bar tab matches the rail from one source (no copied SVG).
+  function railIcon(toggleId) {
+    var t = el(toggleId), i = t && t.querySelector('.viv-rail-link-icon');
+    return i ? i.innerHTML : '';
+  }
   function lsGet(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -293,6 +299,7 @@
     ctl = global.VivPanelDock.make({
       panel: panel, layout: layout, mainEl: mainEl, key: 'registry',
       label: 'Registry',
+      ghostIcon: railIcon(TOGGLE_ID),          // reuse the rail launcher's icon on the phone bar
       route: 'modules',                        // auto-open on the Modules/Process page; closes on other panel pages
       launcher: el(TOGGLE_ID),
       docks: ['left', 'right', 'bottom', 'top'],

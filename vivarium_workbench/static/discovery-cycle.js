@@ -24,6 +24,12 @@
   var S = { slug: "", title: "", steps: [], byId: {}, open: {}, busy: false, current: "", summary: null, applyReport: null, delta: null, gatesOpen: true, decideFor: null, detailsOpen: false, genOpen: {}, statusOpen: false, bucketOpen: { you: true, engine: true } };
 
   function el(id) { return document.getElementById(id); }
+  // The rail launcher's own icon markup, reused as the dock panel's icon so the
+  // phone bottom-bar tab matches the rail from one source (no copied SVG).
+  function railIcon(toggleId) {
+    var t = el(toggleId), i = t && t.querySelector(".viv-rail-link-icon");
+    return i ? i.innerHTML : "";
+  }
   function base() { return global.__BASE_PATH__ || ""; }
   function refreshViews() {
     try { if (typeof global._vivRefreshDiscoveryViews === "function") global._vivRefreshDiscoveryViews(S.slug); } catch (e) {}
@@ -1615,6 +1621,7 @@
     ctl = global.VivPanelDock.make({
       panel: panel, layout: layout, mainEl: mainEl, key: "cycle",
       label: "Discovery cycle",
+      ghostIcon: railIcon(TOGGLE_ID),          // reuse the rail launcher's icon on the phone bar
       launcher: el(TOGGLE_ID),
       docks: ["right", "left", "bottom", "top"],
       resizeHandle: "viv-cycle-resize-handle",

@@ -285,6 +285,9 @@
       panel: panel, layout: layout, mainEl: mainEl, key: 'graph',
       label: 'Investigation',
       launcher: null,
+      // Launcher-less (opened from the inline graph toolbar), so it has no rail tab
+      // to borrow an icon from: carry a literal node-graph icon for the phone bar.
+      ghostIcon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.1"/><circle cx="18" cy="6" r="2.1"/><circle cx="12" cy="18" r="2.1"/><path d="M7.7 7.6 10.6 16M16.3 7.6 13.4 16M8.1 6h7.8"/></svg>',
       // All four edges — the dock menu and the drag drop-zones both offer
       // left / right / bottom / top (unified). Top docks as a band (default height
       // from defaultSize.bottom); placeTop keeps it BELOW the investigation menu.
