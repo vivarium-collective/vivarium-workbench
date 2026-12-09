@@ -927,9 +927,11 @@ _DASHBOARD_WORKFLOW = r"""name: Publish read-only workbench
 # add-dashboard`. All build + gh-pages logic lives in the reusable workflow,
 # which builds from vivarium-workbench's own lockfile (no fragile @main re-resolve).
 #
-# Two shapes, set by the scaffolded inputs:
+# Three shapes, set by the scaffolded inputs:
 #   - subpath (default): publish_dir=workbench, domain="" -> /<repo>/workbench/
 #   - custom domain:      publish_dir=site, domain=<ws>.vivaworkbench.org -> root + CNAME
+#   - hub:                domain=<repo>.vivaworkbench.org, hub=<repo> -> root + CNAME,
+#                         index.html redirects into vivaworkbench.org/?ws=<repo>
 
 on:
   push:
@@ -954,6 +956,7 @@ jobs:
       publish_dir: "{PUBLISH_DIR}"
       domain: "{DOMAIN}"
       workbench_ref: "{WORKBENCH_REF}"
+      hub: "{HUB}"
 """
 
 _DASHBOARD_SCRIPT = r"""#!/usr/bin/env bash
@@ -1007,18 +1010,25 @@ def cmd_add_dashboard(args: argparse.Namespace) -> int:
     org = org or "vivarium-collective"
     interactive_url = args.interactive_url or f"https://github.com/{org}/{repo}"
 
-    # Two publish shapes:
+    # Three publish shapes:
+    #  - hub (--hub): the per-workspace subdomain publishes the data bundle at its
+    #    root (CNAME), but its index.html redirects into the single always-latest
+    #    frontend at vivaworkbench.org/?ws=<repo>. Stops the repo serving a frozen
+    #    baked frontend; auto-derives domain=<repo>.vivaworkbench.org.
     #  - custom domain (--domain <ws>.vivaworkbench.org): the bundle IS the
     #    gh-pages root (base-path ""), served at https://<domain>/ via a CNAME —
-    #    the per-workspace subdomain model.
+    #    the per-workspace subdomain model (serves its own frozen frontend).
     #  - subpath (default): publish under /<repo>/workbench on
     #    <org>.github.io, with a /dashboard → /workbench redirect for old links.
     workbench_ref = getattr(args, "workbench_ref", None) or "main"
     domain = (getattr(args, "domain", None) or "").strip().rstrip("/")
+    hub = repo if getattr(args, "hub", False) else ""
+    if hub and not domain:
+        domain = f"{repo}.vivaworkbench.org"
     if domain:
         base_path = ""
         publish_dir = "site"  # local build-output dir; copied to the gh-pages root
-        served_url = f"https://{domain}/"
+        served_url = f"https://vivaworkbench.org/?ws={repo}" if hub else f"https://{domain}/"
     else:
         # New read-only workbenches publish under /<repo>/workbench (renamed from the
         # legacy /dashboard). The gh-pages subdir is the base-path's leaf, and the
@@ -1033,6 +1043,7 @@ def cmd_add_dashboard(args: argparse.Namespace) -> int:
         .replace("{PUBLISH_DIR}", publish_dir)
         .replace("{DOMAIN}", domain)
         .replace("{WORKBENCH_REF}", workbench_ref)
+        .replace("{HUB}", hub)
     )
 
     wf_path = ws / ".github" / "workflows" / "publish-dashboard.yml"
@@ -2131,6 +2142,10 @@ def _build_parser(commands: "Sequence[Command] | None" = None) -> argparse.Argum
                         help="Publish at a custom domain root served via CNAME, e.g. "
                              "<ws>.vivaworkbench.org (the per-workspace subdomain model). "
                              "Overrides --base-path.")
+    p_dash.add_argument("--hub", action="store_true",
+                        help="Hub mode: publish the data bundle at <repo>.vivaworkbench.org "
+                             "(auto-derived domain) but redirect its index.html into the shared "
+                             "always-latest frontend at vivaworkbench.org/?ws=<repo>. Implies --domain.")
     p_dash.add_argument("--interactive-url", default=None,
                         help="Link back to the source repo (default: https://github.com/<org>/<repo>)")
     p_dash.add_argument("--workbench-ref", default="main",
