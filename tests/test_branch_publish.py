@@ -185,6 +185,15 @@ def test_publish_branch_endpoint_maps_errors(inproc_client, tmp_path, monkeypatc
     assert r.json().get("code") == code
 
 
+def test_branch_source_js_wires_publish_branch():
+    js = (Path(__file__).resolve().parents[1]
+          / "vivarium_workbench" / "static" / "branch-source.js").read_text()
+    assert "/api/source/publish-branch" in js, "button must POST the publish endpoint"
+    assert "Publish branch" in js, "a 'Publish branch' label must exist"
+    # Local scope only — the published snapshot has no backend to push from.
+    assert 'state.scope === "local" && !SNAP' in js, "publish action must be gated to local scope"
+
+
 def test_publish_branch_endpoint_success(inproc_client, tmp_path, monkeypatch):
     c = inproc_client(workspace=_mini_ws(tmp_path))
     monkeypatch.setattr(bp, "publish_branch", lambda _ws: {
