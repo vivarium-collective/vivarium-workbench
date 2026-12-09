@@ -15,7 +15,9 @@
  *     [ ▣ Content ] [ Studies ] [ Cycle ] [ Registry ] [ Chat ] [ Code ] [ Graph ]
  *
  *   - Only panels RELEVANT to the current page are shown (Chat/Code are live-only
- *     and vanish in the read-only snapshot; Graph only on the investigations page).
+ *     and vanish in the read-only snapshot; Graph/Study, which have no rail launcher, only while open).
+ *   - Core + "More": at most CAP panels sit inline; the rest collapse into a
+ *     "More" button that opens a small list sheet above the bar.
  *   - Tapping a panel opens it as the sheet and closes any other — one panel at a
  *     time on a phone — and highlights it.
  *   - Tapping "Content" (or the active panel again) closes all and returns to the
@@ -74,6 +76,32 @@
   // comes from the panel itself (p.icon), so new dock panels need no change here.
   var CONTENT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9 H20.5"/></svg>';
 
+  // Phone bar capacity: Content + 5 panels + More = 7 slots; at 56px min width each
+  // that is still reachable by a short horizontal scroll on a 375px screen.
+  var CAP = 5;
+  var MORE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18.5" cy="12" r="1.8"/></svg>';
+  var MORE_ID = "viv-mobile-morelist";
+
+  // Pure splitter. "Content" is not part of `relevant`, so it never counts vs cap.
+  function barModel(relevantList, activeKey, cap) {
+    var list = relevantList || [];
+    var inline = list.slice(0, cap);
+    var more = list.slice(cap);
+    var moreActive = more.some(function (p) { return p.key === activeKey; });
+    return { inline: inline, more: more, moreActive: moreActive };
+  }
+
+  function moreList() { return el(MORE_ID); }
+  function hideMore() {
+    var l = moreList();
+    if (l) l.hidden = true;
+  }
+  // A More-sheet item: open just that panel and dismiss the sheet.
+  function pickMore(key) {
+    openOnly(key);
+    hideMore();
+  }
+
   function btnHTML(key, label, icon) {
     return (
       '<button type="button" class="vpb-btn" data-key="' + key + '" aria-pressed="false">' +
@@ -99,18 +127,37 @@
     document.body.classList.add("viv-has-panelbar");
     // Rebuild buttons only when the available set changes, so a layout event
     // (fired on every open/close) doesn't clobber the DOM mid-interaction.
+    var activeKey = "";
+    all.forEach(function (p) { if (p.isOpen()) activeKey = p.key; });
+    var model = barModel(avail, activeKey, CAP);
     var sig = avail.map(function (p) { return p.key; }).join(",");
     if (bar._sig !== sig) {
       bar._sig = sig;
       var html = btnHTML("", "Content", CONTENT_ICON);
-      avail.forEach(function (p) { html += btnHTML(p.key, p.label, p.icon); });
+      model.inline.forEach(function (p) { html += btnHTML(p.key, p.label, p.icon); });
+      if (model.more.length) html += btnHTML("__more__", "More", MORE_ICON);
       bar.innerHTML = html;
+      var list = moreList();
+      if (list) {
+        var lh = "";
+        model.more.forEach(function (p) {
+          lh += '<button type="button" class="vpm-item" data-key="' + p.key + '">' +
+            '<span class="vpb-ico" aria-hidden="true">' + (p.icon || "") + "</span>" +
+            '<span class="vpm-lab">' + p.label + "</span></button>";
+        });
+        list.innerHTML = lh;
+        list.hidden = true;
+      }
     }
-    // Highlight whichever panel is open (one at a time on a phone), else Content.
-    var activeKey = "";
-    all.forEach(function (p) { if (p.isOpen()) activeKey = p.key; });
+    var ml = moreList();
+    if (ml) {
+      Array.prototype.forEach.call(ml.querySelectorAll(".vpm-item"), function (b) {
+        b.classList.toggle("active", b.getAttribute("data-key") === activeKey);
+      });
+    }
     Array.prototype.forEach.call(bar.querySelectorAll(".vpb-btn"), function (b) {
-      var on = b.getAttribute("data-key") === activeKey;
+      var k = b.getAttribute("data-key");
+      var on = k === "__more__" ? model.moreActive : k === activeKey;
       b.classList.toggle("active", on);
       b.setAttribute("aria-pressed", on ? "true" : "false");
     });
@@ -136,10 +183,28 @@
     bar.hidden = true;
     document.body.appendChild(bar);
 
+    var list = document.createElement("div");
+    list.id = MORE_ID;
+    list.className = "viv-mobile-morelist";
+    list.setAttribute("aria-label", "More panels");
+    list.hidden = true;
+    document.body.appendChild(list);
+    list.addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest(".vpm-item") : null;
+      if (!b) return;
+      pickMore(b.getAttribute("data-key"));
+      scheduleRefresh();
+    });
+
     bar.addEventListener("click", function (e) {
       var b = e.target.closest ? e.target.closest(".vpb-btn") : null;
       if (!b) return;
       var key = b.getAttribute("data-key");
+      if (key === "__more__") {
+        list.hidden = !list.hidden;
+        return;
+      }
+      hideMore();
       if (!key) {
         closeAll();
       } else {
@@ -167,7 +232,7 @@
   }
 
   // Test seams (pure logic; underscore = internal, like VivPanelDock._onHashChange).
-  window.VivMobilePanels = { _relevant: relevant, _openOnly: openOnly, refresh: refresh };
+  window.VivMobilePanels = { _relevant: relevant, _openOnly: openOnly, _barModel: barModel, _pickMore: pickMore, refresh: refresh };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", build);
