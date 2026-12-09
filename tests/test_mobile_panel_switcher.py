@@ -1,8 +1,9 @@
-"""On a phone the dockable panels (Studies/Cycle/Registry/Chat/Code/Graph) can't
-tile — each opens as a full-screen sheet. mobile-panels.js adds one bottom bar
-that launches AND switches them (one panel at a time), shown only for panels
-relevant to the current page, in the same order and with the same icons as the
-desktop rail, and the sheet shrinks to sit above it. These pin that contract.
+"""On a phone the dockable panels can't tile — each opens as a full-screen sheet.
+mobile-panels.js adds one bottom bar that launches AND switches them (one panel at
+a time). Panels are DISCOVERED at runtime from VivPanelDock.panels() (registration
+order, each panel's own icon), shown only when relevant (rail launcher visible or
+the panel open), and the sheet shrinks to sit above the bar. These pin that
+contract; the behavioral detail is exercised in tests/js/test_mobile_panels_*.js.
 """
 from pathlib import Path
 
@@ -18,51 +19,47 @@ def test_switcher_script_is_loaded_after_the_panels_it_drives():
     assert html.index("assets/mobile-nav.js") < html.index("assets/mobile-panels.js")
 
 
-def test_switcher_knows_every_dockable_panel_and_how_to_toggle_it():
+def test_switcher_discovers_panels_from_the_dock_registry():
     js = (STATIC / "mobile-panels.js").read_text()
-    # Every dockable panel is represented by its panel element id...
-    for panel_id in (
+    # The bar is built by DISCOVERING panels at runtime from VivPanelDock.panels(),
+    # not from a hand-maintained list — so new dockable panels appear automatically.
+    assert "VivPanelDock" in js and ".panels(" in js
+    # Each discovered panel is toggled through its own setOpen(bool) (single-open).
+    assert "setOpen" in js
+    # The old hardcoded panel-id / controller-name list must be gone (the whole point
+    # of this rewrite): if any reappears, discovery has regressed to a static list.
+    for stale in (
         "viv-studies-panel", "viv-cycle-panel", "viv-registry-panel",
-        "viv-ai-panel", "viv-code-rail", "viv-graph-panel",
+        "StudiesPanel", "CyclePanel", "RegistryPanel", "ProcessCode", "GraphPanel",
     ):
-        assert panel_id in js, panel_id
-    # ...and driven through each controller's public toggle/open API.
-    assert "StudiesPanel" in js and "CyclePanel" in js and "RegistryPanel" in js
-    assert "ProcessCode" in js and "GraphPanel" in js
-    assert "viv-ai-toggle" in js                      # chat has no API → click its launcher
+        assert stale not in js, f"mobile-panels.js still hardcodes {stale}"
 
 
-def test_mobile_tabs_match_the_desktop_rail_order_and_icons():
-    """The bottom bar mirrors the rail: Studies · Cycle · Registry · (Chat) · Code,
-    and each tab reuses its rail launcher's icon geometry (copied verbatim from
-    templates/index.html.j2) so the same panel reads identically on both."""
+def test_mobile_tabs_reuse_each_panels_own_icon_from_the_registry():
+    """The bar mirrors the dock: panels appear in registration order and each tab
+    reuses the panel's OWN icon (VivPanelDock.panels() carries `icon`), so a panel
+    reads identically on the rail and the bar without a copied SVG map. Order and
+    icon behavior are exercised in tests/js/test_mobile_panels_discovery.js."""
     js = (STATIC / "mobile-panels.js").read_text()
-    template = TEMPLATE.read_text()
-
-    # Panel order in the switcher follows the rail: studies → cycle → registry.
-    assert js.index('key: "studies"') < js.index('key: "cycle"') < js.index('key: "registry"')
-
-    # Each panel's icon is the SAME SVG as the desktop rail toggle — pin a distinctive
-    # path fragment from each rail launcher and require it to appear in the bar's ICON map.
-    rail_signatures = {
-        "studies": 'd="M11.5 11h5M11.5 14.5h5M11.5 18h3.5"',
-        "cycle": 'd="M4.2 8.6A8.2 8.2 0 0 1 18 5.6',
-        "registry": 'd="M9.5 5.5h11M9.5 11.9h11M9.5 18.6h11"',
-        "code": 'd="m8 6-6 6 6 6m8-12',
-    }
-    for key, sig in rail_signatures.items():
-        assert sig in template, f"rail signature for {key} drifted in the template"
-        assert sig in js, f"mobile {key} icon no longer reuses the rail icon"
+    # Icons come from the discovered panel entry, not a local copy of the rail SVGs.
+    assert ".icon" in js
+    # No hand-copied rail-icon signatures remain in the mobile script.
+    for sig in (
+        'd="M11.5 11h5M11.5 14.5h5M11.5 18h3.5"',
+        'd="M9.5 5.5h11M9.5 11.9h11M9.5 18.6h11"',
+    ):
+        assert sig not in js, "mobile-panels.js still carries a copied rail-icon SVG map"
 
 
-def test_relevance_tracks_launcher_visibility_and_the_investigations_page():
+def test_relevance_tracks_launcher_visibility_and_open_state():
     js = (STATIC / "mobile-panels.js").read_text()
-    # Live-only panels (chat/code) are shown only when their rail launcher renders,
-    # so they vanish in the read-only snapshot (which display:none's those toggles).
-    assert "getClientRects" in js
-    assert "viv-ai-toggle" in js and "viv-code-toggle" in js and "viv-studies-toggle" in js
-    # Graph has no persistent launcher: relevant only on the investigations page.
-    assert 'activePage() === "investigations"' in js
+    # Relevance = the panel's rail launcher renders OR the panel is open. Live-only
+    # panels (chat/code) whose launcher is display:none drop out (read-only snapshot);
+    # a launcher-less panel (graph/study) shows only while open.
+    assert "getClientRects" in js      # launcher-rendered check
+    assert "isOpen" in js              # ...OR currently open
+    # The old page-scoped graph rule is gone (graph is now open-scoped).
+    assert "activePage" not in js
 
 
 def test_one_panel_at_a_time_and_a_way_back_to_content():
