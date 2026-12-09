@@ -32,6 +32,54 @@ _PALETTE = [
 ]
 
 
+def series_to_traces(names: list[str], time: list, series: dict[str, list]) -> list[dict]:
+    """Build Plotly line traces from an extractor's ``{name: [values]}`` output.
+
+    ``time`` is the shared x-axis (from the extractor); a name with no values is
+    skipped. Shared by the zarr and SQLite default-viz paths so both render the
+    SAME figure shape from whatever nested-aware extractor fed them.
+    """
+    traces: list[dict] = []
+    for i, name in enumerate(names):
+        y = series.get(name) or []
+        if not y:
+            continue
+        x = time[: len(y)] if time else list(range(len(y)))
+        traces.append({
+            "x": x, "y": y, "type": "scatter", "mode": "lines",
+            "name": name,
+            "line": {"color": _PALETTE[i % len(_PALETTE)], "width": 2},
+        })
+    return traces
+
+
+def traces_to_html(traces: list[dict], *, title: str = "Default observables",
+                   note: str | None = None) -> str:
+    """Render Plotly traces as a self-contained HTML figure (jsdelivr CDN so it
+    previews in chat too — see lib/plotly_cdn.py). ``note`` prepends a small
+    caption line above the chart."""
+    layout = {
+        "title": {"text": _html.escape(title), "font": {"size": 14}},
+        "xaxis": {"title": {"text": "time"}},
+        "yaxis": {"title": {"text": "value"}},
+        "margin": {"l": 60, "r": 15, "t": 40, "b": 50},
+        "legend": {"orientation": "h", "y": -0.2},
+    }
+    note_html = (
+        f'<div style="font-family:system-ui;color:#6b7280;font-size:12px;'
+        f'margin-bottom:6px">{_html.escape(note)}</div>'
+        if note else ""
+    )
+    return (
+        note_html
+        + '<div id="viz" style="height:420px"></div>'
+        + '<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.27.0/plotly.min.js"></script>'
+        + '<script>Plotly.newPlot("viz", '
+        + json.dumps(traces) + ", " + json.dumps(layout)
+        + ", {responsive:true, displayModeBar:false});</script>"
+    )
+
+
 def pick_default_observables(categories: dict[str, list[dict]]) -> list[str]:
     """Choose a bounded, sensible default set of scalar leaf names to plot.
 
@@ -78,17 +126,7 @@ def render_default_viz(store: Path, run_id: str) -> str:
 
     time = data.get("time") or []
     series = data.get("series") or {}
-    traces = []
-    for i, name in enumerate(names):
-        y = series.get(name) or []
-        if not y:
-            continue
-        x = time[:len(y)] if time else list(range(len(y)))
-        traces.append({
-            "x": x, "y": y, "type": "scatter", "mode": "lines",
-            "name": name,
-            "line": {"color": _PALETTE[i % len(_PALETTE)], "width": 2},
-        })
+    traces = series_to_traces(names, time, series)
     if not traces:
         return _placeholder(
             run_id,
@@ -97,24 +135,9 @@ def render_default_viz(store: Path, run_id: str) -> str:
             + ") had no data in the native store.",
         )
 
-    layout = {
-        "title": {"text": "Default observables", "font": {"size": 14}},
-        "xaxis": {"title": {"text": "time"}},
-        "yaxis": {"title": {"text": "value"}},
-        "margin": {"l": 60, "r": 15, "t": 40, "b": 50},
-        "legend": {"orientation": "h", "y": -0.2},
-    }
-    return (
-        f'<div style="font-family:system-ui;color:#6b7280;font-size:12px;margin-bottom:6px">'
-        f'Rendered from the native zarr/XArray store — {_html.escape(", ".join(names))}'
-        f'</div>'
-        '<div id="viz" style="height:420px"></div>'
-        # jsdelivr mirror (not cdn.plot.ly) so the figure renders in Claude's
-        # previews too — see lib/plotly_cdn.py.
-        '<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.27.0/plotly.min.js"></script>'
-        '<script>Plotly.newPlot("viz", '
-        + json.dumps(traces) + ", " + json.dumps(layout)
-        + ", {responsive:true, displayModeBar:false});</script>"
+    return traces_to_html(
+        traces,
+        note="Rendered from the native zarr/XArray store — " + ", ".join(names),
     )
 
 
