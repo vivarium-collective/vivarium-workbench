@@ -76,9 +76,9 @@
   // comes from the panel itself (p.icon), so new dock panels need no change here.
   var CONTENT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9 H20.5"/></svg>';
 
-  // Phone bar capacity: Content + 5 panels + More = 7 slots; at 56px min width each
-  // that is still reachable by a short horizontal scroll on a 375px screen.
-  var CAP = 5;
+  // Phone bar capacity: Content + 4 panels + More = 6 slots; at 56px min width each
+  // (~354px with gaps) that fits a 375px (and 360px) screen with no scrolling.
+  var CAP = 4;
   var MORE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18.5" cy="12" r="1.8"/></svg>';
   var MORE_ID = "viv-mobile-morelist";
 
@@ -92,10 +92,14 @@
   }
 
   function moreList() { return el(MORE_ID); }
-  function hideMore() {
+  function setMoreOpen(open) {
     var l = moreList();
-    if (l) l.hidden = true;
+    if (l) l.hidden = !open;
+    var bar = el(BAR_ID);
+    var mb = bar && bar.querySelector ? bar.querySelector('.vpb-btn[data-key="__more__"]') : null;
+    if (mb) mb.setAttribute("aria-expanded", open ? "true" : "false");
   }
+  function hideMore() { setMoreOpen(false); }
   // A More-sheet item: open just that panel and dismiss the sheet.
   function pickMore(key) {
     openOnly(key);
@@ -137,6 +141,7 @@
       model.inline.forEach(function (p) { html += btnHTML(p.key, p.label, p.icon); });
       if (model.more.length) html += btnHTML("__more__", "More", MORE_ICON);
       bar.innerHTML = html;
+      hideMore();
       var list = moreList();
       if (list) {
         var lh = "";
@@ -146,7 +151,6 @@
             '<span class="vpm-lab">' + p.label + "</span></button>";
         });
         list.innerHTML = lh;
-        list.hidden = true;
       }
     }
     var ml = moreList();
@@ -201,7 +205,7 @@
       if (!b) return;
       var key = b.getAttribute("data-key");
       if (key === "__more__") {
-        list.hidden = !list.hidden;
+        setMoreOpen(list.hidden);
         return;
       }
       hideMore();
@@ -213,6 +217,17 @@
         if (p && p.isOpen()) closeAll(); else openOnly(key);
       }
       scheduleRefresh();
+    });
+
+    // Dismiss the More sheet on an outside tap or Escape.
+    document.addEventListener("click", function (e) {
+      if (list.hidden) return;
+      var t = e.target;
+      var inside = t && t.closest && (t.closest("#" + MORE_ID) || t.closest('.vpb-btn[data-key="__more__"]'));
+      if (!inside) hideMore();
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !list.hidden) hideMore();
     });
 
     refresh();
@@ -232,7 +247,7 @@
   }
 
   // Test seams (pure logic; underscore = internal, like VivPanelDock._onHashChange).
-  window.VivMobilePanels = { _relevant: relevant, _openOnly: openOnly, _barModel: barModel, _pickMore: pickMore, refresh: refresh };
+  window.VivMobilePanels = { _relevant: relevant, _openOnly: openOnly, _barModel: barModel, CAP: CAP, _pickMore: pickMore, refresh: refresh };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", build);

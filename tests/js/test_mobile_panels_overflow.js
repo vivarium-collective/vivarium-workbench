@@ -53,4 +53,8 @@ globalThis.VivPanelDock = { panels() { return ps.concat([h2]); } };
 M._openOnly('a');
 assert.deepStrictEqual(h2.calls, [false]);
 
+// Fit arithmetic: Content + CAP + More buttons at 56px min + 2px gaps + 8px padding <= 360px.
+assert.strictEqual(M.CAP, 4);
+assert((M.CAP + 2) * 56 + (M.CAP + 1) * 2 + 8 <= 360, 'bar fits 360px phone');
+
 console.log('ok test_mobile_panels_overflow');
