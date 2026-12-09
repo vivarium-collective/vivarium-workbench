@@ -48,6 +48,15 @@ from vivarium_workbench.lib.study_ontology import (
 )
 
 
+def _as_dict(value: Any) -> dict:
+    """Return ``value`` only when it is a mapping, else an empty dict. A study
+    may author ``scientific_argument`` (and similar fields) as free-text prose
+    instead of the structured mapping the renderers expect; coercing here keeps
+    one malformed study from crashing the whole bundle build with
+    ``AttributeError: 'str' object has no attribute 'get'``."""
+    return value if isinstance(value, dict) else {}
+
+
 def _unloadable_study_node(sp: "Path", slug: str, error: str) -> dict:
     """Neutral graph node for a member study whose spec fails v3 validation.
 
@@ -924,7 +933,7 @@ def _key_claims(spec: dict) -> list:
     ``scientific_argument.claims``, normalized to the legacy ``{claim, cites}``
     shape so the renderers need no change; else the legacy top-level
     ``key_claims``."""
-    nested = (spec.get("scientific_argument") or {}).get("claims")
+    nested = _as_dict(spec.get("scientific_argument")).get("claims")
     if nested:
         out = []
         for c in nested:
@@ -1463,7 +1472,7 @@ def build_iset_detail(ws_root: Path, name: str) -> Optional[dict]:
         "executive":           _executive,
         # Open/Closed: {closed, source: authored|derived|None, unaddressed_criteria, ...}
         "closure":             _marks["closure"],
-        "scientific_argument": spec.get("scientific_argument") or {},
+        "scientific_argument": _as_dict(spec.get("scientific_argument")),
         # The competing hypotheses (each {id, statement, prediction}) — referenced
         # by authored decisions (e.g. "H1 vs H4 vs H5"); the Decisions tab links
         # them as evidence chips.
@@ -1471,7 +1480,7 @@ def build_iset_detail(ws_root: Path, name: str) -> Optional[dict]:
         # Comparative framing for the rigor scorecard — the interpretive lenses
         # this investigation adjudicates among (each {name, relation}). Dropped
         # before this passthrough, so the investigation page never showed it.
-        "competing_frameworks": (spec.get("scientific_argument") or {}).get("competing_frameworks") or spec.get("competing_frameworks") or [],
+        "competing_frameworks": _as_dict(spec.get("scientific_argument")).get("competing_frameworks") or spec.get("competing_frameworks") or [],
         # The origin-of-cells thesis as cited claims (each {claim, cites}); the
         # investigation page renders these with citation chips so the top-level
         # argument traces to its sources.
