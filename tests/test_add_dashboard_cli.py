@@ -18,19 +18,22 @@ def test_add_dashboard_writes_valid_files(tmp_path):
     sh = ws / "scripts" / "publish_dashboard.sh"
     assert wf.is_file() and sh.is_file()
 
-    # Workflow is valid YAML and carries the robust install + gh-pages auto-create.
+    # Workflow is valid YAML and is a THIN CALLER of the reusable workflow;
+    # the build/push logic (and the fragile install it used to embed) now live
+    # in vivarium-workbench's reusable publish-workbench.yml.
     doc = yaml.safe_load(wf.read_text())
     assert "jobs" in doc and "publish" in doc["jobs"]
+    uses = doc["jobs"]["publish"]["uses"]
+    assert uses.startswith(
+        "vivarium-collective/vivarium-workbench/.github/workflows/publish-workbench.yml@"
+    ), f"must call the reusable workflow, got {uses!r}"
+    assert doc["jobs"]["publish"]["with"]["publish_dir"] == "workbench"
     body = wf.read_text()
-    assert "--no-deps" in body, "install must not abort on unresolved workspace sim-deps"
-    assert "vivarium-workbench.git@main" in body, "must install workbench from main"
-    assert "--orphan gh-pages" in body, "must create gh-pages if absent"
-    # New workbenches publish under /workbench with a /dashboard → /workbench
-    # redirect so legacy links keep working.
-    assert "mkdir -p workbench" in body, "deploys to the workbench/ subdir"
-    assert "url=../workbench/" in body, "leaves a /dashboard redirect to /workbench"
+    # The old embedded install/push must be gone (it moved to the reusable workflow).
+    assert "vivarium-workbench.git@main" not in body, "no embedded @main install in the caller"
+    assert "--orphan gh-pages" not in body, "gh-pages push moved to the reusable workflow"
 
-    # Script carries the per-repo base-path + interactive-url.
+    # Script (kept for local preview) carries the per-repo base-path + interactive-url.
     script = sh.read_text()
     assert 'BASE_PATH="/viva-demo/workbench"' in script
     assert 'INTERACTIVE_URL="https://github.com/vivarium-collective/viva-demo"' in script
@@ -49,17 +52,14 @@ def test_add_dashboard_custom_domain_publishes_at_root(tmp_path):
 
     doc = yaml.safe_load(wf.read_text())
     assert "jobs" in doc and "publish" in doc["jobs"]
-    body = wf.read_text()
-    # Root publish: writes the CNAME and does NOT deploy into a /workbench subdir
-    # or leave a /dashboard redirect (those are the subpath mode).
-    assert "> CNAME" in body and "v2ecoli.vivaworkbench.org" in body, "must write the CNAME"
-    assert "https://v2ecoli.vivaworkbench.org/" in body
-    assert "mkdir -p workbench" not in body, "custom-domain mode must not use a subdir"
-    assert "url=../workbench/" not in body, "custom-domain mode has no /dashboard redirect"
-    # Robust install + gh-pages auto-create still present.
-    assert "--no-deps" in body and "--orphan gh-pages" in body
+    # The caller passes the domain to the reusable workflow, which writes the CNAME
+    # and publishes at the gh-pages root.
+    with_inputs = doc["jobs"]["publish"]["with"]
+    assert with_inputs["domain"] == "v2ecoli.vivaworkbench.org", "caller must pass the domain"
+    assert doc["jobs"]["publish"]["uses"].endswith("publish-workbench.yml@main") or \
+        "publish-workbench.yml@" in doc["jobs"]["publish"]["uses"]
 
-    # Script builds at base-path "" (root).
+    # Script builds at base-path "" (root) for the custom-domain shape.
     script = sh.read_text()
     assert 'BASE_PATH=""' in script, "custom-domain build must use root base-path"
 

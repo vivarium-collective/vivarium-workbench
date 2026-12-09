@@ -919,15 +919,17 @@ def cmd_audit(args: argparse.Namespace) -> int:
 # path (those don't resolve on a clean CI runner). So it installs the workbench
 # from main and the workspace with --no-deps, and creates the gh-pages branch if
 # it doesn't exist yet — so `add-dashboard` works on a fresh repo.
-_DASHBOARD_WORKFLOW = r"""name: Publish read-only dashboard
+_DASHBOARD_WORKFLOW = r"""name: Publish read-only workbench
 
-# Build this workspace into a self-contained static SPA and publish it to the
-# gh-pages branch at {PUBLISH_DIR}/ (served at
-# https://{ORG}.github.io{BASE_PATH}/). A read-only mirror of every
-# investigation + study on main, browsable with no server.
+# Thin caller of the reusable publish workflow in vivarium-workbench. On push to
+# main (or manual dispatch) it builds this workspace's read-only workbench and
+# publishes it to this repo's gh-pages. Scaffolded by `vivarium-workbench
+# add-dashboard`. All build + gh-pages logic lives in the reusable workflow,
+# which builds from vivarium-workbench's own lockfile (no fragile @main re-resolve).
 #
-# Scaffolded by `vivarium-workbench add-dashboard`. DEPLOY job (post-merge), not
-# a PR gate; it only writes {PUBLISH_DIR}/ (+ a /dashboard redirect) on gh-pages.
+# Two shapes, set by the scaffolded inputs:
+#   - subpath (default): publish_dir=workbench, domain="" -> /<repo>/workbench/
+#   - custom domain:      publish_dir=site, domain=<ws>.vivaworkbench.org -> root + CNAME
 
 on:
   push:
@@ -942,179 +944,16 @@ on:
       - '.github/workflows/publish-dashboard.yml'
   workflow_dispatch:
 
-concurrency:
-  group: publish-dashboard
-  cancel-in-progress: true
-
 permissions:
-  contents: write   # push to the gh-pages branch
+  contents: write   # the reusable workflow pushes to gh-pages
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      VIVARIUM_WORKBENCH_REQUIRE_LOOM: "1"
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-
-      - name: Set up Python
-        run: uv python install 3.12.9
-
-      - name: Install vivarium-workbench (robust — skip workspace sim-deps)
-        # Only vivarium-workbench + this workspace's own package are needed to
-        # render composite specs statically. The workspace's sibling
-        # process-packages (often relative-path deps) do NOT resolve on a clean
-        # runner and are NOT needed for the static build, so install the
-        # workspace with --no-deps: a missing sim-dep degrades to an unresolved
-        # composite in the dashboard rather than aborting the whole publish.
-        run: |
-          uv venv
-          uv pip install "vivarium-workbench @ git+https://github.com/vivarium-collective/vivarium-workbench.git@main"
-          uv pip install -e . --no-deps || echo "workspace has no installable build; composites render from spec only"
-
-      - name: Build workbench snapshot
-        run: |
-          source .venv/bin/activate
-          bash scripts/publish_dashboard.sh reports/published/{PUBLISH_DIR}
-
-      - name: Publish to gh-pages (create the branch if absent)
-        run: |
-          set -euo pipefail
-          if [ ! -f reports/published/{PUBLISH_DIR}/index.html ]; then
-            echo "::error::build produced no bundle (no index.html); nothing to publish"
-            exit 1
-          fi
-          git config user.name  "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin gh-pages 2>/dev/null || true
-          git worktree add --detach /tmp/ghp HEAD
-          cd /tmp/ghp
-          if git rev-parse --verify origin/gh-pages >/dev/null 2>&1; then
-            git checkout -B gh-pages origin/gh-pages
-          else
-            git checkout --orphan gh-pages
-            git rm -rf . >/dev/null 2>&1 || true
-            touch .nojekyll
-          fi
-          rm -rf {PUBLISH_DIR} && mkdir -p {PUBLISH_DIR}
-          cp -R "$GITHUB_WORKSPACE/reports/published/{PUBLISH_DIR}/." {PUBLISH_DIR}/
-          # Back-compat: keep the legacy /dashboard URL working by leaving a
-          # redirect stub pointing at the new /{PUBLISH_DIR}/ (skipped when the
-          # publish dir IS dashboard, i.e. a repo hasn't migrated yet).
-          if [ "{PUBLISH_DIR}" != "dashboard" ]; then
-            mkdir -p dashboard
-            printf '%s' '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=../{PUBLISH_DIR}/"><link rel="canonical" href="../{PUBLISH_DIR}/"><title>Moved to /{PUBLISH_DIR}/</title><p>This read-only workbench moved to <a href="../{PUBLISH_DIR}/">/{PUBLISH_DIR}/</a>.</p>' > dashboard/index.html
-          fi
-          git add -A
-          if git diff --cached --quiet; then
-            echo "workbench snapshot unchanged; skipping commit"
-          else
-            git commit -m "gh-pages: republish read-only workbench (automated, ${GITHUB_SHA::7})"
-            git push origin gh-pages
-            echo "published read-only workbench to gh-pages:{PUBLISH_DIR}/"
-          fi
-"""
-
-# Custom-domain variant: the bundle IS the gh-pages root (base-path ""), served
-# at https://{DOMAIN}/ via a CNAME. Used for the per-workspace subdomain model
-# (<ws>.vivaworkbench.org) — one Pages site == one domain, so the whole gh-pages
-# root is replaced each publish and CNAME/.nojekyll are (re)written.
-_DASHBOARD_WORKFLOW_DOMAIN = r"""name: Publish read-only dashboard
-
-# Build this workspace into a self-contained static SPA and publish it to the
-# gh-pages branch ROOT, served at https://{DOMAIN}/ via a CNAME. A read-only
-# mirror of every investigation + study on main, browsable with no server.
-#
-# Scaffolded by `vivarium-workbench add-dashboard --domain {DOMAIN}`. DEPLOY job
-# (post-merge), not a PR gate; it replaces the gh-pages root with the new bundle
-# and (re)writes CNAME + .nojekyll.
-
-on:
-  push:
-    branches: [main]
-    paths:
-      - 'workspace/**'
-      - 'investigations/**'
-      - 'studies/**'
-      - 'workspace.yaml'
-      - 'reports/figures/**'
-      - 'scripts/publish_dashboard.sh'
-      - '.github/workflows/publish-dashboard.yml'
-  workflow_dispatch:
-
-concurrency:
-  group: publish-dashboard
-  cancel-in-progress: true
-
-permissions:
-  contents: write   # push to the gh-pages branch
-
-jobs:
-  publish:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      VIVARIUM_WORKBENCH_REQUIRE_LOOM: "1"
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-
-      - name: Set up Python
-        run: uv python install 3.12.9
-
-      - name: Install vivarium-workbench (robust — skip workspace sim-deps)
-        run: |
-          uv venv
-          uv pip install "vivarium-workbench @ git+https://github.com/vivarium-collective/vivarium-workbench.git@main"
-          uv pip install -e . --no-deps || echo "workspace has no installable build; composites render from spec only"
-
-      - name: Build workbench snapshot
-        run: |
-          source .venv/bin/activate
-          bash scripts/publish_dashboard.sh reports/published/{PUBLISH_DIR}
-
-      - name: Publish to gh-pages root (create the branch if absent)
-        run: |
-          set -euo pipefail
-          if [ ! -f reports/published/{PUBLISH_DIR}/index.html ]; then
-            echo "::error::build produced no bundle (no index.html); nothing to publish"
-            exit 1
-          fi
-          git config user.name  "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin gh-pages 2>/dev/null || true
-          git worktree add --detach /tmp/ghp HEAD
-          cd /tmp/ghp
-          if git rev-parse --verify origin/gh-pages >/dev/null 2>&1; then
-            git checkout -B gh-pages origin/gh-pages
-          else
-            git checkout --orphan gh-pages
-          fi
-          # One Pages site == one domain: the bundle IS the gh-pages root. Clear
-          # old tracked content (keep .git), lay down the fresh bundle, and
-          # (re)write the custom-domain CNAME + .nojekyll.
-          git rm -rf . >/dev/null 2>&1 || true
-          cp -R "$GITHUB_WORKSPACE/reports/published/{PUBLISH_DIR}/." .
-          touch .nojekyll
-          printf '%s\n' '{DOMAIN}' > CNAME
-          git add -A
-          if git diff --cached --quiet; then
-            echo "workbench snapshot unchanged; skipping commit"
-          else
-            git commit -m "gh-pages: republish read-only workbench (automated, ${GITHUB_SHA::7})"
-            git push origin gh-pages
-            echo "published read-only workbench to https://{DOMAIN}/"
-          fi
+    uses: vivarium-collective/vivarium-workbench/.github/workflows/publish-workbench.yml@{WORKBENCH_REF}
+    with:
+      publish_dir: "{PUBLISH_DIR}"
+      domain: "{DOMAIN}"
+      workbench_ref: "{WORKBENCH_REF}"
 """
 
 _DASHBOARD_SCRIPT = r"""#!/usr/bin/env bash
@@ -1174,20 +1013,27 @@ def cmd_add_dashboard(args: argparse.Namespace) -> int:
     #    the per-workspace subdomain model.
     #  - subpath (default): publish under /<repo>/workbench on
     #    <org>.github.io, with a /dashboard → /workbench redirect for old links.
+    workbench_ref = getattr(args, "workbench_ref", None) or "main"
     domain = (getattr(args, "domain", None) or "").strip().rstrip("/")
     if domain:
         base_path = ""
         publish_dir = "site"  # local build-output dir; copied to the gh-pages root
-        workflow_src = _DASHBOARD_WORKFLOW_DOMAIN.replace("{DOMAIN}", domain)
         served_url = f"https://{domain}/"
     else:
         # New read-only workbenches publish under /<repo>/workbench (renamed from the
         # legacy /dashboard). The gh-pages subdir is the base-path's leaf, and the
-        # workflow leaves a /dashboard → /workbench redirect so old links survive.
+        # reusable workflow leaves a /dashboard → /workbench redirect so old links survive.
         base_path = args.base_path or f"/{repo}/workbench"
         publish_dir = base_path.rstrip("/").split("/")[-1] or "workbench"
-        workflow_src = _DASHBOARD_WORKFLOW
         served_url = f"https://{org}.github.io{base_path}/"
+    # The workflow is a thin caller of the reusable publish-workbench.yml; the
+    # build/push logic lives there (built from vivarium-workbench's lockfile).
+    workflow_src = (
+        _DASHBOARD_WORKFLOW
+        .replace("{PUBLISH_DIR}", publish_dir)
+        .replace("{DOMAIN}", domain)
+        .replace("{WORKBENCH_REF}", workbench_ref)
+    )
 
     wf_path = ws / ".github" / "workflows" / "publish-dashboard.yml"
     sh_path = ws / "scripts" / "publish_dashboard.sh"
@@ -1199,10 +1045,7 @@ def cmd_add_dashboard(args: argparse.Namespace) -> int:
     wf_path.parent.mkdir(parents=True, exist_ok=True)
     sh_path.parent.mkdir(parents=True, exist_ok=True)
 
-    wf_path.write_text(
-        workflow_src.replace("{ORG}", org).replace("{REPO}", repo)
-        .replace("{BASE_PATH}", base_path).replace("{PUBLISH_DIR}", publish_dir)
-    )
+    wf_path.write_text(workflow_src)
     sh_path.write_text(
         _DASHBOARD_SCRIPT.replace("{BASE_PATH}", base_path)
         .replace("{PUBLISH_DIR}", publish_dir).replace("{INTERACTIVE_URL}", interactive_url)
@@ -2290,6 +2133,8 @@ def _build_parser(commands: "Sequence[Command] | None" = None) -> argparse.Argum
                              "Overrides --base-path.")
     p_dash.add_argument("--interactive-url", default=None,
                         help="Link back to the source repo (default: https://github.com/<org>/<repo>)")
+    p_dash.add_argument("--workbench-ref", default="main",
+                        help="vivarium-workbench ref the scaffolded workflow calls (default: main)")
     p_dash.add_argument("--force", action="store_true", help="Overwrite existing files")
     p_dash.set_defaults(func=cmd_add_dashboard)
 
