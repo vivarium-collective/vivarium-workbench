@@ -1005,40 +1005,48 @@
       card.appendChild(gRow);
     }
 
-    // Reproduce-locally one-liner (clone this exact repo@commit + verify lock).
-    var repro = _el("div", "viv-bs-prov-repro");
-    var dir = (window.location.origin + window.location.pathname).replace(/[^/]*$/, "");
-    var cmd = "vivarium-workbench sync " + dir.replace(/\/$/, "");
-    var lead = _el("div", "viv-bs-key");
-    lead.style.width = "auto";
-    lead.textContent = "Reproduce this workspace locally:";
-    repro.appendChild(lead);
-    var code = _el("code", "viv-bs-prov-cmd", cmd);
-    code.title = "Click to select · clones this repo@commit and verifies " + (p.lockfile || "uv.lock");
-    repro.appendChild(code);
-    // Spell out exactly which commit + environment `sync` reproduces, so the
-    // reader knows what they'll land without decoding the manifest behind the URL.
-    if (p.commit || p.lockfile) {
-      var pin = _el("div", "viv-bs-prov-pin");
-      var bits = [];
-      if (p.repo_slug || p.commit) bits.push("→ " + (p.repo_slug || "repo") + "@" + _short(p.commit || ""));
-      if (p.lockfile) bits.push(p.lockfile);
-      pin.textContent = bits.join(" · ");
-      pin.title = "sync resolves the manifest at this URL, which pins this commit + locked environment";
-      repro.appendChild(pin);
-    }
-    card.appendChild(repro);
-
+    // The reproduce-locally command is no longer inlined here — it's surfaced as
+    // the "Run on your computer" action row below (_renderRunLocal), matching the
+    // live Source page. This card stays the reproducibility FACTS (repo/commit/env).
     host.appendChild(card);
+  }
+
+  // "Run on your computer" (snapshot): the round-trip. Recreate THIS exact
+  // published version — repo@commit, pinned by its uv.lock — as a live local
+  // workbench. Same action name, wording, and descriptive-row shape as the live
+  // Source page, so the read-only site reads the same way. `vivarium-workbench
+  // sync <published-url>` resolves the commit + locked environment from this
+  // bundle's own manifest, so the reader needs nothing but the URL they're on.
+  function _renderRunLocal(host) {
+    var p = (window.__DASH_CONFIG__ || {}).provenance || {};
+    var dir = (window.location.origin + window.location.pathname).replace(/[^/]*$/, "").replace(/\/$/, "");
+    var cmd = "vivarium-workbench sync " + dir;
+    var runBtn = _el("button", "viv-bs-action", "Copy command");
+    runBtn.id = "viv-bs-sync-local";
+    runBtn.title = "Clone this exact repo@commit and verify " + (p.lockfile || "uv.lock") + " on your machine";
+    runBtn.addEventListener("click", function () {
+      window.prompt("Run this locally to sync your workbench to this published version:", cmd);
+    });
+    var pin = (p.repo_slug || p.commit)
+      ? " (" + (p.repo_slug || "repo") + "@" + _short(p.commit || "") + ")" : "";
+    host.appendChild(_el("div", "viv-bs-grouplabel", "Open & run"));
+    host.appendChild(_el("div", "viv-bs-grouplead",
+      "Recreate this published version on your own machine."));
+    var listEl = _el("div", "viv-act-list");
+    listEl.appendChild(_actRow("Run on your computer",
+      "Copy a terminal command that syncs your local workbench to this exact published version"
+      + pin + ", pinned to its locked environment.", runBtn));
+    host.appendChild(listEl);
   }
 
   function _renderSnapshot() {
     var host = document.getElementById("viv-branch-source");
     if (!host) return;
     host.innerHTML = "";
-    host.appendChild(_el("h3", "viv-bs-title", "Environment"));
+    host.appendChild(_el("h3", "viv-bs-title", "Working on"));
 
     _renderProvenance(host);
+    _renderRunLocal(host);
 
     var entries = state.entries || [];
     var names = entries.map(function (e) { return e.repo; });
@@ -1078,15 +1086,9 @@
       if (!sel.current && sel.url) window.location.href = sel.url;
     });
     actions.appendChild(switchBtn);
-
-    var syncBtn = _el("button", "viv-bs-action", "Sync to local"); syncBtn.id = "viv-bs-sync";
-    syncBtn.title = "Reproduce this exact repo@commit on your machine";
-    syncBtn.addEventListener("click", function () {
-      var dir = (window.location.origin + window.location.pathname).replace(/[^/]*$/, "");
-      var cmd = "vivarium-workbench sync " + dir.replace(/\/$/, "");
-      window.prompt("Run this locally to clone + reproduce this workspace:", cmd);
-    });
-    actions.appendChild(syncBtn);
+    // "Sync to local" lived here too, but it only ever synced the CURRENT page
+    // (not the selected sibling) and now duplicates the "Run on your computer"
+    // row above. Switch is the sibling navigator's only action.
     host.appendChild(actions);
 
     var list = _el("ul", "viv-bs-list");

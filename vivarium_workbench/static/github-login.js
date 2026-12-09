@@ -86,23 +86,48 @@
 
   function updateSigninPanel(status) {
     const lead = document.getElementById('viv-gh-signin-lead');
+    const deviceRow = document.getElementById('viv-gh-act-device');
+    const tokenRow = document.getElementById('viv-gh-act-token');
+    const tokenDesc = tokenRow ? tokenRow.querySelector('.viv-act-desc') : null;
     const signoutRow = document.getElementById('viv-gh-act-signout');
     const manageBtn = document.getElementById('viv-gh-manage');
-    const tokenAuthed = status.authenticated && status.source !== 'gh_cli';
+    const authed = !!status.authenticated;
+    const viaGh = authed && status.source === 'gh_cli';
+    const tokenAuthed = authed && status.source !== 'gh_cli';
+    const deviceAvail = !!status.device_flow;  // OAuth App configured on server?
+
+    // Capability-first, honest copy: when you can already push, say so and don't
+    // ask for anything. The token/OAuth rows are only for when you genuinely
+    // can't (a browser with no gh/git credentials).
     if (lead) {
-      if (status.authenticated && status.source === 'gh_cli') {
-        lead.textContent = 'Signed in as @' + (status.login || '?') + ' via the gh CLI on this machine. '
-          + 'Add a token or sign in with GitHub for browser-based push.';
-      } else if (status.authenticated) {
-        lead.textContent = 'Signed in as @' + (status.login || '?') + ' with a token stored for this workbench.';
+      if (viaGh) {
+        lead.textContent = 'You’re signed in as @' + (status.login || '?')
+          + ' via the gh CLI — commit, push and publish work from this machine with no token needed.';
+      } else if (authed) {
+        lead.textContent = 'Signed in as @' + (status.login || '?')
+          + ' with a token stored for this workbench — push and publish are ready.';
       } else {
-        lead.textContent = 'Not signed in. Choose a way to connect this workbench to GitHub.';
+        lead.textContent = 'On your own machine, commit & push already use your git or gh credentials — '
+          + 'you usually don’t need to do anything here. The options below are for browser-based push '
+          + 'when those credentials aren’t available.';
+      }
+    }
+    // Hide "Sign in with GitHub" unless browser OAuth can actually work AND you
+    // need it. A button that can only dead-end is worse than no button.
+    if (deviceRow) { if (deviceAvail && !authed) deviceRow.removeAttribute('hidden'); else deviceRow.setAttribute('hidden', ''); }
+    // Token: the universal fallback. Demote it to "different account" once you're
+    // already connected, so it isn't presented as a step you must take.
+    if (tokenRow) {
+      if (authed && tokenDesc) {
+        tokenDesc.innerHTML = 'Already connected. Paste a token only to act as a <em>different</em> GitHub account — '
+          + '<a href="https://github.com/settings/tokens/new?scopes=repo&amp;description=vivarium-workbench" '
+          + 'target="_blank" rel="noopener">create one on GitHub ↗</a>.';
       }
     }
     // Sign-out only applies to a dashboard-stored token; the gh CLI session is
-    // managed outside the workbench.
+    // managed outside the workbench and must not be "signed out" from here.
     if (signoutRow) { if (tokenAuthed) signoutRow.removeAttribute('hidden'); else signoutRow.setAttribute('hidden', ''); }
-    if (manageBtn) manageBtn.textContent = status.authenticated ? 'Manage sign-in' : 'Sign in to GitHub';
+    if (manageBtn) manageBtn.textContent = authed ? 'Manage sign-in' : 'Connect';
   }
 
   async function refreshChip() {

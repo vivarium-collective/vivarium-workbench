@@ -33,13 +33,14 @@
    removed: read-only is now shown by the grey status dot on the rail avatar
    (tooltip "Read-only …", set in workspace-picker.js), not a top banner. */
 
-/* ── Hidden rail tabs ─────────────────────────────────────────────────── */
-/* Simulations DB and Visualizations/Analyses tabs are now read-only enabled
-   (Task 1-3 of the full-surface plan). Only the Branch/GitHub tab stays hidden
-   since git operations have no read-only equivalent in snapshot mode. */
-body.snapshot a.menu-link[data-page="github"] {
-  display: none !important;
-}
+/* ── Rail tabs in snapshot ────────────────────────────────────────────── */
+/* Simulations DB and Visualizations/Analyses tabs are read-only enabled
+   (Task 1-3 of the full-surface plan). The Branch/GitHub tab is now ALSO shown
+   read-only: its page has real snapshot value — the reproducibility card
+   (repo · commit · locked env) and the "Run on your computer" command that
+   syncs a local workbench to this exact published version. The live authoring
+   section (sign-in / push / PR) is still suppressed below; the git actions that
+   have no read-only equivalent are what's hidden, not the whole tab. */
 
 /* ── AI panel + its rail toggle: live-server only (they call /api/chat and /api/ai) ── */
 body.snapshot #viv-ai-toggle,

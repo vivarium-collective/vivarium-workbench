@@ -655,13 +655,18 @@ def status_payload() -> dict:
     scopes?}``.
     """
     session = current_session()
+    # device_flow: is browser OAuth even possible here? It needs a registered
+    # OAuth App client_id; without one the frontend must not offer a "Sign in
+    # with GitHub" button that can only dead-end. Independent of auth state.
+    device_flow = bool(_client_id())
     if session is None:
-        return {"authenticated": False}
+        return {"authenticated": False, "device_flow": device_flow}
     return {
         "authenticated": True,
         "login": session.login,
         "source": session.source,
         "scopes": list(session.scopes),
+        "device_flow": device_flow,
     }
 
 
