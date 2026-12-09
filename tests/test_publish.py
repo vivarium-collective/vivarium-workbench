@@ -1431,3 +1431,25 @@ def test_relative_cannot_combine_with_base_path(tmp_workspace, tmp_path):
     out = tmp_path / "bad"
     with pytest.raises(ValueError, match="cannot be combined"):
         publish.build_bundle(tmp_workspace, out, base_path="/foo", relative=True)
+
+
+# ---------------------------------------------------------------------------
+# Rail: Branch tab + switch-only chip (design 2026-12-08)
+# ---------------------------------------------------------------------------
+
+def test_rail_has_branch_tab(tmp_workspace, tmp_path):
+    """The left rail carries a Branch nav link that routes to the existing
+    Source/Branch page (#page-github)."""
+    from vivarium_workbench import publish
+
+    out = tmp_path / "bundle"
+    publish.build_bundle(tmp_workspace, out)
+    html = (out / "index.html").read_text(encoding="utf-8")
+    # A NAV ANCHOR (not the #page-github <section>) that routes to the Branch page…
+    assert re.search(
+        r'<a[^>]+href="#github"[^>]+viv-rail-link', html
+    ), "no Branch rail-link anchor pointing at #github"
+    # …carrying the label "Branch".
+    assert re.search(
+        r'viv-rail-link-label">\s*Branch\s*<', html
+    ), "no rail link labeled 'Branch'"
