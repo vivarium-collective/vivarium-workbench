@@ -509,10 +509,11 @@ def _local_generator_payload(ws_root: Path, spec_id: str) -> "dict | None":
         "kind": "generator", "module": rec.get("module") or "",
         "default_n_steps": rec.get("default_n_steps"), "preferred_time": rec.get("preferred_time"), "svg": None,
         "wiring_status": "unavailable", "run_kind": "unknown",
-        "notice": ("composite wiring preview is not available for remote-pinned "
-                   "deployments yet (parameters above are real; the state/SVG "
-                   "preview needs a live build, not supported for a materialized "
-                   "session build)"),
+        "notice": ("composite wiring preview is not available here — the parameters "
+                   "above are real; the state/SVG preview needs a live build (not "
+                   "available when the server can't import the workspace's package "
+                   "in-process, e.g. a shared workbench serving another workspace, "
+                   "or a materialized session build)"),
     }
 
 
@@ -572,4 +573,18 @@ def resolve_composite_for_request(
             spec_id, LookupError(f"{spec_id!r} has no local definition in this build"),
             notice="composite preview is not available for remote-pinned deployments yet",
         )
-    return resolve_composite(ws_root, spec_id, overrides)
+    # Plain local workspace. The in-process resolve_composite is enough whenever
+    # this process's own environment satisfies the composite's module. But a single
+    # shared workbench serving --workspace at a DIFFERENT workspace (whose own
+    # package — e.g. v2ecoli — isn't on the server's sys.path/site-packages) can't
+    # import that workspace's @composite_generator in-process, so a generator
+    # resolves to None here even though its real declared parameters are
+    # discoverable out-of-process via the workspace's env worker. Apply the SAME
+    # safe env-worker fallback the session-build branch above uses, so the Configure
+    # tab gets real parameters instead of a 404. Returns None only when BOTH the
+    # in-process resolve AND the worker discovery miss (a genuinely-unknown id →
+    # 404), so the not-found contract is unchanged.
+    local = resolve_composite(ws_root, spec_id, overrides)
+    if local is not None:
+        return local
+    return _local_generator_payload(ws_root, spec_id)
