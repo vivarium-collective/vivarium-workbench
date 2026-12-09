@@ -73,24 +73,9 @@ window._toggleStudyQuestion = function (ev) {
 };
 </script>
 
-{# Composite-resolution lint banner (framework-emitters). Surfaced server-side
-   from the live registry via composite_lookup.unresolved_study_composite_refs:
-   any baseline/condition/simulation_set composite ref that doesn't resolve to a
-   registered composite. This is what would have caught the autopoiesis studies
-   2–4 (numpy-only, no registered composite). Hidden when everything resolves. #}
-{% if unresolved_composites %}
-<div class="composite-lint-banner" role="alert"
-     style="margin:8px 0 14px 0;padding:10px 14px;background:#fffbeb;border:1px solid #f59e0b;border-left-width:5px;border-radius:6px;color:#92400e;font-size:0.9em">
-  {% for _ref in unresolved_composites %}
-  <div>⚠ composite not found in registry: <code>{{ _ref }}</code></div>
-  {% endfor %}
-  <div style="margin-top:4px;font-size:0.86em;color:#a16207">
-    This study references a composite that doesn't resolve — it may not declare a
-    real, registered composite. Add a <code>.composite.yaml</code> and register it
-    in <code>core.py</code>, or fix the ref.
-  </div>
-</div>
-{% endif %}
+{# Composite-resolution lint banner moved OUT of .study-sticky-head (it now
+   renders just below the pinned header+tabs) so it scrolls away with the content
+   instead of staying pinned at the top and eating vertical space. #}
 
 {# v3 detection: any of these fields being present (even as an empty list/dict)
    means the study was authored against the 8-section / 5-phase schema, and
@@ -141,6 +126,27 @@ window._toggleStudyQuestion = function (ev) {
   </button>
 </nav>
 </div>
+
+{# Composite-resolution lint banner (framework-emitters). Surfaced server-side
+   from the live registry via composite_lookup.unresolved_study_composite_refs:
+   any baseline/condition/simulation_set composite ref that doesn't resolve to a
+   registered composite. Rendered OUTSIDE .study-sticky-head (just below the pinned
+   header+tabs) so it scrolls away with the content rather than pinning to the top
+   and consuming space. Hidden when everything resolves. #}
+{% if unresolved_composites %}
+<div class="composite-lint-banner" role="alert"
+     style="margin:8px 0 14px 0;padding:10px 14px;background:#fffbeb;border:1px solid #f59e0b;border-left-width:5px;border-radius:6px;color:#92400e;font-size:0.9em">
+  {% for _ref in unresolved_composites %}
+  <div>⚠ composite not found in registry: <code>{{ _ref }}</code></div>
+  {% endfor %}
+  <div style="margin-top:4px;font-size:0.86em;color:#a16207">
+    This study references a composite that doesn't resolve — it may not declare a
+    real, registered composite. Add a <code>.composite.yaml</code> and register it
+    in <code>core.py</code>, or fix the ref.
+  </div>
+</div>
+{% endif %}
+
 <script>
 // Collapse the sticky header to a single-line (cut-off) title when scrolled — the
 // badges + question hide and the tabs stay pinned at top. Classic position:sticky

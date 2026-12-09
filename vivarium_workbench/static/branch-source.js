@@ -583,6 +583,40 @@
     });
     actions.appendChild(syncBtn);
 
+    // Publish THIS branch to vivaworkbench.org. Local only (the published
+    // snapshot has no backend to push from). Builds the read-only bundle and
+    // pushes it to the repo's gh-pages under workbench/branch/<slug>/, then hands
+    // back the hub URL. Guards (clean tree, signed in, branch checked out) are
+    // enforced server-side and surfaced as the error message.
+    if (state.scope === "local" && !SNAP) {
+      var pubBtn = _el("button", "viv-bs-action", "Publish branch to web");
+      pubBtn.id = "viv-bs-publish-branch";
+      pubBtn.title = "Build this branch’s read-only workbench and publish it to "
+        + "vivaworkbench.org (pushed to this repo’s gh-pages). Needs a clean working "
+        + "tree, a GitHub sign-in (below), and a branch checked out.";
+      pubBtn.addEventListener("click", function () {
+        pubBtn.disabled = true; pubBtn.textContent = "Publishing…";
+        _setBusy("Building + publishing this branch to vivaworkbench.org…");
+        fetch("/api/source/publish-branch", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+        }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+          .then(function (res) {
+            _setBusy(""); pubBtn.disabled = false; pubBtn.textContent = "Publish branch to web";
+            if (res.ok && res.d && res.d.url) {
+              window.prompt("Published " + (res.d.branch || "this branch")
+                + " → open or copy this link:", res.d.url);
+            } else {
+              alert("Publish failed: " + ((res.d && res.d.error) || "error"));
+            }
+          })
+          .catch(function () {
+            _setBusy(""); pubBtn.disabled = false; pubBtn.textContent = "Publish branch to web";
+            alert("Publish failed: network error");
+          });
+      });
+      actions.appendChild(pubBtn);
+    }
+
     host.appendChild(actions);
 
     if (state.error) {

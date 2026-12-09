@@ -691,6 +691,8 @@
   // bottom}), decide where a drop would land:
   //   {kind:'swap',   otherKey}        — over the CENTER of a panel → swap places
   //   {kind:'insert', side, relKey, after} — over a panel's edge → slot before/after it
+  //   {kind:'tab',    relKey}          — over a panel's title-bar band (its optional `tb`
+  //                                      px, measured down from `top`) → merge as a tab
   //   {kind:'edge',   side}            — over an empty edge band → dock to that side
   //   null                             — the dead middle → no-op
   // Pure + deterministic for unit tests. Panels are stacked vertically on left/
@@ -700,6 +702,9 @@
     for (var i = 0; i < panels.length; i++) {
       var p = panels[i];
       if (x >= p.left && x <= p.right && y >= p.top && y <= p.bottom) {
+        // Title-bar band → tab merge. Checked first so it wins over split/insert;
+        // a panel without a positive `tb` has no tab zone and falls through.
+        if (p.tb > 0 && (y - p.top) <= p.tb) return { kind: 'tab', relKey: p.key };
         var vertical = (p.side === 'left' || p.side === 'right');
         var pw = p.right - p.left, ph = p.bottom - p.top;
         var fx = pw > 0 ? (x - p.left) / pw : 0.5;

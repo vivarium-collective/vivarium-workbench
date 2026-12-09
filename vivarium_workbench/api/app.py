@@ -59,6 +59,7 @@ from vivarium_workbench.api.deps import (
 from vivarium_workbench.lib import csrf as _csrf
 from vivarium_workbench.lib import path_safety as _path_safety
 from vivarium_workbench.lib import source_switch_views as _source_switch_views
+from vivarium_workbench.lib import branch_publish as _branch_publish
 from vivarium_workbench.lib import job_status_views as _job_status_views
 from vivarium_workbench.lib import run_jobs as _run_jobs
 from vivarium_workbench.lib import remote_run_views as _remote_run_views
@@ -388,6 +389,7 @@ from vivarium_workbench.lib.models import (
     # C-state-3a: source/switch (in-process workspace re-point)
     SourceSwitchRequest,
     SourceSwitchResponse,
+    PublishBranchResponse,
     # C-state-3b: (source build-remote / switch-build are the SMS provider's routes, step P2 Builds B3)
     MaterializeRepoRequest,
     # C-state-3e: GitHub device-flow auth (pass-through payload)
@@ -7221,6 +7223,37 @@ def create_app() -> FastAPI:
         # at once, no uv sync, so no managed= (api.deps.bind_session, shared with the SMS provider's switch-build).
         _bind_session(request, response, _session_key_of(request), body)
         return SourceSwitchResponse.model_validate(body)
+
+    @app.post(
+        "/api/source/publish-branch",
+        response_model=PublishBranchResponse,
+        tags=["Workspaces & sources"],
+        summary="Publish the current git branch to vivaworkbench.org (gh-pages)",
+    )
+    def source_publish_branch(
+        ws: Path = Depends(get_workspace),
+    ) -> Union[PublishBranchResponse, JSONResponse]:
+        """Build the active workspace's current branch as a read-only bundle and
+        push it to the repo's gh-pages under ``workbench/branch/<slug>/``, then
+        return the vivaworkbench.org hub URL. Local only (the published snapshot
+        has no backend). The CSRF middleware already guards this POST.
+
+        Guard failures map to a status: dirty/detached → 409, missing git/remote
+        or a bad branch → 400, not signed in → 401, build/push failure → 5xx.
+        """
+        status_for = {
+            "dirty": 409, "detached": 409,
+            "no_git": 400, "no_remote": 400, "bad_branch": 400,
+            "no_auth": 401, "build_failed": 500, "push_failed": 502,
+        }
+        try:
+            result = _branch_publish.publish_branch(ws)
+        except _branch_publish.BranchPublishError as e:
+            return JSONResponse(
+                status_code=status_for.get(e.code, 400),
+                content={"error": e.message, "code": e.code},
+            )
+        return PublishBranchResponse.model_validate(result)
 
     @app.post(
         "/api/source/materialize-repo",
