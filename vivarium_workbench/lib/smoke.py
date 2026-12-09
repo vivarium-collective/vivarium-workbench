@@ -308,13 +308,21 @@ Full guide: https://github.com/vivarium-collective/vivarium-workbench/blob/main/
 """
 
 
-def scaffold_workspace(dest: Path, name: str = "smoke-ws") -> Path:
+def scaffold_workspace(
+    dest: Path, name: str = "smoke-ws", *, with_example_study: bool = False
+) -> Path:
     """Write the minimal runnable workspace under ``dest/<name>``; return its root.
 
     The default ``smoke-ws`` is the throwaway used by the hermetic smoke check;
     callers wanting a persistent starter workspace (``vwb local init``) pass their
     own ``name``. The package stays ``pbg_smoke`` so the composite resolves
-    regardless of the workspace name."""
+    regardless of the workspace name.
+
+    ``with_example_study`` seeds a worked, gradeable example study
+    (``lotka-volterra-persists``). It is off by default so the base scaffold —
+    which backs the hermetic smoke check and the "fresh/empty workspace" test
+    fixtures — stays empty; ``vwb local init`` passes it so a real new user has
+    something that runs and grades to PASS on day one."""
     ws = Path(dest) / name
     pkg = ws / "pbg_smoke"
     comps = pkg / "composites"
@@ -332,13 +340,15 @@ def scaffold_workspace(dest: Path, name: str = "smoke-ws") -> Path:
     (comps / "lotka-volterra.composite.yaml").write_text(
         _LV_COMPOSITE_YAML, encoding="utf-8")
     # A worked, gradeable example study (baseline → simulate → grade PASS) so a
-    # fresh `vwb local init` has something that actually grades on day one.
-    import datetime as _dt
-    study_dir = ws / "studies" / "lotka-volterra-persists"
-    study_dir.mkdir(parents=True, exist_ok=True)
-    (study_dir / "study.yaml").write_text(
-        _EXAMPLE_STUDY_YAML.format(created=_dt.date.today().isoformat()),
-        encoding="utf-8")
+    # fresh `vwb local init` has something that actually grades on day one. Gated
+    # so the base scaffold (smoke check + "empty workspace" fixtures) stays empty.
+    if with_example_study:
+        import datetime as _dt
+        study_dir = ws / "studies" / "lotka-volterra-persists"
+        study_dir.mkdir(parents=True, exist_ok=True)
+        (study_dir / "study.yaml").write_text(
+            _EXAMPLE_STUDY_YAML.format(created=_dt.date.today().isoformat()),
+            encoding="utf-8")
     (ws / ".mcp.json").write_text(_MCP_JSON, encoding="utf-8")
     (ws / "ORIENTATION.md").write_text(_ORIENTATION_MD, encoding="utf-8")
     return ws

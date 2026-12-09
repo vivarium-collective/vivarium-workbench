@@ -33,10 +33,18 @@ def test_scaffold_includes_lotka_volterra_demo(tmp_path):
     assert "LotkaVolterraProcess" in (ws / "pbg_smoke" / "core.py").read_text()
 
 
+def test_default_scaffold_has_no_studies(tmp_path):
+    # The base scaffold (hermetic smoke check + "empty workspace" fixtures) must
+    # stay study-free; the gradeable example is opt-in (vwb local init passes it).
+    ws = smoke.scaffold_workspace(tmp_path)
+    assert not (ws / "studies").exists() or not any(
+        (ws / "studies").iterdir())
+
+
 def test_scaffold_ships_gradeable_example_study(tmp_path):
     import yaml
 
-    ws = smoke.scaffold_workspace(tmp_path)
+    ws = smoke.scaffold_workspace(tmp_path, with_example_study=True)
     study = ws / "studies" / "lotka-volterra-persists" / "study.yaml"
     assert study.is_file()
     spec = yaml.safe_load(study.read_text())
