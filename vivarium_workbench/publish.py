@@ -2097,17 +2097,41 @@ def _do_build(
     # 5. Render per-study shells → bundle/studies/<slug>/index.html
     # ------------------------------------------------------------------
     # Studies whose shell could not be rendered. We still render every other
-    # study (one bad study must not abort the batch), but a MISSING shell means
-    # the snapshot 404s when the SPA opens that study (_studyHref →
-    # studies/<slug>/index.html), so we fail the whole publish at the end rather
-    # than silently ship a broken bundle to the read-only dashboard.
+    # study (one bad study must not abort the batch). A MISSING shell would 404
+    # when the SPA opens that study (_studyHref → studies/<slug>/index.html), so
+    # for each failure we write a minimal self-contained FALLBACK shell (a visible
+    # "could not be rendered" placeholder, never a 404) and carry on — one
+    # malformed study degrades gracefully instead of aborting the whole publish.
     _shell_failures: list[tuple[str, str]] = []
+
+    def _write_fallback_shell(slug: str, err: str) -> None:
+        import html as _html
+        shell_dir = out_dir / "studies" / slug
+        shell_dir.mkdir(parents=True, exist_ok=True)
+        page = (
+            '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            f"<title>{_html.escape(slug)}</title>"
+            '<style>body{font-family:system-ui,-apple-system,sans-serif;max-width:40rem;'
+            'margin:4rem auto;padding:0 1.25rem;color:#1f2937;line-height:1.5}'
+            'code{background:#f3f4f6;padding:.15rem .35rem;border-radius:.25rem;'
+            'font-size:.85em;color:#6b7280}a{color:#2563eb}</style></head><body>'
+            f"<h1>{_html.escape(slug)}</h1>"
+            "<p>This study could not be rendered for the static read-only snapshot. "
+            "Its page is a placeholder so the dashboard does not 404 on it; open the "
+            "study in the live workbench to see it.</p>"
+            f"<p><code>{_html.escape(err)}</code></p>"
+            '<p><a href="../../index.html">&larr; Back to the dashboard</a></p>'
+            "</body></html>"
+        )
+        (shell_dir / "index.html").write_text(page, encoding="utf-8")
     for slug in studies:
         try:
             spec = _study_detail_spec(ws_root, slug)
         except Exception as exc:  # noqa: BLE001 — one bad study must not abort
             print(f"  warn: study-shell export failed for {slug!r}: {exc}")
             _shell_failures.append((slug, f"spec load: {exc}"))
+            _write_fallback_shell(slug, f"spec load: {exc}")
             continue
         if spec is None:
             continue
@@ -2131,18 +2155,22 @@ def _do_build(
         except Exception as exc:  # noqa: BLE001 — one bad study must not abort the whole publish
             print(f"  warn: study-shell render failed for {slug!r}: {exc}")
             _shell_failures.append((slug, str(exc)))
+            _write_fallback_shell(slug, str(exc))
             continue
         shell_dir = out_dir / "studies" / slug
         shell_dir.mkdir(parents=True, exist_ok=True)
         (shell_dir / "index.html").write_text(study_html, encoding="utf-8")
 
-    # Fail loudly: a study without its shell would 404 in the live snapshot. We
-    # render all studies first (above) so the error lists every failure at once.
+    # One or more studies could not be rendered. Each got a self-contained
+    # fallback shell above (so the snapshot never 404s on it), so the publish
+    # SUCCEEDS with the rest of the dashboard intact rather than aborting the
+    # whole build for a single malformed study. Summarize loudly so the failures
+    # are visible in the build log.
     if _shell_failures:
         _detail = "; ".join(f"{slug} ({err})" for slug, err in _shell_failures)
-        raise RuntimeError(
-            f"study-shell render failed for {len(_shell_failures)} "
-            f"study/studies — the snapshot would 404 on opening them: {_detail}")
+        print(
+            f"  warn: {len(_shell_failures)} study/studies rendered a fallback "
+            f"placeholder shell (open them in the live workbench): {_detail}")
 
     # ------------------------------------------------------------------
     # 6. Write config.json
