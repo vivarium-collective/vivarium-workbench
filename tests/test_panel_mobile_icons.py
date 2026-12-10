@@ -36,8 +36,8 @@ def test_launcher_backed_panels_reuse_their_rail_launcher_icon():
 
 
 def test_launcherless_panels_carry_a_literal_icon():
-    # study / graph have no rail tab, so they ship a literal inline SVG ghostIcon.
-    for fname in ("study-panel.js", "graph-panel.js"):
+    # study has no rail tab, so it ships a literal inline SVG ghostIcon.
+    for fname in ("study-panel.js",):
         js = (STATIC / fname).read_text()
         block = _make_block(js)
         assert "ghostIcon" in block, f"{fname}: make() passes no ghostIcon"

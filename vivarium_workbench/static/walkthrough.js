@@ -454,27 +454,19 @@
     if (_lastDagArgs) _renderInvestigationDag(_lastDagArgs[0], _lastDagArgs[1], _lastDagArgs[2]);
   }
   window._setGraphOrientationForDock = _setGraphOrientationForDock;
-  // The aspect-derived AUTO direction for the current placement (dock side when the
-  // graph is hosted in the side panel, else the inline container aspect). Returns
-  // null when nothing can be measured (caller falls back to the shape heuristic).
+  // The aspect-derived AUTO direction for the current placement (from the inline
+  // container aspect). Returns null when nothing can be measured (caller falls
+  // back to the shape heuristic).
   function _aigAutoOrient(depthCounts) {
     // STEP 1 — the pane's LONG axis: is the available area wide (horizontal) or
-    // tall (vertical)? From the dock side when hosted in the side panel, else the
-    // inline container's measured aspect.
+    // tall (vertical)? From the inline container's measured aspect.
     var wide = null;
     var fsEl = document.getElementById('investigation-dag-fs');
     if (fsEl) {
-      if (fsEl.closest && fsEl.closest('#viv-graph-panel')) {
-        var gp = document.getElementById('viv-graph-panel');
-        var dock = gp && gp.dataset ? gp.dataset.dock : '';
-        if (dock === 'left' || dock === 'right') wide = false;       // narrow side column → tall
-        else if (dock === 'top' || dock === 'bottom') wide = true;   // short band → wide
-      } else {
-        var r = fsEl.getBoundingClientRect();
-        var availW = r.width || fsEl.clientWidth || 0;
-        var availH = Math.max(0, (window.innerHeight || 900) - r.top);
-        if (availW > 1 && availH > 1) wide = availW >= availH;
-      }
+      var r = fsEl.getBoundingClientRect();
+      var availW = r.width || fsEl.clientWidth || 0;
+      var availH = Math.max(0, (window.innerHeight || 900) - r.top);
+      if (availW > 1 && availH > 1) wide = availW >= availH;
     }
     if (wide === null) return null;   // unmeasurable → caller falls back to the shape heuristic
 
@@ -1228,12 +1220,6 @@
     var link = document.querySelector('.menu-link[data-page="' + pageId + '"]');
     if (page) page.classList.add('active');
     if (link) link.classList.add('active');
-    // The docked investigation-graph panel lives OUTSIDE the .page containers, so a
-    // page switch doesn't hide it — close it whenever we leave the investigation
-    // view so it doesn't linger over Registry / Catalog / Runs / etc.
-    if (pageId !== 'investigations' && window.GraphPanel && window.GraphPanel.close) {
-      try { window.GraphPanel.close(); } catch (e) { /* ignore */ }
-    }
     // Load the faceted Market on switch, and the build_core() registry on
     // Modules / Simulation Setup.
     if (pageId === 'market') {
@@ -10312,12 +10298,11 @@
     _aigStudyActive = false;   // no study open -> let the pane fill the screen again
     var panel = document.getElementById('ws-study-panel');
     if (panel) panel.style.display = 'none';
-    // No study open -> restore the inline investigation view, un-float the graph,
-    // hide the graph-bar navigator, and land GRAPH-PROMINENT: the prose collapsed
-    // behind the "▸ Investigation overview" toggle (so ⛶ "back to graph" shows the
-    // graph on top, not a wall of prose).
+    // No study open -> restore the inline investigation view, hide the graph-bar
+    // navigator, and land GRAPH-PROMINENT: the prose collapsed behind the
+    // "▸ Investigation overview" toggle (so "back to graph" shows the graph on
+    // top, not a wall of prose).
     _setInvProseForStudy(false);
-    _aigExitDock();
     _applyInvOverviewState();
     _renderGraphBarNav();
     _setInvestigationContextCollapsed(false);   // fresh investigation -> graph expanded
@@ -10947,7 +10932,6 @@
     // Entering an investigation (no study yet): show the overview OPEN at the top,
     // the graph inline below it (scroll down). Study-open collapses the overview.
     try { localStorage.setItem('inv-overview-collapsed', '0'); } catch (e) { /* ignore */ }
-    if (window.GraphPanel && GraphPanel.isOpen && GraphPanel.isOpen()) GraphPanel.close();
     // Always the graph + objective detail — NOT the legacy "Study:<inv>" icon view.
     var ctx = document.getElementById('ws-context');
     if (ctx) _renderInvestigationDetailInto(name, ctx);
@@ -13695,98 +13679,6 @@
   }
   window._wireDagLegendPopover = _wireDagLegendPopover;
 
-  // ── Collapse / expand the graph SHELL (persistent nav pane) ───────────────
-  // Hides #investigation-dag-shell (the DAG canvas) while keeping the toolbar +
-  // study navigator visible, so the user can still navigate and re-expand.
-  // Persisted per viewer in localStorage. Independent of the sticky pinning and
-  // of _setInvestigationContextCollapsed (which slims the whole context).
-  // The investigation graph is a DOCKABLE view while a study is embedded (CSS
-  // classes on #investigation-dag-fs, transitions in style.css):
-  //   collapsed — a slim corner bar (lead + study navigator), graph hidden;
-  //   docked    — a draggable/resizable floating window, top-right (the default),
-  //               with the navigator + Zoom/Detail/Width graph controls.
-  // The third control button (⛶) is an ACTION, not a state: it EXITS the study
-  // and returns to the full inline investigation graph. When NO study is open the
-  // graph is the normal full-width inline view (no dock class). The chosen state
-  // + the user's dragged position/size are remembered in localStorage.
-  var _AIG_DOCK_STATES = ['collapsed', 'docked'];
-  function _aigDockStateStored() {
-    try { var v = localStorage.getItem('aig-dock-state'); return _AIG_DOCK_STATES.indexOf(v) >= 0 ? v : null; }
-    catch (e) { return null; }
-  }
-  function _aigStudyOpen() { return !!(window._wsStudyTabs && window._wsStudyTabs.active); }
-
-  // Remembered dragged position + resized size of the docked window.
-  function _aigDockRectStored() {
-    try { return JSON.parse(localStorage.getItem('aig-dock-rect') || 'null'); } catch (e) { return null; }
-  }
-  function _aigSaveDockRect(fs) {
-    if (!fs || !fs.classList.contains('aig-dock-docked')) return;
-    try {
-      var r = fs.getBoundingClientRect();
-      localStorage.setItem('aig-dock-rect', JSON.stringify({
-        left: Math.round(r.left), top: Math.round(r.top),
-        width: Math.round(r.width), height: Math.round(r.height),
-      }));
-    } catch (e) { /* ignore */ }
-  }
-  // Apply the stored rect to the docked window, clamped inside the viewport.
-  function _aigApplyDockRect(fs) {
-    var rect = _aigDockRectStored();
-    if (!rect) return;
-    var vw = window.innerWidth || 1024, vh = window.innerHeight || 768;
-    var w = Math.max(260, Math.min(rect.width || 400, vw - 24));
-    var h = Math.max(140, Math.min(rect.height || 360, vh - 80));
-    var left = Math.max(8, Math.min(rect.left, vw - w - 8));
-    var top = Math.max(8, Math.min(rect.top, vh - h - 8));
-    fs.style.right = 'auto';
-    fs.style.left = left + 'px'; fs.style.top = top + 'px';
-    fs.style.width = w + 'px'; fs.style.height = h + 'px';
-  }
-  // Clear the inline rect so a non-docked state falls back to the CSS size/pos.
-  function _aigClearDockRect(fs) {
-    fs.style.left = ''; fs.style.top = ''; fs.style.right = '';
-    fs.style.width = ''; fs.style.height = '';
-  }
-
-  function _aigSetDockState(state, opts) {
-    // PREVIEW-ONLY: the bespoke floating inlay is superseded by the VivPanelDock
-    // Graph panel (graph-panel.js). Neuter the old auto-float so the two don't
-    // fight; the graph stays inline and the ◧ side-panel button drives docking.
-    return;
-    if (_AIG_DOCK_STATES.indexOf(state) < 0) state = 'docked';
-    var fs = document.getElementById('investigation-dag-fs');
-    if (!fs || !_aigStudyOpen()) return;   // docking only applies while embedded
-    fs.classList.add('aig-dock');
-    _AIG_DOCK_STATES.forEach(function (s) { fs.classList.toggle('aig-dock-' + s, s === state); });
-    // Docked: honor the user's dragged/resized rect; collapsed: use the CSS size.
-    if (state === 'docked') { _aigApplyDockRect(fs); _aigWireDockDrag(); _aigWireDockResize(); }
-    else { _aigClearDockRect(fs); }
-    var ctl = document.getElementById('aig-dock-ctl');
-    if (ctl) {
-      ctl.style.display = 'inline-flex';
-      ctl.querySelectorAll('button[data-dock]').forEach(function (b) {
-        b.classList.toggle('active', b.getAttribute('data-dock') === state);
-      });
-    }
-    if (!(opts && opts.noPersist)) { try { localStorage.setItem('aig-dock-state', state); } catch (e) { /* ignore */ } }
-    // Docked: show the graph at a READABLE zoom (names legible) and let the panel
-    // scroll — do NOT fit-all (which shrinks everything to tiny). A bigger window
-    // then shows more of the graph at the same readable size, rather than shrinking.
-    if (state === 'docked') {
-      setTimeout(function () { _aigDockReadable(); }, 210);
-    }
-  }
-  window._aigSetDockState = _aigSetDockState;
-
-  // Readable docked zoom: keep names legible (zoom = 1, the inline default) and
-  // scroll for the rest, instead of fit-all. The Zoom −/⤢/+ controls still let
-  // the user fit-all or zoom as they choose. (aigZoom / _applyAigZoom are defined
-  // later in this IIFE; this runs at interaction time, so they're available.)
-  function _aigDockReadable() {
-    try { aigZoom = 1; _applyAigZoom(); } catch (e) { /* ignore */ }
-  }
-
   // Exit the embedded study and return to the full inline investigation graph —
   // the ⛶ control's action (what closing the study / _wsResetStudyTabs restores).
   function _aigExitToGraph() {
@@ -13795,27 +13687,6 @@
     _wsResetStudyTabs(inv);
   }
   window._aigExitToGraph = _aigExitToGraph;
-
-  // Float the graph on study open at the remembered state (default docked).
-  function _aigEnterDock() { _aigSetDockState(_aigDockStateStored() || 'docked', { noPersist: true }); }
-  // Restore the graph to the normal inline view on study close.
-  function _aigExitDock() {
-    var fs = document.getElementById('investigation-dag-fs');
-    if (fs) { fs.classList.remove('aig-dock', 'aig-dock-collapsed', 'aig-dock-docked'); _aigClearDockRect(fs); }
-    var ctl = document.getElementById('aig-dock-ctl');
-    if (ctl) ctl.style.display = 'none';
-  }
-  // Re-assert the dock state after a graph (re-)render: keep floating if a study
-  // is open, else ensure it's inline.
-  function _applyDockState() {
-    var fs = document.getElementById('investigation-dag-fs');
-    if (!fs) return;
-    if (!_aigStudyOpen()) { _aigExitDock(); return; }
-    var cur = _AIG_DOCK_STATES.filter(function (s) { return fs.classList.contains('aig-dock-' + s); })[0]
-      || _aigDockStateStored() || 'docked';
-    _aigSetDockState(cur, { noPersist: true });
-  }
-  window._applyDockState = _applyDockState;
 
   // Collapsible "Investigation overview" (inline view, no study open). The prose
   // blocks (#investigation-intro + #investigation-decision-cockpit) hide behind
@@ -13988,112 +13859,6 @@
   }
   window._toggleInvOverview = _toggleInvOverview;
   window._applyInvOverviewState = _applyInvOverviewState;
-
-  // Drag the docked window by its TOOLBAR (the popup has no title bar now): drag
-  // empty toolbar space, not the buttons/sliders/menus. Persists position/size
-  // (resize uses the corner grips; a document mouseup saves the final rect).
-  // Wired once; only acts in the docked state. Kept inside the viewport.
-  var _aigDockDragWired = false;
-  function _aigWireDockDrag() {
-    if (_aigDockDragWired) return;
-    _aigDockDragWired = true;
-    var fs = document.getElementById('investigation-dag-fs');
-    var bar = fs && fs.querySelector('.aig-toolbar');
-    if (!fs || !bar) return;
-    // Transform-based drag: translate() is a compositor-only transform, so the
-    // heavy graph panel is NOT re-laid-out or repainted on every mousemove the
-    // way writing left/top each event was (that was the drag lag). We batch the
-    // transform write into one rAF per frame, then commit to left/top on release.
-    var drag = null, raf = 0, pending = null;
-    function flush() {
-      raf = 0;
-      if (drag && pending) { fs.style.transform = 'translate(' + pending.x + 'px,' + pending.y + 'px)'; }
-    }
-    bar.addEventListener('mousedown', function (e) {
-      if (!fs.classList.contains('aig-dock-docked')) return;      // only docked
-      // Ignore the interactive controls — drag only on empty toolbar space.
-      if (e.target.closest && e.target.closest('button, input, select, a, .aig-tb-seg, .aig-study-jump-wrap, #aig-dock-ctl, #aig-study-nav')) return;
-      var r = fs.getBoundingClientRect();
-      // Pin left/top to the current numeric position so the transform offsets
-      // from a known origin (the panel may still be on its CSS right:16px).
-      fs.style.right = 'auto'; fs.style.left = r.left + 'px'; fs.style.top = r.top + 'px';
-      drag = { sx: e.clientX, sy: e.clientY, left: r.left, top: r.top, w: r.width, h: r.height };
-      pending = { x: 0, y: 0 };
-      fs.classList.add('aig-dragging');          // suppress transition while dragging
-      fs.style.willChange = 'transform';
-      e.preventDefault();
-    });
-    document.addEventListener('mousemove', function (e) {
-      if (!drag) return;
-      var vw = window.innerWidth, vh = window.innerHeight;
-      // Clamp the DESTINATION (base + delta) to the viewport, express as a delta.
-      var destLeft = Math.max(8, Math.min(drag.left + (e.clientX - drag.sx), vw - drag.w - 8));
-      var destTop = Math.max(8, Math.min(drag.top + (e.clientY - drag.sy), vh - drag.h - 8));
-      pending = { x: destLeft - drag.left, y: destTop - drag.top };
-      if (!raf) raf = requestAnimationFrame(flush);
-    });
-    document.addEventListener('mouseup', function () {
-      if (!drag) return;
-      if (raf) { cancelAnimationFrame(raf); raf = 0; }
-      // Commit the transform offset into left/top, then drop the transform.
-      fs.style.left = (drag.left + pending.x) + 'px';
-      fs.style.top = (drag.top + pending.y) + 'px';
-      fs.style.transform = ''; fs.style.willChange = '';
-      drag = null; pending = null;
-      fs.classList.remove('aig-dragging');
-      if (fs.classList.contains('aig-dock-docked')) _aigSaveDockRect(fs);
-    });
-  }
-
-  // Resize the docked window by dragging a corner grip (custom, since CSS
-  // `resize` was unreliable on this fixed+transitioned panel and the grip sat
-  // under the graph shell). Sets inline width/height (and left on the SW grip),
-  // clamped to a sane minimum and within the viewport; persists + re-fits on
-  // release. Wired once; only acts in the docked state.
-  var _aigDockResizeWired = false;
-  function _aigWireDockResize() {
-    if (_aigDockResizeWired) return;
-    _aigDockResizeWired = true;
-    var fs = document.getElementById('investigation-dag-fs');
-    if (!fs) return;
-    var grips = fs.querySelectorAll('.aig-dock-grip');
-    if (!grips.length) return;
-    var rz = null;
-    var MINW = 320, MINH = 240;
-    grips.forEach(function (g) {
-      g.addEventListener('mousedown', function (e) {
-        if (!fs.classList.contains('aig-dock-docked')) return;
-        e.preventDefault(); e.stopPropagation();
-        var r = fs.getBoundingClientRect();
-        rz = { dir: g.getAttribute('data-grip'), x: e.clientX, y: e.clientY, left: r.left, top: r.top, w: r.width, h: r.height };
-        fs.classList.add('aig-resizing');
-        fs.style.right = 'auto';
-      });
-    });
-    document.addEventListener('mousemove', function (e) {
-      if (!rz) return;
-      var vw = window.innerWidth, vh = window.innerHeight;
-      var dx = e.clientX - rz.x, dy = e.clientY - rz.y;
-      var w, h = rz.h + dy, left = rz.left;
-      if (rz.dir === 'sw') { w = rz.w - dx; left = rz.left + dx; }
-      else { w = rz.w + dx; }                     // 'se'
-      if (w < MINW) { if (rz.dir === 'sw') left = rz.left + (rz.w - MINW); w = MINW; }
-      if (h < MINH) h = MINH;
-      left = Math.max(8, left);
-      if (left + w > vw - 8) w = vw - 8 - left;
-      var top = Math.max(56, rz.top);
-      if (top + h > vh - 8) h = vh - 8 - top;
-      fs.style.left = left + 'px'; fs.style.top = top + 'px';
-      fs.style.width = w + 'px'; fs.style.height = h + 'px';
-    });
-    document.addEventListener('mouseup', function () {
-      if (!rz) return;
-      rz = null; fs.classList.remove('aig-resizing');
-      if (fs.classList.contains('aig-dock-docked')) _aigSaveDockRect(fs);
-      // Keep the current (readable) zoom — a bigger window just shows MORE graph,
-      // it does not shrink. (No fit-all here.)
-    });
-  }
 
   // Graph-only vs full investigation detail. When a study is open, the relocated
   // #investigation-detail-view is reduced to its graph region (#investigation-dag-fs)
@@ -15274,17 +15039,13 @@
 
     // Auto-scroll the shell so the top of the DAG is in view (first pass only —
     // a re-layout from a font-settle or an expand must not yank scroll to top).
-    // Skip when docked in the side panel: a zoom there re-renders, and yanking the
-    // scroll to the top each time made the docked graph "jump back to the top".
     var shell = document.getElementById('investigation-dag-shell');
-    if (shell && isInitial && !(shell.closest && shell.closest('#viv-graph-panel'))) shell.scrollTop = 0;
+    if (shell && isInitial) shell.scrollTop = 0;
 
     // Legend moved behind the "?" info-chip popover (no longer an always-visible
     // strip below the graph). Fill + wire it here so it's ready on first render.
     _wireDagLegendPopover();
-    // Re-assert the dock state (float while a study is open, inline otherwise) +
-    // (re)build the graph-bar study navigator against the fresh graph data.
-    _applyDockState();
+    // (Re)build the graph-bar study navigator against the fresh graph data.
     _renderGraphBarNav();
     // Re-apply the open-study highlight after a (re-)render so it survives.
     _wsHighlightActiveDagNode(window._wsStudyTabs && window._wsStudyTabs.active);
@@ -15481,14 +15242,12 @@
     // (resize:vertical), after which their height sticks. Double-click the
     // graph background clears the override and re-fits (see the pan handler).
     if (!shell.dataset.userResized) {
-      // Default INLINE view (not docked / not in the side panel / not collapsed):
-      // make the pane the FULL screen height — from the shell's top down to the
-      // bottom of the viewport — so the graph has the whole screen before a study
-      // is opened. _aigAutoFillInline then zooms the graph up to fill it. Docked /
-      // panelled views keep the content-fit height (capped at 88vh).
+      // INLINE view (not collapsed): make the pane the FULL screen height — from the
+      // shell's top down to the bottom of the viewport — so the graph has the whole
+      // screen before a study is opened. _aigAutoFillInline then zooms the graph up
+      // to fill it. The collapsed state keeps the content-fit height (capped at 88vh).
       var _fs = document.getElementById('investigation-dag-fs');
-      var _inline = _fs && !_fs.classList.contains('aig-dock') && !_fs.classList.contains('aig-collapsed')
-                    && !(shell.closest && shell.closest('#viv-graph-panel'));
+      var _inline = _fs && !_fs.classList.contains('aig-collapsed');
       var fitH;
       if (_inline) {
         var _vh = window.innerHeight || 900;
@@ -15521,8 +15280,7 @@
           // Drag the graph↔study divider all the way up (shell shrinks past the
           // threshold) → collapse the inline graph to the "Investigation graph" bar.
           var fs = document.getElementById('investigation-dag-fs');
-          if (fs && !fs.classList.contains('aig-collapsed') && !fs.classList.contains('aig-dock')
-              && !(shell.closest && shell.closest('#viv-graph-panel'))
+          if (fs && !fs.classList.contains('aig-collapsed')
               && shell.offsetParent !== null && shell.clientHeight > 0 && shell.clientHeight < 72) {
             _aigCollapseInline();
           }
@@ -15588,7 +15346,6 @@
   function _aigGraphShown() {
     var fs = document.getElementById('investigation-dag-fs');
     if (!fs || fs.classList.contains('aig-collapsed')) return false;
-    if (fs.classList.contains('aig-dock')) return true;   // docked window counts as shown
     var sh = document.getElementById('investigation-dag-shell');
     return !!(sh && sh.offsetParent !== null && sh.getBoundingClientRect().height > 8);
   }
@@ -15651,46 +15408,16 @@
     _aigFit();
   }
   window._aigFitOrKeep = _aigFitOrKeep;
-  // Fill the DOCKED Graph panel cleanly: zoom the graph to fill the panel's
-  // CONSTRAINED dimension so it doesn't sit small in a mostly-empty box (the
-  // top-dock "graph floats at the top, dead space below → Overview shoved down"
-  // bug). A top/bottom BAND is short, so fill its HEIGHT (the long chain scrolls
-  // horizontally); a left/right COLUMN is narrow, so fill its WIDTH (scrolls
-  // vertically). The panel itself is a bounded CSS band (--viv-graph-h) — this
-  // only sizes the GRAPH to it, it never grows the panel. Honors the zoom-intent
-  // lever: once the user has driven the zoom (_aigUserZoomed) we keep it. Used on
-  // dock enter / dock-position switch / expand, not on edge-resize (that reflows).
-  function _aigFitDockPanel() {
-    var shell = document.getElementById('investigation-dag-shell');
-    if (!shell) return;
-    var fs = document.getElementById('investigation-dag-fs');
-    if (!fs || !fs.closest || !fs.closest('#viv-graph-panel')) { _aigReflowKeepZoom(); return; }
-    if (_aigUserZoomed) { _aigReflowKeepZoom(); return; }   // respect a manual zoom
-    var cw = parseFloat(shell.dataset.canvasW) || 1, ch = parseFloat(shell.dataset.canvasH) || 1;
-    var gp = document.getElementById('viv-graph-panel');
-    var dock = gp && gp.dataset ? gp.dataset.dock : '';
-    var availW = shell.clientWidth || 1, availH = shell.clientHeight || 1;
-    var z;
-    if (dock === 'left' || dock === 'right') z = (availW - 16) / cw;       // fill column width
-    else if (dock === 'top' || dock === 'bottom') z = (availH - 16) / ch;  // fill band height
-    else z = Math.min((availW - 16) / cw, (availH - 16) / ch);             // fallback: fit both
-    aigZoom = Math.max(0.3, Math.min(2, z || 1));
-    _applyAigZoom();
-    shell.scrollLeft = 0; shell.scrollTop = 0;
-    try { _aigSyncZoomUI(aigBand, aigZoom); } catch (e) { /* ignore */ }
-  }
-  window._aigFitDockPanel = _aigFitDockPanel;
   // Default pre-study INLINE view: after _applyAigZoom has sized the pane to the
   // full viewport height, zoom the graph UP to fill that height (as large as it
   // goes, capped at 2×). The wide study chain scrolls horizontally. Skipped when
-  // docked / in the side panel / collapsed, or once the user has resized the pane.
+  // the graph is collapsed, or once the user has resized the pane.
   function _aigAutoFillInline() {
     if (_aigUserZoomed || _aigApplyingUnified) return;   // user owns zoom now
     var shell = document.getElementById('investigation-dag-shell');
     if (!shell || shell.dataset.userResized) return;
     var fs = document.getElementById('investigation-dag-fs');
-    if (!fs || fs.classList.contains('aig-dock') || fs.classList.contains('aig-collapsed')) return;
-    if (shell.closest && shell.closest('#viv-graph-panel')) return;
+    if (!fs || fs.classList.contains('aig-collapsed')) return;
     var ch = parseFloat(shell.dataset.canvasH) || 0;
     var h = shell.clientHeight || 0;
     if (ch < 1 || h < 40) return;
@@ -17757,14 +17484,8 @@
           window.opener && !window.opener.closed &&
           typeof window.opener._openStudyEmbeddedNewTab === 'function') {
         window.opener._openStudyEmbeddedNewTab(name, tab, ev);
-        // Opening a study from the GRAPH popout surfaces it in the opener (main
-        // window), which now has room since the graph vacated the inset — bring
-        // that window forward so the open is visible. (Studies popout keeps its
-        // quiet "controls the main window" behavior and does NOT steal focus.)
-        try {
-          if (document.body.classList.contains('viv-popout-graph') &&
-              window.opener && window.opener.focus) window.opener.focus();
-        } catch (e) { /* ignore */ }
+        // The Studies popout quietly controls the main window's selected study and
+        // does NOT steal focus.
         _selectStudyInRail(name);
         return;
       }

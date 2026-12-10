@@ -10,7 +10,7 @@
 
 /* .viv-code-rail is included so the process-code panel can reuse the same .vp-head /
    .vp-icon chrome and read as one system with the chat panel. */
-.viv-graph-panel, .viv-ai-panel, .vp-pop, .viv-code-rail{
+.viv-ai-panel, .vp-pop, .viv-code-rail{
   --c-bg:#ffffff; --c-panel:#ffffff; --c-border:#e2e6eb; --c-text:#1f2937; --c-muted:#6b7280;
   --c-chip:#eef1f5; --c-chip-hover:#e3e8ef; --c-code:#f3f4f6; --c-input:#f8fafc;
   --c-accent:#4f46e5; --c-accent-fg:#fff;
@@ -29,7 +29,7 @@
   outline:2px solid var(--c-frame); outline-offset:-2px;
 }
 .viv-ai-panel[hidden]{ display:none; }
-:root[data-theme="dark"] .viv-ai-panel, :root[data-theme="dark"] .vp-pop, :root[data-theme="dark"] .viv-code-rail, :root[data-theme="dark"] .viv-graph-panel{
+:root[data-theme="dark"] .viv-ai-panel, :root[data-theme="dark"] .vp-pop, :root[data-theme="dark"] .viv-code-rail{
   --c-bg:var(--rail, #0f1728); --c-panel:var(--surface, #18233c); --c-border:var(--border, #26324c);
   --c-text:var(--text, #d3ddeb); --c-muted:var(--text-muted, #93a3b6); --c-chip:var(--surface-3, #1c2946);
   --c-chip-hover:var(--active, #20304f); --c-code:var(--surface-2, #12203a); --c-input:var(--field, #0d1526);
@@ -396,15 +396,9 @@ body.vp-dragging .vp-titlebar{ cursor:grabbing; }
 :root[data-theme="dark"] .vp-titlebar{ background:var(--vw-surface-2,#1e293b); border-bottom-color:var(--vw-border,#334155); }
 :root[data-theme="dark"] .vp-tb-btn:hover{ background:var(--vw-hover,#334155); color:#e5e7eb; }
 
-/* Inline investigation title bar: the same flat slim bar the docked panels use,
-   shown above the investigation header while the graph is inline. Styled identically
-   to .vp-titlebar (no box / hint) so all four panels read as one system. */
-.vp-titlebar-inline{ margin:0 0 8px; }
-.vp-titlebar-inline[hidden]{ display:none !important; }
-
 /* The title bar supersedes the old dock-menu button + floating × corner controls. */
 .vp-has-titlebar .vp-head{ display:none !important; }
-.vp-has-titlebar [data-act="dock"], .vp-has-titlebar #aig-dock-panel-btn, .vp-has-titlebar .aig-tb-group[title="Dock"]{ display:none !important; }
+.vp-has-titlebar [data-act="dock"], .vp-has-titlebar .aig-tb-group[title="Dock"]{ display:none !important; }
 
 /* ── iTerm / VS Code-style same-side splitting (lanes) ───────────────────────
    A .vp-stack holds every panel docked on one side, arranged as one or more

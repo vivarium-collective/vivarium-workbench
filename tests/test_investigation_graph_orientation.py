@@ -55,12 +55,9 @@ def test_orientation_is_auto_by_aspect_with_in_memory_override():
     assert "function _graphOrientationKey" not in JS
     assert "function _getStoredGraphOrientation" not in JS
     # Aspect-derived auto (two factors): STEP 1 sets `wide` — the pane's long axis —
-    # from the dock side (L/R → narrow/tall, T/B → short/wide) or the inline area's
-    # measured aspect; STEP 2 derives breadth-vs-depth from `depthCounts`; STEP 3
-    # lays the graph's dominant axis along the pane's long axis.
+    # from the inline area's measured aspect; STEP 2 derives breadth-vs-depth from
+    # `depthCounts`; STEP 3 lays the graph's dominant axis along the pane's long axis.
     assert "function _aigAutoOrient(depthCounts)" in JS
-    assert "dock === 'left' || dock === 'right') wide = false" in JS
-    assert "dock === 'top' || dock === 'bottom') wide = true" in JS
     assert "wide = availW >= availH" in JS
     assert "breadthHeavy = maxBreadth > maxDepth" in JS
     assert "wide ? (breadthHeavy ? 'TB' : 'LR') : (breadthHeavy ? 'LR' : 'TB')" in JS
@@ -70,7 +67,7 @@ def test_orientation_is_auto_by_aspect_with_in_memory_override():
     assert "_aigManualOrient = o" in JS
     assert "localStorage" not in JS.split("function _setGraphOrientation(o)")[1].split("\n  function ")[0]
     assert "window._setGraphOrientation = _setGraphOrientation;" in JS
-    # A dock switch re-autos (clears the override); helper exposed for graph-panel.js.
+    # A dock switch re-autos (clears the override); helper kept for orientation resets.
     assert "function _setGraphOrientationForDock(o)" in JS
     assert "window._setGraphOrientationForDock = _setGraphOrientationForDock;" in JS
     # _resetGraphOrientation kept (used on dock close) but no longer touches storage.
