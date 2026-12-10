@@ -45,6 +45,10 @@ def _pretty(params: dict, hash_: str = "", section_in_path: bool = False):
     )
 
 
+def _hubslug(base: str):
+    return json.loads(_run_node("VivHubUrl.hubSlugFromBase(%s)" % json.dumps(base)))
+
+
 # --- prettyPath (pure) ------------------------------------------------------
 
 def test_workspace_only():
@@ -104,12 +108,46 @@ def test_values_are_url_encoded():
     assert _pretty({"ws": "a b/c"}) == "/a%20b%2Fc"
 
 
+# --- hubSlugFromBase (pure) -------------------------------------------------
+
+def test_hub_slug_from_subdomain_basepath():
+    # basePath is the workspace's own origin; its subdomain label is the slug. This
+    # is what lets a ?data=<subdomain> load (the switcher's form) prettify to /<slug>.
+    assert _hubslug("https://viva-genesis.vivaworkbench.org") == "viva-genesis"
+    assert _hubslug("https://viva-genesis.vivaworkbench.org/") == "viva-genesis"
+    assert _hubslug("https://viva-genesis.vivaworkbench.org/api/x") == "viva-genesis"
+
+
+def test_hub_slug_empty_for_non_hub_origin():
+    # external CORS bundle, the github.io data mirror, empty → not a hub subdomain.
+    assert _hubslug("https://vivarium-collective.github.io/viva-genesis/workbench") == ""
+    assert _hubslug("https://external.example/bundle") == ""
+    assert _hubslug("") == ""
+
+
 # --- browser wiring (static assertions) -------------------------------------
 
 def test_module_exports_for_node_and_browser():
     src = HUB_URL_JS.read_text()
     assert "module.exports" in src            # node/CommonJS (tested above)
     assert "prettyPath" in src                # the exported pure core
+    assert "hubSlugFromBase" in src
+
+
+def test_identifies_workspace_from_basepath():
+    # The slug comes from the data origin (basePath), which is set once at boot and so
+    # survives this module's own bar rewrite — and covers the ?data=<subdomain> form.
+    src = HUB_URL_JS.read_text()
+    assert "basePath" in src
+    assert "hubSlugFromBase" in src
+
+
+def test_workspace_picker_brands_from_basepath():
+    # The header name/avatar must track the opened workspace even after the URL is
+    # prettified (?ws=/?data= stripped), so the picker keys off basePath + subdomain.
+    src = Path("vivarium_workbench/static/workspace-picker.js").read_text()
+    assert "basePath" in src
+    assert "subdomain" in src   # match the current workspace by its subdomain too
 
 
 def test_canonicalizes_address_bar_only_in_snapshot_mode():
