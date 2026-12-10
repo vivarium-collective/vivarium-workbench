@@ -59,6 +59,8 @@ server:
 """
 
 _PROCESSES_PY = '''\
+import math
+
 from process_bigraph import Process
 
 
@@ -78,14 +80,20 @@ class IncreaseProcess(Process):
 
 
 class LotkaVolterraProcess(Process):
-    """Lotka-Volterra predator-prey dynamics (forward-Euler), the ecosystem's
-    canonical toy model. Returns per-step deltas that the float `apply` law adds
-    to the prey/predator stores, so prey and predator oscillate out of phase."""
+    """Lotka-Volterra predator-prey dynamics, the ecosystem's canonical toy model.
+
+    Each update integrates the ODE accurately across the whole `interval` with
+    classical Runge-Kutta (RK4) sub-steps no larger than `max_substep`, then returns
+    the change as a delta that the float `apply` law adds to the prey/predator stores.
+    Forward-Euler at the process interval is NOT used: on this oscillator it gains
+    energy every cycle (the closed orbits spiral outward until a population crosses
+    zero), which looks like ecology but is purely integrator error."""
     config_schema = {
         'alpha': {'_type': 'float', '_default': 1.1},  # prey growth
         'beta': {'_type': 'float', '_default': 0.4},   # predation
         'delta': {'_type': 'float', '_default': 0.1},  # predator growth from predation
         'gamma': {'_type': 'float', '_default': 0.4},  # predator death
+        'max_substep': {'_type': 'float', '_default': 0.01},
     }
 
     def inputs(self):
@@ -94,17 +102,26 @@ class LotkaVolterraProcess(Process):
     def outputs(self):
         return {'prey': 'float', 'predator': 'float'}
 
-    def update(self, state, interval=1.0):
+    def _rhs(self, x, y):
         c = self.config or {}
-        alpha = c.get('alpha', 1.1)
-        beta = c.get('beta', 0.4)
-        delta = c.get('delta', 0.1)
-        gamma = c.get('gamma', 0.4)
-        prey = state.get('prey', 0.0)
-        predator = state.get('predator', 0.0)
-        d_prey = (alpha * prey - beta * prey * predator) * interval
-        d_predator = (delta * prey * predator - gamma * predator) * interval
-        return {'prey': d_prey, 'predator': d_predator}
+        a, b = c.get('alpha', 1.1), c.get('beta', 0.4)
+        d, g = c.get('delta', 0.1), c.get('gamma', 0.4)
+        return a * x - b * x * y, d * x * y - g * y
+
+    def update(self, state, interval=1.0):
+        x0 = x = float(state.get('prey', 0.0))
+        y0 = y = float(state.get('predator', 0.0))
+        n = max(1, int(math.ceil(interval / float((self.config or {}).get('max_substep', 0.01)))))
+        h = interval / n
+        f = self._rhs
+        for _ in range(n):
+            k1 = f(x, y)
+            k2 = f(x + h / 2 * k1[0], y + h / 2 * k1[1])
+            k3 = f(x + h / 2 * k2[0], y + h / 2 * k2[1])
+            k4 = f(x + h * k3[0], y + h * k3[1])
+            x += h / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0])
+            y += h / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1])
+        return {'prey': x - x0, 'predator': y - y0}
 '''
 
 _CORE_PY = """\
@@ -158,7 +175,7 @@ state:
 
 _LV_COMPOSITE_YAML = """\
 name: lotka-volterra
-description: "Lotka-Volterra predator-prey — the canonical oscillating toy model. Run ~20 steps to see a full prey/predator cycle (forward-Euler at interval 0.1; much longer runs drift and overshoot — that is the integrator, not the ecology)."
+description: "Lotka-Volterra predator-prey — the canonical oscillating toy model. Run ~20 steps to see a full prey/predator cycle (RK4-integrated across each 0.1 interval, so orbits stay closed for any run length)."
 requires:
   processes: [LotkaVolterraProcess, RAMEmitter]
 parameters:
