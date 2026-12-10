@@ -108,6 +108,20 @@ def test_reproduce_study_detects_regression(monkeypatch, tmp_path):
     assert not res.passed
 
 
+def test_err_detail_surfaces_subprocess_stderr():
+    # run_study_canonical returns the subprocess stderr_tail + returncode on a 502;
+    # a failing rerun must say WHY (the import error), not just "canonical run failed".
+    out = {
+        "error": "canonical run failed",
+        "returncode": 1,
+        "stderr_tail": "Traceback (most recent call last):\nModuleNotFoundError: No module named 'cobra'",
+    }
+    d = R._err_detail(out)
+    assert "canonical run failed" in d
+    assert "returncode=1" in d
+    assert "No module named 'cobra'" in d
+
+
 def test_reproduce_study_rerun_failure_is_error(monkeypatch, tmp_path):
     _wire(monkeypatch, before_verdict="passing", after_verdict="passing", run_rc=500)
     res = R.reproduce_study(tmp_path, "s1")
