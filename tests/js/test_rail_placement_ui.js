@@ -1,0 +1,78 @@
+// tests/js/test_rail_placement_ui.js — run: node tests/js/test_rail_placement_ui.js
+// The Settings "Tabs" section: one row per tab with a Page/Panel/Window control,
+// reflecting the stored mode; clicking a segment re-places the tab.
+const assert = require('assert');
+
+const store = {};
+globalThis.localStorage = {
+  getItem(k) { return k in store ? store[k] : null; },
+  setItem(k, v) { store[k] = String(v); },
+  removeItem(k) { delete store[k]; },
+};
+
+// minimal DOM
+function cls(v) { const s = new Set(String(v || '').split(/\s+/).filter(Boolean));
+  return { add: (c) => s.add(c), remove: (c) => s.delete(c), contains: (c) => s.has(c), _s: s }; }
+function el(tag) {
+  const attrs = {}; const listeners = {};
+  return {
+    tagName: (tag || 'div').toUpperCase(), children: [], parentNode: null, classList: cls(''),
+    dataset: {}, textContent: '', _attrs: attrs, hidden: false, style: {},
+    setAttribute(k, v) { attrs[k] = String(v); if (k.indexOf('data-') === 0) this.dataset[k.slice(5)] = String(v); },
+    getAttribute(k) { return k in attrs ? attrs[k] : null; },
+    removeAttribute(k) { delete attrs[k]; },
+    appendChild(c) { c.parentNode = this; this.children.push(c); return c; },
+    addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); },
+    click() { (listeners.click || []).forEach((f) => f({ preventDefault() {} })); },
+    querySelectorAll(sel) { return walk(this, []).filter((n) => match(n, sel)); },
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+  };
+}
+function walk(n, acc) { (n.children || []).forEach((c) => { acc.push(c); walk(c, acc); }); return acc; }
+function match(n, sel) {
+  sel = sel.trim();
+  const am = sel.match(/\[([a-z-]+)="?([^\]"]*)"?\]/);
+  if (am) return n.getAttribute(am[1]) === am[2];
+  if (sel[0] === '.') return n.classList.contains(sel.slice(1));
+  return false;
+}
+globalThis.document = { createElement: el };
+let reloaded = 0;
+globalThis.location = { reload() { reloaded++; }, hash: '' };
+globalThis.window = globalThis;
+
+const T = require('../../vivarium_workbench/static/rail-tabs.js'); globalThis.VivRailTabs = T;
+const P = require('../../vivarium_workbench/static/rail-placement.js'); globalThis.VivRailPlacement = P;
+const UI = require('../../vivarium_workbench/static/rail-placement-ui.js');
+
+globalThis._workspaceName = 'wsUI';
+
+const container = el('div');
+UI.render(container);
+
+// one row per tab
+const rows = container.querySelectorAll('.viv-rail-placement-row');
+assert.strictEqual(rows.length, T.TABS.length, 'one row per tab, got ' + rows.length);
+
+// each row's active segment reflects modeOf(id)
+rows.forEach(function (row) {
+  const id = row.getAttribute('data-tab');
+  const segs = row.querySelectorAll('.viv-seg-btn');
+  const active = segs.filter((b) => b.getAttribute('aria-pressed') === 'true');
+  assert.strictEqual(active.length, 1, id + ' has exactly one active segment');
+  assert.strictEqual(active[0].getAttribute('data-mode'), P.modeOf(id), id + ' active == modeOf');
+});
+
+// search offers only the Page segment (its single allowedMode)
+const searchRow = container.querySelectorAll('.viv-rail-placement-row').filter((r) => r.getAttribute('data-tab') === 'search')[0];
+assert.ok(searchRow, 'search has a row');
+assert.strictEqual(searchRow.querySelectorAll('.viv-seg-btn').length, 1, 'search offers one mode');
+
+// clicking simulations' Panel segment re-places it to dock
+const simRow = container.querySelectorAll('.viv-rail-placement-row').filter((r) => r.getAttribute('data-tab') === 'simulations')[0];
+const panelBtn = simRow.querySelectorAll('.viv-seg-btn').filter((b) => b.getAttribute('data-mode') === 'dock')[0];
+panelBtn.click();
+assert.strictEqual(P.modeOf('simulations'), 'dock', 'clicking Panel sets dock');
+assert.ok(reloaded > 0, 'setMode reloaded to realize the new placement');
+
+console.log('ok test_rail_placement_ui');
