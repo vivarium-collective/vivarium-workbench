@@ -186,3 +186,51 @@ def test_walkthrough_boots_a_study_from_url():
     wk = Path("vivarium_workbench/static/walkthrough.js").read_text()
     assert "get('study')" in wk or 'get("study")' in wk
     assert "_openStudyEmbedded" in wk
+
+
+# --- hub-home logo reveal (_init wires it on ready) -------------------------
+
+_FAKE_ROOT = """
+(function(){
+  var el = { hidden: true };
+  var root = {
+    __DASH_CONFIG__: { mode: %s },
+    location: { search: "", hash: "", pathname: "/" },
+    history: { replaceState: function(){} },
+    document: {
+      readyState: "complete",
+      getElementById: function(id){ return id === "viv-hub-home" ? el : null; },
+      addEventListener: function(){},
+    },
+    addEventListener: function(){},
+    setInterval: function(){ return 0; },
+  };
+  VivHubUrl._init(root);
+  return el.hidden;
+})()
+"""
+
+
+def test_hub_home_revealed_in_snapshot_mode():
+    # snapshot/hub bundle → the Vivarium-mark home button is un-hidden
+    assert json.loads(_run_node(_FAKE_ROOT % json.dumps("snapshot"))) is False
+
+
+def test_hub_home_stays_hidden_in_live_mode():
+    # live local workbench → stays hidden (no public-hub link)
+    assert json.loads(_run_node(_FAKE_ROOT % json.dumps("live"))) is True
+
+
+def test_template_has_hub_home_anchor():
+    html = TEMPLATE.read_text(encoding="utf-8")
+    assert 'id="viv-hub-home"' in html
+    assert 'href="https://vivaworkbench.org"' in html
+    assert "vivarium-favicon.png" in html
+    assert "hidden" in html.split('id="viv-hub-home"')[1][:400]  # starts hidden
+    assert ".viv-hub-home-mark" in html  # styled
+
+
+def test_hub_url_js_reveals_hub_home():
+    src = HUB_URL_JS.read_text(encoding="utf-8")
+    assert "_revealHubHome" in src
+    assert 'getElementById("viv-hub-home")' in src
