@@ -72,7 +72,8 @@
     if (pages.indexOf(id) < 0) pages.push(id);
     var sel = desc.launcherSel || desc.railSel;
     var a = sel ? document.querySelector(sel) : null;
-    if (a) {
+    if (a && !a._vivSurfaceNavBound) {
+      a._vivSurfaceNavBound = true;
       if (a.classList) a.classList.add('menu-link');
       if (a.dataset) a.dataset.page = id;
       if (a.setAttribute) { a.setAttribute('data-page', id); a.setAttribute('href', '#' + id); }

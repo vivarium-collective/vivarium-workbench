@@ -106,6 +106,10 @@ assert.deepStrictEqual(switched, ['cycle']);
 assert.strictEqual(globalThis.location.hash, '#cycle');
 
 S.place('cycle', 'page'); // idempotent: no dupes
+toggle.click(); // second place must not double-bind
+assert.deepStrictEqual(switched, ['cycle', 'cycle']);
+switched.length = 1; switched[0] = 'cycle'; // restore for later assertions
+switched.length = 1;
 assert.strictEqual(globalThis.__vivPluginPages.filter((x) => x === 'cycle').length, 1);
 
 // already a #page-* section: left in place, still wired + allowlisted
