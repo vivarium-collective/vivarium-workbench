@@ -230,6 +230,16 @@ def test_template_has_hub_home_anchor():
     assert ".viv-hub-home-mark" in html  # styled
 
 
+def test_hub_home_has_expanded_label():
+    html = TEMPLATE.read_text(encoding="utf-8")
+    anchor = html.split('id="viv-hub-home"')[1][:600]
+    # The expanded rail shows a brand label beside the mark.
+    assert "VivaWorkbench" in anchor
+    assert "viv-hub-home-label" in anchor
+    # ...and the label collapses away with the rail.
+    assert ".viv-rail.viv-rail-collapsed .viv-hub-home-label" in html
+
+
 def test_hub_url_js_reveals_hub_home():
     src = HUB_URL_JS.read_text(encoding="utf-8")
     assert "_revealHubHome" in src
