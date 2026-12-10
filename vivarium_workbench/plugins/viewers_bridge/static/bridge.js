@@ -66,6 +66,7 @@
       label: t.label || run || study || '(default)',
       detail: t.detail || '',
       study: study, run: run, packUrl: null,
+      href: t.href || null,   // static viewer URL — lets a launcher open offline (no /launch)
     };
   }
 
@@ -106,7 +107,14 @@
   function resolveUrl(ctx, viewer, sel) {
     if (hasBundle(viewer)) return Promise.resolve({ url: bundleUrl(viewer, sel && sel.packUrl), error: null });
     if (!ctx) return Promise.resolve({ url: null, error: 'No workbench context.' });
-    if (ctx.offline) return Promise.resolve({ url: null, error: 'Launching needs a live workbench.' });
+    if (ctx.offline) {
+      // Published bundle: the live /launch route is gone, but a launcher target's static href
+      // (baked into viewers.json, with its viewer dir staged in the bundle) opens directly.
+      var href = (sel && sel.href) ||
+        (viewer.targets && viewer.targets[0] && viewer.targets[0].href) || null;
+      if (href) return Promise.resolve({ url: withBase(href), error: null });
+      return Promise.resolve({ url: null, error: 'Launching needs a live workbench.' });
+    }
     var q = '';
     if (sel && (sel.study || sel.run)) {
       var parts = [];

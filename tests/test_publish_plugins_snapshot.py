@@ -139,3 +139,40 @@ def test_export_plugins_without_snapshot_bakes_nothing_extra(tmp_path, monkeypat
     assert not (out / "api" / "plugins" / "plain").exists()
     assert not (out / "contributed-viewer").exists()
     assert (out / "api" / "plugins" / "manifest.json").is_file()
+
+
+def test_export_plugins_stages_launcher_viewer_dirs(tmp_path, monkeypatch):
+    """A viewers-bridge launcher opens a static target href offline, so the WHOLE viewer
+    directory (viewer.js + data, not just index.html) must be staged in the bundle."""
+    from vivarium_workbench import publish
+    from vivarium_workbench.plugins.base import PluginContributions
+
+    ws = tmp_path / "ws"
+    vdir = ws / "studies" / "atlas" / "viz" / "atlas"
+    vdir.mkdir(parents=True)
+    (vdir / "index.html").write_text("<!doctype html><script src=viewer.js></script>", encoding="utf-8")
+    (vdir / "viewer.js").write_text("fetch('atlas.json')", encoding="utf-8")
+    (vdir / "atlas.json").write_text('{"organs": []}', encoding="utf-8")
+
+    out = tmp_path / "out"
+    out.mkdir()
+
+    contrib = PluginContributions(name="viewers-bridge")
+    monkeypatch.setattr(publish, "_mark_view_only", lambda m: m)
+    import vivarium_workbench.plugins.loader as loader
+    monkeypatch.setattr(loader, "load_plugins", lambda app, ws_root: [contrib])
+    monkeypatch.setattr(loader, "build_manifest", lambda contribs: [])
+    from vivarium_workbench.lib import analysis_viewers, saved_visualizations
+    monkeypatch.setattr(analysis_viewers, "viewers_public", lambda ws_root: [
+        {"id": "atlas", "kind": "launcher",
+         "targets": [{"study": "atlas", "href": "/studies/atlas/viz/atlas/index.html"}]},
+    ])
+    monkeypatch.setattr(saved_visualizations, "build_saved_visualizations",
+                        lambda ws_root: {"saved": [], "report_cards": []})
+
+    publish._export_plugins(ws, out)
+
+    base = out / "studies" / "atlas" / "viz" / "atlas"
+    assert (base / "index.html").is_file()
+    assert (base / "viewer.js").is_file(), "the viewer's own JS must be staged, not just index.html"
+    assert (base / "atlas.json").is_file(), "the viewer's data must be staged too"
