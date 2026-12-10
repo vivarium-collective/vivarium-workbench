@@ -15,8 +15,10 @@ module tree** to discover and resolve composites (process-bigraph's
 `discover_packages`/`discover_generators` fires every `@composite_generator` by
 importing every module that might define one; then each composite is resolved via
 `build_core`). For v2ecoli that drags in ParCa + wholecell + every analysis. On
-the ~8 GB GitHub runner the resident set climbs past physical RAM and the job is
-**OOM-killed** (surfaced as the generic "The operation was canceled"). The
+the ~8 GB GitHub runner the resident set climbs until free memory collapses —
+the trace shows available RAM falling to **178 MB** (used 7.75 GB of 7.93 GB
+total, Python RSS ~9 GB) just before the process is **OOM-killed** (surfaced as
+the generic "The operation was canceled"). The
 slowness and the cancellation are one disease: *discovery means importing the
 world, and a read-only snapshot should not have to.*
 
@@ -218,9 +220,11 @@ Publish gains a snapshot mode (a `--from-snapshot` flag; also auto-detected when
   a missed touchpoint aborts the publish loudly instead of blanking a section.
   (builder check Q1; the exact class/placement is B5, but it must be
   swallow-proof.)
-- Snapshot mode is **strict**: a missing or stale snapshot refuses the publish with
-  a clear message (anti-goal: no silent fallback). `--from-snapshot` and the old
-  live mode stay selectable; CI for heavy workspaces uses snapshot mode.
+- Snapshot mode is **strict about the enumeration layer**: a missing or stale
+  enumeration snapshot refuses the publish with a clear message (anti-goal: no
+  silent fallback to the live/import path). A per-composite resolution gap is not a
+  refusal — it degrades to `has_wiring=False` (owner decision O1). `--from-snapshot`
+  and the old live mode stay selectable; CI for heavy workspaces uses snapshot mode.
 
 ### What the workspaces do
 
@@ -241,28 +245,21 @@ import weight is the thing to check); if any path does, it is routed to a commit
 artifact or the import is made lazy. The target invariant is literal: snapshot-mode
 publish imports no workspace code.
 
-## Open decisions for the owner
+## Owner decisions (resolved 2026-12-10)
 
-Two forks the builder check surfaced that change what gets built and are the
-owner's to settle (recorded here for when they're answered):
+- **O1 — completeness contract → (a) degrade gracefully.** Only the **enumeration**
+  layer (registry/catalog/composites/viz-classes/data-sources) must be present and
+  fresh in snapshot mode; a composite with no committed resolved state is listed but
+  shows **`has_wiring=False`** ("not explorable"), exactly as v2ecoli's heavy
+  baseline behaves today. The publish still succeeds. `--from-snapshot` fails only
+  on a missing/stale *enumeration* snapshot, never on a per-composite resolution
+  gap. This keeps "bundle unchanged for the reader" true and bounds how much
+  `snapshot` must resolve.
 
-- **O1 — completeness contract.** When a composite has no committed resolved state
-  in snapshot mode, does the publish (a) **degrade gracefully** to `has_wiring=False`
-  — the composite is listed but not explorable, exactly as heavy composites behave
-  today, with only the *enumeration* layer strict; or (b) **fail** the publish, so
-  every composite must be explorable in the bundle (a hard quality bar)? This
-  defines how much `snapshot` must resolve and the pass/fail logic of
-  `--from-snapshot`. *Proposed default: (a)* — it matches today's reader experience
-  and the "bundle unchanged for the reader" goal; (b) is available if a complete,
-  fully-explorable bundle is a hard requirement. [ANSWER: ____]
-
-- **O2 — sms-ecoli snapshot feasibility.** v2ecoli resolves with a local venv + the
-  on-disk ParCa cache, so its snapshot can be generated off-CI and committed. Does
-  sms-ecoli's composite resolution similarly work off a local venv + cache, or does
-  it require the hosted SMS/compose-api backend (AWS/GovCloud)? If the latter, there
-  is no deterministic laptop/mini place to generate its snapshot and sms-ecoli needs
-  a different B8 plan (e.g. generate against the live backend, or a backend-stub
-  resolve). [ANSWER: ____]
+- **O2 — sms-ecoli → resolves locally, same plan as v2ecoli.** sms-ecoli's
+  composites resolve off a local venv + on-disk cache (no hosted SMS/compose-api
+  backend needed to resolve), so its snapshot is generated off-CI and committed by
+  the same B8 steps as v2ecoli. No separate backend-resolve plan is required.
 
 ## Forward note on #3 (follow-on, separate design)
 
