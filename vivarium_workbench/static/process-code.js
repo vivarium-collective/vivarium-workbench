@@ -538,25 +538,30 @@
     var r = rail(); if (!r) return;
     // Needs the shared dock engine (+ its dock math). If either failed to load, the
     // rail simply stays hidden — better than a half-wired panel.
-    if (!window.VivPanelDock || !window.VivChatCore) return;
+    if (!window.VivPanelDock || !window.VivChatCore || !window.VivSurface) return;
     var layout = document.querySelector('.viv-layout');
     var mainEl = layout && layout.querySelector('.viv-main');
     if (!layout || !mainEl) return;
-    dockCtl = window.VivPanelDock.make({
-      panel: r, layout: layout, mainEl: mainEl, key: 'code',
-      label: 'Code', ghostIcon: CODE_GHOST,
-      launcher: document.getElementById('viv-code-toggle'),
-      resizeHandle: 'viv-code-resize-handle',
-      dragHandles: ['.viv-code-head'],
-      popout: popout,   // pop-out lives IN the dock menu now (no separate header button)
-      defaultDock: 'right', defaultSize: { side: 460, bottom: 320 },
-      onOpen: function () { _syncRailWidth(); _refreshCm(); },
-      onResize: function () { _syncRailWidth(); _refreshCm(); },
-      onDock: function () { _refreshCm(); },
+    var h = window.VivSurface.register({
+      id: 'code', group: 'study-tools', defaultMode: 'dock', allowedModes: ['page', 'dock', 'window'],
+      panelSel: '#viv-code-rail', launcherSel: '#viv-code-toggle', label: 'Code',
+      dockOpts: {
+        ghostIcon: CODE_GHOST,
+        docks: ['left', 'right', 'bottom', 'top'],
+        resizeHandle: 'viv-code-resize-handle',
+        dragHandles: ['.viv-code-head'],
+        popout: popout,   // pop-out lives IN the dock menu now (no separate header button)
+        defaultDock: 'right', defaultSize: { side: 460, bottom: 320 },
+        onOpen: function () { _syncRailWidth(); _refreshCm(); },
+        onResize: function () { _syncRailWidth(); _refreshCm(); },
+        onDock: function () { _refreshCm(); },
+      },
     });
+    dockCtl = h && h.ctl;
     var tog = document.getElementById('viv-code-toggle');
     if (tog) tog.addEventListener('click', function (ev) {
       ev.preventDefault();
+      if (!dockCtl) return;   // page/window mode: viv-surface owns the toggle
       if (dockCtl.didDrag && dockCtl.didDrag()) return;   // a drag-to-dock isn't a toggle click
       dockCtl.toggle();
     });

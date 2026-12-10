@@ -28,6 +28,11 @@ globalThis.VivPanelDock = {
     return { open() {}, close() {} };
   },
 };
+// plugin-loader places dock panels via VivSurface.register; route that to the fake dock.
+globalThis.VivSurface = { register(d) {
+  return { id: d.id, ctl: d.defaultMode === 'dock'
+    ? globalThis.VivPanelDock.make(Object.assign({}, d.dockOpts, { panel: d.el, key: d.id, label: d.label })) : null };
+} };
 globalThis.E1 = function () {};
 globalThis.E2 = function () {};
 

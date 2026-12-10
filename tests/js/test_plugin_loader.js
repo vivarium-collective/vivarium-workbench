@@ -22,6 +22,11 @@ function el(tag) {
 const made = [];
 const injected = [];
 globalThis.VivPanelDock = { make(opts) { made.push(opts); return { open() {}, close() {} }; } };
+// plugin-loader places dock panels via VivSurface.register; route that to the fake dock.
+globalThis.VivSurface = { register(d) {
+  return { id: d.id, ctl: d.defaultMode === 'dock'
+    ? globalThis.VivPanelDock.make(Object.assign({}, d.dockOpts, { panel: d.el, key: d.id, label: d.label })) : null };
+} };
 let refreshedWith = null;
 globalThis._vivRefreshDiscoveryViews = function (slug) { refreshedWith = slug; };
 let gotCtx = null;

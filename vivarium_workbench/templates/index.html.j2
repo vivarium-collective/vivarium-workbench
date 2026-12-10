@@ -1114,11 +1114,8 @@ a.viv-bs-commit:hover { text-decoration: underline; }
       <!-- Zero-state: shown only while the group is data-empty (no enabled plugins). -->
       <div class="viv-plugin-empty-hint">No plugins yet.</div>
       <!-- plugin rows (one per plugin) are injected here by plugin-loader.js -->
-      <!-- Overflow disclosure: rail-customize.js moves rows past the 6th under this
-           "⋯ More (n)" toggle so a plugin-heavy rail stays compact. Hidden until needed. -->
-      <button type="button" id="viv-rail-ext-more" class="viv-rail-ext-more" hidden>
-        <span class="viv-rail-ext-more-label">⋯ More</span>
-      </button>
+      <!-- (Overflow is handled rail-wide by rail-overflow.js's "⋯ More" box, below the
+           scroll region — no longer a per-EXTENSIONS disclosure.) -->
     </div>
 
     <!-- Studies of the active investigation, dependency-ordered. Last in the scroll
@@ -1198,9 +1195,14 @@ a.viv-bs-commit:hover { text-decoration: underline; }
                     title="Reset all docked panels to their default layout"
                     onclick="_vivResetPanels && _vivResetPanels()">Reset layout</button>
           </div>
-          <!-- Sidebar-customize popover: checkboxes to show/hide each STUDY TOOLS /
-               EXTENSIONS entry (WORKSPACE pages are not listed — they can't be hidden),
-               plus a reset DISTINCT from the dock panels' "Reset layout" above. -->
+          <div class="viv-settings-row">
+            <span class="viv-settings-row-label">Tabs</span>
+            <button id="viv-rail-placement-trigger" class="viv-settings-sidebar-btn" type="button"
+                    title="Choose how each tab opens — a main page, a dockable panel, or a window (per workspace)">Placement…</button>
+          </div>
+          <!-- Sidebar-customize popover: checkboxes to show/hide EVERY rail entry
+               (WORKSPACE pages included now), plus a reset DISTINCT from the dock
+               panels' "Reset layout" above. -->
           <div id="viv-rail-customize-pop" class="viv-rail-customize-pop" role="dialog" aria-label="Customize sidebar" hidden>
             <div class="viv-settings-pop-title">Customize sidebar</div>
             <div class="viv-rail-customize-list"></div>
@@ -1208,6 +1210,13 @@ a.viv-bs-commit:hover { text-decoration: underline; }
               <button id="viv-rail-customize-reset" class="viv-settings-sidebar-btn" type="button"
                       title="Restore all sidebar items for this workspace">Reset sidebar</button>
             </div>
+          </div>
+          <!-- Tab-placement popover: a Page / Panel / Window control per tab. Built by
+               rail-placement-ui.js; changing a tab's mode persists per-workspace and
+               reloads to realize the new placement. -->
+          <div id="viv-rail-placement-pop" class="viv-rail-customize-pop viv-rail-placement-pop" role="dialog" aria-label="Tab placement" hidden>
+            <div class="viv-settings-pop-title">Tab placement</div>
+            <div id="viv-rail-placement-list" class="viv-rail-placement-list"></div>
           </div>
         </div>
       </div><!-- /.viv-rail-settings-wrap -->
@@ -3117,6 +3126,15 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
 <!-- Rail customize: per-workspace show/hide/reorder of rail entries + EXTENSIONS
      overflow. Loads AFTER plugin-loader.js so plugin rows exist when overflow is computed. -->
 <script src="assets/rail-customize.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail customize unavailable */"></script>
+<!-- Configurable rail: tab registry → responsive overflow, per-tab placement, and its
+     Settings UI. viv-surface places each tab (registered by the panel modules, which
+     load before it); rail-tabs is the registry, rail-placement the per-tab store. -->
+<script src="assets/viv-surface.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* viv surface unavailable */"></script>
+<script src="assets/rail-tabs.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail tabs unavailable */"></script>
+<script src="assets/rail-surface-bootstrap.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail surface bootstrap unavailable */"></script>
+<script src="assets/rail-overflow.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail overflow unavailable */"></script>
+<script src="assets/rail-placement.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail placement unavailable */"></script>
+<script src="assets/rail-placement-ui.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail placement UI unavailable */"></script>
 <!-- Inline expert-feedback for the SPA investigation view: the shared engine
      (static/study-feedback.js) decorates the investigation brief's tab panels
      (Overview/Verdict/Background/Narrative/Decisions…) with a hover-corner 💬.

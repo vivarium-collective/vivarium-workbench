@@ -55,6 +55,11 @@ function statusOf(row) {
 }
 
 globalThis.VivPanelDock = { make() { return { open() {}, close() {}, toggle() {} }; } };
+// plugin-loader places dock panels via VivSurface.register; route that to the fake dock.
+globalThis.VivSurface = { register(d) {
+  return { id: d.id, ctl: d.defaultMode === 'dock'
+    ? globalThis.VivPanelDock.make(Object.assign({}, d.dockOpts, { panel: d.el, key: d.id, label: d.label })) : null };
+} };
 
 const { loadPlugins } = require('../../vivarium_workbench/static/plugin-loader.js');
 

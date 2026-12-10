@@ -74,8 +74,8 @@ def test_shared_panel_dock_engine_exists_and_reuses_the_dock_math():
 
 def test_process_code_panel_is_dockable_via_the_shared_engine():
     js = (STATIC / "process-code.js").read_text()
-    assert "VivPanelDock.make" in js
-    assert "key: 'code'" in js
+    assert "VivSurface.register" in js
+    assert "id: 'code'" in js
     assert "resizeHandle: 'viv-code-resize-handle'" in js
     assert "dragHandles: ['.viv-code-head']" in js
 
@@ -142,7 +142,7 @@ def test_both_panels_expose_pop_out_inside_the_dock_menu():
     assert 'data-act="popout"' not in chat                      # the standalone header button is gone
     code_js = (STATIC / "process-code.js").read_text()
     assert "function popout" in code_js and "VivPanelDock.popout('code'" in code_js
-    assert "popout: popout" in code_js                          # passed into VivPanelDock.make → dock menu
+    assert "popout: popout" in code_js                          # passed via dockOpts → dock menu
     dock = (STATIC / "panel-dock.js").read_text()
     assert 'data-act="popout"' in dock and "opts.popout" in dock   # the shared dock menu's Pop out item
     html = TEMPLATE.read_text()
@@ -223,7 +223,10 @@ def test_studies_is_a_dockable_rail_tab_like_chat_and_code():
     assert dock_i < studies_i < ai_i < code_i, "dock group order: Studies, Chat, Code"
 
     js = (STATIC / "studies-panel.js").read_text()
-    assert "VivPanelDock.make" in js and "key: 'studies'" in js
+    # Studies is migrated onto the unified VivSurface (Phase 3): it registers a dual-rep
+    # surface ('studies') instead of calling VivPanelDock.make() directly; viv-surface owns
+    # the mount and spreads the module's dockOpts into the dock engine.
+    assert "VivSurface.register" in js and "id: 'studies'" in js
     assert "docks: ['left', 'right', 'bottom', 'top']" in js        # docks on any side
     assert "defaultDock: 'left'" in js
     # Default-open when the workspace has studies, until the user toggles it.

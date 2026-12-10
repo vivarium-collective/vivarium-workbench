@@ -63,10 +63,11 @@ C.saveCustomize('wsA', { order: {}, hidden: ['viv-cycle-toggle'] });
 assert.deepStrictEqual(C.loadCustomize('wsB').hidden, [], "A's state is not seen in B");
 assert.deepStrictEqual(C.loadCustomize('wsA').hidden, ['viv-cycle-toggle'], 'A keeps its own state');
 
-// core WORKSPACE page un-hideable; study tool hideable
+// Any item is hideable now — WORKSPACE pages included (reachability is guaranteed
+// by the "More" overflow + Reset sidebar, not by pinning nav items).
 const rail = buildRailStub();
 C.applyCustomize(rail, { order: {}, hidden: ['resources', 'viv-cycle-toggle', 'market', 'demo'] });
-assert.ok(isVisible(rail, 'resources'), 'core WORKSPACE page cannot be hidden');
+assert.ok(!isVisible(rail, 'resources'), 'WORKSPACE page is now hideable');
 assert.ok(!isVisible(rail, 'viv-cycle-toggle'), 'study tool hidden');
 assert.ok(isVisible(rail, 'market'), 'the [+] add affordance is not a customizable entry');
 assert.ok(!isVisible(rail, 'demo'), 'a real plugin row is hideable');

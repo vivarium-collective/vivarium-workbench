@@ -12,8 +12,8 @@ TEMPLATE = Path(__file__).parent.parent / "vivarium_workbench" / "templates" / "
 
 def test_registry_panel_js_is_a_vivpaneldock_browser():
     js = (STATIC / "registry-panel.js").read_text()
-    assert "VivPanelDock.make" in js
-    assert "key: 'registry'" in js
+    assert "VivSurface.register" in js
+    assert "id: 'registry'" in js
     # it BUILDS its own list from the registry data sources
     assert "DataSource" in js and "loadRegistry" in js and "loadComposites" in js
     # clicking a row focuses that item in the main view

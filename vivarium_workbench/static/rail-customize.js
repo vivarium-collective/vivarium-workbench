@@ -4,8 +4,11 @@
 // computeOverflow / resetCustomize) carry the logic; a small popover UI drives them.
 //
 // Invariants:
-//  - WORKSPACE pages (data-rail-group="workspace") are NEVER hidden — they are the
-//    app's primary navigation; losing one would strand the user.
+//  - ANY entry can be hidden or reordered, WORKSPACE pages included. Nothing is
+//    stranded: a hidden item returns via "Reset sidebar", and items that merely
+//    don't fit the viewport spill into the "⋯ More" box (rail-overflow.js). The
+//    brand, Settings gear, and More button live outside the customizable groups,
+//    so the user can always re-open Customize and Reset.
 //  - State is per-workspace, keyed viv.rail.customize.<ws>, so one workspace's layout
 //    doesn't bleed into another (localStorage is shared across github.io/<repo>/ sites).
 (function (global) {
@@ -16,8 +19,8 @@
   // and plugin rows (.viv-plugin-row). NOT bare .menu-link affordances like the
   // EXTENSIONS [+] (a .viv-rail-ext-add menu-link) — those aren't customizable items,
   // and including them put a stray "market" entry in the popover (twice, with the old
-  // catalog hint link). WORKSPACE page links are .viv-rail-link too, but the workspace
-  // group is skipped everywhere, so they're never hidden.
+  // catalog hint link). WORKSPACE page links are .viv-rail-link too, and ARE now
+  // customizable (hide/reorder) along with every other entry.
   var ENTRY_SEL = '.viv-rail-link, .viv-plugin-row';
   var KEY = function (ws) { return 'viv.rail.customize.' + (ws || 'default'); };
 
@@ -65,7 +68,7 @@
       for (i = 0; i < entries.length; i++) {
         el = entries[i]; id = entryId(el);
         if (!el.classList) continue;
-        var hide = group !== 'workspace' && id != null && hidden.indexOf(id) >= 0;
+        var hide = id != null && hidden.indexOf(id) >= 0;
         if (hide) el.classList.add(HIDDEN_CLASS); else el.classList.remove(HIDDEN_CLASS);
       }
       var ord = order[group];
@@ -94,24 +97,11 @@
   function railEl() { return (global.document && (document.querySelector('.viv-rail') || document.getElementById('viv-rail'))) || null; }
   function qs(sel) { return global.document && document.querySelector(sel); }
 
-  // Overflow for EXTENSIONS: beyond MAX_EXT rows, surplus rows move under a
-  // "⋯ More (n)" disclosure so a plugin-heavy rail stays compact.
-  var MAX_EXT = 6;
-  function applyExtensionsOverflow() {
-    var ext = qs('#viv-rail-extensions');
-    var more = qs('#viv-rail-ext-more');
-    if (!ext || !more || !ext.querySelectorAll) return;
-    var rows = [].slice.call(ext.querySelectorAll('.viv-plugin-row'));
-    var split = computeOverflow(rows, MAX_EXT);
-    split.visible.forEach(function (r) { if (r.classList) r.classList.remove('viv-rail-ext-overflowed'); });
-    split.hidden.forEach(function (r) { if (r.classList) r.classList.add('viv-rail-ext-overflowed'); });
-    if (split.hidden.length) {
-      more.hidden = false;
-      var label = more.querySelector ? more.querySelector('.viv-rail-ext-more-label') : null;
-      if (label) label.textContent = '⋯ More (' + split.hidden.length + ')';
-    } else {
-      more.hidden = true;
-    }
+  // The whole-rail, height-responsive "⋯ More" overflow lives in rail-overflow.js now
+  // (it supersedes the old EXTENSIONS-only fixed-count split). computeOverflow is kept
+  // exported for back-compat / tests; refresh() delegates the live overflow to it.
+  function applyOverflow() {
+    if (global.VivRailOverflow && global.VivRailOverflow.apply) global.VivRailOverflow.apply();
   }
 
   function closePopover() {
@@ -131,8 +121,6 @@
     var groups = rail.querySelectorAll('[data-rail-group]');
     for (var gi = 0; gi < groups.length; gi++) {
       var g = groups[gi];
-      var group = g.dataset ? g.dataset.railGroup : null;
-      if (group === 'workspace') continue;                  // workspace pages are not customizable
       var entries = [].slice.call(g.querySelectorAll(ENTRY_SEL));
       entries.forEach(function (el) {
         var id = entryId(el); if (!id) return;
@@ -166,7 +154,7 @@
   function refresh() {
     var rail = railEl();
     if (rail) applyCustomize(rail, loadCustomize(wsName()));
-    applyExtensionsOverflow();
+    applyOverflow();
   }
 
   var _inited = false;
@@ -193,19 +181,12 @@
         openCustomizePopover();                              // refresh the checkboxes
       });
     }
-    var more = qs('#viv-rail-ext-more');
-    if (more && more.addEventListener) {
-      more.addEventListener('click', function () {
-        var ext = qs('#viv-rail-extensions');
-        if (ext && ext.classList) ext.classList.toggle('viv-rail-ext-show-overflow');
-      });
-    }
   }
 
   var api = {
     loadCustomize: loadCustomize, saveCustomize: saveCustomize, resetCustomize: resetCustomize,
     applyCustomize: applyCustomize, computeOverflow: computeOverflow,
-    applyExtensionsOverflow: applyExtensionsOverflow, refresh: refresh, init: init,
+    refresh: refresh, init: init,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.VivRailCustomize = api;
