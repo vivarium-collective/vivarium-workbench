@@ -87,6 +87,12 @@ vivarium-workbench migrate-fields --workspace /path/to/ws [--dry-run]
 # Diagnose stale framework deps (opaque ImportError on boot / blank Audit+Build tabs)
 vivarium-workbench doctor          # exits non-zero if process-bigraph/viva-superpowers are stale
 
+# Pull the editable framework clones (from `local init --dev`) to the newest @main,
+# with NO reinstall — the "author with the latest" path. git-pulls each editable
+# clone (skips dirty ones), rebuilds the loom bundle if it moved, reinstalls a clone
+# editable only if its deps changed, runs doctor. `serve` nudges when a clone is behind.
+vivarium-workbench update [--dry-run]   # no-op with guidance on a pinned/registry install
+
 # Regenerate a workspace README's composite + investigation tables from the
 # workspace itself (between <!-- BEGIN:composites/investigations --> markers).
 # --check exits 1 if stale (wire into the workspace's CI).
