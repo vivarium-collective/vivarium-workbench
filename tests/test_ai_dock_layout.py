@@ -223,7 +223,10 @@ def test_studies_is_a_dockable_rail_tab_like_chat_and_code():
     assert dock_i < studies_i < ai_i < code_i, "dock group order: Studies, Chat, Code"
 
     js = (STATIC / "studies-panel.js").read_text()
-    assert "VivPanelDock.make" in js and "key: 'studies'" in js
+    # Studies is migrated onto the unified VivSurface (Phase 3): it registers a dual-rep
+    # surface ('studies') instead of calling VivPanelDock.make() directly; viv-surface owns
+    # the mount and spreads the module's dockOpts into the dock engine.
+    assert "VivSurface.register" in js and "id: 'studies'" in js
     assert "docks: ['left', 'right', 'bottom', 'top']" in js        # docks on any side
     assert "defaultDock: 'left'" in js
     # Default-open when the workspace has studies, until the user toggles it.

@@ -31,13 +31,22 @@
     try { api.place(desc.id, effectiveMode(desc)); } catch (e) { if (global.console && console.warn) console.warn('VivSurface.place failed for ' + desc.id, e); }
   }
 
+  // The DOM is ready to place into right now (not mid-parse). A study-tool module calls
+  // register() from its own ready-time init() and needs handle.ctl synchronously, so when
+  // the DOM is ready we place EAGERLY on register — independent of whether _init() has run.
+  // placeOnce is idempotent (placedIds), so a later _init won't re-place an eager surface.
+  function domReady() {
+    return typeof window !== 'undefined' && typeof document !== 'undefined' &&
+      document.readyState !== 'loading';
+  }
+
   function register(desc) {
     if (!desc || !desc.id) return {};
     var i;
     for (i = 0; i < registry.length; i++) if (registry[i].id === desc.id) { registry[i] = desc; break; }
     if (i === registry.length) registry.push(desc);
     var h = handles[desc.id] || (handles[desc.id] = { id: desc.id, ctl: null });
-    if (inited) placeOnce(desc);
+    if (inited || domReady()) placeOnce(desc);
     return h;
   }
 
@@ -47,9 +56,28 @@
     return null;
   }
 
-  function resolveEl(desc) {
+  // A descriptor may carry BOTH a pageSel (its #page-<id> section) and a panelSel (its
+  // dockable panel) — a dual-representation surface. Resolve the element per mode: page
+  // mode uses the page element, dock/window use the panel element. Single-element surfaces
+  // (workspace pages: el/elSelector; cycle/registry/chat/code: panelSel only) still work:
+  // the requested kind is preferred, else any element the descriptor has.
+  function resolveEl(desc, kind) {
+    if (kind === 'page' && desc.pageSel) { var pg = document.querySelector(desc.pageSel); if (pg) return pg; }
+    if (kind === 'panel' && desc.panelSel) { var pn = document.querySelector(desc.panelSel); if (pn) return pn; }
     if (desc.el) return desc.el;
-    return desc.elSelector ? document.querySelector(desc.elSelector) : null;
+    if (desc.elSelector) return document.querySelector(desc.elSelector);
+    if (desc.pageSel) return document.querySelector(desc.pageSel);
+    if (desc.panelSel) return document.querySelector(desc.panelSel);
+    return null;
+  }
+
+  // Dual-rep only: when the panel is the active representation (dock/window), the separate
+  // #page-<id> section must not stay a routable/active competing page (structurally avoids
+  // the old double-render). Strip its page markers without touching any launcher.
+  function neutralizeDualPage(desc, panelEl) {
+    if (!desc.pageSel || !desc.panelSel) return;
+    var pageEl = document.querySelector(desc.pageSel);
+    if (pageEl && pageEl !== panelEl) neutralizePage(pageEl, null, desc.id);
   }
 
   // mode "page": make the surface a real .page section in #viv-content (generalizes
@@ -66,7 +94,7 @@
 
   function placePage(desc) {
     var id = desc.id;
-    var el = resolveEl(desc);
+    var el = resolveEl(desc, 'page');
     if (alreadyDefaultPage(desc, el)) {
       var pg = (global.__vivPluginPages = global.__vivPluginPages || []);
       if (pg.indexOf(id) < 0) pg.push(id);
@@ -122,9 +150,14 @@
     }
   }
 
-  // mode "dock": wrap the element as a VivPanelDock panel; the rail launcher toggles it.
+  // mode "dock": wrap the PANEL element as a VivPanelDock panel; the rail launcher toggles it.
+  // A module supplies module-specific options via desc.dockOpts (ghostIcon, route, docks,
+  // resizeHandle, dragHandles, defaultDock, defaultSize, popout, onOpen, onClose, …); those
+  // win. viv-surface always OWNS the base options panel/layout/mainEl/key/label/launcher —
+  // dockOpts cannot override them. Legacy single-element surfaces (no dockOpts) keep their
+  // desc.resizeHandle/desc.side/desc.build/desc.popout behavior.
   function placeDock(desc) {
-    var el = resolveEl(desc);
+    var el = resolveEl(desc, 'panel');
     var Dock = global.VivPanelDock;
     if (!el || !Dock || typeof Dock.make !== 'function') return;
     var id = desc.id;
@@ -132,21 +165,28 @@
     var sel = desc.launcherSel || desc.railSel;
     var a = sel ? document.querySelector(sel) : null;
     neutralizePage(el, a, id);
-    var ctl = Dock.make({
-      panel: el,
-      layout: document.querySelector('.viv-layout'),
-      mainEl: document.querySelector('.viv-main'),
-      key: id,
-      label: desc.label,
-      launcher: a,
-      resizeHandle: desc.resizeHandle,
-      docks: ['left', 'right', 'bottom', 'top'],
-      defaultDock: desc.side || 'left',
-      popout: desc.popout || function () { Dock.popout(id); },
-      onOpen: desc.build
-    });
+    neutralizeDualPage(desc, el);
+    var opts = {};
+    // Legacy/base defaults — overridable by dockOpts.
+    opts.resizeHandle = desc.resizeHandle;
+    opts.docks = ['left', 'right', 'bottom', 'top'];
+    opts.defaultDock = desc.side || 'left';
+    opts.onOpen = desc.build;
+    opts.popout = desc.popout || function () { Dock.popout(id); };
+    if (desc.dockOpts) { for (var k in desc.dockOpts) if (Object.prototype.hasOwnProperty.call(desc.dockOpts, k)) opts[k] = desc.dockOpts[k]; }
+    // Base options viv-surface always owns (set AFTER dockOpts so they can't be overridden).
+    opts.panel = el;
+    opts.layout = document.querySelector('.viv-layout');
+    opts.mainEl = document.querySelector('.viv-main');
+    opts.key = id;
+    opts.label = desc.label;
+    opts.launcher = a;
+    var ctl = Dock.make(opts);
     h.ctl = ctl;
-    if (a && ctl && !a._vivSurfaceDockBound) {
+    // A module that supplies dockOpts owns its own launcher-toggle wiring (studies keeps its
+    // tog.addEventListener with userToggled/didDrag). viv-surface only auto-binds a toggle for
+    // the legacy no-dockOpts path, so it never double-binds a module-managed launcher.
+    if (a && ctl && !desc.dockOpts && !a._vivSurfaceDockBound) {
       a._vivSurfaceDockBound = true;
       a.addEventListener('click', function (e) {
         if (e && e.preventDefault) e.preventDefault();
@@ -161,7 +201,9 @@
     var id = desc.id;
     var sel = desc.launcherSel || desc.railSel;
     var a = sel ? document.querySelector(sel) : null;
-    neutralizePage(resolveEl(desc), a, id);
+    var winEl = resolveEl(desc, 'panel');
+    neutralizePage(winEl, a, id);
+    neutralizeDualPage(desc, winEl);
     if (!a) return;
     if (a.setAttribute) a.setAttribute('role', 'button');
     if (!a._vivSurfaceWinBound) {
@@ -195,7 +237,7 @@
     h = handles[id];
     if (!(h && h.ctl && typeof h.ctl.open === 'function')) return false;
     document.body.classList.add('viv-popout');
-    var el = resolveEl(desc);
+    var el = resolveEl(desc, 'panel');
     if (el && el.classList) el.classList.add('vp-popped');
     h.ctl.open();
     return true;

@@ -16,9 +16,11 @@ STATIC = Path(__file__).parent.parent / "vivarium_workbench" / "static"
 
 
 def _make_block(js: str) -> str:
-    """The VivPanelDock.make({...}) options block in a panel file."""
-    i = js.index(".make(")
-    # close enough: from make( to the first '});' after it
+    """The dock options block in a panel file: VivPanelDock.make({...}) or, for a panel
+    migrated onto VivSurface (Phase 3), the register({...}) descriptor carrying dockOpts."""
+    tok = ".make(" if ".make(" in js else ".register("
+    i = js.index(tok)
+    # close enough: from the call to the first '});' after it
     return js[i : js.index("});", i)]
 
 
