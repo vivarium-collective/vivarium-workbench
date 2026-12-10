@@ -11,6 +11,7 @@ from vivarium_workbench.plugins.base import (
     PanelSpec,
     PluginContributions,
     PluginRegistry,
+    SnapshotSpec,
     WorkbenchPlugin,
 )
 
@@ -19,6 +20,7 @@ __all__ = [
     "PanelSpec",
     "PluginContributions",
     "PluginRegistry",
+    "SnapshotSpec",
     "WorkbenchPlugin",
     # re-exported lazily below to avoid import cost when only the contract is needed
     "discover_plugins",
