@@ -3790,7 +3790,12 @@ def _authoring_template_text(kind: str, name: str) -> "tuple[str | None, str | N
         if kind == "process":
             update = (
                 "    def update(self, state, interval):\n"
-                "        # Compute and return the update for your output ports.\n"
+                "        # Compute and return the update for your output ports. This skeleton\n"
+                "        # takes ONE first-order (forward-Euler) step across `interval`:\n"
+                "        # delta = rate * level * interval. Fine as a starting point, but it is a\n"
+                "        # demo, not a reference integrator — for a real ODE, integrate the\n"
+                "        # right-hand side across `interval` (e.g. RK4 sub-steps no larger than a\n"
+                "        # `max_substep` config) so accuracy no longer rides on the step size.\n"
                 "        rate = (self.config or {}).get('rate', 1.0)\n"
                 "        return {'level': state['level'] * rate * interval}\n"
             )
