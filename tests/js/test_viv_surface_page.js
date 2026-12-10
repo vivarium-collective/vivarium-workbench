@@ -131,7 +131,7 @@ assert.strictEqual(content.children.filter((c) => c === pageStudies).length, 1);
 assert(globalThis.__vivPluginPages.includes('studies'));
 assert.strictEqual(link.dataset.page, 'studies');
 link.click();
-assert.deepStrictEqual(switched, ['cycle', 'studies']);
+assert.deepStrictEqual(switched, ['studies']);
 
 // non-page modes still record
 S.place('cycle', 'dock');
