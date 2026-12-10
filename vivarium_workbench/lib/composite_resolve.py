@@ -294,7 +294,32 @@ def _live_generator_build(
     return None, "generator build produced empty state"
 
 
+def _committed_json(ws_root, subdir: str, spec_id: str) -> "dict | None":
+    """Frozen-publish fallback: the committed ``reports/<subdir>/<id>.json``, or
+    ``None`` (the composite then degrades, e.g. has_wiring=False)."""
+    import json
+    p = Path(ws_root) / "reports" / subdir / f"{spec_id}.json"
+    try:
+        return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
+    except (OSError, ValueError):
+        return None
+
+
 def resolve_composite(
+    ws_root: Path, spec_id: str, overrides: "dict | None" = None,
+    *, allow_build: bool = True,
+) -> "dict | None":
+    """Resolve a composite live; under a frozen publish (env-worker forbidden)
+    use the committed composite-state, else ``None`` (degrade)."""
+    from vivarium_workbench.lib.frozen import FrozenModeViolation
+    try:
+        return _resolve_composite_live(ws_root, spec_id, overrides,
+                                       allow_build=allow_build)
+    except FrozenModeViolation:
+        return _committed_json(ws_root, "composite-state", spec_id)
+
+
+def _resolve_composite_live(
     ws_root: Path, spec_id: str, overrides: "dict | None" = None,
     *, allow_build: bool = True,
 ) -> "dict | None":
@@ -549,6 +574,18 @@ def _local_generator_payload(ws_root: Path, spec_id: str) -> "dict | None":
 
 
 def resolve_composite_for_request(
+    ws_root: "Path | str", spec_id: str, overrides: "dict | None" = None
+) -> "dict | None":
+    """Live request resolve; under a frozen publish use the committed
+    composite-resolve payload, else ``None`` (degrade)."""
+    from vivarium_workbench.lib.frozen import FrozenModeViolation
+    try:
+        return _resolve_composite_for_request_live(ws_root, spec_id, overrides)
+    except FrozenModeViolation:
+        return _committed_json(ws_root, "composite-resolve", spec_id)
+
+
+def _resolve_composite_for_request_live(
     ws_root: "Path | str", spec_id: str, overrides: "dict | None" = None
 ) -> "dict | None":
     """Resolve a composite for a UI request, routing by source: a session-bound

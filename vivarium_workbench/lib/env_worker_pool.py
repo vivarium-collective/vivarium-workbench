@@ -137,6 +137,7 @@ class WorkerPool:
         first asks a venv-less workspace a question the remote path never needed
         answered, and under REQUIRE_WORKSPACE_VENV that raises instead of routing.
         """
+        _raise_if_pool_forbidden()
         ws = str(Path(workspace))
         launcher = self._launcher_for(method, ws)
         interp = interpreter or launcher.env_key(ws)
@@ -389,8 +390,30 @@ _pool: WorkerPool | None = None
 _pool_lock = threading.Lock()
 
 
+_pool_forbidden: str | None = None
+
+
+def forbid_pool(reason: str) -> None:
+    """Forbid any env-worker use in this process (frozen publish mode)."""
+    global _pool_forbidden
+    _pool_forbidden = reason
+
+
+def allow_pool() -> None:
+    global _pool_forbidden
+    _pool_forbidden = None
+
+
+def _raise_if_pool_forbidden() -> None:
+    if _pool_forbidden is not None:
+        from vivarium_workbench.lib.frozen import FrozenModeViolation
+        raise FrozenModeViolation(
+            f"env-worker forbidden in frozen mode: {_pool_forbidden}")
+
+
 def get_pool() -> WorkerPool:
     global _pool
+    _raise_if_pool_forbidden()
     if _pool is None:
         with _pool_lock:
             if _pool is None:

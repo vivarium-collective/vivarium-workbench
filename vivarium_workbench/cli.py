@@ -861,6 +861,27 @@ def cmd_gen_readme(args: argparse.Namespace) -> int:
     return generate(ws, check=args.check, readme=args.readme)
 
 
+def cmd_freeze(args: argparse.Namespace) -> int:
+    """Write (or --check) the frozen enumeration/resolve JSON that makes publish import-free."""
+    from vivarium_workbench.lib import freeze_build
+
+    ws = Path(args.workspace).resolve()
+    if args.check:
+        ok, reason = freeze_build.check_drift(ws)
+        print(reason)
+        return 0 if ok else 1
+    result = freeze_build.freeze_workspace(ws)
+    if isinstance(result, dict):
+        summary = ", ".join(
+            f"{k}={len(v) if isinstance(v, (list, dict, tuple, set)) else v}"
+            for k, v in result.items()
+        )
+    else:
+        summary = str(result)
+    print(f"frozen {ws}: {summary}")
+    return 0
+
+
 def cmd_report(args: argparse.Namespace) -> int:
     """Print a provenance digest of recent workspace activity.
 
@@ -1776,7 +1797,7 @@ def cmd_render_loom(args: argparse.Namespace) -> int:
 #: :func:`_backend_commands`). ``tests/test_backends_startup.py`` requires every subcommand to be in exactly one set.
 BACKEND_COMMANDS = frozenset({"serve", "server-restart", "run", "rerun", "run-composite"})
 NO_BACKEND_COMMANDS = frozenset({
-    "add-dashboard", "audit", "catalog-add", "compose-entry", "doctor", "gen-readme", "logs", "migrate-artifacts",
+    "add-dashboard", "audit", "catalog-add", "compose-entry", "doctor", "freeze", "gen-readme", "logs", "migrate-artifacts",
     "local", "mcp", "migrate-fields", "migrate-investigations", "migrate-studies", "new-plugin", "plugins",
     "prepare-investigation", "preview", "publish-runner", "render-loom", "render-viz", "report", "reproduce", "runs",
     "scaffold-investigation", "scaffold-workspace", "server-open", "server-status", "server-stop", "smoke",
@@ -2244,6 +2265,15 @@ def _build_parser(commands: "Sequence[Command] | None" = None) -> argparse.Argum
     p_genrdm.add_argument("--readme", default=None, metavar="PATH",
                           help="README path (default: <workspace>/README.md)")
     p_genrdm.set_defaults(func=cmd_gen_readme)
+
+    p_freeze = sub.add_parser(
+        "freeze",
+        help="Freeze the workspace's enumeration/resolve data into reports/ so publish is import-free",
+    )
+    p_freeze.add_argument("--workspace", default=".", help="Path to workspace root (default: cwd)")
+    p_freeze.add_argument("--check", action="store_true",
+                          help="exit 1 if the frozen data is stale instead of rewriting it (CI)")
+    p_freeze.set_defaults(func=cmd_freeze)
 
     p_report = sub.add_parser(
         "report",

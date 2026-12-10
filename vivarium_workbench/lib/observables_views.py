@@ -120,9 +120,12 @@ def _call_obs_worker(ws_root: Path, method: str, params: dict) -> "dict | None":
     worker is unavailable (crash / can't spawn)."""
     from vivarium_workbench.lib.env_worker_client import EnvWorkerUnavailable
     from vivarium_workbench.lib.env_worker_pool import get_pool
+    from vivarium_workbench.lib.frozen import FrozenModeViolation
     try:
         return get_pool().call(ws_root, method, params)
-    except EnvWorkerUnavailable:
+    except (EnvWorkerUnavailable, FrozenModeViolation):
+        # Frozen publish: live introspection needs the composite built, so it
+        # degrades exactly like an unavailable worker (callers soft-degrade).
         return None
 
 

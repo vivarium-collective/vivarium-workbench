@@ -334,6 +334,24 @@ def _discover_workspace_generators(ws_root: Path, package_path: str) -> dict:
 
 def discover_all_composites(ws_root: Path, package_path: str,
                             *, scope: str = "all") -> dict[str, dict]:
+    """Discover composites (see :func:`_discover_all_composites_live`).
+
+    Frozen publish (env-worker forbidden): serve the committed composites
+    snapshot instead; a missing snapshot aborts loudly (read_frozen raises).
+    """
+    from vivarium_workbench.lib.frozen import FrozenModeViolation, read_frozen
+    try:
+        return _discover_all_composites_live(ws_root, package_path, scope=scope)
+    except FrozenModeViolation:
+        out: dict[str, dict] = {}
+        for rec in read_frozen(Path(ws_root), "composites").get("composites") or []:
+            if isinstance(rec, dict) and rec.get("id"):
+                out[str(rec["id"])] = rec
+        return out
+
+
+def _discover_all_composites_live(ws_root: Path, package_path: str,
+                                  *, scope: str = "all") -> dict[str, dict]:
     """Discover composites from the workspace + every installed pbg-* package.
 
     If the workspace's package is also pip-installed (e.g., `pip install -e .`),

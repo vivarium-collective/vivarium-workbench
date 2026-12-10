@@ -1022,6 +1022,14 @@ def build_shell(out_dir, *, base_path: str = "/app") -> dict:
     }
 
 
+def _read_frozen(ws_root, name):
+    # FrozenModeViolation is a BaseException: it escapes the per-builder
+    # ``except Exception`` fallbacks below, so a missing/corrupt snapshot
+    # refuses the publish instead of silently emitting a blank bundle.
+    from vivarium_workbench.lib.frozen import read_frozen
+    return read_frozen(ws_root, name)
+
+
 def build_bundle(
     ws_root,
     out_dir,
@@ -1032,6 +1040,7 @@ def build_bundle(
     strict: bool = False,
     compose_api_url: str = "",
     with_runner_db: bool = False,
+    frozen: bool = False,
 ) -> dict:
     """Export the workspace at *ws_root* into a static bundle at *out_dir*.
 
@@ -1098,14 +1107,24 @@ def build_bundle(
     # paths come back resolved — e.g. a ws_root under /tmp (-> /private/tmp on
     # macOS) or any symlinked parent.
     set_workspace_root(ws_root.resolve())
-    summary = _do_build(
-        ws_root, out_dir,
-        interactive_url=interactive_url,
-        base_path=base_path,
-        strict=strict,
-        compose_api_url=compose_api_url,
-        with_runner_db=with_runner_db,
-    )
+    if frozen:
+        # Backstop: a frozen publish must never spawn the env-worker. Any site
+        # that misses a ``if frozen`` skip raises FrozenModeViolation here.
+        from vivarium_workbench.lib import env_worker_pool as _ewp
+        _ewp.forbid_pool("publish --frozen")
+    try:
+        summary = _do_build(
+            ws_root, out_dir,
+            interactive_url=interactive_url,
+            base_path=base_path,
+            strict=strict,
+            compose_api_url=compose_api_url,
+            with_runner_db=with_runner_db,
+            frozen=frozen,
+        )
+    finally:
+        if frozen:
+            _ewp.allow_pool()
     if relative:
         n = _relativize_bundle(out_dir)
         print(f"  relative: rewrote {n} page(s) to page-relative asset paths")
@@ -1121,6 +1140,7 @@ def _do_build(
     strict: bool = False,
     compose_api_url: str = "",
     with_runner_db: bool = False,
+    frozen: bool = False,
 ) -> dict:
     """Internal build routine — reads the workspace at ws_root via lib fns."""
     from vivarium_workbench.lib.static_serving import STATIC_DIR
@@ -1317,7 +1337,7 @@ def _do_build(
 
     # api/catalog.json — curated module catalog (GET /api/catalog)
     try:
-        catalog = build_catalog(ws_root)
+        catalog = _read_frozen(ws_root, "catalog") if frozen else build_catalog(ws_root)
     except Exception:
         catalog = {"modules": []}
     # A static snapshot has no live venv, so the build-time install-sync probe
@@ -1351,7 +1371,7 @@ def _do_build(
     # installed-only catalog so the facet still renders if the federation scan
     # is unavailable at publish time.
     try:
-        marketplace = build_catalog(ws_root, full=True)
+        marketplace = _read_frozen(ws_root, "catalog-full") if frozen else build_catalog(ws_root, full=True)
     except Exception:
         marketplace = catalog
     for _m in (marketplace.get("modules") or []):
@@ -1376,7 +1396,10 @@ def _do_build(
     # the Audit tab works in the static bundle. Routed through the same
     # allow_nan=False writer; the audit emits only str/int/list so it's a no-op.
     try:
-        audit_body, _ = _build_audit(ws_root)
+        if frozen:
+            audit_body = _read_frozen(ws_root, "audit")
+        else:
+            audit_body, _ = _build_audit(ws_root)
     except Exception:
         audit_body = {"error": "audit unavailable", "studies": [], "investigations": []}
     _write_json(api_dir / "audit.json", audit_body)
@@ -1385,7 +1408,7 @@ def _do_build(
     # api/composites.json — composite specs (GET /api/composites)
     # Written AFTER the composite-state loop so each entry can carry has_wiring.
     try:
-        composites = composites_data(ws_root)
+        composites = _read_frozen(ws_root, "composites") if frozen else composites_data(ws_root)
     except Exception:
         composites = {"composites": []}
 
@@ -1412,6 +1435,8 @@ def _do_build(
                 continue  # committed override wins; skip live resolution
             except Exception:
                 pass
+        if frozen:
+            continue  # frozen: no live resolve; degrade to has_wiring=False
         try:
             data = resolve_composite(ws_root, cid)
             if data is not None:
@@ -1468,6 +1493,8 @@ def _do_build(
         # the full card commits reports/composite-resolve/<id>.json (handled above).
         if (committed_state_dir / f"{cid}.json").is_file():
             continue
+        if frozen:
+            continue  # frozen: committed-only, never resolve live
         try:
             payload = resolve_composite_for_request(ws_root, cid, {})
             if payload is not None:
@@ -1565,6 +1592,8 @@ def _do_build(
                 st = st["state"]
             if not isinstance(st, dict):
                 continue
+            if frozen:
+                continue  # frozen: committed inner states only
             try:
                 built = build_inner_states_for(ws_root, cid, st)
             except Exception:
@@ -1602,7 +1631,12 @@ def _do_build(
     try:
         from vivarium_workbench.lib.composite_lookup import (
             annotate_composite_registered, known_composite_ids)
-        annotate_composite_registered(sims.get("simulations") or [], known_composite_ids(ws_root))
+        if frozen:
+            _known = {c.get("id") for c in (_read_frozen(ws_root, "composites").get("composites") or [])
+                      if isinstance(c, dict) and c.get("id")}
+        else:
+            _known = known_composite_ids(ws_root)
+        annotate_composite_registered(sims.get("simulations") or [], _known)
     except Exception:  # noqa: BLE001 — never let annotation break the publish
         pass
     _write_json(api_dir / "simulations.json", sims)
@@ -1646,21 +1680,21 @@ def _do_build(
 
     # api/visualization-classes.json — registered viz/analysis classes
     try:
-        viz_classes = list_visualization_classes(ws_root)
+        viz_classes = _read_frozen(ws_root, "visualization-classes") if frozen else list_visualization_classes(ws_root)
     except Exception:
         viz_classes = {"classes": []}
     _write_json(api_dir / "visualization-classes.json", viz_classes)
 
     # api/registry.json — discovered process/type registry (GET /api/registry)
     try:
-        registry = build_registry(ws_root, bypass_cache=True)
+        registry = _read_frozen(ws_root, "registry") if frozen else build_registry(ws_root, bypass_cache=True)
     except Exception:
         registry = {"processes": [], "types": []}
     _write_json(api_dir / "registry.json", registry)
 
     # api/data-sources.json — repo-wide data-source bundle (GET /api/data-sources)
     try:
-        data_sources = enumerate_data_sources(ws_root, True)
+        data_sources = _read_frozen(ws_root, "data-sources") if frozen else enumerate_data_sources(ws_root, True)
     except Exception:
         data_sources = {"sources": []}
     _write_json(api_dir / "data-sources.json", data_sources)
@@ -2226,6 +2260,15 @@ def main(argv=None):
         help="With --make-runs-public: do not ask first (the only way to use it without a terminal).",
     )
     parser.add_argument(
+        "--frozen", action="store_true",
+        help=(
+            "Read the enumeration layer (registry/catalog/composites/audit/...) from the "
+            "committed reports/frozen/*.json instead of importing the model code. Strict: "
+            "a missing or corrupt snapshot refuses the publish. Auto-enabled when "
+            "reports/frozen/manifest.json exists. Create it with `vivarium-workbench freeze`."
+        ),
+    )
+    parser.add_argument(
         "--with-runner-db", action="store_true", dest="with_runner_db",
         help=(
             "Wire the bundle for the live 'Recent runs' panel: inject "
@@ -2262,8 +2305,25 @@ def main(argv=None):
     except BackendConfigError as e:  # as every entry that reads the named backend: say so, never a traceback
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
-    summary = build_bundle(
+    from vivarium_workbench.lib import frozen as _frozen
+
+    use_frozen = args.frozen or _frozen.frozen_available(Path(args.workspace))
+    try:
+        summary = _build_bundle_main(args, named, normalize_backend_base_url, use_frozen)
+    except _frozen.FrozenModeViolation as e:
+        print(f"ERROR: frozen snapshot missing/stale ({e}) -- run `vivarium-workbench freeze`", file=sys.stderr)
+        return 2
+    print(json.dumps(summary, indent=2))
+    if args.make_runs_public:
+        from vivarium_workbench.lib.published_runs import publish_runs, terminal_confirm
+
+        raise SystemExit(publish_runs(Path(args.out), yes=args.yes, confirm=terminal_confirm()))
+
+
+def _build_bundle_main(args, named, normalize_backend_base_url, use_frozen):
+    return build_bundle(
         Path(args.workspace), Path(args.out),
+        frozen=use_frozen,
         interactive_url=args.interactive_url,
         base_path=args.base_path,
         relative=args.relative,
@@ -2271,11 +2331,6 @@ def main(argv=None):
         compose_api_url=normalize_backend_base_url(named) if named else "",
         with_runner_db=args.with_runner_db,
     )
-    print(json.dumps(summary, indent=2))
-    if args.make_runs_public:
-        from vivarium_workbench.lib.published_runs import publish_runs, terminal_confirm
-
-        raise SystemExit(publish_runs(Path(args.out), yes=args.yes, confirm=terminal_confirm()))
 
 
 if __name__ == "__main__":

@@ -107,6 +107,16 @@ vivarium-workbench reproduce --workspace /path/to/ws [--out report.json --badge 
 vivarium-workbench reproduce monod_kinetics --workspace .            # a subset
 vivarium-workbench reproduce --investigation <slug> --strict --workspace .
 
+# Freeze: run the workspace's builders ONCE (where RAM/caches exist) and commit their JSON
+# under reports/frozen/ (+ the per-composite reports/composite-*/ families), so the read-only
+# publish reads them instead of importing the workspace. --check exits 1 if the committed
+# freeze is stale vs the composite specs/generators (wire into CI before the frozen publish).
+vivarium-workbench freeze --workspace /path/to/ws [--check]
+# Import-free publish: reads the committed freeze, never imports the workspace or spawns the
+# env-worker, and ABORTS if a required freeze file is missing/stale. Frozen mode is also
+# auto-detected once reports/frozen/manifest.json exists, so --frozen is then optional.
+vivarium-workbench-publish --workspace /path/to/ws --out /tmp/bundle --frozen
+
 # The compose-api registry entry for a workspace (paste under `entries:` in compose-api's
 # manifest.yaml), derived from the workspace's own files and from the commit it pins: module
 # roots are the packages that commit's build ships. Refuses a dirty or unpushed HEAD, a workspace
