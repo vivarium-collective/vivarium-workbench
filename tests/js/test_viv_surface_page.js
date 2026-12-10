@@ -105,12 +105,23 @@ toggle.click();
 assert.deepStrictEqual(switched, ['cycle']);
 assert.strictEqual(globalThis.location.hash, '#cycle');
 
-S.place('cycle', 'page'); // idempotent: no dupes
-toggle.click(); // second place must not double-bind
-assert.deepStrictEqual(switched, ['cycle', 'cycle']);
-switched.length = 1; switched[0] = 'cycle'; // restore for later assertions
-switched.length = 1;
+// idempotent: re-place must not duplicate allowlist entry or double-bind click
+S.place('cycle', 'page');
 assert.strictEqual(globalThis.__vivPluginPages.filter((x) => x === 'cycle').length, 1);
+switched.length = 0;
+toggle.click();
+assert.deepStrictEqual(switched, ['cycle']);
+
+// attrs stripped (e.g. by setRailAsToggle) are restored on re-place; click still fires once
+toggle.removeAttribute('data-page');
+toggle.classList.remove('menu-link');
+S.place('cycle', 'page');
+assert.strictEqual(toggle.dataset.page, 'cycle');
+assert(toggle.classList.contains('menu-link'));
+switched.length = 0;
+toggle.click();
+assert.deepStrictEqual(switched, ['cycle']);
+switched.length = 0;
 
 // already a #page-* section: left in place, still wired + allowlisted
 S.place('studies', 'page');
