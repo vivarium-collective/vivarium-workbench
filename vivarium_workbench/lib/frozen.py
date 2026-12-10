@@ -25,7 +25,7 @@ def read_frozen(ws_root: Path, name: str) -> dict:
     """Load ``reports/frozen/<name>.json``; raise if missing or invalid."""
     p = _frozen_dir(ws_root) / f"{name}.json"
     try:
-        return json.loads(p.read_text())
+        return json.loads(p.read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise FrozenModeViolation(f"frozen file missing: {p}") from None
     except (ValueError, OSError) as e:
