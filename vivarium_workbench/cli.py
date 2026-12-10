@@ -1778,7 +1778,7 @@ BACKEND_COMMANDS = frozenset({"serve", "server-restart", "run", "rerun", "run-co
 NO_BACKEND_COMMANDS = frozenset({
     "add-dashboard", "audit", "catalog-add", "compose-entry", "doctor", "gen-readme", "logs", "migrate-artifacts",
     "local", "mcp", "migrate-fields", "migrate-investigations", "migrate-studies", "new-plugin", "plugins",
-    "prepare-investigation", "preview", "publish-runner", "render-loom", "render-viz", "report", "runs",
+    "prepare-investigation", "preview", "publish-runner", "render-loom", "render-viz", "report", "reproduce", "runs",
     "scaffold-investigation", "scaffold-workspace", "server-open", "server-status", "server-stop", "smoke",
     "status", "sync", "update", "warm-catalog", "workspace-trust",
 })
