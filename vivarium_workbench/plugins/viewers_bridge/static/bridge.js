@@ -59,6 +59,9 @@
   function hasBundle(viewer) { return !!(viewer && viewer.bundle_package); }
 
   // Normalize one launcher target/run (descriptor shape) into a picker run item.
+  // A target may carry a self-contained static ``href`` (a viewer that IS a standalone
+  // page, e.g. studies/<s>/viz/atlas/index.html); carry it through so resolveUrl can open
+  // it directly — no /launch, so it works on the published bundle with no live backend.
   function _launcherRun(t) {
     var study = t.study || null, run = (t.run !== undefined ? t.run : null);
     return {
@@ -66,8 +69,21 @@
       label: t.label || run || study || '(default)',
       detail: t.detail || '',
       study: study, run: run, packUrl: null,
-      href: t.href || null,   // static viewer URL — lets a launcher open offline (no /launch)
+      href: (typeof t.href === 'string' && t.href) ? t.href : null,  // static viewer URL — opens with no /launch
     };
+  }
+
+  // The first self-contained static href among a viewer's resolved targets, if any.
+  // (The snapshot viewer object carries ``targets`` as a resolved list — see
+  // env_worker ``_av_public_spec`` — so this works even with no run picked.)
+  function _firstTargetHref(viewer) {
+    var targets = viewer && viewer.targets;
+    if (!Array.isArray(targets)) return null;
+    for (var i = 0; i < targets.length; i++) {
+      var h = targets[i] && targets[i].href;
+      if (typeof h === 'string' && h) return h;
+    }
+    return null;
   }
 
   // Normalize one saved 3D pack (saved-visualizations shape) into a picker run item.
@@ -106,13 +122,16 @@
   // so the picker can tell the user why, instead of silently opening nothing.
   function resolveUrl(ctx, viewer, sel) {
     if (hasBundle(viewer)) return Promise.resolve({ url: bundleUrl(viewer, sel && sel.packUrl), error: null });
+    // A self-contained static href (the selected run's, else the viewer's first target):
+    // open the baked page directly, base-path-prefixed. No /launch, so it resolves offline
+    // (published bundle) and online alike.
+    var href = (sel && sel.href) || _firstTargetHref(viewer);
+    if (href) return Promise.resolve({ url: withBase(href), error: null });
     if (!ctx) return Promise.resolve({ url: null, error: 'No workbench context.' });
     if (ctx.offline) {
-      // Published bundle: the live /launch route is gone, but a launcher target's static href
-      // (baked into viewers.json, with its viewer dir staged in the bundle) opens directly.
-      var href = (sel && sel.href) ||
-        (viewer.targets && viewer.targets[0] && viewer.targets[0].href) || null;
-      if (href) return Promise.resolve({ url: withBase(href), error: null });
+      // Published bundle: the live /launch route is gone. A launcher target's static href
+      // was already handled by the href path above (it opens offline and online alike), so
+      // reaching here means this launcher has no self-contained page to open.
       return Promise.resolve({ url: null, error: 'Launching needs a live workbench.' });
     }
     var q = '';
@@ -140,7 +159,14 @@
   // POST /launch for a launcher viewer and open the resolved url. Context-aware (ctx.api
   // threads the current study/run). Fail-soft: a worker error resolves to nothing opened.
   function launch(ctx, viewer) {
-    if (!ctx || typeof ctx.api !== 'function' || !viewer) return Promise.resolve();
+    if (!viewer) return Promise.resolve();
+    // A self-contained static href opens directly (offline-safe), no /launch call.
+    var href = _firstTargetHref(viewer);
+    if (href) {
+      if (global.open) global.open(withBase(href), '_blank');
+      return Promise.resolve();
+    }
+    if (!ctx || typeof ctx.api !== 'function') return Promise.resolve();
     if (ctx.offline) return Promise.resolve();   // launching needs a live workbench
     return ctx.api('/launch', {
       method: 'POST',
@@ -175,8 +201,9 @@
     btn.className = 'viv-vb-launch';
     btn.textContent = viewer.title || viewer.id || 'Open';
     btn.dataset.viewerId = viewer.id;
-    if (ctx.offline) {
-      // Published bundle: launching needs a live workbench, so render a disabled control.
+    if (ctx.offline && !_firstTargetHref(viewer)) {
+      // Published bundle: a href-less launcher needs a live workbench, so render disabled.
+      // A viewer carrying a self-contained static href stays live (it opens the baked page).
       btn.disabled = true;
       btn.title = 'Launch needs a live workbench';
       if (btn.setAttribute) { btn.setAttribute('disabled', 'disabled'); btn.setAttribute('aria-disabled', 'true'); }
