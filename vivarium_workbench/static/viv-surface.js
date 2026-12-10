@@ -1,7 +1,7 @@
 // viv-surface.js — one shared renderer for every left-rail tab (registry + deferred
 // placement). Each tab registers a descriptor; _init() resolves its effective mode
 // (stored override in viv.rail.placement.<ws>, else defaultMode) and calls place().
-// place(id,'page') and place(id,'dock') are real; window still record into _placed until their tasks land.
+// place(id,'page'|'dock'|'window') are real; initPopout() rehydrates ?popout=<id>.
 (function (global) {
   'use strict';
 
@@ -121,6 +121,47 @@
     }
   }
 
+  // mode "window": the rail launcher becomes a button that pops the surface into its own
+  // window; nothing is docked or paged in the main window.
+  function placeWindow(desc) {
+    var id = desc.id;
+    var sel = desc.launcherSel || desc.railSel;
+    var a = sel ? document.querySelector(sel) : null;
+    if (!a) return;
+    if (a.setAttribute) a.setAttribute('role', 'button');
+    if (a.removeAttribute) a.removeAttribute('data-page');
+    if (a.dataset) delete a.dataset.page;
+    if (a.classList && a.classList.remove) a.classList.remove('menu-link');
+    if (!a._vivSurfaceWinBound) {
+      a._vivSurfaceWinBound = true;
+      a.addEventListener('click', function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        if (desc.popout) desc.popout();
+        else if (global.VivPanelDock && global.VivPanelDock.popout) global.VivPanelDock.popout(id);
+      });
+    }
+  }
+
+  // In a ?popout=<id> window for a registered surface: rehydrate it. Paged surfaces show
+  // as a full page (body.viv-popout-pagemode); panel surfaces open their panel.
+  function initPopout() {
+    var id;
+    try { id = new URLSearchParams((global.location && global.location.search) || '').get('popout'); } catch (e) { return; }
+    var desc = id ? get(id) : null;
+    if (!desc || !document.body) return;
+    var paged = effectiveMode(desc) === 'page' || desc.defaultMode === 'page' ||
+      !!(document.getElementById && document.getElementById('page-' + id));
+    if (paged) {
+      document.body.classList.add('viv-popout', 'viv-popout-pagemode');
+      if (typeof global._switchPage === 'function') global._switchPage(id);
+      return;
+    }
+    document.body.classList.add('viv-popout');
+    var h = handles[id];
+    if (h && h.ctl && typeof h.ctl.open === 'function') h.ctl.open();
+    else if (typeof desc.build === 'function') desc.build();
+  }
+
   function place(id, mode) {
     api._placed.push([id, mode]); // always recorded (dock/window transforms land later)
     if (mode === 'page') {
@@ -129,6 +170,9 @@
     } else if (mode === 'dock') {
       var d = get(id);
       if (d) placeDock(d);
+    } else if (mode === 'window') {
+      var w = get(id);
+      if (w) placeWindow(w);
     }
   }
 
@@ -138,7 +182,7 @@
     registry.slice().forEach(placeOnce);
   }
 
-  var api = { register: register, surfaces: surfaces, get: get, place: place, _init: _init, _placed: [] };
+  var api = { register: register, surfaces: surfaces, get: get, place: place, initPopout: initPopout, _init: _init, _placed: [] };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.VivSurface = api;
 

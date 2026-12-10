@@ -1083,6 +1083,8 @@
         else if (comp) window.ProcessCode.openComposite({ id: comp, module: p.get('module') || '', source_path: p.get('source_path') || '' });
         return;
       }
+      // Fallback: a registered page/plugin surface routes through viv-surface.
+      if (window.VivSurface && typeof VivSurface.initPopout === 'function' && VivSurface.get(kind)) { VivSurface.initPopout(); return; }
       if (++tries < 60) setTimeout(openWhenReady, 50);
     })();
   }
