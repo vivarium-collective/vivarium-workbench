@@ -60,8 +60,9 @@ jobs:
   reproduce:
     uses: vivarium-collective/vivarium-workbench/.github/workflows/reproduce.yml@main
     with:
-      sync_args: "--all-extras"   # the workspace's own sim-deps
-      publish_badge: true          # commit the badge to gh-pages
+      sync_args: "--all-extras"       # the workspace's own sim-deps
+      system_packages: "graphviz"     # apt deps the canonical runners need (e.g. `dot`)
+      publish_badge: true              # commit the badge to gh-pages
 ```
 
 Unlike the static `publish-workbench` render, reproduce must actually run the
