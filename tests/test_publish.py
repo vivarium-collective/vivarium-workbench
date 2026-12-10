@@ -1165,10 +1165,11 @@ def test_study_shell_renders_with_string_outcome(tmp_path):
     assert "converged cleanly" in shell.read_text(encoding="utf-8")
 
 
-def test_build_bundle_fails_loudly_when_a_shell_cannot_render(
+def test_build_bundle_degrades_when_a_shell_cannot_render(
         tmp_workspace, tmp_path, monkeypatch):
-    """If any per-study shell fails to render, build_bundle must raise — a missing
-    shell would 404 when the snapshot opens that study, so we never ship it.
+    """If a per-study shell fails to render, build_bundle must NOT abort the whole
+    publish. The failed study gets a self-contained fallback placeholder shell (so
+    the snapshot never 404s on it) and the rest of the dashboard ships intact.
     """
     from vivarium_workbench import publish
     from vivarium_workbench.lib import study_page
@@ -1183,8 +1184,13 @@ def test_build_bundle_fails_loudly_when_a_shell_cannot_render(
     monkeypatch.setattr(study_page, "render_study_detail_html", boom)
 
     out = tmp_path / "bundle"
-    with pytest.raises(RuntimeError, match="study-shell render failed"):
-        publish.build_bundle(tmp_workspace, out)
+    # The build succeeds despite the failed study ...
+    publish.build_bundle(tmp_workspace, out)
+    # ... and the failed study still has a shell (a visible placeholder, not a 404).
+    shell = out / "studies" / "alpha" / "index.html"
+    assert shell.is_file(), "a fallback shell must exist so the SPA does not 404"
+    html = shell.read_text(encoding="utf-8")
+    assert "could not be rendered" in html and "alpha" in html
 
 
 def test_study_shell_renders_launch_card_for_module_embed(tmp_path):
