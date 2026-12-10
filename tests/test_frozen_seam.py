@@ -14,7 +14,7 @@ def test_forbid_pool_makes_get_pool_raise():
     finally:
         ewp.allow_pool()
 
-def test_except_exception_does_not_swallow(tmp_path):
+def test_except_exception_does_not_swallow():
     ewp.forbid_pool("test")
     try:
         swallowed = False
@@ -24,6 +24,15 @@ def test_except_exception_does_not_swallow(tmp_path):
             except Exception:        # the publish builder wrapper shape
                 swallowed = True
         assert swallowed is False  # BaseException slips past `except Exception`
+    finally:
+        ewp.allow_pool()
+
+def test_forbid_pool_makes_call_raise():
+    ewp.forbid_pool("test")
+    try:
+        pool = ewp.WorkerPool()
+        with pytest.raises(frozen.FrozenModeViolation):
+            pool.call("/tmp/nonexistent-ws", "list_composites")
     finally:
         ewp.allow_pool()
 
