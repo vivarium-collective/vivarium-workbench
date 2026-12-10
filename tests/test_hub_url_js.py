@@ -188,59 +188,30 @@ def test_walkthrough_boots_a_study_from_url():
     assert "_openStudyEmbedded" in wk
 
 
-# --- hub-home logo reveal (_init wires it on ready) -------------------------
-
-_FAKE_ROOT = """
-(function(){
-  var el = { hidden: true };
-  var root = {
-    __DASH_CONFIG__: { mode: %s },
-    location: { search: "", hash: "", pathname: "/" },
-    history: { replaceState: function(){} },
-    document: {
-      readyState: "complete",
-      getElementById: function(id){ return id === "viv-hub-home" ? el : null; },
-      addEventListener: function(){},
-    },
-    addEventListener: function(){},
-    setInterval: function(){ return 0; },
-  };
-  VivHubUrl._init(root);
-  return el.hidden;
-})()
-"""
+# --- vivaworkbench.org home affordances (avatar link + switcher dropdown) ----
 
 
-def test_hub_home_revealed_in_snapshot_mode():
-    # snapshot/hub bundle → the Vivarium-mark home button is un-hidden
-    assert json.loads(_run_node(_FAKE_ROOT % json.dumps("snapshot"))) is False
-
-
-def test_hub_home_stays_hidden_in_live_mode():
-    # live local workbench → stays hidden (no public-hub link)
-    assert json.loads(_run_node(_FAKE_ROOT % json.dumps("live"))) is True
-
-
-def test_template_has_hub_home_anchor():
+def test_no_rail_hub_home_mark():
+    # The standalone rail-top Vivarium-mark home button was removed.
     html = TEMPLATE.read_text(encoding="utf-8")
-    assert 'id="viv-hub-home"' in html
-    assert 'href="https://vivaworkbench.org"' in html
-    assert "vivarium-favicon.png" in html
-    assert "hidden" in html.split('id="viv-hub-home"')[1][:400]  # starts hidden
-    assert ".viv-hub-home-mark" in html  # styled
-
-
-def test_hub_home_has_expanded_label():
-    html = TEMPLATE.read_text(encoding="utf-8")
-    anchor = html.split('id="viv-hub-home"')[1][:600]
-    # The expanded rail shows a brand label beside the mark.
-    assert "VivaWorkbench" in anchor
-    assert "viv-hub-home-label" in anchor
-    # ...and the label collapses away with the rail.
-    assert ".viv-rail.viv-rail-collapsed .viv-hub-home-label" in html
-
-
-def test_hub_url_js_reveals_hub_home():
+    assert 'id="viv-hub-home"' not in html
+    assert ".viv-hub-home-mark" not in html
     src = HUB_URL_JS.read_text(encoding="utf-8")
-    assert "_revealHubHome" in src
-    assert 'getElementById("viv-hub-home")' in src
+    assert "_revealHubHome" not in src
+
+
+def test_repo_avatar_links_to_hub():
+    # The repo avatar is a link to the vivaworkbench.org directory; stopPropagation
+    # keeps a click from also opening the switcher dropdown.
+    html = TEMPLATE.read_text(encoding="utf-8")
+    # The anchor element (not the CSS rule of the same class) carries the hub href.
+    assert 'viv-ws-avatar-home" href="https://vivaworkbench.org"' in html
+    anchor = html.split('viv-ws-avatar-home" href="https://vivaworkbench.org"')[1][:300]
+    assert "event.stopPropagation()" in anchor
+
+
+def test_switcher_dropdown_has_hub_link():
+    # The workspace-switcher dropdown carries a vivaworkbench.org link at its top.
+    src = Path("vivarium_workbench/static/workspace-picker.js").read_text(encoding="utf-8")
+    assert "viv-wsp-home" in src
+    assert "https://vivaworkbench.org" in src
