@@ -368,7 +368,13 @@ def tool_rerun(
 
 
 def tool_run_status(ws_root: Path, run_id: str) -> dict[str, Any]:
-    """Poll a composite run's status (and, when complete, its viz/downloadable flags)."""
+    """Poll a composite run's status (and, when complete, its viz/downloadable flags).
+
+    For a spatial run, also carries ``history_rows`` / ``latest_step`` /
+    ``has_spatial`` / ``spatial_fields`` so a caller can poll how far a spatial
+    render has progressed and which 2-D fields are available for ``fetch_frames``
+    / ``render_movie`` (field-test rec #5).
+    """
     from vivarium_workbench.lib.composite_run_views import build_composite_run_status
 
     if not run_id:
@@ -376,7 +382,123 @@ def tool_run_status(ws_root: Path, run_id: str) -> dict[str, Any]:
     body, code = build_composite_run_status(ws_root, run_id)
     if code != 200:
         return {"error": body.get("error", body), "status_code": code, "run_id": run_id}
+    try:
+        from vivarium_workbench.lib import spatial_frames
+
+        prog = spatial_frames.frame_progress(ws_root, run_id)
+        if prog:
+            body = {**body, **prog}
+    except Exception:  # noqa: BLE001 — never raise from a tool
+        pass
     return body
+
+
+def tool_fetch_frames(
+    ws_root: Path,
+    run_id: str,
+    *,
+    field: "str | None" = None,
+    stride: int = 1,
+    max_frames: int = 24,
+) -> dict[str, Any]:
+    """Fetch a spatial run's captured 2-D lattice/field frames.
+
+    Reads the frames already persisted in the run store (the loom's per-tick
+    SQLite history — no re-run, no capture process), groups them by field store
+    path, and writes them to a compact ``.npz`` artifact
+    (``.pbg/frames/<run_id>/frames.npz``). The payload lists the available fields
+    with their shape, kept steps, and the artifact path; a *small* lattice's
+    grids are also inlined as nested lists (bounded by ``INLINE_CELL_BUDGET``) —
+    a large one is returned by artifact path only, never a giant blob here.
+
+    ``field`` selects one field by full dotted path or leaf name (all when
+    omitted); ``stride`` thins the raw ticks; ``max_frames`` caps how many
+    evenly-spaced frames are returned (first + last kept).
+    """
+    from vivarium_workbench.lib import spatial_frames
+
+    if not run_id:
+        return {"error": "missing run_id"}
+    ext = spatial_frames.extract_field_frames(
+        ws_root, run_id, field=field, stride=stride, max_frames=max_frames
+    )
+    fields = ext.get("fields") or {}
+    out: dict[str, Any] = {"run_id": run_id}
+    if not fields:
+        return {**out, "fields": [], "note": ext.get("note", "no field frames")}
+    artifact = spatial_frames.write_npz(ws_root, run_id, fields)
+    rows = []
+    for fpath, info in fields.items():
+        ny, nx = info["shape"]
+        row: dict[str, Any] = {
+            "path": fpath,
+            "shape": info["shape"],
+            "n_frames": len(info["grids"]),
+            "steps": info["steps"],
+        }
+        if ny * nx <= spatial_frames.INLINE_CELL_BUDGET:
+            row["grids"] = [g.tolist() for g in info["grids"]]
+        else:
+            row["note"] = "lattice too large to inline; read it from artifact_path"
+        rows.append(row)
+    return {**out, "fields": rows, "artifact_path": str(artifact)}
+
+
+def tool_render_movie(
+    ws_root: Path,
+    run_id: str,
+    *,
+    field: "str | None" = None,
+    fmt: str = "flipbook",
+    fps: int = 4,
+    max_frames: int = 24,
+) -> dict[str, Any]:
+    """Assemble a spatial run's field frames into an animation artifact.
+
+    ``fmt="flipbook"`` (default) writes a self-contained HTML flipbook — frames
+    embedded, drawn to a <canvas> with a viridis colormap and a play/scrub
+    control, no network or dependency (the role viva-cpm/viva-mcp's flipbook
+    plays). ``fmt="gif"`` writes an animated GIF via matplotlib + imageio and
+    needs the ``[viz]`` extra; without it the tool returns an actionable note and
+    the flipbook as a fallback. Returns the artifact path(s).
+    """
+    from vivarium_workbench.lib import spatial_frames
+
+    if not run_id:
+        return {"error": "missing run_id"}
+    ext = spatial_frames.extract_field_frames(
+        ws_root, run_id, field=field, max_frames=max_frames
+    )
+    fields = ext.get("fields") or {}
+    if not fields:
+        return {"run_id": run_id, "artifacts": [], "note": ext.get("note", "no field frames")}
+    out_dir = spatial_frames._frames_dir(ws_root, run_id)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    artifacts: list[dict[str, Any]] = []
+    note: "str | None" = None
+    want_gif = str(fmt).lower() == "gif"
+    for fpath, info in fields.items():
+        leaf = fpath.split(".")[-1]
+        if want_gif:
+            gif_path = out_dir / f"{leaf}.gif"
+            try:
+                spatial_frames._write_gif(gif_path, info, field_path=fpath, fps=fps)
+                artifacts.append({"path": fpath, "format": "gif", "artifact_path": str(gif_path)})
+                continue
+            except ImportError:
+                note = (
+                    "the 'gif' format needs the [viz] extra "
+                    "(pip install 'vivarium-workbench[viz]'); wrote a flipbook instead"
+                )
+        html_path = out_dir / f"{leaf}.html"
+        html_path.write_text(
+            spatial_frames._flipbook_html(run_id, fpath, info), encoding="utf-8"
+        )
+        artifacts.append({"path": fpath, "format": "flipbook", "artifact_path": str(html_path)})
+    result: dict[str, Any] = {"run_id": run_id, "artifacts": artifacts}
+    if note:
+        result["note"] = note
+    return result
 
 
 def tool_list_runs(ws_root: Path) -> dict[str, Any]:
@@ -590,6 +712,8 @@ TOOLS = {
     "simulation_status": (tool_run_status, "Poll a composite run's status."),
     "list_simulations": (tool_list_runs, "Recent local runs in this workspace."),
     "fetch_results": (tool_fetch_results, "A completed run's emitted observables, figure, and a bounded downsampled trajectory."),
+    "fetch_frames": (tool_fetch_frames, "A spatial run's captured 2-D field frames (from the run store), grouped by field, written to a .npz artifact; small lattices inlined."),
+    "render_movie": (tool_render_movie, "Assemble a spatial run's field frames into an animation artifact: a self-contained HTML flipbook (default) or a GIF (fmt=gif, needs the [viz] extra)."),
     # Study / investigation / discovery — structured data over the workspace files,
     # no workbench server (lib/mcp_study). The host composes its own visualization.
     "list_studies": (mcp_study.tool_list_studies, "The studies in this workspace with their phase and derived verdict."),
