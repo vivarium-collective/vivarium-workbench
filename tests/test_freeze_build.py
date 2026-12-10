@@ -54,3 +54,30 @@ def test_check_drift(tmp_workspace):
     spec = _spec(tmp_workspace)
     spec.write_text(spec.read_text() + "\n# edit\n")
     assert freeze_build.check_drift(tmp_workspace)[0] is False
+
+
+def test_manifest_has_no_git_tree(tmp_workspace):
+    assert set(freeze_build.drift_manifest(tmp_workspace)) == {"composites_hash", "tool_version"}
+
+
+def test_drift_stable_across_freeze_commit_and_sensitive_to_py(tmp_workspace):
+    import subprocess
+
+    def git(*a):
+        subprocess.run(["git", "-C", str(tmp_workspace), "-c", "user.email=t@t",
+                        "-c", "user.name=t", *a], check=True, capture_output=True)
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-q", "-m", "ws")
+    freeze_build.freeze_workspace(tmp_workspace)
+    git("add", "-A")
+    git("commit", "-q", "-m", "freeze")
+    assert freeze_build.check_drift(tmp_workspace)[0] is True
+    spec = _spec(tmp_workspace)
+    spec.write_text(spec.read_text() + "\n# edit\n")
+    assert freeze_build.check_drift(tmp_workspace)[0] is False
+    git("checkout", "--", str(spec))
+    assert freeze_build.check_drift(tmp_workspace)[0] is True
+    gen = next((tmp_workspace / "pbg_ws_increase_demo" / "composites").glob("*.py"))
+    gen.write_text(gen.read_text() + "\n# edit\n")
+    assert freeze_build.check_drift(tmp_workspace)[0] is False
