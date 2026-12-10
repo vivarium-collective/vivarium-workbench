@@ -239,7 +239,7 @@ def test_docked_panels_can_shrink_narrow_then_collapse():
     assert "Math.min(80, cap)" in core, "side-dock min width not lowered to ~80px"
     # Flex items must allow shrinking below content width.
     css = (STATIC / "style.css").read_text()
-    assert ".viv-graph-panel, .viv-code-rail, #viv-ai-panel{ min-width:0; }" in css
+    assert ".viv-code-rail, #viv-ai-panel{ min-width:0; }" in css
     assert "min-width:0;" in css.split(".viv-studies-panel{")[1].split("}")[0]
 
 

@@ -5235,8 +5235,7 @@ details.res-martini[open] > summary { margin-bottom: 5px; }
    "Investigation graph" bar; click it to expand. */
 .aig-collapsed-bar { display: none; }
 #investigation-dag-fs.aig-collapsed .aig-toolbar,
-#investigation-dag-fs.aig-collapsed #investigation-dag-shell,
-#investigation-dag-fs.aig-collapsed .aig-dock-grip { display: none !important; }
+#investigation-dag-fs.aig-collapsed #investigation-dag-shell { display: none !important; }
 /* When the inline graph is collapsed, bring back the slim "Investigation graph"
    bar in its place — a clear, full-width bar you can CLICK or DRAG DOWN to reveal
    the graph (the header-nav "Graph" button still works too). The drag-down gesture
@@ -5254,16 +5253,6 @@ details.res-martini[open] > summary { margin-bottom: 5px; }
 :root[data-theme="dark"] #investigation-dag-fs.aig-collapsed .aig-collapsed-bar {
   background: #1e293b; border-color: #334155; color: #cbd5e1;
 }
-/* While the graph is popped out, the inline graph VACATES the inset and this bar
-   stands in its place (click to bring it back). Styled like the collapsed bar. */
-#investigation-dag-fs.aig-poppedout-hidden { display: none !important; }
-.aig-poppedout-bar {
-  display: block; width: 100%; text-align: left; cursor: pointer;
-  background: #f8fafc; border: 1px dashed #c7d2fe; border-radius: 6px;
-  padding: 8px 12px; color: #4f46e5; font-weight: 600; font-size: 0.9em;
-}
-.aig-poppedout-bar:hover { background: #eef2ff; color: #3730a3; border-color: #a5b4fc; }
-:root[data-theme="dark"] .aig-poppedout-bar { background: #1e293b; border-color: #334155; color: #a5b4fc; }
 /* Needs-attention: a compact chip in the toolbar (no big banner). All-clear is a
    quiet green pill; the needs state is an amber/red clickable pill. */
 .aig-na-chip-host { display: inline-flex; align-items: center; }
@@ -5326,82 +5315,6 @@ details.res-martini[open] > summary { margin-bottom: 5px; }
 :root[data-theme="dark"] .inv-row-shortcuts .btn-mini:hover,
 :root[data-theme="dark"] .inv-header-bar .aig-na-chip:hover { background: rgba(148,163,184,0.22); color: #e2e8f0; }
 
-/* ── Dockable investigation graph (while a study is embedded) ──
-   The graph region (#investigation-dag-fs) becomes a position:fixed floating
-   panel; the #aig-dock-ctl control switches collapsed ⇄ docked (and ⛶ exits the
-   study). Out of normal flow, so the study beneath gets the full column. Sizes
-   are explicit so the state change animates (prefers-reduced-motion disables it;
-   dragging also disables it, via .aig-dragging). The docked panel is draggable
-   by its header and resizable by the corner grip; its rect is remembered. */
-#investigation-dag-fs.aig-dock {
-  position: fixed; z-index: 60; top: 10px; right: 10px;
-  background: var(--panel, #fff);
-  border: 1px solid var(--border, #e2e8f0);
-  border-radius: 10px;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.18);
-  display: flex; flex-direction: column; overflow: hidden;
-  transition: width .18s ease, height .18s ease, top .18s ease, right .18s ease, left .18s ease, box-shadow .18s ease;
-}
-@media (prefers-reduced-motion: reduce) { #investigation-dag-fs.aig-dock { transition: none; } }
-#investigation-dag-fs.aig-dock.aig-dragging,
-#investigation-dag-fs.aig-dock.aig-resizing { transition: none; }
-#investigation-dag-fs.aig-dock-collapsed { width: 320px; height: 86px; }
-/* Docked default size — NO !important, so the inline width/height the JS resize
-   writes wins over it. Custom corner grips (.aig-dock-grip) do the resizing. */
-#investigation-dag-fs.aig-dock-docked { width: 400px; height: 360px; }
-/* Resize grips — only in the docked state, above the graph shell so they get the
-   pointer. */
-.aig-dock-grip { display: none; position: absolute; width: 18px; height: 18px; z-index: 10; }
-#investigation-dag-fs.aig-dock-docked .aig-dock-grip { display: block; }
-.aig-dock-grip[data-grip="se"] { right: 0; bottom: 0; cursor: nwse-resize; }
-.aig-dock-grip[data-grip="sw"] { left: 0; bottom: 0; cursor: nesw-resize; }
-.aig-dock-grip[data-grip="se"]::after {
-  content: ''; position: absolute; right: 3px; bottom: 3px; width: 9px; height: 9px;
-  border-right: 2px solid #94a3b8; border-bottom: 2px solid #94a3b8;
-}
-.aig-dock-grip[data-grip="sw"]::after {
-  content: ''; position: absolute; left: 3px; bottom: 3px; width: 9px; height: 9px;
-  border-left: 2px solid #94a3b8; border-bottom: 2px solid #94a3b8;
-}
-/* No title bar in the popup: the toolbar is the top row + the DRAG HANDLE (drag
-   empty toolbar space; interactive controls keep their own cursor). */
-#investigation-dag-fs.aig-dock .aig-toolbar {
-  margin: 0; border: none; border-bottom: 1px solid var(--border, #eef2f7);
-  border-radius: 0; background: transparent; padding: 6px 8px;
-}
-#investigation-dag-fs.aig-dock-docked .aig-toolbar { cursor: move; }
-#investigation-dag-fs.aig-dock-docked .aig-toolbar button,
-#investigation-dag-fs.aig-dock-docked .aig-toolbar input,
-#investigation-dag-fs.aig-dock-docked .aig-toolbar select,
-#investigation-dag-fs.aig-dock-docked .aig-toolbar a { cursor: default; }
-#investigation-dag-fs.aig-dock-docked .aig-toolbar input[type="range"] { cursor: pointer; }
-#investigation-dag-fs.aig-dock #investigation-dag-shell {
-  flex: 1 1 auto; height: auto !important; min-height: 0 !important; max-height: none !important;
-  resize: none; border: none; border-radius: 0; margin: 0;
-}
-/* The dock control owns the state while floating — hide the legacy expand seg. */
-#investigation-dag-fs.aig-dock #aig-legacy-expand-seg { display: none; }
-/* Inline-only controls are hidden in the docked popup (any dock state). */
-#investigation-dag-fs.aig-dock #inv-overview-toggle,
-#investigation-dag-fs.aig-dock #aig-needs-attention-chip { display: none; }
-/* Docked: compact — show dock control + navigator + Zoom/Detail/Width; hide the
-   heavier Layout/Legend/Export groups. */
-#investigation-dag-fs.aig-dock-docked #aig-layout-group,
-#investigation-dag-fs.aig-dock-docked .dag-legend-wrap,
-#investigation-dag-fs.aig-dock-docked .aig-dl-ctl { display: none; }
-/* Collapsed: show ONLY the dock control + study navigator; graph hidden. */
-#investigation-dag-fs.aig-dock-collapsed .aig-toolbar > *:not(#aig-dock-ctl):not(#aig-study-nav) { display: none; }
-#investigation-dag-fs.aig-dock-collapsed #investigation-dag-shell { display: none !important; }
-/* Dock state control (three segmented buttons in the panel header). */
-.aig-dock-ctl { margin-left: auto; display: inline-flex; }
-.aig-dock-ctl > button {
-  border: 1px solid var(--border, #e2e8f0); border-left: none; background: #fff; color: #64748b;
-  cursor: pointer; padding: 2px 8px; font-size: 0.9em; line-height: 1.3;
-}
-.aig-dock-ctl > button:first-child { border-left: 1px solid var(--border, #e2e8f0); border-radius: 6px 0 0 6px; }
-.aig-dock-ctl > button:last-child { border-radius: 0 6px 6px 0; }
-.aig-dock-ctl > button:hover { background: #eef2ff; color: #3730a3; }
-.aig-dock-ctl > button.active { background: #eef2ff; color: #3730a3; border-color: #c7d2fe; }
 /* Graph-bar study navigator jump menu items (reuses the study-nav look). */
 .aig-study-jump-item {
   display: block; width: 100%; text-align: left; border: none; background: transparent;
@@ -5564,10 +5477,8 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
 }
 #aig-resize-bar:hover .aig-resize-grip,
 #aig-resize-bar.dragging .aig-resize-grip { background: #94a3b8; }
-/* Hidden while the graph is collapsed to its bar, docked, or in the side panel. */
-#investigation-dag-fs.aig-collapsed #aig-resize-bar,
-#investigation-dag-fs.aig-dock #aig-resize-bar,
-.viv-graph-body #aig-resize-bar { display: none; }
+/* Hidden while the graph is collapsed to its bar. */
+#investigation-dag-fs.aig-collapsed #aig-resize-bar { display: none; }
 
 /* The primary unified-zoom slider is wider than the fine-tune sliders so it
    reads as the main control. */
@@ -6760,98 +6671,6 @@ body.vp-dragging .viv-code-head{ cursor:grabbing; }
   word-break:break-all; margin-top:1px;
 }
 
-/* ── Dockable investigation-graph panel (graph-panel.js, on VivPanelDock) ───────
-   Mirrors the Code panel's docking rules; hosts the relocated #investigation-dag-fs.
-   Docks left / right (width) and bottom / top (height); default right. */
-.viv-graph-panel{
-  --viv-graph-w:480px;
-  flex:0 0 var(--viv-graph-w); width:var(--viv-graph-w);
-  display:flex; flex-direction:column;
-  background:var(--panel, #fff); border-left:1px solid var(--border, #e2e6eb);
-  position:relative; overflow:hidden;
-  transition:flex-basis .18s ease, width .18s ease;
-}
-.viv-graph-panel .viv-graph-panel-inner{ display:flex; flex-direction:column; height:100%; min-width:0; flex:1; }
-.viv-graph-panel[hidden]{ display:none !important; }
-.viv-graph-panel[data-dock="left"]{ border-left:none; border-right:1px solid var(--border, #e2e6eb); }
-.viv-graph-panel[data-dock="bottom"]{
-  flex:0 0 var(--viv-graph-h, 340px); width:auto; height:var(--viv-graph-h, 340px); min-height:0;
-  border-left:none; border-top:1px solid var(--border, #e2e6eb);
-}
-.viv-graph-panel[data-dock="top"]{
-  flex:0 0 var(--viv-graph-h, 340px); width:auto; height:var(--viv-graph-h, 340px); min-height:0;
-  border-left:none; border-bottom:1px solid var(--border, #e2e6eb);
-}
-.viv-graph-head{
-  cursor:grab; display:flex; align-items:center; gap:8px;
-  padding:8px 8px 8px 14px; border-bottom:1px solid var(--c-border, #e2e6eb);
-}
-body.vp-dragging .viv-graph-head{ cursor:grabbing; }
-.viv-graph-title{ min-width:0; }
-.viv-graph-title strong{ display:block; font-size:0.9rem; }
-.viv-graph-sub{ display:block; font-size:0.72rem; font-weight:400; color:var(--c-muted, #64748b); }
-/* Graph panel grip: unified into the shared .vp-resize rules (chat.css). */
-/* Body hosts the relocated graph, which FILLS the panel (no fixed-height box that
-   leaves dead space / a cut-off graph). The toolbar takes its natural height and
-   the shell flexes to fill the rest; the graph pans/zooms inside it. */
-/* Column, not row: the captured investigation header (.inv-header-bar) stacks
-   ABOVE the graph. As a row, the header's nowrap title ate the width and collapsed
-   the graph shell to a sliver, pushing every node off-screen. */
-.viv-graph-body{ flex:1 1 auto; min-height:0; min-width:0; overflow:hidden; position:relative; display:flex; flex-direction:column; }
-/* The captured header takes its natural height; keep its long title from forcing
-   the column wider than the docked panel (ellipsize instead). */
-.viv-graph-body .inv-header-bar{ flex:0 0 auto; width:100%; min-width:0; margin:0 0 8px !important; }
-.viv-graph-body .inv-header-bar #ws-title{ font-size:1.05em; }
-.viv-graph-body #investigation-dag-fs{
-  display:flex; flex-direction:column; flex:1 1 auto; min-height:0; min-width:0;
-}
-/* The inline "Investigation graph" lead is redundant in the panel (its header
-   already says "Graph"); drop it so the graph gets the space. */
-.viv-graph-body #investigation-dag-lead{ display:none; }
-/* The whole investigation detail (overview brief + tabs, then the graph) travels
-   into the window; it scrolls as a column so the overview sits ABOVE the graph
-   rather than taking the study's centre. */
-.viv-graph-body #investigation-detail-view{
-  display:flex; flex-direction:column; flex:1 1 auto; min-height:0; min-width:0;
-  overflow:auto; margin:0 !important;
-  /* Keep the scroll, hide the bar — avoids a second visible scrollbar sitting next
-     to the study/page scrollbar when the investigation is docked. */
-  scrollbar-width:none; -ms-overflow-style:none;
-}
-.viv-graph-body #investigation-detail-view::-webkit-scrollbar{ display:none; }
-/* Keep the graph usably tall even with the overview expanded above it. */
-.viv-graph-body #investigation-dag-fs{ flex:0 0 auto; min-height:320px; }
-.viv-graph-body #investigation-dag-shell{
-  flex:1 1 auto; height:auto !important; min-height:0 !important; max-height:none !important;
-  resize:none;
-}
-.viv-graph-empty{ padding:18px 16px; font-size:0.85rem; color:var(--c-muted, #64748b); }
-/* The panel has no separate header — the graph toolbar is the single bar. Its
-   the single dock button (◧) is ALWAYS visible — inline AND docked — and opens
-   the dock-side menu; no button swap. The toolbar is the drag handle. */
-.viv-graph-body .aig-toolbar{ cursor:grab; }
-.viv-graph-body .aig-toolbar button,
-.viv-graph-body .aig-toolbar input,
-.viv-graph-body .aig-toolbar select,
-.viv-graph-body .aig-toolbar a{ cursor:default; }
-.viv-graph-body .aig-toolbar input[type="range"]{ cursor:pointer; }
-body.vp-dragging .viv-graph-body .aig-toolbar{ cursor:grabbing; }
-/* Collapsed: the panel shrinks to a thin edge strip showing only the expand
-   handle (click it, or drag the resize edge back out, to expand). Set by the
-   collapse button or by dragging the resize edge inward past the threshold. */
-.viv-graph-expand{ display:none; }
-.viv-graph-panel.vp-collapsed{ flex:0 0 auto !important; }
-.viv-graph-panel.vp-collapsed[data-dock="left"],
-.viv-graph-panel.vp-collapsed[data-dock="right"]{ width:16px !important; }
-.viv-graph-panel.vp-collapsed[data-dock="top"],
-.viv-graph-panel.vp-collapsed[data-dock="bottom"]{ height:16px !important; min-height:0 !important; }
-.viv-graph-panel.vp-collapsed .viv-graph-body{ display:none !important; }
-.viv-graph-panel.vp-collapsed .viv-graph-expand{
-  display:block; width:100%; height:100%; border:none; background:transparent;
-  cursor:pointer; color:#64748b; font-size:0.95em; line-height:1; padding:0;
-}
-.viv-graph-panel.vp-collapsed .viv-graph-expand:hover{ background:#eef2ff; color:#3730a3; }
-
 /* ── Dockable Study-detail panel (study-panel.js) — a VivPanelDock window hosting
    the /studies/<name> route in an iframe. Opened by a graph-node double-click,
    free to move / redock / collapse independently of the investigation graph. */
@@ -6921,7 +6740,7 @@ body.vp-dragging .viv-graph-body .aig-toolbar{ cursor:grabbing; }
   transition:flex-basis .18s ease, width .18s ease;
 }
 /* Same shrink-all-the-way behavior for the other dockable tool panels. */
-.viv-graph-panel, .viv-code-rail, #viv-ai-panel{ min-width:0; }
+.viv-code-rail, #viv-ai-panel{ min-width:0; }
 
 /* ── Inline dock/close controls (studies / code / chat) ────────────────────
    The header BAR is taken out of the flow (content moves up a row); its dock /
@@ -7087,7 +6906,7 @@ body.viv-popout .viv-content,
 body.viv-popout .viv-topbar,
 body.viv-popout .vp-dockable{ display:none !important; }
 /* A popped-out panel is its own window showing ONE panel — the phone-only bottom
-   panel-switcher (Content / Studies / Chat / Code / Graph) is noise there (the
+   panel-switcher (Content / Studies / Chat / Code) is noise there (the
    popout is narrow enough to trip the phone breakpoint). Switch back via the main
    window's rail/top menu or by closing the popout, not an in-window switcher. */
 body.viv-popout .viv-mobile-panelbar{ display:none !important; }
@@ -7095,8 +6914,7 @@ body.viv-popout-chat #viv-ai-panel,
 body.viv-popout-code #viv-code-rail,
 body.viv-popout-studies #viv-studies-panel,
 body.viv-popout-registry #viv-registry-panel,
-body.viv-popout-cycle #viv-cycle-panel,
-body.viv-popout-graph #viv-graph-panel{
+body.viv-popout-cycle #viv-cycle-panel{
   display:flex !important; position:fixed !important; inset:0 !important;
   width:auto !important; height:auto !important; max-width:none !important;
   border:0 !important; outline:0 !important; z-index:5000;

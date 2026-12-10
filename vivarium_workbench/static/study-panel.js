@@ -45,7 +45,6 @@
     var fs = document.getElementById('investigation-dag-fs');
     var panel = el(PANEL_ID);
     if (!fs || !panel || !_ctl || !_ctl.isOpen() || _ctl.getDock() !== 'bottom') return;
-    if (fs.classList.contains('aig-dock') || fs.classList.contains('aig-poppedout-hidden')) return;
     var vh = global.innerHeight || 900;
     var frac = panel.getBoundingClientRect().height / vh;
     var collapsed = fs.classList.contains('aig-collapsed');

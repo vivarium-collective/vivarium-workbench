@@ -1,6 +1,5 @@
 // studies-panel.js — a dockable "Studies" panel built on VivPanelDock, the same
-// engine the Chat (#viv-ai-panel), Code (#viv-code-rail) and Graph
-// (#viv-graph-panel) panels use.
+// engine the Chat (#viv-ai-panel) and Code (#viv-code-rail) panels use.
 //
 // Rather than live permanently in the left rail, the per-investigation study
 // browser (#viv-rail-studies-section — its search field + the dependency-ordered
@@ -154,7 +153,7 @@
       onClose: function () { reflectLauncher(); if (initDone && inPopout()) returnInline(); },
     });
 
-    // Public API — mirrors window.GraphPanel.* / window.ProcessCode.* so the panel
+    // Public API — mirrors window.ProcessCode.* so the panel
     // header buttons and the rail tab can call it. The user-facing entry points
     // record an explicit intent so applyDefault() stops overriding them.
     global.StudiesPanel = {

@@ -283,9 +283,7 @@
   /* Hide docking / pop-out / edge-resize affordances on a phone. */
   .vp-resize,
   .vp-dock-menu,
-  .vp-icon[data-act="dock"],
-  #aig-dock-panel-btn,
-  #aig-dock-ctl { display: none !important; }
+  .vp-icon[data-act="dock"] { display: none !important; }
 
   /* ---- Panel-switcher bar (mobile-panels.js) ---------------------------- *
    * A single persistent bottom bar that is both launcher and switcher for the

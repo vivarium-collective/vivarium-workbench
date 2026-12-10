@@ -2,14 +2,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = (ROOT / "vivarium_workbench/static/walkthrough.js").read_text(encoding="utf-8")
-GP = (ROOT / "vivarium_workbench/static/graph-panel.js").read_text(encoding="utf-8")
 TPL = (ROOT / "vivarium_workbench/templates/index.html.j2").read_text(encoding="utf-8")
-
-
-def _gp_fn(name):
-    i = GP.index("function %s" % name)
-    j = GP.find("\n  function ", i + 1)
-    return GP[i:j] if j != -1 else GP[i:]
 
 
 def _js_fn(name):
@@ -18,32 +11,29 @@ def _js_fn(name):
     return JS[k:j] if j != -1 else JS[k:]
 
 
-def test_dock_resize_keeps_zoom_fixed():
-    """Dragging the docked Graph panel's resize GRIP/edge must reflow the viewport
-    at the CURRENT zoom — never recompute it with _aigFit (the "resize snaps the
-    graph to fit on release" bug). onResize is wired to the zoom-preserving reflow."""
-    assert "function _aigReflowKeepZoom" in JS and "window._aigReflowKeepZoom" in JS
-    assert "function _aigFitOrKeep" in JS and "window._aigFitOrKeep" in JS
-    # reflow() keeps zoom; the resize (grip-release) callback uses it, not fit.
-    assert "_aigReflowKeepZoom" in _gp_fn("reflow")
-    assert "onResize: reflow" in GP
-    assert "onResize: fit" not in GP                 # the snap-on-release bug path is gone
-
-
-def test_top_dock_fills_panel_without_dead_space():
-    """Entering / switching to a dock must FILL the panel cleanly, not leave the
-    graph small in a mostly-empty box (the top-dock "Overview shoved down by dead
-    space" bug). _aigFitDockPanel fills the band HEIGHT (top/bottom) or the column
-    WIDTH (left/right) at a sensible zoom, honoring the _aigUserZoomed lever."""
-    assert "function _aigFitDockPanel" in JS and "window._aigFitDockPanel" in JS
-    f = _js_fn("_aigFitDockPanel")
-    assert "dock === 'top' || dock === 'bottom'" in f and "(availH - 16) / ch" in f  # fill band height
-    assert "dock === 'left' || dock === 'right'" in f and "(availW - 16) / cw" in f  # fill column width
-    assert "_aigUserZoomed" in f                      # a manual zoom is respected (kept)
-    # graph-panel.js: dock enter + dock-switch/expand fill the panel (not reflow).
-    assert "_aigFitDockPanel" in _gp_fn("dockFill")
-    assert "dockFill()" in _gp_fn("relayout")         # dock switch / expand → fill
-    assert "orientForDock(); dockFill();" in GP       # dock ENTER (onOpen) → orient + fill
+def test_investigation_movable_window_machinery_removed():
+    """The investigation page is a MAIN PAGE, not a movable/dockable window. The
+    whole 'Investigation window' machinery is gone: the VivPanelDock graph panel
+    (graph-panel.js), its inline drag title bar, the pop-out window, and the
+    bespoke auto-float-on-study-open dock (aig-dock). The graph lives inline."""
+    # graph-panel.js (the VivPanelDock investigation-graph panel) is deleted.
+    assert not (ROOT / "vivarium_workbench/static/graph-panel.js").exists()
+    # No <script> include, no DOM, no CSS for the panel or its pop-out.
+    assert "graph-panel.js" not in TPL
+    assert 'id="viv-graph-panel"' not in TPL and 'id="viv-graph-body"' not in TPL
+    css = (ROOT / "vivarium_workbench/static/style.css").read_text(encoding="utf-8")
+    assert ".viv-graph-panel" not in css and ".viv-graph-body" not in css
+    assert "viv-popout-graph" not in css              # no pop-out graph window
+    # The slim draggable "Investigation" title bar is gone (chat.css + JS).
+    chat_css = (ROOT / "vivarium_workbench/static/chat.css").read_text(encoding="utf-8")
+    assert ".vp-titlebar-inline" not in chat_css
+    assert "inv-inline-titlebar" not in JS and "GraphPanel" not in JS
+    # The bespoke auto-float dock (aig-dock) and its control are gone — DOM, CSS, JS.
+    assert "aig-dock-ctl" not in TPL and "aig-dock-grip" not in TPL
+    assert "#investigation-dag-fs.aig-dock" not in css and ".aig-dock-grip" not in css
+    for fn in ("_aigSetDockState", "_applyDockState", "_aigExitDock", "_aigEnterDock",
+               "_aigWireDockDrag", "_aigWireDockResize", "_aigFitDockPanel"):
+        assert "function %s" % fn not in JS, fn
 
 
 def test_orientation_is_auto_by_aspect_with_transient_manual_override():
@@ -58,12 +48,9 @@ def test_orientation_is_auto_by_aspect_with_transient_manual_override():
     assert 'id="aig-orient-lr"' in TPL and 'id="aig-orient-tb"' in TPL
 
     # Aspect-derived AUTO (two factors): STEP 1 sets `wide` (the pane's long axis)
-    # from the dock side (L/R → narrow/tall, T/B → short/wide) or the inline area's
-    # measured aspect; STEP 2 derives breadth-vs-depth from depthCounts; STEP 3 lays
-    # the graph's dominant axis along the pane's long axis.
+    # from the inline area's measured aspect; STEP 2 derives breadth-vs-depth from
+    # depthCounts; STEP 3 lays the graph's dominant axis along the pane's long axis.
     ao = _js_fn("_aigAutoOrient")
-    assert "dock === 'left' || dock === 'right') wide = false" in ao
-    assert "dock === 'top' || dock === 'bottom') wide = true" in ao
     assert "wide = availW >= availH" in ao
     assert "breadthHeavy = maxBreadth > maxDepth" in ao
     assert "wide ? (breadthHeavy ? 'TB' : 'LR') : (breadthHeavy ? 'LR' : 'TB')" in ao
@@ -155,60 +142,35 @@ def test_study_tabs_manager():
     assert "_setInvestigationContextCollapsed(false)" in _fn_body("_wsOpenStudyTab")
 
 
-def test_dockable_graph_and_graph_bar_navigator():
-    """Dockable-graph feature: while a study is embedded the graph floats with a
-    draggable/resizable DOCKED window + a COLLAPSED slim bar, full graph controls
-    in the docked panel, and a ⛶ control that EXITS the study back to the inline
-    graph. The graph-bar navigator drives the embedded study."""
+def test_inline_graph_and_graph_bar_navigator():
+    """The investigation graph is always INLINE (no dock / float / pop-out). Opening
+    a study keeps the graph in place (shrinking its pane so the study shows below),
+    and exiting a study returns to the full inline graph."""
     # The graph-bar study navigator (prev / next / jump) was removed — clicking a
     # study node in the graph is the navigation now.
     assert 'id="aig-study-nav"' not in TPL
-    # The popup has NO title bar: #investigation-dag-lead + the "Investigation
-    # graph" heading are gone, and the dock control is integrated into the toolbar.
+    # No title bar / lead: #investigation-dag-lead + the "Investigation graph"
+    # heading are gone.
     assert 'id="investigation-dag-lead"' not in TPL
     assert '<strong>Investigation graph</strong>' not in TPL
-    dvs = TPL.index('id="investigation-dag-fs"')
-    dvs_end = TPL.index('<!-- /#investigation-dag-fs -->', dvs)
-    fsblock = TPL[dvs:dvs_end]
-    assert fsblock.index('id="aig-dock-ctl"') > fsblock.index('class="aig-toolbar"'), \
-        "dock control should sit inside the toolbar row"
-    for state in ("collapsed", "docked"):
-        assert 'data-dock="%s"' % state in TPL
-        assert "_aigSetDockState('%s')" % state in TPL
-    # ⛶ is now an ACTION (exit the study), not an "expanded" dock state.
-    assert 'data-dock="expanded"' not in TPL
-    assert "_aigExitToGraph()" in TPL
-    # The old separate collapse toggle is gone (unified into the dock control).
-    assert 'id="aig-collapse-btn"' not in TPL
-    assert "_aigToggleCollapse" not in TPL and "_aigToggleCollapse" not in JS
+    # No dock control anywhere in the toolbar.
+    assert 'id="aig-dock-ctl"' not in TPL
+    assert 'data-dock=' not in TPL
+    assert "_aigSetDockState(" not in TPL
 
     # Controls consolidated: one unified Zoom slider + a ⚙ Display popover (the
     # old separate Detail / Width / Zoom groups were folded into the popover).
     assert 'id="aig-unified-zoom"' in TPL and 'id="aig-settings-menu"' in TPL
 
-    # JS: the dock-state + drag + resize + exit functions exist + are exported.
-    for fn in ["_renderGraphBarNav", "_aigSetDockState", "_applyDockState",
-               "_aigExitToGraph", "_aigWireDockDrag", "_aigWireDockResize",
-               "_aigApplyDockRect", "_aigSaveDockRect"]:
+    # JS: the inline navigator + exit functions exist + are exported.
+    for fn in ["_renderGraphBarNav", "_aigExitToGraph"]:
         assert "function %s" % fn in JS, fn
-    assert "window._aigSetDockState" in JS
     assert "window._aigExitToGraph" in JS
 
     def _fn_body(name):
         i = JS.index("function %s" % name)
         j = JS.find("\n  function ", i + 1)
         return JS[i:j] if j != -1 else JS[i:]
-
-    # Readable docked zoom: dock does NOT fit-all (which shrank names to tiny) —
-    # it sets a readable zoom and lets the panel scroll.
-    assert "function _aigDockReadable" in JS
-    setb = _fn_body("_aigSetDockState")
-    assert "_aigDockReadable()" in setb and "window._aigFit()" not in setb
-    assert "aigZoom = 1" in _fn_body("_aigDockReadable")
-    # Drag handle is the toolbar now (no title bar); it ignores the controls.
-    dragb = _fn_body("_aigWireDockDrag")
-    assert ".aig-toolbar" in dragb
-    assert "button, input, select" in dragb        # drag ignores interactive controls
 
     # Opening a study keeps the graph IN PLACE but shrinks its pane
     # (_aigStudyActive) so the study card shows below — no auto-scroll, no float.
@@ -218,19 +180,12 @@ def test_dockable_graph_and_graph_bar_navigator():
     assert "_renderGraphBarNav()" in openb
     assert "ws-context-sticky" not in openb        # sticky strip superseded
     resetb = _fn_body("_wsResetStudyTabs")
-    assert "_aigExitDock()" in resetb
     assert "_aigStudyActive = false" in resetb
     navb = _fn_body("_renderGraphBarNav")
     assert "_openStudyEmbeddedNewTab" in navb
     assert "_lastDagArgs" in navb                  # reuses the graph's data, no re-fetch
     assert "fetch(" not in navb
-
-    # Dock state + dragged rect persist in localStorage.
-    setb = _fn_body("_aigSetDockState")
-    assert "aig-dock-state" in setb
-    assert "_aigApplyDockRect" in setb             # restores the dragged/resized rect
-    assert "aig-dock-rect" in _fn_body("_aigSaveDockRect")
-    # ⛶ exits the study back to the inline graph (what closing the study restores).
+    # Exiting a study returns to the inline graph (what closing the study restores).
     exitb = _fn_body("_aigExitToGraph")
     assert "_wsResetStudyTabs" in exitb
 
@@ -269,31 +224,23 @@ def test_dag_node_click_selects_then_opens():
     assert "aig-open-study" not in JS
 
 
-def test_floating_graph_hides_prose_when_study_open():
+def test_inline_graph_hides_prose_when_study_open():
     """While a study is open the investigation prose is hidden so only the graph
-    region remains, and that region floats (position:fixed dock) out of flow so
-    the study reclaims the full column; the docked window is resizable."""
+    region remains — but the graph stays INLINE (no float / dock). The study opens
+    inline below it."""
     assert "function _setInvProseForStudy" in JS
     i = JS.index("function _setInvProseForStudy")
     body = JS[i: JS.index("\n  function ", i + 1)] if "\n  function " in JS[i:] else JS[i:i + 400]
     assert "inv-study-open" in body
     assert "investigation-detail-view" in body
-    # CSS: .inv-study-open hides every detail-view child but the graph region,
-    # and the graph floats via .aig-dock (position:fixed), with two state sizes.
+    # CSS: .inv-study-open hides every detail-view child but the graph region, which
+    # stays inline (no position:fixed float, no dock classes, no resize grips).
     css = (ROOT / "vivarium_workbench/static/style.css").read_text(encoding="utf-8")
     assert "#investigation-detail-view.inv-study-open > * { display: none" in css
     assert "#investigation-detail-view.inv-study-open > #investigation-dag-fs { display: block" in css
-    assert "#investigation-dag-fs.aig-dock" in css
-    assert "position: fixed" in css
-    for state in ("aig-dock-collapsed", "aig-dock-docked"):
-        assert "#investigation-dag-fs.%s" % state in css
-    assert "aig-dock-expanded" not in css          # expanded dock state removed
-    # Resize is now custom JS corner grips (CSS `resize` was unreliable here).
-    assert "resize: both" not in css
-    assert ".aig-dock-grip" in css
-    assert ".aig-resizing" in css
-    assert 'class="aig-dock-grip" data-grip="se"' in TPL
-    assert 'class="aig-dock-grip" data-grip="sw"' in TPL
+    assert "#investigation-dag-fs.aig-dock" not in css   # no float dock
+    assert ".aig-dock-grip" not in css                   # no resize grips
+    assert 'class="aig-dock-grip"' not in TPL
     # The retired sticky-strip CSS (sticky pane + 200px shell cap) is gone.
     assert "ws-context-sticky" not in css
     assert "height: 200px !important" not in css
