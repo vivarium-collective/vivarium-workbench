@@ -101,6 +101,9 @@
   function placePage(desc) {
     var id = desc.id;
     var el = resolveEl(desc, 'page');
+    // A page shown as a real .page section must never carry the neutralized `hidden`
+    // attribute (it would survive a dock→page mode switch and blank the page).
+    if (el && el.hidden) el.hidden = false;
     if (alreadyDefaultPage(desc, el)) {
       var pg = (global.__vivPluginPages = global.__vivPluginPages || []);
       if (pg.indexOf(id) < 0) pg.push(id);
@@ -145,6 +148,10 @@
       el.classList.remove('page'); el.classList.remove('active');
       if (el.removeAttribute) el.removeAttribute('data-page');
       if (el.dataset) delete el.dataset.page;
+      // Removing `page` strips the ONLY rule that hid it (`.page{display:none}`); a bare
+      // <section> then falls back to display:block and renders stacked under the active
+      // page. Hide it explicitly so the demoted #page-<id> section stays out of the flow.
+      el.hidden = true;
     }
     if (a) {
       if (a.classList && a.classList.remove) a.classList.remove('menu-link');
