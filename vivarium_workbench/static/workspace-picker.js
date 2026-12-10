@@ -214,7 +214,12 @@
     });
   }
 
-  var api = { filterWorkspaces: filterWorkspaces, statusMeta: statusMeta,
+  // Published/hub bundles: the workspace AVATAR links home to the hub. Only the
+  // avatar navigates; the name/caret keep opening the picker. Live workbench: null.
+  var HUB_HOME_URL = "https://vivaworkbench.org";
+  function avatarHomeUrl(isSnap, onAvatar) { return (isSnap && onAvatar) ? HUB_HOME_URL : null; }
+
+  var api = { HUB_HOME_URL: HUB_HOME_URL, avatarHomeUrl: avatarHomeUrl, filterWorkspaces: filterWorkspaces, statusMeta: statusMeta,
               normalizeRemoteBuilds: normalizeRemoteBuilds,
               collapseByRepo: collapseByRepo, repoKey: _repoKey,
               loadSources: loadSources,
@@ -591,6 +596,16 @@
       });
     }
 
+    // Registered before the open handler so it can pre-empt it: in hub/snapshot
+    // mode a click on the avatar goes home instead of opening the dropdown.
+    trigger.addEventListener("click", function (e) {
+      var onAvatar = !!(e.target && e.target.closest && e.target.closest(".viv-ws-avatar"));
+      var home = avatarHomeUrl(isSnap, onAvatar);
+      if (!home) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      window.location.assign(home);
+    });
     trigger.addEventListener("click", function (e) {
       e.preventDefault();
       // Read-only standalone bundle → Source page (nothing to switch to). The

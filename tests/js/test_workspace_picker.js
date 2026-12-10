@@ -132,3 +132,15 @@ function run() {
 }
 
 try { run(); } catch (e) { console.error(e); process.exit(1); }
+
+// Avatar → hub home (published/snapshot mode only).
+(function () {
+  const a = require('assert');
+  const w = require('../../vivarium_workbench/static/workspace-picker.js');
+  a.strictEqual(w.HUB_HOME_URL, 'https://vivaworkbench.org');
+  a.strictEqual(w.avatarHomeUrl(true, true), 'https://vivaworkbench.org', 'snapshot + avatar click → home');
+  a.strictEqual(w.avatarHomeUrl(true, false), null, 'snapshot + name/caret click → picker (no nav)');
+  a.strictEqual(w.avatarHomeUrl(false, true), null, 'live workbench avatar unchanged');
+  a.strictEqual(w.avatarHomeUrl(false, false), null, 'live workbench name unchanged');
+  console.log('avatar home-link ok');
+})();
