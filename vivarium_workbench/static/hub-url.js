@@ -2,22 +2,24 @@
 //
 // The hub serves ONE always-latest frontend at /app/ and points it at a published
 // workspace bundle via `?ws=<slug>` (a subdomain redirects here, and the hub's
-// 404.html maps the pretty paths `/<ws>`, `/<ws>/<section>`,
-// `/<ws>/branches`, `/<ws>/investigations/<slug>` onto `/app/?ws=…`). That makes
-// the raw address after boot — `/app/?ws=viva-genesis` or the even uglier
-// `/app/?data=<url-encoded>` — awkward to copy and post. This module fixes the
-// last hop two ways, and does nothing outside the published hub:
+// 404.html maps the pretty paths `/<ws>`, `/<ws>/<section>`, `/<ws>/branches`,
+// `/<ws>/investigations/<slug>` and `/<ws>/studies/<slug>` onto `/app/?ws=…`). That
+// makes the raw address after boot — `/app/?ws=viva-genesis` or the even uglier
+// `/app/?data=<url-encoded>` — awkward to copy and post.
 //
-//   1. On boot it rewrites the address bar to the clean pretty path (`/viva-genesis`),
-//      keeping the in-app `#section` hash so the SPA's own hash routing is untouched.
-//   2. It mounts a "Share" button on the workspace header that copies the prettiest
-//      permalink for the current view (e.g. `…/viva-genesis/branches` on the Branch
-//      page) to the clipboard — the intuitive "post this" affordance.
+// This module keeps the address bar in step with what's on screen, so copying the
+// URL is all it takes to share the exact view: on boot, and then whenever the open
+// item changes, it rewrites the bar to the clean pretty path for the current view —
+// `/viva-genesis`, `/viva-genesis/branches` on the Branch page,
+// `/viva-genesis/investigations/<slug>` with an investigation open, or
+// `/viva-genesis/studies/<slug>` with a study open. In-app navigation updates the
+// SPA's open-item state (the dockable StudyPanel, the investigation globals) but not
+// the URL, so the sync reads that state rather than the URL.
 //
-// Both are gated to the published bundle (`__DASH_CONFIG__.mode === "snapshot"`) so
-// the local `vwb serve` (which has no 404 router and addresses workspaces by
-// `?workspace=`) is never touched. The pure core (prettyPath/shareHref) is exported
-// for node and unit-tested in tests/test_hub_url_js.py.
+// It is gated to the published bundle (`__DASH_CONFIG__.mode === "snapshot"`) so the
+// local `vwb serve` (which has no 404 router and addresses workspaces by
+// `?workspace=`) is never touched. The pure core (prettyPath) is exported for node
+// and unit-tested in tests/test_hub_url_js.py.
 
 (function (root, factory) {
   "use strict";
@@ -61,9 +63,9 @@
   // The canonical pretty path for a hub view, or null when it can't be prettified
   // (no `ws` slug — an external ?data= bundle, or the local server).
   //   params: { ws, investigation, study, ... }   hash: "#github" etc.
-  //   sectionInPath=false -> "/<ws>" (+ an open investigation/study, since those
-  //                          are boot params that would be lost from the bar — only
-  //                          the hash SECTION is left off, the hash carries it).
+  //   sectionInPath=false -> "/<ws>" (+ an open investigation/study — those are not
+  //                          hash sections, so they go in the path; only the hash
+  //                          SECTION is left off, since the hash carries it).
   //   sectionInPath=true  -> also folds the hash section into the path ("/<ws>/<section>").
   // A specific open investigation or study always wins over a mere section; an
   // investigation (the broader container) wins over a study.
@@ -83,20 +85,10 @@
     return p;
   }
 
-  // The absolute, shareable permalink for a location-like {origin, search, hash, href}.
-  // Prettiest form (section in the path); falls back to the raw href when there is
-  // no slug to prettify.
-  function shareHref(loc) {
-    loc = loc || {};
-    var path = prettyPath(parseSearch(loc.search), loc.hash, true);
-    if (!path) return clean(loc.href);
-    return clean(loc.origin) + path;
-  }
-
   // ---- browser wiring (no-op under node) ----------------------------------
 
-  // The boot ?ws= slug, captured before _canonicalize rewrites the bar (which
-  // strips the search). The Share button needs it after the bar is pretty.
+  // The boot ?ws= slug, captured before the first _canonicalize rewrites the bar
+  // (which strips the search). Every later sync needs the slug after the bar is pretty.
   var _bootWs = "";
 
   function _isHub(root) {
@@ -111,83 +103,49 @@
 
   function _visible(el) { return !!(el && el.offsetParent !== null); }
 
-  // The workspace / investigation / study currently on screen. In-app navigation
-  // updates the SPA's open-item globals but NOT the URL, so the Share button reads
-  // them here to emit a direct link. ws comes from the captured boot slug, else
-  // the (pre-prettify) search, else the pretty path. A shown study/investigation
-  // wins over boot params; investigation (the container) wins over study.
+  // The workspace / investigation / study currently on screen, read from SPA state
+  // (which in-app navigation updates but the URL does not). ws comes from the captured
+  // boot slug, else the (pre-prettify) search, else the pretty path. The most specific
+  // OPEN thing wins: an open study (the dockable StudyPanel, or the classic in-page
+  // study-detail panel) over an open investigation over nothing.
   function currentView(root) {
     var loc = root.location, doc = root.document;
     var params = parseSearch(loc.search);
     var view = { ws: _bootWs || clean(params.ws) || _wsFromPath(loc.pathname) };
+
+    // Open study — the dockable StudyPanel (VivPanelDock) is authoritative here.
+    var sp = root.StudyPanel;
+    if (sp && typeof sp.isOpen === "function" && sp.isOpen() && clean(sp.current())) {
+      view.study = sp.current(); return view;
+    }
+    // Classic in-page study-detail panel (non-dock path).
     if (_visible(doc.getElementById("study-detail-panel")) && clean(root._studyDetailCurrent)) {
       view.study = root._studyDetailCurrent; return view;
     }
-    if (_visible(doc.getElementById("investigation-detail-view")) && clean(root._currentIset)) {
-      view.investigation = root._currentIset; return view;
-    }
+    // Open / active investigation (set when an investigation is shown, cleared on leave).
+    var inv = clean(root._currentIset) || clean(root._wsInvestigation);
+    if (inv) { view.investigation = inv; return view; }
+
+    // Boot params as a last resort (e.g. before SPA state is wired up).
     if (clean(params.investigation)) view.investigation = params.investigation;
     else if (clean(params.study)) view.study = params.study;
     return view;
   }
 
-  // Rewrite the address bar to the clean pretty path, preserving the hash so the
-  // SPA's hash routing keeps working. Re-run on hashchange so the bar tracks the
-  // current section.
+  // Rewrite the address bar to the pretty path for the current view. A study or
+  // investigation in the path replaces the section hash; otherwise the hash carries
+  // the section and is preserved, so the SPA's own hash routing is untouched.
   function _canonicalize(root) {
     if (!_isHub(root)) return;
     var loc = root.location, hist = root.history;
     if (!loc || !hist || typeof hist.replaceState !== "function") return;
-    var path = prettyPath(parseSearch(loc.search), loc.hash, false);
-    if (!path) return; // external bundle: leave /app/?data=… as-is
-    var target = path + clean(loc.hash);
+    var view = currentView(root);
+    var path = prettyPath(view, loc.hash, false);
+    if (!path) return; // external ?data= bundle: leave /app/?data=… as-is
+    var hash = (view.study || view.investigation) ? "" : clean(loc.hash);
+    var target = path + hash;
     if ((loc.pathname + loc.search + loc.hash) === target) return;
     try { hist.replaceState(null, "", target); } catch (e) { /* ignore */ }
-  }
-
-  function _flash(btn, root) {
-    var t = btn.querySelector(".viv-share-txt");
-    var o = t ? t.textContent : "";
-    if (t) t.textContent = "Copied";
-    btn.classList.add("is-copied");
-    (root.setTimeout || setTimeout)(function () {
-      if (t) t.textContent = o;
-      btn.classList.remove("is-copied");
-    }, 1400);
-  }
-
-  function _copy(root, btn) {
-    // Build from the live SPA view (not the URL — in-app navigation doesn't
-    // update it), so Share gives the direct link to the open study/investigation.
-    var path = prettyPath(currentView(root), root.location.hash, true);
-    var href = path ? (clean(root.location.origin) + path) : clean(root.location.href);
-    var nav = root.navigator;
-    try {
-      if (nav && nav.clipboard && nav.clipboard.writeText) {
-        nav.clipboard.writeText(href).then(function () { _flash(btn, root); },
-                                           function () { _flash(btn, root); });
-        return;
-      }
-    } catch (e) { /* fall through */ }
-    _flash(btn, root);
-  }
-
-  // Mount a "Share" button next to the workspace-name header (.viv-wsp-trigger).
-  function _mountShare(root) {
-    if (!_isHub(root)) return;
-    var doc = root.document;
-    var anchor = doc.querySelector(".viv-wsp-trigger");
-    if (!anchor || !anchor.parentNode || doc.getElementById("viv-share-link")) return;
-    var btn = doc.createElement("button");
-    btn.id = "viv-share-link";
-    btn.type = "button";
-    btn.className = "viv-share-link";
-    btn.title = "Copy a shareable link to this view";
-    btn.setAttribute("aria-label", "Copy a shareable link to this view");
-    btn.innerHTML = '<span class="viv-share-ico" aria-hidden="true">\u{1F517}</span>' +
-                    '<span class="viv-share-txt">Share</span>';
-    btn.addEventListener("click", function () { _copy(root, btn); });
-    anchor.parentNode.insertBefore(btn, anchor.nextSibling);
   }
 
   function _init(root) {
@@ -195,12 +153,17 @@
     try { _bootWs = clean(parseSearch(root.location.search).ws); } catch (e) { /* ignore */ }
     function onReady() {
       _canonicalize(root);
-      _mountShare(root);
+      // The hash section changes fire hashchange; the open study/investigation lives
+      // in SPA state and changes WITHOUT one (dockable StudyPanel open/close, an
+      // investigation switch). Poll so the bar keeps tracking it. _canonicalize is a
+      // no-op (no replaceState) whenever the pretty path is already current, so the
+      // interval is cheap.
       try { root.addEventListener("hashchange", function () { _canonicalize(root); }); } catch (e) {}
+      try { (root.setInterval || setInterval)(function () { _canonicalize(root); }, 700); } catch (e) {}
     }
     if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", onReady);
     else onReady();
   }
 
-  return { prettyPath: prettyPath, shareHref: shareHref, _init: _init };
+  return { prettyPath: prettyPath, _init: _init };
 });

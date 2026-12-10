@@ -288,22 +288,6 @@ html:not([data-ws-boot]) #viv-boot-overlay { display: none; }
 .viv-wsp-stale { color: #d97706; } .viv-wsp-missing { color: #dc2626; } .viv-wsp-remote { color: #7c3aed; }
 /* Read-only snapshot: the status dot is grey (not a running local workspace). */
 body.snapshot .viv-wsp-trigger .viv-wsp-dot { color: #94a3b8; }
-/* Share button (hub-url.js injects it next to the workspace header on the
-   published hub): copies a clean, shareable permalink to the current view. */
-.viv-share-link {
-  display: inline-flex; align-items: center; gap: 5px; margin: 4px 0 2px 8px;
-  padding: 3px 9px; font-size: 11px; font-weight: 600; letter-spacing: .02em;
-  color: #475569; background: #f1f5f9; border: 1px solid #e2e8f0;
-  border-radius: 999px; cursor: pointer; line-height: 1.4;
-}
-.viv-share-link:hover { background: #e2e8f0; border-color: #cbd5e1; color: #1e293b; }
-.viv-share-link:focus-visible { outline: 2px solid #6366f1; outline-offset: 1px; }
-.viv-share-link.is-copied { color: #16a34a; border-color: #86efac; background: #f0fdf4; }
-.viv-share-ico { font-size: 11px; }
-:root[data-theme="dark"] .viv-share-link {
-  color: #cbd5e1; background: #1e293b; border-color: #334155;
-}
-:root[data-theme="dark"] .viv-share-link:hover { background: #334155; color: #f1f5f9; }
 /* Collapsed rail: the switcher shrinks to just the status dot (green=local,
    purple=remote, grey=not running) — no white box with truncated text, and the
    Source button + caret hide. */
@@ -3085,9 +3069,10 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
 <script src="assets/argument-graph.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* argument graph view unavailable */"></script>
 <script src="assets/discovery-cycle.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* discovery cycle panel unavailable */"></script>
 <script src="assets/tab-freshness.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* tab freshness unavailable */"></script>
-<!-- hub-url.js: pretty, shareable URLs on the published hub (clean address bar +
-     a Share button). No-op off the hub (__DASH_CONFIG__.mode !== "snapshot"). -->
-<script src="assets/hub-url.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* hub share links unavailable */"></script>
+<!-- hub-url.js: pretty, shareable URLs on the published hub — the address bar
+     tracks the open workspace / investigation / study, so copying the URL shares
+     the exact view. No-op off the hub (__DASH_CONFIG__.mode !== "snapshot"). -->
+<script src="assets/hub-url.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* hub pretty URLs unavailable */"></script>
 <!-- studies-panel.js: the dockable Studies-browser panel (VivPanelDock). Loads
      AFTER panel-dock.js (the engine) and walkthrough.js (which renders the study
      tree it hosts). -->
