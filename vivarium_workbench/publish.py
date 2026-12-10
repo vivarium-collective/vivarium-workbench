@@ -207,7 +207,8 @@ def _apply_base_path(html: str, base_path: str) -> str:
 # page-relative ones. ``api`` is the data surface (``data-source.js`` fetches
 # ``/api/*.json``); the rest are assets, the loom dist, per-study shells and the
 # staged figures/reports an iframe loads.
-_RELATIVE_ROOTS = ("assets", "api", "bigraph-loom", "studies", "figures", "reports")
+_RELATIVE_ROOTS = ("assets", "api", "bigraph-loom", "studies", "figures", "reports",
+                   "contributed-viewer")
 # A reference like  src="/assets/…"  or  src="/./assets/…"  (the ``--base-path .``
 # form). Group 1 is the opening delimiter (quote or ``(`` for ``url(…)``), group 2
 # the root name; the optional ``/.`` prefix is consumed so it isn't re-emitted.
@@ -691,6 +692,11 @@ def _export_plugins(ws_root: Path, out_dir: Path) -> None:
     GET payloads ``api/plugins/viewers-bridge/{viewers,saved-visualizations}.json`` (the
     viewer list the ``viewer_rows`` surface renders, and the saved 3D packs its run picker
     lists), via the same lib functions the bridge routes call. Fail-soft: no plugins -> ``[]``.
+
+    It also honours each plugin's own ``SnapshotSpec`` (``reg.snapshot``): bakes its GET
+    routes to ``api/plugins/<name>/<path>.json``, copies the workspace files its routes
+    reference (``asset_globs``), and stages any ``contributed-viewer/<pkg>/`` bundle its
+    panels embed — so a plugin's panels keep working with no live backend.
     """
     from fastapi import FastAPI
     from vivarium_workbench.plugins.loader import build_manifest, load_plugins
@@ -711,16 +717,16 @@ def _export_plugins(ws_root: Path, out_dir: Path) -> None:
             shutil.copytree(c.static_dir, dst, dirs_exist_ok=True,
                             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
 
+    def _safe(fn, default):
+        try:
+            return fn()
+        except Exception:
+            return default
+
     if any(c.name == "viewers-bridge" for c in contribs):
         from vivarium_workbench.lib import analysis_viewers, saved_visualizations
         bridge = plugins_api / "viewers-bridge"
         bridge.mkdir(parents=True, exist_ok=True)
-
-        def _safe(fn, default):
-            try:
-                return fn()
-            except Exception:
-                return default
 
         _write_json(bridge / "viewers.json",
                     _safe(lambda: analysis_viewers.viewers_public(ws_root), []))
@@ -729,6 +735,35 @@ def _export_plugins(ws_root: Path, out_dir: Path) -> None:
         _write_json(bridge / "saved-visualizations.json",
                     _safe(lambda: saved_visualizations.build_saved_visualizations(ws_root),
                           {"saved": [], "report_cards": []}))
+
+    # Each plugin's own offline-snapshot declaration (SnapshotSpec via reg.snapshot):
+    # bake its GET routes, stage the workspace data they reference, and stage any
+    # contributed-viewer bundle its panels embed — so plugin panels keep working offline.
+    for c in contribs:
+        snap = getattr(c, "snapshot", None)
+        if snap is None:
+            continue
+        for path, reader in (snap.routes or {}).items():
+            data = _safe(lambda r=reader: r(ws_root), None)
+            if data is None:
+                continue
+            dst = plugins_api / c.name / (path.lstrip("/") + ".json")
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            _write_json(dst, data)
+        for pattern in (snap.asset_globs or []):
+            for src in _safe(lambda p=pattern: list(ws_root.glob(p)), []):
+                if not src.is_file():
+                    continue
+                rel = src.relative_to(ws_root)
+                asset_dst = out_dir / rel
+                asset_dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, asset_dst)
+        for pkg in (snap.viewer_packages or []):
+            from vivarium_workbench.lib import saved_visualizations
+            vdir = _safe(lambda p=pkg: saved_visualizations.contributed_viewer_bundle_dir(p), None)
+            if vdir and Path(vdir).is_dir():
+                shutil.copytree(vdir, out_dir / "contributed-viewer" / pkg, dirs_exist_ok=True,
+                                ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
 
 
 def _set_snapshot_config(

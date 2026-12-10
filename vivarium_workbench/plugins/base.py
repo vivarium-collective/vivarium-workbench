@@ -36,6 +36,26 @@ class PanelSpec:
 
 
 @dataclass
+class SnapshotSpec:
+    """How a plugin bakes itself into a published (offline) bundle, so its panels keep
+    working with no live backend. Populated via :meth:`PluginRegistry.snapshot`.
+
+    - ``routes`` — ``{api-path: reader(ws_root) -> json-able}``. At publish each reader is
+      called and its result written to ``api/plugins/<name>/<path>.json``, exactly where
+      ``data-source.pluginApiUrl`` points ``ctx.api(path)`` in snapshot mode.
+    - ``asset_globs`` — workspace-root glob patterns; every matching file is copied into the
+      bundle at its same relative path (for data a baked route references by root-absolute URL).
+    - ``viewer_packages`` — importable packages whose contributed-viewer bundle dir is staged
+      under ``contributed-viewer/<pkg>/`` so an embedded ``/contributed-viewer/<pkg>/`` viewer
+      loads offline.
+    """
+
+    routes: dict = field(default_factory=dict)
+    asset_globs: list = field(default_factory=list)
+    viewer_packages: list = field(default_factory=list)
+
+
+@dataclass
 class PluginContributions:
     """Everything one plugin registered, resolved to absolute paths."""
 
@@ -50,6 +70,8 @@ class PluginContributions:
     ai_excluded: list = field(default_factory=list)
     #: capabilities the plugin declared (each in ``KNOWN_CAPABILITIES``)
     capabilities: list = field(default_factory=list)
+    #: how this plugin bakes into a published (offline) bundle
+    snapshot: SnapshotSpec = field(default_factory=SnapshotSpec)
 
 
 class WorkbenchPlugin:
@@ -111,6 +133,25 @@ class PluginRegistry:
         for approval-sensitive or destructive plugin routes the model should not call."""
         for p in paths:
             self._c.ai_excluded.append("/" + str(p).lstrip("/"))
+
+    def snapshot(self, *, routes=None, asset_globs=None, viewer_packages=None) -> None:
+        """Declare how this plugin bakes into a published (offline) bundle so its panels
+        keep working with no live backend (see :class:`SnapshotSpec`).
+
+        - ``routes``: ``{api-path: reader(ws_root) -> json-able}``. Each reader is called at
+          publish and written to ``api/plugins/<name>/<path>.json`` — exactly where
+          ``ctx.api(path)`` resolves in snapshot mode. The reader must run without a live app
+          (stdlib / pure workspace reads).
+        - ``asset_globs``: workspace-root glob patterns; every matching file is copied into the
+          bundle at its same relative path (stage the data a baked route references by URL).
+        - ``viewer_packages``: packages whose contributed-viewer bundle dir is staged under
+          ``contributed-viewer/<pkg>/`` so an embedded viewer loads offline.
+        """
+        s = self._c.snapshot
+        for path, reader in dict(routes or {}).items():
+            s.routes["/" + str(path).lstrip("/")] = reader
+        s.asset_globs.extend(asset_globs or [])
+        s.viewer_packages.extend(viewer_packages or [])
 
     def capabilities(self, caps) -> None:
         """Declare the workbench capabilities this plugin needs. Unknown names raise."""
