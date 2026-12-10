@@ -1,7 +1,7 @@
 // viv-surface.js — one shared renderer for every left-rail tab (registry + deferred
 // placement). Each tab registers a descriptor; _init() resolves its effective mode
 // (stored override in viv.rail.placement.<ws>, else defaultMode) and calls place().
-// place(id,'page') is real; dock/window still record into _placed until their tasks land.
+// place(id,'page') and place(id,'dock') are real; window still record into _placed until their tasks land.
 (function (global) {
   'use strict';
 
@@ -18,6 +18,7 @@
   var registry = [];
   var inited = false;
   var placedIds = {};
+  var handles = {};
 
   function effectiveMode(desc) {
     var m = load()[desc.id];
@@ -35,8 +36,9 @@
     var i;
     for (i = 0; i < registry.length; i++) if (registry[i].id === desc.id) { registry[i] = desc; break; }
     if (i === registry.length) registry.push(desc);
+    var h = handles[desc.id] || (handles[desc.id] = { id: desc.id, ctl: null });
     if (inited) placeOnce(desc);
-    return { id: desc.id };
+    return h;
   }
 
   function surfaces() { return registry.slice(); }
@@ -87,11 +89,46 @@
     }
   }
 
+  // mode "dock": wrap the element as a VivPanelDock panel; the rail launcher toggles it.
+  function placeDock(desc) {
+    var el = resolveEl(desc);
+    var Dock = global.VivPanelDock;
+    if (!el || !Dock || typeof Dock.make !== 'function') return;
+    var id = desc.id;
+    var h = handles[id] || (handles[id] = { id: id, ctl: null });
+    var sel = desc.launcherSel || desc.railSel;
+    var a = sel ? document.querySelector(sel) : null;
+    var ctl = Dock.make({
+      panel: el,
+      layout: document.querySelector('.viv-layout'),
+      mainEl: document.querySelector('.viv-main'),
+      key: id,
+      label: desc.label,
+      launcher: a,
+      resizeHandle: desc.resizeHandle,
+      docks: ['left', 'right', 'bottom', 'top'],
+      defaultDock: desc.side || 'left',
+      popout: desc.popout || function () { Dock.popout(id); },
+      onOpen: desc.build
+    });
+    h.ctl = ctl;
+    if (a && ctl && !a._vivSurfaceDockBound) {
+      a._vivSurfaceDockBound = true;
+      a.addEventListener('click', function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        if (h.ctl && h.ctl.toggle) h.ctl.toggle();
+      });
+    }
+  }
+
   function place(id, mode) {
     api._placed.push([id, mode]); // always recorded (dock/window transforms land later)
     if (mode === 'page') {
       var desc = get(id);
       if (desc) placePage(desc);
+    } else if (mode === 'dock') {
+      var d = get(id);
+      if (d) placeDock(d);
     }
   }
 
