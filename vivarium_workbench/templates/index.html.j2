@@ -259,14 +259,22 @@ html:not([data-ws-boot]) #viv-boot-overlay { display: none; }
 
 /* ── Vivarium hub-home mark (published/hub bundle only; revealed by hub-url.js) ── */
 .viv-hub-home {
-  display: block; width: 100%; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; box-sizing: border-box;
   padding: 12px 10px 2px; text-align: center; line-height: 0;
   opacity: .85; transition: opacity .12s ease;
 }
 .viv-hub-home:hover { opacity: 1; }
 .viv-hub-home:focus-visible { outline: 2px solid var(--accent, #5eb0ff); outline-offset: 2px; border-radius: 8px; }
 .viv-hub-home-mark { width: 28px; height: 28px; object-fit: contain; vertical-align: middle; }
-.viv-rail.viv-rail-collapsed .viv-hub-home { padding: 10px 0 2px; }
+.viv-hub-home-label {
+  font-weight: 700; font-size: 15px; line-height: 1; letter-spacing: -.01em;
+  color: #0f172a; white-space: nowrap;
+}
+:root[data-theme="dark"] .viv-hub-home-label { color: var(--text, #e5e7eb); }
+/* Collapsed rail: drop the label and re-center the mark. */
+.viv-rail.viv-rail-collapsed .viv-hub-home { padding: 10px 0 2px; gap: 0; }
+.viv-rail.viv-rail-collapsed .viv-hub-home-label { display: none; }
 
 /* ── Workspace picker: a self-describing header dropdown ──────────────────── */
 .viv-wsp-trigger {
@@ -895,6 +903,7 @@ a.viv-bs-commit:hover { text-decoration: underline; }
       <img class="viv-hub-home-mark"
            src="assets/vivarium-favicon.png{% if asset_version %}?v={{ asset_version }}{% endif %}"
            alt="Vivarium Workbench home" />
+      <span class="viv-hub-home-label">VivaWorkbench</span>
     </a>
 
     <div class="viv-workspace-switcher" id="viv-workspace-switcher">
