@@ -334,6 +334,24 @@ def _discover_workspace_generators(ws_root: Path, package_path: str) -> dict:
 
 def discover_all_composites(ws_root: Path, package_path: str,
                             *, scope: str = "all") -> dict[str, dict]:
+    """Discover composites (see :func:`_discover_all_composites_live`).
+
+    Frozen publish (env-worker forbidden): serve the committed composites
+    snapshot instead; a missing snapshot aborts loudly (read_frozen raises).
+    """
+    from vivarium_workbench.lib.frozen import FrozenModeViolation, read_frozen
+    try:
+        return _discover_all_composites_live(ws_root, package_path, scope=scope)
+    except FrozenModeViolation:
+        out: dict[str, dict] = {}
+        for rec in read_frozen(Path(ws_root), "composites").get("composites") or []:
+            if isinstance(rec, dict) and rec.get("id"):
+                out[str(rec["id"])] = rec
+        return out
+
+
+def _discover_all_composites_live(ws_root: Path, package_path: str,
+                                  *, scope: str = "all") -> dict[str, dict]:
     """Discover composites from the workspace + every installed pbg-* package.
 
     If the workspace's package is also pip-installed (e.g., `pip install -e .`),
@@ -610,30 +628,16 @@ def composite_steps_index(ws_root: Path, package_path: str | None = None) -> dic
         except Exception:  # noqa: BLE001
             package_path = ""
     idx: dict[str, int] = {}
-
-    def _add(cid: str, rec: dict) -> None:
-        n = rec.get("default_n_steps")
-        if isinstance(n, bool) or not isinstance(n, int) or n <= 0:
-            return
-        idx[cid] = n
-        idx[cid.split(".")[-1]] = n
-        nm = rec.get("name")
-        if isinstance(nm, str) and nm:
-            idx[nm] = n
-
-    from vivarium_workbench.lib.frozen import FrozenModeViolation, read_frozen
     try:
-        try:
-            for cid, rec in discover_all_composites(ws_root, package_path).items():
-                _add(cid, rec)
-        except FrozenModeViolation:
-            # Frozen publish: the worker is forbidden. The committed composites
-            # snapshot carries default_n_steps for every composite (generators
-            # included); read it (aborts loudly if the freeze file is missing).
-            idx.clear()
-            for rec in read_frozen(ws_root, "composites").get("composites") or []:
-                if isinstance(rec, dict) and rec.get("id"):
-                    _add(str(rec["id"]), rec)
+        for cid, rec in discover_all_composites(ws_root, package_path).items():
+            n = rec.get("default_n_steps")
+            if isinstance(n, bool) or not isinstance(n, int) or n <= 0:
+                continue
+            idx[cid] = n
+            idx[cid.split(".")[-1]] = n
+            nm = rec.get("name")
+            if isinstance(nm, str) and nm:
+                idx[nm] = n
     except Exception:  # noqa: BLE001
         pass
     return idx

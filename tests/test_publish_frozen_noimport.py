@@ -68,3 +68,46 @@ def test_frozen_viewers_and_steps_index_match_live(tmp_workspace, tmp_path, monk
             analysis_viewers.viewers_public(tmp_workspace)
     finally:
         ewp.allow_pool()
+
+
+def test_frozen_publish_with_studies_and_investigation_spawns_no_worker(
+        tmp_workspace, tmp_path, monkeypatch):
+    """Per-study and per-investigation render paths must read committed data.
+
+    The bare fixture has no studies, so those paths never ran; give it one
+    study + one investigation that has it as a member."""
+    import yaml
+    from vivarium_workbench.cli import main as cli
+    from vivarium_workbench.publish import build_bundle
+    from vivarium_workbench.lib import env_worker_pool as ewp
+
+    cid = "pbg_ws_increase_demo.composites.increase-demo"
+    sd = tmp_workspace / "studies" / "demo-study"
+    sd.mkdir(parents=True)
+    (sd / "study.yaml").write_text(yaml.safe_dump({
+        "schema_version": 4, "name": "demo-study",
+        "question": "Does the demo composite run?",
+        "conditions": {
+            "baseline": {"composite": cid, "params": {"n_steps": 5}},
+            "variants": [{"name": "v1", "composite": cid,
+                          "parameter_overrides": {"n_steps": 10}}],
+        },
+    }))
+    idir = tmp_workspace / "investigations" / "demo-inv"
+    idir.mkdir(parents=True)
+    (idir / "investigation.yaml").write_text(yaml.safe_dump({
+        "name": "demo-inv", "question": "Q?", "members": ["demo-study"],
+    }))
+
+    cli(["freeze", "--workspace", str(tmp_workspace)])
+    calls = []
+
+    def boom(*a, **k):
+        calls.append(a)
+        raise AssertionError("worker used")
+
+    monkeypatch.setattr(ewp.WorkerPool, "call", boom)
+    out = tmp_path / "o"
+    build_bundle(tmp_workspace, out, frozen=True)
+    assert calls == []
+    assert (out / "api" / "investigations.json").is_file()

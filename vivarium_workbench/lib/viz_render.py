@@ -23,10 +23,16 @@ def viz_render_hooks(ws_root: Path) -> "tuple[dict, object]":
     """Return ``(inputs_by_class, build_and_run)`` for a workspace, backed by its
     env worker — so the HTTP process builds no core and imports no viz classes."""
     from vivarium_workbench.lib.env_worker_pool import get_pool
+    from vivarium_workbench.lib.frozen import FrozenModeViolation
 
     try:
         r = get_pool().call(ws_root, "viz_class_inputs")
         inputs_by_class = r.get("inputs", {}) if isinstance(r, dict) else {}
+    except FrozenModeViolation:
+        # Frozen publish: live viz rendering needs a running composite, which a
+        # frozen snapshot cannot hold. Degrade to the existing per-viz error
+        # stub; committed/baked figures are served by their own export paths.
+        inputs_by_class = {}
     except Exception:  # noqa: BLE001 — best-effort; empty map → per-viz error stubs
         inputs_by_class = {}
 
@@ -34,6 +40,8 @@ def viz_render_hooks(ws_root: Path) -> "tuple[dict, object]":
         try:
             r = get_pool().call(ws_root, "render_viz_doc", {"viz_doc": doc})
             return r.get("html", "") if isinstance(r, dict) else ""
+        except FrozenModeViolation:
+            return ""
         except Exception:  # noqa: BLE001 — a render failure is a stub, not a crash
             return ""
 
