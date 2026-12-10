@@ -1320,6 +1320,41 @@ def cmd_scaffold_investigation(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_scaffold_module(args: argparse.Namespace) -> int:
+    """Scaffold a minimal GRADEABLE study for one composite generator — resolves
+    the composite's emitted observables and writes behavior_tests that grade them
+    (``derived_scalar`` + ``min_gt 0``), never the ``field: TBD`` placeholder.
+    Wraps ``discovery_engine.integration.scaffold.scaffold_module``; the
+    single-module counterpart to ``scaffold-investigation``'s sweep."""
+    try:
+        from discovery_engine.integration import scaffold
+    except ImportError as e:  # noqa: BLE001
+        print(f"error: module scaffolding requires discovery_engine: {e}", file=sys.stderr)
+        return 1
+
+    ws = Path(args.workspace).resolve()
+    if not (ws / "workspace.yaml").is_file():
+        print(f"error: not a workspace (no workspace.yaml): {ws}", file=sys.stderr)
+        return 2
+    try:
+        import contextlib
+        with contextlib.redirect_stdout(sys.stderr):
+            result = scaffold.scaffold_module(
+                ws, args.composite, slug=args.slug, force=args.force,
+            )
+    except Exception as e:  # noqa: BLE001
+        print(f"error: module scaffold failed: {e}", file=sys.stderr)
+        return 1
+    if not result.get("gradeable"):
+        print(
+            f"warning: no observables resolved for {args.composite!r}; "
+            "the study carries the field:TBD placeholder (fill it in).",
+            file=sys.stderr,
+        )
+    print(json.dumps(result, indent=2, default=str))
+    return 0
+
+
 # ---------------------------------------------------------------------------
 # Dashboard server lifecycle (Phase 2.1j) — the detached-serve + status/stop/
 # open/restart verbs that replace viva_superpowers.workbench (the plugin's
@@ -1800,7 +1835,7 @@ NO_BACKEND_COMMANDS = frozenset({
     "add-dashboard", "audit", "catalog-add", "compose-entry", "doctor", "freeze", "gen-readme", "logs", "migrate-artifacts",
     "local", "mcp", "migrate-fields", "migrate-investigations", "migrate-studies", "new-plugin", "plugins",
     "prepare-investigation", "preview", "publish-runner", "render-loom", "render-viz", "report", "reproduce", "runs",
-    "scaffold-investigation", "scaffold-workspace", "server-open", "server-status", "server-stop", "smoke",
+    "scaffold-investigation", "scaffold-module", "scaffold-workspace", "server-open", "server-status", "server-stop", "smoke",
     "status", "sync", "update", "warm-catalog", "workspace-trust",
 })
 
@@ -2408,6 +2443,18 @@ def _build_parser(commands: "Sequence[Command] | None" = None) -> argparse.Argum
                             help="Directory slug (default: kebab-cased --name)")
     p_scaffinv.add_argument("--force", action="store_true", help="Overwrite existing files")
     p_scaffinv.set_defaults(func=cmd_scaffold_investigation)
+
+    p_scaffmod = sub.add_parser(
+        "scaffold-module",
+        help="Scaffold a minimal gradeable study for one composite generator",
+    )
+    p_scaffmod.add_argument("composite",
+                            help="Composite generator id (e.g. pkg.composites.m.my_model)")
+    p_scaffmod.add_argument("--workspace", default=".", help="Workspace root (default: cwd)")
+    p_scaffmod.add_argument("--slug", default=None,
+                            help="Study slug (default: derived from the composite id)")
+    p_scaffmod.add_argument("--force", action="store_true", help="Overwrite an existing study.yaml")
+    p_scaffmod.set_defaults(func=cmd_scaffold_module)
 
     p_sstat = sub.add_parser("server-status", help="Report the dashboard server's state for a workspace")
     p_sstat.add_argument("--workspace", default=".", help="Path to workspace root (default: cwd)")
