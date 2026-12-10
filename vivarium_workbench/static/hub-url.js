@@ -16,10 +16,14 @@
 // SPA's open-item state (the dockable StudyPanel, the investigation globals) but not
 // the URL, so the sync reads that state rather than the URL.
 //
+// The current workspace is identified by its data origin (`__DASH_CONFIG__.basePath`),
+// set once at boot — so it survives this module's own bar rewrite and covers both entry
+// forms (`?ws=<slug>` and the `?data=<subdomain>` the in-app switcher produces).
+//
 // It is gated to the published bundle (`__DASH_CONFIG__.mode === "snapshot"`) so the
 // local `vwb serve` (which has no 404 router and addresses workspaces by
-// `?workspace=`) is never touched. The pure core (prettyPath) is exported for node
-// and unit-tested in tests/test_hub_url_js.py.
+// `?workspace=`) is never touched. The pure core (prettyPath, hubSlugFromBase) is
+// exported for node and unit-tested in tests/test_hub_url_js.py.
 
 (function (root, factory) {
   "use strict";
@@ -85,11 +89,25 @@
     return p;
   }
 
+  // The hub slug for a data origin, or "" when it isn't a hub subdomain. On the hub
+  // __DASH_CONFIG__.basePath is the workspace's own origin — `https://<slug>.vivaworkbench.org`
+  // for both the `?ws=<slug>` and the `?data=<subdomain>` entry forms — so its subdomain
+  // label is the slug. An external `?data=<url>` (a CORS bundle, or the github.io data
+  // mirror) is not a hub subdomain and returns "" (left un-prettified).
+  function hubSlugFromBase(base) {
+    var m = /^https?:\/\/([^.\/]+)\.vivaworkbench\.org(?:[\/:?#]|$)/i.exec(clean(base));
+    return m ? m[1] : "";
+  }
+
   // ---- browser wiring (no-op under node) ----------------------------------
 
   // The boot ?ws= slug, captured before the first _canonicalize rewrites the bar
   // (which strips the search). Every later sync needs the slug after the bar is pretty.
   var _bootWs = "";
+
+  function _baseOf(root) {
+    return (root && root.__DASH_CONFIG__ && root.__DASH_CONFIG__.basePath) || "";
+  }
 
   function _isHub(root) {
     var cfg = (root && root.__DASH_CONFIG__) || {};
@@ -104,14 +122,17 @@
   function _visible(el) { return !!(el && el.offsetParent !== null); }
 
   // The workspace / investigation / study currently on screen, read from SPA state
-  // (which in-app navigation updates but the URL does not). ws comes from the captured
-  // boot slug, else the (pre-prettify) search, else the pretty path. The most specific
-  // OPEN thing wins: an open study (the dockable StudyPanel, or the classic in-page
-  // study-detail panel) over an open investigation over nothing.
+  // (which in-app navigation updates but the URL does not). ws comes from the data
+  // origin's subdomain (__DASH_CONFIG__.basePath — set once at boot, so it survives the
+  // bar rewrite AND covers the `?data=<subdomain>` entry the switcher uses), else the
+  // captured boot slug / search, else the pretty path. The most specific OPEN thing
+  // wins: an open study (the dockable StudyPanel, or the classic in-page study-detail
+  // panel) over an open investigation over nothing.
   function currentView(root) {
     var loc = root.location, doc = root.document;
     var params = parseSearch(loc.search);
-    var view = { ws: _bootWs || clean(params.ws) || _wsFromPath(loc.pathname) };
+    var ws = hubSlugFromBase(_baseOf(root)) || _bootWs || clean(params.ws) || _wsFromPath(loc.pathname);
+    var view = { ws: ws };
 
     // Open study — the dockable StudyPanel (VivPanelDock) is authoritative here.
     var sp = root.StudyPanel;
@@ -165,5 +186,5 @@
     else onReady();
   }
 
-  return { prettyPath: prettyPath, _init: _init };
+  return { prettyPath: prettyPath, hubSlugFromBase: hubSlugFromBase, _init: _init };
 });

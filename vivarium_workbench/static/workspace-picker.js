@@ -187,14 +187,21 @@
   }
 
   // Map a directory (workspaces.json) list to switcher rows, marking the one the
-  // current shell is showing as "current" (matched by ?data= URL, else ?ws= slug).
+  // current shell is showing as "current". The shell may be addressed as its data
+  // origin (`?data=<subdomain>` or `?data=<cors-bundle>`, or basePath after the URL
+  // is prettified) OR as its `?ws=<slug>`, so match on any of the entry's identities:
+  // its data URL, its subdomain, or its slug.
   function hubRows(list, curData, curWs) {
     curData = _trimUrl(curData);
     curWs = String(curWs || "");
     return (list || []).map(function (e) {
       e = e || {};
-      var current = curData ? _trimUrl(e.data) === curData
-                  : curWs ? String(e.slug || "") === curWs : false;
+      var sub = e.subdomain
+        ? _trimUrl("https://" + String(e.subdomain).replace(/^https?:\/\//, ""))
+        : "";
+      var current =
+        (!!curData && (_trimUrl(e.data) === curData || (!!sub && sub === curData)))
+        || (!!curWs && String(e.slug || "") === curWs);
       return {
         kind: "hub",
         name: e.slug || e.name,      // stable id (search + keying)
@@ -611,12 +618,21 @@
     if (isSnap) initHub();
 
     function initHub() {
-      // Which workspace is this shell currently showing? (?data=<url> | ?ws=<slug>)
+      // Which workspace is this shell currently showing? Read it from the data origin
+      // (__DASH_CONFIG__.basePath — set once at boot, so it survives the pretty-URL
+      // rewrite that strips ?ws=/?data= from the bar), falling back to the raw search.
+      // basePath is `https://<slug>.vivaworkbench.org` for both entry forms, so its
+      // subdomain label is the slug; an external ?data= bundle keeps its own origin.
       function trimUrl(u) { return String(u || "").replace(/\/+$/, ""); }
+      function slugFromBase(b) {
+        var m = /^https?:\/\/([^.\/]+)\.vivaworkbench\.org(?:[\/:?#]|$)/i.exec(trimUrl(b));
+        return m ? m[1] : "";
+      }
       var sp;
       try { sp = new URLSearchParams(window.location.search || ""); } catch (e) { sp = null; }
-      var curData = sp ? trimUrl(sp.get("data")) : "";
-      var curWs = sp ? String(sp.get("ws") || "") : "";
+      var cfgBase = trimUrl((window.__DASH_CONFIG__ && window.__DASH_CONFIG__.basePath) || "");
+      var curData = (sp ? trimUrl(sp.get("data")) : "") || cfgBase;
+      var curWs = (sp ? String(sp.get("ws") || "") : "") || slugFromBase(cfgBase);
 
       // Monogram fill for the rail avatar — same initials + name-derived hue as
       // the template's initAvatars(), so a re-branded chip matches a rendered one.
