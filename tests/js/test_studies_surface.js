@@ -196,4 +196,65 @@ t('studies-panel.js has NO direct VivPanelDock.make(', () => {
   assert.ok(/VivSurface\.register\(/.test(src), 'studies-panel.js registers a VivSurface surface');
 });
 
+// ── 5. studies-panel.js init(): the study-browser section is tucked into the panel at init
+//      in DOCK mode (ctl present), not only on an open event — otherwise it stays stray in the
+//      rail whenever the dock panel is closed (desktop K_USERSET + mobile default). In page/
+//      window mode (ctl null) it must NOT be moved (the #page-studies section is the page). ──
+// A studies DOM with the study-browser section living in the RAIL (not hidden), and a fake
+// VivSurface whose register() returns a handle with the given ctl (dock = present, page = null).
+function buildStudiesDom() {
+  const doc = makeDoc();
+  const layout = doc.el('div'); layout.setAttribute('class', 'viv-layout');
+  const main = doc.el('div'); main.setAttribute('class', 'viv-main');
+  const content = doc.el('main'); content.id = 'viv-content'; main.appendChild(content);
+  const page = doc.el('section'); page.id = 'page-studies'; page.setAttribute('class', 'page'); page.setAttribute('data-page', 'studies'); content.appendChild(page);
+  const panel = doc.el('aside'); panel.id = 'viv-studies-panel';
+  const phead = doc.el('div'); phead.setAttribute('class', 'viv-studies-head'); panel.appendChild(phead);
+  const body = doc.el('div'); body.id = 'viv-studies-body'; panel.appendChild(body);
+  main.appendChild(panel);
+  const toggle = doc.el('a'); toggle.id = 'viv-studies-toggle'; toggle.setAttribute('class', 'viv-rail-link'); toggle.setAttribute('role', 'button');
+  const ticon = doc.el('span'); ticon.setAttribute('class', 'viv-rail-link-icon'); toggle.appendChild(ticon);
+  main.appendChild(toggle);
+  layout.appendChild(main);
+  const rail = doc.el('aside'); rail.setAttribute('class', 'viv-rail');
+  const section = doc.el('div'); section.id = 'viv-rail-studies-section'; section.hidden = false;   // NOT hidden by default
+  const rhead = doc.el('div'); rhead.id = 'viv-rail-studies-head';
+  const list = doc.el('div'); list.id = 'viv-rail-investigations';
+  rail.appendChild(section); rail.appendChild(rhead); rail.appendChild(list);
+  doc._root.appendChild(layout); doc._root.appendChild(rail);
+  return { doc, layout, panel, body, toggle, section, rhead, list, rail, page };
+}
+
+function loadStudiesPanel(ctl) {
+  Object.keys(store).forEach((k) => delete store[k]);
+  const dom = buildStudiesDom();
+  globalThis.document = dom.doc;
+  globalThis.window = globalThis;
+  globalThis.location = { hash: '', search: '' };
+  globalThis.setInterval = () => 0;
+  globalThis.setTimeout = () => 0;
+  delete globalThis.MutationObserver;
+  delete globalThis._renderRailStudyStepper;
+  globalThis.VivPanelDock = { popout() { return { closed: false }; } };
+  const registered = {};
+  globalThis.VivSurface = { register(desc) { registered.desc = desc; return { id: desc.id, ctl: ctl }; } };
+  const p = path.join(__dirname, '../../vivarium_workbench/static/studies-panel.js');
+  delete require.cache[require.resolve(p)];
+  require(p);                                  // IIFE runs init() at require time (readyState complete)
+  return { dom, registered };
+}
+
+t('init dock (ctl present): section moved into the panel body at init, not left stray in the rail', () => {
+  const ctl = { isOpen: () => false, open() {}, close() {}, toggle() {}, didDrag() { return false; } };
+  const { dom, registered } = loadStudiesPanel(ctl);
+  assert.ok(registered.desc && registered.desc.id === 'studies', 'studies registered its surface');
+  assert.strictEqual(dom.section.parentNode, dom.body, 'section tucked into #viv-studies-body at init (dock), even with the panel closed');
+});
+
+t('init page/window (ctl null): section left in the rail, NOT moved into the panel', () => {
+  const { dom } = loadStudiesPanel(null);
+  assert.strictEqual(dom.section.parentNode, dom.rail, 'section stays in the rail (page mode); #page-studies is the representation');
+  assert.notStrictEqual(dom.section.parentNode, dom.body, 'section NOT moved into the panel body when ctl is null');
+});
+
 console.log(n + ' passed');

@@ -163,6 +163,14 @@
     });
     ctl = h && h.ctl;
 
+    // Dock mode (ctl non-null): tuck the study-browser section into the (possibly closed)
+    // panel body NOW, exactly as init() did before the VivSurface migration. #viv-rail-studies-
+    // section is not hidden in the template, so relying only on the dock onOpen would leave it
+    // stray in the rail whenever the panel is CLOSED (a user who closed it; the mobile default
+    // where applyDefault leaves it closed). In page/window mode (ctl null) do NOT move it — the
+    // #page-studies section stays as the page. The onOpen handler also calls it (idempotent).
+    if (ctl) sectionIntoPanel();
+
     // Public API — mirrors window.ProcessCode.* so the panel
     // header buttons and the rail tab can call it. The user-facing entry points
     // record an explicit intent so applyDefault() stops overriding them.
