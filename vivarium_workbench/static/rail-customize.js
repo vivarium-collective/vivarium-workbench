@@ -97,24 +97,11 @@
   function railEl() { return (global.document && (document.querySelector('.viv-rail') || document.getElementById('viv-rail'))) || null; }
   function qs(sel) { return global.document && document.querySelector(sel); }
 
-  // Overflow for EXTENSIONS: beyond MAX_EXT rows, surplus rows move under a
-  // "⋯ More (n)" disclosure so a plugin-heavy rail stays compact.
-  var MAX_EXT = 6;
-  function applyExtensionsOverflow() {
-    var ext = qs('#viv-rail-extensions');
-    var more = qs('#viv-rail-ext-more');
-    if (!ext || !more || !ext.querySelectorAll) return;
-    var rows = [].slice.call(ext.querySelectorAll('.viv-plugin-row'));
-    var split = computeOverflow(rows, MAX_EXT);
-    split.visible.forEach(function (r) { if (r.classList) r.classList.remove('viv-rail-ext-overflowed'); });
-    split.hidden.forEach(function (r) { if (r.classList) r.classList.add('viv-rail-ext-overflowed'); });
-    if (split.hidden.length) {
-      more.hidden = false;
-      var label = more.querySelector ? more.querySelector('.viv-rail-ext-more-label') : null;
-      if (label) label.textContent = '⋯ More (' + split.hidden.length + ')';
-    } else {
-      more.hidden = true;
-    }
+  // The whole-rail, height-responsive "⋯ More" overflow lives in rail-overflow.js now
+  // (it supersedes the old EXTENSIONS-only fixed-count split). computeOverflow is kept
+  // exported for back-compat / tests; refresh() delegates the live overflow to it.
+  function applyOverflow() {
+    if (global.VivRailOverflow && global.VivRailOverflow.apply) global.VivRailOverflow.apply();
   }
 
   function closePopover() {
@@ -167,7 +154,7 @@
   function refresh() {
     var rail = railEl();
     if (rail) applyCustomize(rail, loadCustomize(wsName()));
-    applyExtensionsOverflow();
+    applyOverflow();
   }
 
   var _inited = false;
@@ -194,19 +181,12 @@
         openCustomizePopover();                              // refresh the checkboxes
       });
     }
-    var more = qs('#viv-rail-ext-more');
-    if (more && more.addEventListener) {
-      more.addEventListener('click', function () {
-        var ext = qs('#viv-rail-extensions');
-        if (ext && ext.classList) ext.classList.toggle('viv-rail-ext-show-overflow');
-      });
-    }
   }
 
   var api = {
     loadCustomize: loadCustomize, saveCustomize: saveCustomize, resetCustomize: resetCustomize,
     applyCustomize: applyCustomize, computeOverflow: computeOverflow,
-    applyExtensionsOverflow: applyExtensionsOverflow, refresh: refresh, init: init,
+    refresh: refresh, init: init,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.VivRailCustomize = api;
