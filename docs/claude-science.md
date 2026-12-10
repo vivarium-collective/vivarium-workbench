@@ -26,6 +26,23 @@ vivarium-workbench local init --dev
 Claude's cloud workspace. The starter workspace ships a `.mcp.json` declaring the
 viva-local connector, pinned to the init venv (so `install_module` persists).
 
+**Staying on the newest workbench (`--dev` only).** With `--dev`, the framework trio
+(`vivarium-workbench`, `viva-superpowers`, `discovery-engine`) is installed as editable
+git clones, so you author on the latest UI **and** backend with no reinstall — just:
+
+```bash
+vivarium-workbench update            # git pull each clone to the newest @main
+vivarium-workbench update --dry-run  # show what would be pulled
+```
+
+It pulls each clone (skipping any with uncommitted changes), rebuilds the loom bundle
+if its sources moved, reinstalls a clone editable only if its dependencies changed, and
+runs `doctor`. `vwb serve` also nudges you when a clone is behind its upstream. Restart
+`vwb serve` after an update to load the new version. (This is the "author with the
+latest, no reinstall" path; the hosted `vivaworkbench.org/app/?api=http://localhost:PORT`
+flow — `vwb serve --hub-origin https://vivaworkbench.org` — gives the latest *frontend*
+over a local backend, but is read-only.)
+
 The command prints how to connect the machine to Claude ("Add compute"). On a machine
 you already drive, register the connector directly:
 

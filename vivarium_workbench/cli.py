@@ -208,6 +208,20 @@ def cmd_serve(args: argparse.Namespace) -> int:
         print("   (bound on all interfaces — reachable from outside this host)")
     print("   (Ctrl-C to stop)\n")
 
+    # Nudge if the editable framework clones (from `local init --dev`) are behind
+    # their upstream — authors stay on the newest workbench with `vwb update`.
+    # Best-effort: local git refs only, no network, never blocks the boot.
+    try:
+        from vivarium_workbench.lib import self_update
+        nudges = self_update.staleness_lines()
+        if nudges:
+            print("A newer workbench is available:")
+            for line in nudges:
+                print(line)
+            print()
+    except Exception:
+        pass
+
     # Boot the FastAPI app under uvicorn (the migration's typed seam is now the
     # served entrypoint; the legacy stdlib server.serve path is retired).
     from vivarium_workbench.lib.startup import serve_fastapi
@@ -647,6 +661,15 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         findings += dep_doctor.check_workspace_composites(ws)
     print(dep_doctor.format_report(findings))
     return 1 if dep_doctor.problems(findings) else 0
+
+
+def cmd_update(args: argparse.Namespace) -> int:
+    """Advance the editable framework clones (``vwb local init --dev``) to the
+    newest ``@main`` — a git pull per clone, a loom rebuild if it changed, and an
+    editable reinstall only when a clone's deps changed. The no-reinstall "Author"
+    path for always-latest local authoring (docs/claude-science.md)."""
+    from vivarium_workbench.lib import self_update
+    return self_update.run_update(dry_run=getattr(args, "dry_run", False))
 
 
 def cmd_workspace_trust(args: argparse.Namespace) -> int:
@@ -1716,7 +1739,7 @@ NO_BACKEND_COMMANDS = frozenset({
     "local", "mcp", "migrate-fields", "migrate-investigations", "migrate-studies", "new-plugin", "plugins",
     "prepare-investigation", "preview", "publish-runner", "render-loom", "render-viz", "report", "runs",
     "scaffold-investigation", "scaffold-workspace", "server-open", "server-status", "server-stop", "smoke",
-    "status", "sync", "warm-catalog", "workspace-trust",
+    "status", "sync", "update", "warm-catalog", "workspace-trust",
 })
 
 
@@ -1867,6 +1890,13 @@ def _build_parser(commands: "Sequence[Command] | None" = None) -> argparse.Argum
         "--workspace", default=None,
         help="also check the workspace's composite packages import (catches a stale venv after a sim-split)")
     p_doctor.set_defaults(func=cmd_doctor)
+
+    p_update = sub.add_parser(
+        "update",
+        help="Pull the editable framework clones (from `local init --dev`) to the newest @main — no reinstall")
+    p_update.add_argument(
+        "--dry-run", action="store_true", help="Show what would be pulled; do nothing")
+    p_update.set_defaults(func=cmd_update)
 
     p_trust = sub.add_parser(
         "workspace-trust",
