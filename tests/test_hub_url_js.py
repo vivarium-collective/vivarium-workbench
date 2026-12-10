@@ -89,6 +89,21 @@ def test_investigation_wins_over_section():
     )
 
 
+def test_study_in_path_regardless_of_section_flag():
+    # A study is a boot param (not a hash section), so it belongs in the path for
+    # BOTH the address bar (section_in_path False) and the shared permalink (True),
+    # or it would be lost when the ?study= search param is stripped.
+    assert _pretty({"ws": "w", "study": "s1"}, "", False) == "/w/studies/s1"
+    assert _pretty({"ws": "w", "study": "s1"}, "#studies", True) == "/w/studies/s1"
+
+
+def test_investigation_wins_over_study():
+    assert (
+        _pretty({"ws": "w", "investigation": "inv-1", "study": "s1"})
+        == "/w/investigations/inv-1"
+    )
+
+
 def test_values_are_url_encoded():
     assert _pretty({"ws": "a b/c"}) == "/a%20b%2Fc"
 
@@ -142,3 +157,18 @@ def test_mounts_share_button_on_workspace_header():
 def test_template_loads_hub_url_js():
     tpl = TEMPLATE.read_text()
     assert 'assets/hub-url.js' in tpl
+
+
+def test_share_reads_current_open_item_from_spa_state():
+    # In-app navigation to a study/investigation doesn't put it in the URL, so the
+    # Share button reads the SPA's open-item state to emit the direct link.
+    src = HUB_URL_JS.read_text()
+    assert "_studyDetailCurrent" in src   # the open study
+    assert "_currentIset" in src          # the open investigation
+
+
+def test_walkthrough_boots_a_study_from_url():
+    # ?study=<slug> on boot opens that study, mirroring the ?investigation= handler.
+    wk = Path("vivarium_workbench/static/walkthrough.js").read_text()
+    assert "get('study')" in wk or 'get("study")' in wk
+    assert "_openStudyEmbedded" in wk

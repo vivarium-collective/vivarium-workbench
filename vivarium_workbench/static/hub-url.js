@@ -60,11 +60,13 @@
 
   // The canonical pretty path for a hub view, or null when it can't be prettified
   // (no `ws` slug — an external ?data= bundle, or the local server).
-  //   params: { ws, investigation, ... }   hash: "#github" etc.
-  //   sectionInPath=false -> "/<ws>" (used for the address bar; the hash carries
-  //                          the section, so SPA hash routing is preserved).
-  //   sectionInPath=true  -> "/<ws>/<section>" (used for the shared permalink).
-  // An open investigation always wins over a section.
+  //   params: { ws, investigation, study, ... }   hash: "#github" etc.
+  //   sectionInPath=false -> "/<ws>" (+ an open investigation/study, since those
+  //                          are boot params that would be lost from the bar — only
+  //                          the hash SECTION is left off, the hash carries it).
+  //   sectionInPath=true  -> also folds the hash section into the path ("/<ws>/<section>").
+  // A specific open investigation or study always wins over a mere section; an
+  // investigation (the broader container) wins over a study.
   function prettyPath(params, hash, sectionInPath) {
     params = params || {};
     var ws = clean(params.ws);
@@ -72,6 +74,8 @@
     var p = "/" + enc(ws);
     var inv = clean(params.investigation);
     if (inv) return p + "/investigations/" + enc(inv);
+    var study = clean(params.study);
+    if (study) return p + "/studies/" + enc(study);
     if (sectionInPath) {
       var section = HASH_TO_SECTION[bareHash(hash)];
       if (section) p += "/" + section;
@@ -91,9 +95,40 @@
 
   // ---- browser wiring (no-op under node) ----------------------------------
 
+  // The boot ?ws= slug, captured before _canonicalize rewrites the bar (which
+  // strips the search). The Share button needs it after the bar is pretty.
+  var _bootWs = "";
+
   function _isHub(root) {
     var cfg = (root && root.__DASH_CONFIG__) || {};
     return cfg.mode === "snapshot";
+  }
+
+  function _wsFromPath(pathname) {
+    var seg = clean(pathname).replace(/^\/+/, "").split("/")[0] || "";
+    return seg === "app" ? "" : decodeURIComponent(seg); // "app" is the frontend, not a slug
+  }
+
+  function _visible(el) { return !!(el && el.offsetParent !== null); }
+
+  // The workspace / investigation / study currently on screen. In-app navigation
+  // updates the SPA's open-item globals but NOT the URL, so the Share button reads
+  // them here to emit a direct link. ws comes from the captured boot slug, else
+  // the (pre-prettify) search, else the pretty path. A shown study/investigation
+  // wins over boot params; investigation (the container) wins over study.
+  function currentView(root) {
+    var loc = root.location, doc = root.document;
+    var params = parseSearch(loc.search);
+    var view = { ws: _bootWs || clean(params.ws) || _wsFromPath(loc.pathname) };
+    if (_visible(doc.getElementById("study-detail-panel")) && clean(root._studyDetailCurrent)) {
+      view.study = root._studyDetailCurrent; return view;
+    }
+    if (_visible(doc.getElementById("investigation-detail-view")) && clean(root._currentIset)) {
+      view.investigation = root._currentIset; return view;
+    }
+    if (clean(params.investigation)) view.investigation = params.investigation;
+    else if (clean(params.study)) view.study = params.study;
+    return view;
   }
 
   // Rewrite the address bar to the clean pretty path, preserving the hash so the
@@ -122,7 +157,10 @@
   }
 
   function _copy(root, btn) {
-    var href = shareHref(root.location);
+    // Build from the live SPA view (not the URL — in-app navigation doesn't
+    // update it), so Share gives the direct link to the open study/investigation.
+    var path = prettyPath(currentView(root), root.location.hash, true);
+    var href = path ? (clean(root.location.origin) + path) : clean(root.location.href);
     var nav = root.navigator;
     try {
       if (nav && nav.clipboard && nav.clipboard.writeText) {
@@ -154,6 +192,7 @@
 
   function _init(root) {
     var doc = root.document;
+    try { _bootWs = clean(parseSearch(root.location.search).ws); } catch (e) { /* ignore */ }
     function onReady() {
       _canonicalize(root);
       _mountShare(root);
