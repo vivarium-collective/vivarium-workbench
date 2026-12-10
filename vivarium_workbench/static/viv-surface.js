@@ -85,13 +85,11 @@
   }
 
   function place(id, mode) {
+    api._placed.push([id, mode]); // always recorded (dock/window transforms land later)
     if (mode === 'page') {
       var desc = get(id);
-      if (!desc) return;
-      placePage(desc);
-      return;
+      if (desc) placePage(desc);
     }
-    api._placed.push([id, mode]); // dock/window transforms land in later tasks
   }
 
   function _init() {

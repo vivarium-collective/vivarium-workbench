@@ -80,6 +80,25 @@
     catch (e) { /* no-op */ }
   }
 
+  // Window mode: the rail entry pops the tab out into its own window (no copy is docked
+  // in the main window). The popped window rebuilds the tool — a study-tool panel via its
+  // module's _open<X>Panel, or a page via panel-dock.js's generic page-popout path.
+  function setRailAsWindowLauncher(entry, id) {
+    if (!entry) return;
+    if (entry.classList) entry.classList.remove('menu-link');
+    if (entry.removeAttribute) entry.removeAttribute('data-page');
+    if (entry.dataset) delete entry.dataset.page;
+    if (entry.setAttribute) { entry.setAttribute('role', 'button'); entry.setAttribute('aria-pressed', 'false'); }
+    if (!entry._railWindowBound && entry.addEventListener) {
+      entry._railWindowBound = true;
+      entry.addEventListener('click', function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        var dock = global.VivPanelDock;
+        if (dock && typeof dock.popout === 'function') dock.popout(id);
+      });
+    }
+  }
+
   function setRailAsToggle(entry, id, handle) {
     if (!entry) return;
     if (entry.classList) entry.classList.remove('menu-link');
