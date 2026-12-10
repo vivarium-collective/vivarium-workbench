@@ -3,7 +3,12 @@ rail into labeled WORKSPACE / STUDY TOOLS / EXTENSIONS zones + a footer, parsed
 straight from the template text (idiom: tests/test_chat_panel_frame.py)."""
 from pathlib import Path
 
+_STATIC = Path(__file__).resolve().parent.parent / "vivarium_workbench" / "static"
 TPL = (Path(__file__).resolve().parent.parent / "vivarium_workbench" / "templates" / "index.html.j2").read_text(encoding="utf-8")
+
+
+def _static(name: str) -> str:
+    return (_STATIC / name).read_text(encoding="utf-8")
 
 
 def test_rail_has_three_labeled_groups():
@@ -33,13 +38,44 @@ def test_settings_popover_has_no_autocollapse_toggle():
     assert 'viv.rail.autocollapse' not in TPL
 
 
-def test_customize_trigger_overflow_and_distinct_reset():
+def test_customize_trigger_and_distinct_reset():
     assert 'viv-rail-customize-trigger' in TPL        # a Customize-sidebar trigger
-    assert 'viv-rail-ext-more' in TPL                  # the "⋯ More" overflow container in EXTENSIONS
     # The customize reset is DISTINCT from the dock panels' "Reset layout".
     assert 'viv-rail-customize-reset' in TPL
     assert 'Reset sidebar' in TPL                       # customize reset label
     assert 'Reset layout' in TPL                        # ...and the separate dock-panels reset still exists
+
+
+def test_old_extensions_overflow_removed():
+    # The EXTENSIONS-only fixed-count overflow was superseded by the rail-wide,
+    # height-responsive overflow (rail-overflow.js) — its element must be gone.
+    assert 'viv-rail-ext-more' not in TPL
+
+
+def test_configurable_rail_scripts_included():
+    for js in ("rail-tabs.js", "rail-overflow.js", "rail-placement.js", "rail-placement-ui.js"):
+        assert f'assets/{js}' in TPL, f"{js} must be loaded by the template"
+
+
+def test_tab_placement_settings_section_present():
+    assert 'viv-rail-placement-trigger' in TPL        # the "Placement…" button in Settings
+    assert 'id="viv-rail-placement-list"' in TPL       # the per-tab control list container
+
+
+def test_customize_no_longer_skips_workspace_group():
+    # WORKSPACE icons are now hideable: the hardcoded workspace skip is gone.
+    src = _static("rail-customize.js")
+    assert "group === 'workspace'" not in src
+    assert "group !== 'workspace'" not in src
+
+
+def test_zero_change_default_markup_preserved():
+    # With no stored overrides the rail is unchanged: WORKSPACE links keep data-page and
+    # the study-tool launchers keep their button role (their modules still wire the docks).
+    assert 'data-page="simulations"' in TPL
+    assert 'data-page="investigations"' in TPL
+    studies_toggle = TPL.split('id="viv-studies-toggle"', 1)[1][:200]
+    assert 'role="button"' in studies_toggle
 
 
 def test_extensions_group_has_add_affordance_and_hint():

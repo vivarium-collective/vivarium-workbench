@@ -164,4 +164,13 @@
   var api = { load: load, save: save, reset: reset, modeOf: modeOf, apply: apply, setMode: setMode };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.VivRailPlacement = api;
+
+  // Apply once at load. Deferred a tick so the per-tab panel modules (studies-panel.js,
+  // chat.js, …) have wired their panels first — a dock→page override needs their chrome
+  // present to strip. Harmless when no overrides exist (apply is a no-op on defaults).
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    var run = function () { setTimeout(function () { try { apply(); } catch (e) { /* ignore */ } }, 0); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
+    else run();
+  }
 })(typeof window !== 'undefined' ? window : globalThis);

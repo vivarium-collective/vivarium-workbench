@@ -51,20 +51,25 @@
     });
   }
 
+  function byId(id) { var d = doc(); return (d && d.getElementById) ? d.getElementById(id) : null; }
+
   var _inited = false;
   function init() {
     if (!doc()) return;
-    var container = doc().getElementById && doc().getElementById('viv-rail-placement-list');
-    if (container) render(container);
+    var list = byId('viv-rail-placement-list');
+    if (list) render(list);
     if (_inited) return;
     _inited = true;
-    // Re-render whenever the Settings popover opens (the gear toggles it); cheap + keeps
-    // the active segments honest if placement changed elsewhere.
-    var gear = doc().getElementById && doc().getElementById('viv-settings-toggle');
-    if (gear && gear.addEventListener) {
-      gear.addEventListener('click', function () {
-        var c = doc().getElementById('viv-rail-placement-list');
-        if (c) render(c);
+    // The "Placement…" button in Settings toggles the placement popover and (re)renders
+    // it, so the active segments always reflect the current per-workspace placement.
+    var trigger = byId('viv-rail-placement-trigger');
+    if (trigger && trigger.addEventListener) {
+      trigger.addEventListener('click', function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        var pop = byId('viv-rail-placement-pop');
+        var c = byId('viv-rail-placement-list');
+        if (pop) { pop.hidden = !pop.hidden; if (!pop.hidden && c) render(c); }
+        else if (c) render(c);
       });
     }
   }

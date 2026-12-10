@@ -5913,20 +5913,48 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
 /* A customized-away entry: hidden hard (rail links are display:flex, so [hidden]
    alone wouldn't take). WORKSPACE pages never receive this class (rail-customize.js). */
 .viv-rail-hidden{ display:none !important; }
-/* Overflow: rows past the 6th are hidden until "⋯ More" toggles the group open. */
-#viv-rail-extensions .viv-rail-ext-overflowed{ display:none; }
-#viv-rail-extensions.viv-rail-ext-show-overflow .viv-rail-ext-overflowed{ display:flex; }
-.viv-rail-ext-more{
-  display:block; width:calc(100% - 22px); margin:2px 11px 4px; padding:3px 6px;
-  font-size:0.76em; color:#8a93a3; text-align:left; background:none;
-  border:1px dashed #d7dbe2; border-radius:6px; cursor:pointer;
+/* ── Rail-wide responsive "⋯ More" overflow (rail-overflow.js) ────────────────
+   Entries that don't fit the viewport height get .viv-rail-overflowed and move into
+   the pinned #viv-rail-more box, so nothing is ever cut off below the fold. */
+.viv-rail-overflowed{ display:none !important; }
+.viv-rail-more{
+  display:flex; align-items:center; gap:10px; width:calc(100% - 16px);
+  margin:2px 8px; padding:7px 10px; font:inherit; font-size:0.84em; color:#8a93a3;
+  text-align:left; background:none; border:1px dashed #d7dbe2; border-radius:8px; cursor:pointer;
 }
-/* A class rule beats the UA [hidden] rule, so re-assert display:none when hidden
-   (the JS toggles .hidden to show/hide the overflow disclosure). */
-.viv-rail-ext-more[hidden]{ display:none; }
-.viv-rail-ext-more:hover{ background:#e2e6ec; color:#4a5261; }
-:root[data-theme="dark"] .viv-rail-ext-more{ border-color:#2b3647; color:#6b7687; }
-.viv-rail.viv-rail-collapsed .viv-rail-ext-more{ display:none; }
+.viv-rail-more[hidden]{ display:none; }
+.viv-rail-more:hover{ background:#e2e6ec; color:#4a5261; }
+:root[data-theme="dark"] .viv-rail-more{ border-color:#2b3647; color:#6b7687; }
+.viv-rail.viv-rail-collapsed .viv-rail-more .viv-rail-link-label{ display:none; }
+.viv-rail-more-pop{
+  margin:0 8px 6px; padding:4px; display:flex; flex-direction:column; gap:2px;
+  background:#fff; border:1px solid #e5e7eb; border-radius:8px; box-shadow:0 6px 20px rgba(0,0,0,.12);
+}
+.viv-rail-more-pop[hidden]{ display:none; }
+:root[data-theme="dark"] .viv-rail-more-pop{ background:#141b27; border-color:#2b3647; }
+.viv-rail-more-item{
+  text-align:left; padding:6px 10px; font:inherit; font-size:0.84em; color:#4a5261;
+  background:none; border:0; border-radius:6px; cursor:pointer;
+}
+.viv-rail-more-item:hover{ background:#eef1f6; }
+:root[data-theme="dark"] .viv-rail-more-item{ color:#aeb6c4; }
+:root[data-theme="dark"] .viv-rail-more-item:hover{ background:#1c2636; }
+
+/* ── Tab-placement control (rail-placement-ui.js, in the Settings popover) ──── */
+.viv-rail-placement-list{ display:flex; flex-direction:column; gap:6px; max-height:260px; overflow:auto; }
+.viv-rail-placement-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:0.82em; color:#4a5261; }
+:root[data-theme="dark"] .viv-rail-placement-row{ color:#aeb6c4; }
+.viv-rail-placement-label{ flex:1 1 auto; }
+.viv-seg{ display:inline-flex; border:1px solid #d7dbe2; border-radius:7px; overflow:hidden; }
+:root[data-theme="dark"] .viv-seg{ border-color:#2b3647; }
+.viv-seg-btn{
+  padding:3px 9px; font:inherit; font-size:0.78em; color:#6b7280; background:#fff;
+  border:0; border-left:1px solid #e5e7eb; cursor:pointer; white-space:nowrap;
+}
+.viv-seg-btn:first-child{ border-left:0; }
+.viv-seg-btn[aria-pressed="true"]{ background:#4f46e5; color:#fff; }
+:root[data-theme="dark"] .viv-seg-btn{ background:#141b27; color:#9aa4b2; border-left-color:#2b3647; }
+:root[data-theme="dark"] .viv-seg-btn[aria-pressed="true"]{ background:#6366f1; color:#fff; }
 
 .viv-rail-customize-pop{ margin-top:8px; padding-top:8px; border-top:1px solid #ececec; }
 :root[data-theme="dark"] .viv-rail-customize-pop{ border-top-color:#2b3647; }
