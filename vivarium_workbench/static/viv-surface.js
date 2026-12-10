@@ -93,7 +93,7 @@
       if (a.classList) a.classList.add('menu-link');
       if (a.dataset) a.dataset.page = id;
       if (a.setAttribute) { a.setAttribute('data-page', id); a.setAttribute('href', '#' + id); }
-      if (!a._vivSurfaceNavBound) {
+      if (desc.group !== 'workspace' && !a._vivSurfaceNavBound) {  // SPA owns workspace-page clicks
         a._vivSurfaceNavBound = true;
         a.addEventListener('click', function (e) {
           if (e && e.preventDefault) e.preventDefault();
@@ -101,6 +101,24 @@
           if (typeof global._switchPage === 'function') global._switchPage(id);
         });
       }
+    }
+  }
+
+  // A page converted to dock/window must stop being a routable page, or the hash router
+  // would show it a second time; its launcher stops being a page link.
+  function neutralizePage(el, a, id) {
+    if (el && el.classList && el.classList.contains && el.classList.contains('page')) {
+      el.classList.remove('page'); el.classList.remove('active');
+      if (el.removeAttribute) el.removeAttribute('data-page');
+      if (el.dataset) delete el.dataset.page;
+    }
+    if (a) {
+      if (a.classList && a.classList.remove) a.classList.remove('menu-link');
+      if (a.removeAttribute) {
+        a.removeAttribute('data-page');
+        if (a.getAttribute && a.getAttribute('href') === '#' + id) a.removeAttribute('href');
+      }
+      if (a.dataset) delete a.dataset.page;
     }
   }
 
@@ -113,6 +131,7 @@
     var h = handles[id] || (handles[id] = { id: id, ctl: null });
     var sel = desc.launcherSel || desc.railSel;
     var a = sel ? document.querySelector(sel) : null;
+    neutralizePage(el, a, id);
     var ctl = Dock.make({
       panel: el,
       layout: document.querySelector('.viv-layout'),
@@ -142,11 +161,9 @@
     var id = desc.id;
     var sel = desc.launcherSel || desc.railSel;
     var a = sel ? document.querySelector(sel) : null;
+    neutralizePage(resolveEl(desc), a, id);
     if (!a) return;
     if (a.setAttribute) a.setAttribute('role', 'button');
-    if (a.removeAttribute) a.removeAttribute('data-page');
-    if (a.dataset) delete a.dataset.page;
-    if (a.classList && a.classList.remove) a.classList.remove('menu-link');
     if (!a._vivSurfaceWinBound) {
       a._vivSurfaceWinBound = true;
       a.addEventListener('click', function (e) {
