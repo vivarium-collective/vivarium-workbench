@@ -98,6 +98,15 @@ vivarium-workbench update [--dry-run]   # no-op with guidance on a pinned/regist
 # --check exits 1 if stale (wire into the workspace's CI).
 vivarium-workbench gen-readme --workspace /path/to/ws [--check]
 
+# Reproducibility spine: rerun each study's canonical command, regrade it, and
+# check the fresh verdict matches the one recorded in study.yaml — stamping the
+# library versions + date. Emits a JSON report + a shields "reproduces today" badge;
+# exits 1 on a regression (a previously-passing study that no longer passes) or a
+# rerun error. Backs the reusable .github/workflows/reproduce.yml. See docs/reproduce.md.
+vivarium-workbench reproduce --workspace /path/to/ws [--out report.json --badge badge.json]
+vivarium-workbench reproduce monod_kinetics --workspace .            # a subset
+vivarium-workbench reproduce --investigation <slug> --strict --workspace .
+
 # The compose-api registry entry for a workspace (paste under `entries:` in compose-api's
 # manifest.yaml), derived from the workspace's own files and from the commit it pins: module
 # roots are the packages that commit's build ships. Refuses a dirty or unpushed HEAD, a workspace
