@@ -19,10 +19,10 @@ def test_one_time_reset_clears_the_remembered_panel_state():
 
 
 def test_defaults_are_right_and_closed():
-    # Chat is built on the shared VivPanelDock engine now (key 'ai'), so its
+    # Chat registers via VivSurface (dockKey 'ai') on the shared VivPanelDock engine, so its
     # right-dock + closed defaults come from the engine, not chat.js reading storage.
     chat = (STATIC / "chat.js").read_text()
-    assert "key: 'ai'" in chat and "defaultDock: 'right'" in chat   # chat docks right by default
+    assert "dockKey: 'ai'" in chat and "defaultDock: 'right'" in chat   # chat docks right by default
     code = (STATIC / "process-code.js").read_text()
     assert "defaultDock: 'right'" in code                  # code docks right by default
     pd = (STATIC / "panel-dock.js").read_text()
