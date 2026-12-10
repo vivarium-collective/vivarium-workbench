@@ -30,6 +30,10 @@ def test_frozen_registry_matches_live(tmp_workspace):
     live = json.loads(json.dumps(build_registry(tmp_workspace, bypass_cache=True),
                                  default=str))
     assert frozen.read_frozen(tmp_workspace, "registry") == live
+    from vivarium_workbench.lib.data_sources import enumerate_data_sources
+    live_ds = json.loads(json.dumps(enumerate_data_sources(tmp_workspace, True),
+                                    default=str))
+    assert frozen.read_frozen(tmp_workspace, "data-sources") == live_ds
 
 
 def test_freeze_payloads_are_allow_nan_false_safe(tmp_workspace):

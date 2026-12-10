@@ -47,7 +47,7 @@ def _build_viz_classes(ws):
 
 def _build_data_sources(ws):
     from vivarium_workbench.lib import data_sources
-    return data_sources.enumerate_data_sources(ws)
+    return data_sources.enumerate_data_sources(ws, True)
 
 
 def _build_analysis_viewers(ws):
