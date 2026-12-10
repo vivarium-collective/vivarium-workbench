@@ -186,5 +186,30 @@ const hasClass = (name) => (node) => /\S/.test(node.className || '') &&
   assert.strictEqual(launchErr.error, 'no ParCa cache', 'the launch error is surfaced to the picker');
   delete global.fetch;
 
+  // --- offline launcher opens its static target href directly (no live /launch) -----------
+  const offHref = await bridge.resolveUrl(
+    { offline: true },
+    { id: 'hra', uid: 'u::hra', kind: 'launcher',
+      targets: [{ study: 's', href: '/studies/s/viz/atlas/index.html' }] },
+    { study: 's', href: '/studies/s/viz/atlas/index.html' });
+  assert.strictEqual(offHref.url, '/studies/s/viz/atlas/index.html',
+    'offline launcher opens the selected target href directly');
+  assert.strictEqual(offHref.error, null, 'offline href open is not an error');
+
+  // No selected run → falls back to the first target's href; a base path is prefixed.
+  global.window = { __BASE_PATH__: '/sub' };
+  const offHrefBase = await bridge.resolveUrl(
+    { offline: true },
+    { id: 'hra', uid: 'u::hra', kind: 'launcher', targets: [{ href: '/studies/s/viz/atlas/index.html' }] },
+    null);
+  assert.strictEqual(offHrefBase.url, '/sub/studies/s/viz/atlas/index.html',
+    'offline launcher base-prefixes the href and falls back to targets[0]');
+  delete global.window;
+
+  // A launcher with NO static href still reports it needs a live workbench offline.
+  const offNoHref = await bridge.resolveUrl({ offline: true }, { id: 'm', uid: 'u', kind: 'launcher', targets: [] }, null);
+  assert.strictEqual(offNoHref.url, null, 'no-href offline launcher yields no url');
+  assert.ok(/live workbench/.test(offNoHref.error), 'no-href offline launcher still needs a live workbench');
+
   console.log('ok test_viewers_bridge_panel');
 })().catch((e) => { console.error(e); process.exit(1); });

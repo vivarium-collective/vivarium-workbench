@@ -728,8 +728,26 @@ def _export_plugins(ws_root: Path, out_dir: Path) -> None:
         bridge = plugins_api / "viewers-bridge"
         bridge.mkdir(parents=True, exist_ok=True)
 
-        _write_json(bridge / "viewers.json",
-                    _safe(lambda: analysis_viewers.viewers_public(ws_root), []))
+        viewers = _safe(lambda: analysis_viewers.viewers_public(ws_root), [])
+        _write_json(bridge / "viewers.json", viewers)
+        # A "launcher" viewer opens a static href (e.g. /studies/<s>/viz/atlas/index.html) that
+        # the published frontend loads directly (there is no live /launch offline). Stage the
+        # whole directory that holds each such href — not just the entry HTML — so the viewer's
+        # own viewer.js + data files load offline too.
+        _staged_viewer_dirs: set[str] = set()
+        for _v in (viewers or []):
+            for _t in (_v.get("targets") or []):
+                _href = (_t or {}).get("href") or ""
+                if not _href.startswith("/") or _href.startswith(("/api/", "//")):
+                    continue
+                _rel_dir = _href.lstrip("/").rsplit("/", 1)[0]
+                if not _rel_dir or ".." in _rel_dir.split("/") or _rel_dir in _staged_viewer_dirs:
+                    continue
+                _src_dir = ws_root / _rel_dir
+                if _src_dir.is_dir():
+                    shutil.copytree(_src_dir, out_dir / _rel_dir, dirs_exist_ok=True,
+                                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+                    _staged_viewer_dirs.add(_rel_dir)
         # The 3D (bundle) viewer's run picker lists these saved packs; snapshot them so a
         # published bundle can still browse saved runs offline.
         _write_json(bridge / "saved-visualizations.json",
