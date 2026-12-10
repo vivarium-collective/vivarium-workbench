@@ -53,6 +53,10 @@ on:
         description: "Python to run the reruns under."
         type: string
         default: "3.12.9"
+      system_packages:
+        description: "apt packages to install before running (space-separated), for canonical runners with system deps (e.g. graphviz for composite-diagram rendering). A caller that `uses:` this workflow can't add its own setup steps, so request them here."
+        type: string
+        default: ""
       publish_badge:
         description: "Commit the badge + report to the caller's gh-pages (under badge_dir)."
         type: boolean
@@ -82,6 +86,13 @@ jobs:
 
       - name: Set up Python
         run: uv python install ${{ inputs.python_version }}
+
+      - name: Install system packages
+        if: ${{ inputs.system_packages != '' }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ${{ inputs.system_packages }}
 
       - name: Sync the workspace (with its sim-deps) + vivarium-workbench
         run: |
@@ -155,5 +166,6 @@ jobs:
 #       uses: vivarium-collective/vivarium-workbench/.github/workflows/reproduce.yml@main
 #       with:
 #         sync_args: "--all-extras"
+#         system_packages: "graphviz"   # if the canonical runners render diagrams
 #         publish_badge: true
 # ---------------------------------------------------------------------------
