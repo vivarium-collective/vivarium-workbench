@@ -59,12 +59,13 @@
     var panel = el(PANEL_ID);
     var layout = document.querySelector('.viv-layout');
     var mainEl = document.querySelector('.viv-main');
-    if (!panel || !layout || !mainEl || !global.VivPanelDock) return;
+    if (!panel || !layout || !mainEl || !global.VivPanelDock || !global.VivSurface) return;
     var head = panel.querySelector('.viv-study-head');
 
-    ctl = global.VivPanelDock.make({
-      panel: panel, layout: layout, mainEl: mainEl, key: 'study',
-      label: 'Study', launcher: null,
+    var h = global.VivSurface.register({
+      id: 'study', group: 'study-tools', defaultMode: 'dock', allowedModes: ['dock', 'window'],
+      panelSel: '#' + PANEL_ID, launcherSel: null, label: 'Study',
+      dockOpts: {
       // Launcher-less (opened from a graph node / study card), so it has no rail
       // tab to borrow an icon from: carry a literal one for the phone bottom bar.
       // A single document with a chart line — one study's detail view.
@@ -89,7 +90,9 @@
           if (typeof global._wsHighlightActiveDagNode === 'function') global._wsHighlightActiveDagNode(null);
         } catch (e) { /* no graph present — ignore */ }
       },
+      },
     });
+    ctl = h && h.ctl;
     _ctl = ctl;
 
     global.StudyPanel = {
@@ -182,7 +185,7 @@
     })();
 
     // Start closed (empty): the panel opens on the first study-open, not on load.
-    if (ctl.isOpen()) ctl.close();
+    if (ctl && ctl.isOpen()) ctl.close();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup);
