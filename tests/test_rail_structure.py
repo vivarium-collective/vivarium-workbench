@@ -53,7 +53,8 @@ def test_old_extensions_overflow_removed():
 
 
 def test_configurable_rail_scripts_included():
-    for js in ("rail-tabs.js", "rail-overflow.js", "rail-placement.js", "rail-placement-ui.js"):
+    for js in ("rail-tabs.js", "rail-overflow.js", "rail-placement.js", "rail-placement-ui.js",
+               "viv-surface.js", "rail-surface-bootstrap.js"):
         assert f'assets/{js}' in TPL, f"{js} must be loaded by the template"
 
 

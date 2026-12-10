@@ -141,22 +141,18 @@ P.apply(dom.rail);
 assert.ok(!dom.pageSim.classList.contains('vp-has-titlebar'), 'default: page not wrapped as panel');
 assert.strictEqual(globalThis.VivPanelDock.calls.make.length, 0, 'default: no make() for default tabs');
 
-// --- override: simulations -> dock wraps the page element exactly once ---
+// --- WORKSPACE tabs are owned by viv-surface: rail-placement must not transform them ---
 P.save('wsA', { simulations: 'dock' });
 P.apply(dom.rail);
-assert.ok(dom.pageSim.classList.contains('vp-has-titlebar'), 'simulations dock: page wrapped as panel');
-assert.ok(globalThis.VivPanelDock.calls.make.indexOf('simulations') >= 0, 'make() called with key simulations');
-assert.strictEqual(dom.simLink.getAttribute('data-page'), null, 'rail entry no longer a page link');
-// idempotent: second apply does not wrap twice
-const madeBefore = globalThis.VivPanelDock.calls.make.length;
-P.apply(dom.rail);
-assert.strictEqual(globalThis.VivPanelDock.calls.make.length, madeBefore, 'idempotent: no re-make on second apply');
+assert.ok(!dom.pageSim.classList.contains('vp-has-titlebar'), 'workspace tab skipped by rail-placement');
+assert.strictEqual(globalThis.VivPanelDock.calls.make.indexOf('simulations'), -1, 'no make() for workspace tab');
+assert.strictEqual(dom.simLink.getAttribute('data-page'), 'simulations', 'workspace rail link untouched');
 
 // --- heterogeneous: studies -> page shows #page-studies AND closes the docked twin ---
 // studies' panel is wired by its own module (studies-panel.js), so it is in the dock
 // registry but has no controller handle; the controller must close it by key.
 globalThis.VivPanelDock.seed('studies');          // module-wired, currently open
-P.save('wsA', { simulations: 'dock', studies: 'page' });
+P.save('wsA', { studies: 'page' });
 P.apply(dom.rail);
 assert.strictEqual(dom.studiesToggle.getAttribute('data-page'), 'studies', 'studies rail entry becomes a page link');
 assert.ok(globalThis.VivPanelDock.calls.make.indexOf('studies') < 0, 'studies never wrapped (it has a page)');
@@ -171,10 +167,10 @@ assert.ok((globalThis.__vivPluginPages || []).indexOf('cycle') >= 0, 'cycle regi
 assert.strictEqual(dom.cycleToggle.getAttribute('data-page'), 'cycle', 'cycle rail entry navigates to the page');
 assert.strictEqual(dom.panelCycle.parentNode && dom.panelCycle.parentNode.id, 'viv-content', 'cycle page lives in #viv-content');
 
-// --- window: simulations -> window pops out ---
+// --- window override on a workspace tab: still skipped ---
 P.save('wsA', { simulations: 'window' });
 globalThis.VivPanelDock.calls.popout.length = 0;
 P.apply(dom.rail);
-assert.ok(globalThis.VivPanelDock.calls.popout.indexOf('simulations') >= 0, 'window mode pops out');
+assert.strictEqual(globalThis.VivPanelDock.calls.popout.indexOf('simulations'), -1, 'workspace window mode not handled here');
 
 console.log('ok test_rail_placement');

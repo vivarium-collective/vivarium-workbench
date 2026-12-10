@@ -54,9 +54,24 @@
 
   // mode "page": make the surface a real .page section in #viv-content (generalizes
   // plugin-loader.makePageView to an existing element) and wire its rail launcher.
+  // A workspace page at its default 'page' mode is already materialized by the template
+  // (#page-<id> inside #viv-content) and its rail launcher already has the SPA's own
+  // click handler (walkthrough.js). Transforming it again would double-handle clicks.
+  function alreadyDefaultPage(desc, el) {
+    if (desc.group !== 'workspace' || desc.defaultMode !== 'page' || !el) return false;
+    if (typeof el.id !== 'string' || el.id.indexOf('page-') !== 0) return false;
+    var p = el.parentNode;
+    return !!(p && p.id === 'viv-content');
+  }
+
   function placePage(desc) {
     var id = desc.id;
     var el = resolveEl(desc);
+    if (alreadyDefaultPage(desc, el)) {
+      var pg = (global.__vivPluginPages = global.__vivPluginPages || []);
+      if (pg.indexOf(id) < 0) pg.push(id);
+      return;
+    }
     if (el) {
       var inPlace = typeof el.id === 'string' && el.id.indexOf('page-') === 0;
       if (!inPlace) {

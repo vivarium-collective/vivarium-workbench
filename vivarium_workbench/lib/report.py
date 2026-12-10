@@ -640,6 +640,7 @@ def render_workspace_report(ws_root: Path | None = None, *, today: str | None = 
         "panel-dock.js", "process-code.js", "server-reload.js",
         "rail-customize.js", "rail-tabs.js", "rail-overflow.js",
         "rail-placement.js", "rail-placement-ui.js",
+        "viv-surface.js", "rail-surface-bootstrap.js",
     ))
     asset_version = (
         _mtime("walkthrough.js") + "_" + _mtime("style.css") + "_" + str(_chat_stamp)

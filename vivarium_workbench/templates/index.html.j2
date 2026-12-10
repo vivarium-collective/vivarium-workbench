@@ -3144,7 +3144,9 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
 <!-- Configurable rail: tab registry → responsive overflow, per-tab placement, and its
      Settings UI. rail-tabs first (the others read it); loaded after the panel modules
      so placement.apply() sees the panels their own modules wired. -->
+<script src="assets/viv-surface.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* viv surface unavailable */"></script>
 <script src="assets/rail-tabs.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail tabs unavailable */"></script>
+<script src="assets/rail-surface-bootstrap.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail surface bootstrap unavailable */"></script>
 <script src="assets/rail-overflow.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail overflow unavailable */"></script>
 <script src="assets/rail-placement.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail placement unavailable */"></script>
 <script src="assets/rail-placement-ui.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail placement UI unavailable */"></script>

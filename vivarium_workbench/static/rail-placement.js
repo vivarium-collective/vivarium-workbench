@@ -166,6 +166,7 @@
   function apply(rail) {
     if (!VivRailTabs || !doc()) return;
     VivRailTabs.TABS.forEach(function (tab) {
+      if (tab.group === 'workspace') return;                  // owned by viv-surface (rail-surface-bootstrap)
       var def = tab.defaultMode;
       var mode = modeOf(tab.id);
       if (mode == null || mode === def) return;              // default → existing wiring stands
