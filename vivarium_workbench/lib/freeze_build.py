@@ -85,7 +85,7 @@ def _composite_spec_dirs(ws_root: Path) -> list[Path]:
     if wy.is_file():
         import yaml
         try:
-            cfg = yaml.safe_load(wy.read_text()) or {}
+            cfg = yaml.safe_load(wy.read_text(encoding="utf-8")) or {}
         except Exception as e:
             raise ValueError(f"malformed workspace.yaml at {wy}: {e}") from e
         pkg = cfg.get("package_path") if isinstance(cfg, dict) else None
@@ -127,7 +127,7 @@ def check_drift(ws_root: Path) -> tuple[bool, str]:
     ws_root = Path(ws_root)
     mp = ws_root / "reports" / "frozen" / "manifest.json"
     try:
-        committed = json.loads(mp.read_text())["manifest"]
+        committed = json.loads(mp.read_text(encoding="utf-8"))["manifest"]
     except Exception:
         return False, f"no readable frozen manifest at {mp}"
     now = drift_manifest(ws_root)

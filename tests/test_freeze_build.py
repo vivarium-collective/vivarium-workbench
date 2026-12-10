@@ -85,3 +85,34 @@ def test_drift_stable_across_freeze_commit_and_sensitive_to_py(tmp_workspace):
     gen = next((tmp_workspace / "pbg_ws_increase_demo" / "composites").glob("*.py"))
     gen.write_text(gen.read_text() + "\n# edit\n")
     assert freeze_build.check_drift(tmp_workspace)[0] is False
+
+
+def test_drift_manifest_handles_non_ascii_workspace_yaml(tmp_workspace, monkeypatch):
+    # A workspace.yaml with a non-ASCII char (e.g. an em-dash/ellipsis in a
+    # description) must not crash drift_manifest/freeze under an ASCII locale.
+    # Regression: read_text() without encoding="utf-8" raised UnicodeDecodeError
+    # on real workspaces (sms-ecoli) whose workspace.yaml held "…".
+    import locale
+    wy = tmp_workspace / "workspace.yaml"
+    wy.write_text(wy.read_text(encoding="utf-8") + '\n# note: solvers (abc, …), etc.\n',
+                  encoding="utf-8")
+    # Force the platform-default text decode to ASCII, as a C-locale CI shell does.
+    monkeypatch.setattr(locale, "getpreferredencoding", lambda *a, **k: "ascii")
+    # Both the bare-computable drift manifest and a full freeze must survive.
+    m = freeze_build.drift_manifest(tmp_workspace)
+    assert m["composites_hash"] and m["tool_version"]
+    freeze_build.freeze_workspace(tmp_workspace)
+    assert (tmp_workspace / "reports" / "frozen" / "manifest.json").is_file()
+    ok, _ = freeze_build.check_drift(tmp_workspace)
+    assert ok is True
+
+
+def test_read_frozen_handles_non_ascii_payload(tmp_workspace, monkeypatch):
+    # A frozen file containing non-ASCII content must read back under an ASCII locale.
+    import locale
+    fz = tmp_workspace / "reports" / "frozen"
+    fz.mkdir(parents=True, exist_ok=True)
+    (fz / "demo.json").write_text(json.dumps({"note": "café …"}, ensure_ascii=False),
+                                  encoding="utf-8")
+    monkeypatch.setattr(locale, "getpreferredencoding", lambda *a, **k: "ascii")
+    assert frozen.read_frozen(tmp_workspace, "demo") == {"note": "café …"}
