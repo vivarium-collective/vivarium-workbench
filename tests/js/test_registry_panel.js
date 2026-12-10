@@ -44,6 +44,7 @@ const window = {
   location: { search: '' },
   localStorage: { getItem: () => null, setItem: noop },
   VivPanelDock: { make: () => ctl, popout: () => ({ closed: false }) },
+  VivSurface: { register: () => ({ ctl }) },
   DataSource: {
     loadRegistry: () => { registryFetched++; return Promise.resolve({ processes: [
       { address: 'pkg.a.Foo', name: 'Foo', kind: 'process', source: 'in_workspace', description: 'a process' },
@@ -74,8 +75,8 @@ assert.ok(registryFetched >= 1, 'loadRegistry called');
 assert.ok(compositesFetched >= 1, 'loadComposites called');
 
 // source wiring (the behaviour a full DOM test would exercise).
-assert.ok(src.includes("key: 'registry'"), "VivPanelDock key 'registry'");
-assert.ok(src.includes('VivPanelDock.make'), 'builds a dock panel');
+assert.ok(src.includes("id: 'registry'"), "VivSurface id 'registry'");
+assert.ok(src.includes('VivSurface.register'), 'registers a dock panel');
 assert.ok(src.includes('_showRegistryCard'), 'row click focuses the item');
 assert.ok(src.includes("label: 'Registry'"), "panel labelled 'Registry'");
 assert.ok(src.includes("['process', 'Processes']"), 'Processes group label preserved');
