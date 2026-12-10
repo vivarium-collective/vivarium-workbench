@@ -169,22 +169,10 @@
     try { hist.replaceState(null, "", target); } catch (e) { /* ignore */ }
   }
 
-  // In a published/hub bundle, reveal the rail's Vivarium-mark home button (hidden in the
-  // template) so it links back to the vivaworkbench.org workspace directory. A no-op in a
-  // live local workbench, where pointing at the public hub would be wrong.
-  function _revealHubHome(root) {
-    if (!_isHub(root)) return;
-    try {
-      var el = root.document.getElementById("viv-hub-home");
-      if (el) el.hidden = false;
-    } catch (e) { /* ignore */ }
-  }
-
   function _init(root) {
     var doc = root.document;
     try { _bootWs = clean(parseSearch(root.location.search).ws); } catch (e) { /* ignore */ }
     function onReady() {
-      _revealHubHome(root);
       _canonicalize(root);
       // The hash section changes fire hashchange; the open study/investigation lives
       // in SPA state and changes WITHOUT one (dockable StudyPanel open/close, an

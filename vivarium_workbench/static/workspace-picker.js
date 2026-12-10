@@ -492,6 +492,15 @@
 
       var head = document.createElement("div");
       head.className = "viv-wsp-head";
+      // Link to the vivaworkbench.org directory of all workspaces, at the top of the menu.
+      var homeLink = document.createElement("a");
+      homeLink.className = "viv-wsp-home";
+      homeLink.href = "https://vivaworkbench.org";
+      homeLink.target = "_top";
+      homeLink.rel = "noopener";
+      homeLink.title = "Vivarium Workbench — all workspaces";
+      homeLink.innerHTML = '<span class="viv-wsp-home-arrow" aria-hidden="true">↗</span> vivaworkbench.org';
+      head.appendChild(homeLink);
       searchEl = document.createElement("input");
       searchEl.type = "text";
       searchEl.className = "viv-wsp-search";
