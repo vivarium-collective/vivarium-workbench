@@ -711,6 +711,17 @@ def inproc_client():
         _root.set_workspace_root(saved_root)
 
 
+@pytest.fixture
+def tmp_workspace(tmp_path):
+    """A writable copy of the small ``ws_increase_demo`` fixture (file-based
+    composite + workspace viz classes), so freeze can write ``reports/`` into it."""
+    import shutil
+    dest = tmp_path / "ws"
+    shutil.copytree(_FIXTURES / "ws_increase_demo", dest,
+                    ignore=shutil.ignore_patterns("__pycache__", ".pbg", "reports"))
+    return dest
+
+
 # ---------------------------------------------------------------------------
 # Minimal workspace fixture for study-run tests (dry-run guard, CLI, etc.)
 # ---------------------------------------------------------------------------
