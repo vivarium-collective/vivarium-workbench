@@ -264,12 +264,11 @@ def _discover_generators_via_worker(ws_root: Path) -> dict:
         return r.get("generators", {}) if isinstance(r, dict) else {}
     from vivarium_workbench.lib.env_worker_client import EnvWorkerUnavailable
     from vivarium_workbench.lib.env_worker_pool import get_pool
-    from vivarium_workbench.lib.frozen import FrozenModeViolation
     try:
         r = get_pool().call(ws_root, "discover_composites")
         return r.get("generators", {}) if isinstance(r, dict) else {}
-    except (EnvWorkerUnavailable, FrozenModeViolation):
-        return {}  # frozen publish: no worker -> spec-only discovery (degrade)
+    except EnvWorkerUnavailable:
+        return {}
 
 
 def _discover_workspace_generators(ws_root: Path, package_path: str) -> dict:
@@ -611,16 +610,30 @@ def composite_steps_index(ws_root: Path, package_path: str | None = None) -> dic
         except Exception:  # noqa: BLE001
             package_path = ""
     idx: dict[str, int] = {}
+
+    def _add(cid: str, rec: dict) -> None:
+        n = rec.get("default_n_steps")
+        if isinstance(n, bool) or not isinstance(n, int) or n <= 0:
+            return
+        idx[cid] = n
+        idx[cid.split(".")[-1]] = n
+        nm = rec.get("name")
+        if isinstance(nm, str) and nm:
+            idx[nm] = n
+
+    from vivarium_workbench.lib.frozen import FrozenModeViolation, read_frozen
     try:
-        for cid, rec in discover_all_composites(ws_root, package_path).items():
-            n = rec.get("default_n_steps")
-            if isinstance(n, bool) or not isinstance(n, int) or n <= 0:
-                continue
-            idx[cid] = n
-            idx[cid.split(".")[-1]] = n
-            nm = rec.get("name")
-            if isinstance(nm, str) and nm:
-                idx[nm] = n
+        try:
+            for cid, rec in discover_all_composites(ws_root, package_path).items():
+                _add(cid, rec)
+        except FrozenModeViolation:
+            # Frozen publish: the worker is forbidden. The committed composites
+            # snapshot carries default_n_steps for every composite (generators
+            # included); read it (aborts loudly if the freeze file is missing).
+            idx.clear()
+            for rec in read_frozen(ws_root, "composites").get("composites") or []:
+                if isinstance(rec, dict) and rec.get("id"):
+                    _add(str(rec["id"]), rec)
     except Exception:  # noqa: BLE001
         pass
     return idx

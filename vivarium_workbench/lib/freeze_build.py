@@ -50,6 +50,11 @@ def _build_data_sources(ws):
     return data_sources.enumerate_data_sources(ws)
 
 
+def _build_analysis_viewers(ws):
+    from vivarium_workbench.lib.analysis_viewers import viewers_public
+    return {"viewers": viewers_public(ws)}
+
+
 ENUM_FILES = {
     "registry": _build_registry,
     "catalog": _build_catalog,
@@ -58,6 +63,7 @@ ENUM_FILES = {
     "audit": _build_audit,
     "visualization-classes": _build_viz_classes,
     "data-sources": _build_data_sources,
+    "analysis-viewers": _build_analysis_viewers,
 }
 
 
