@@ -43,3 +43,17 @@ S.place('studies', 'dock'); // double place must not double-bind
 launcher.click();
 assert.strictEqual(toggles, 2);
 console.log('ok test_viv_surface_dock');
+
+// dockKey: key defaults to id (regression for studies/cycle); an explicit dockKey wins while
+// the surface id stays put.
+{
+  const before = made.length;
+  S.register({ id: 'nokey', label: 'N', el: panel, defaultMode: 'dock' });
+  S.place('nokey', 'dock');
+  assert.strictEqual(made[before].key, 'nokey');
+  S.register({ id: 'chat', label: 'Chat', el: panel, defaultMode: 'dock', dockKey: 'ai' });
+  S.place('chat', 'dock');
+  assert.strictEqual(made[before + 1].key, 'ai');
+  assert.strictEqual(S.get('chat').id, 'chat');
+  console.log('dockKey ok');
+}

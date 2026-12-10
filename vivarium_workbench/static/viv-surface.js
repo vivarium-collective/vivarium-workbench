@@ -178,7 +178,7 @@
     opts.panel = el;
     opts.layout = document.querySelector('.viv-layout');
     opts.mainEl = document.querySelector('.viv-main');
-    opts.key = id;
+    opts.key = desc.dockKey || id;   // dockKey preserves a legacy saved-layout key (e.g. chat: id 'chat', key 'ai')
     opts.label = desc.label;
     opts.launcher = a;
     var ctl = Dock.make(opts);
