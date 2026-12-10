@@ -146,20 +146,27 @@
   // as a full page (body.viv-popout-pagemode); panel surfaces open their panel.
   function initPopout() {
     var id;
-    try { id = new URLSearchParams((global.location && global.location.search) || '').get('popout'); } catch (e) { return; }
+    try { id = new URLSearchParams((global.location && global.location.search) || '').get('popout'); } catch (e) { return false; }
     var desc = id ? get(id) : null;
-    if (!desc || !document.body) return;
+    if (!desc || !document.body) return false;
     var paged = effectiveMode(desc) === 'page' || desc.defaultMode === 'page' ||
       !!(document.getElementById && document.getElementById('page-' + id));
     if (paged) {
       document.body.classList.add('viv-popout', 'viv-popout-pagemode');
       if (typeof global._switchPage === 'function') global._switchPage(id);
-      return;
+      return true;
     }
-    document.body.classList.add('viv-popout');
+    // Panel surface: like plugin-loader, dock it to get a controller, mark it popped
+    // (CSS shows .vp-popped full-window) and open it.
     var h = handles[id];
-    if (h && h.ctl && typeof h.ctl.open === 'function') h.ctl.open();
-    else if (typeof desc.build === 'function') desc.build();
+    if (!(h && h.ctl)) placeDock(desc);
+    h = handles[id];
+    if (!(h && h.ctl && typeof h.ctl.open === 'function')) return false;
+    document.body.classList.add('viv-popout');
+    var el = resolveEl(desc);
+    if (el && el.classList) el.classList.add('vp-popped');
+    h.ctl.open();
+    return true;
   }
 
   function place(id, mode) {

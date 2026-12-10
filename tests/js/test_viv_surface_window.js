@@ -70,4 +70,26 @@ h.ctl = { open: () => { opened += 10; } };
 location.search = '?popout=code'; S.initPopout();
 assert.strictEqual(opened, 10);
 assert.deepStrictEqual(switched, ['simulations']);
+
+// panel surface (no ctl, no page el): initPopout docks it, adds vp-popped, opens it
+const panelEl = el('panel-x'); els['#panel-x'] = panelEl;
+let made = 0, ctlOpened = 0;
+globalThis.VivPanelDock.make = () => { made++; return { open: () => { ctlOpened++; }, toggle() {} }; };
+globalThis.document.querySelector = (s) => els[s] || null;
+S.register({ id: 'px', elSelector: '#panel-x', defaultMode: 'dock' });
+location.search = '?popout=px';
+assert.strictEqual(S.initPopout(), true);
+assert.strictEqual(made, 1);
+assert(panelEl.classList.contains('vp-popped'));
+assert.strictEqual(ctlOpened, 1);
+assert(bodyCls.has('viv-popout'));
+// not rehydratable (no element) -> false so the caller keeps polling
+S.register({ id: 'py', elSelector: '#nope', defaultMode: 'dock' });
+location.search = '?popout=py';
+assert.strictEqual(S.initPopout(), false);
+
+// panel-dock fallback is gated to non-core kinds and only stops polling on success
+const pd = require('fs').readFileSync(require('path').join(__dirname, '../../vivarium_workbench/static/panel-dock.js'), 'utf8');
+assert(/\['chat', 'studies', 'registry', 'cycle', 'code'\]\.indexOf\(kind\) < 0/.test(pd));
+assert(/if \(VivSurface\.initPopout\(\)\) return;/.test(pd));
 console.log('ok test_viv_surface_window');

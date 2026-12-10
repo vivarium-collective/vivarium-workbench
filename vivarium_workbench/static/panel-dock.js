@@ -1083,8 +1083,12 @@
         else if (comp) window.ProcessCode.openComposite({ id: comp, module: p.get('module') || '', source_path: p.get('source_path') || '' });
         return;
       }
-      // Fallback: a registered page/plugin surface routes through viv-surface.
-      if (window.VivSurface && typeof VivSurface.initPopout === 'function' && VivSurface.get(kind)) { VivSurface.initPopout(); return; }
+      // Fallback (non-core kinds only): a registered page/plugin surface routes through
+      // viv-surface. Only stop polling if it actually rehydrated; else keep trying.
+      if (['chat', 'studies', 'registry', 'cycle', 'code'].indexOf(kind) < 0 &&
+          window.VivSurface && typeof VivSurface.initPopout === 'function') {
+        try { if (VivSurface.initPopout()) return; } catch (e) { /* keep polling */ }
+      }
       if (++tries < 60) setTimeout(openWhenReady, 50);
     })();
   }
