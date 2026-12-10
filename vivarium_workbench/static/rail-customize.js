@@ -4,8 +4,11 @@
 // computeOverflow / resetCustomize) carry the logic; a small popover UI drives them.
 //
 // Invariants:
-//  - WORKSPACE pages (data-rail-group="workspace") are NEVER hidden — they are the
-//    app's primary navigation; losing one would strand the user.
+//  - ANY entry can be hidden or reordered, WORKSPACE pages included. Nothing is
+//    stranded: a hidden item returns via "Reset sidebar", and items that merely
+//    don't fit the viewport spill into the "⋯ More" box (rail-overflow.js). The
+//    brand, Settings gear, and More button live outside the customizable groups,
+//    so the user can always re-open Customize and Reset.
 //  - State is per-workspace, keyed viv.rail.customize.<ws>, so one workspace's layout
 //    doesn't bleed into another (localStorage is shared across github.io/<repo>/ sites).
 (function (global) {
@@ -16,8 +19,8 @@
   // and plugin rows (.viv-plugin-row). NOT bare .menu-link affordances like the
   // EXTENSIONS [+] (a .viv-rail-ext-add menu-link) — those aren't customizable items,
   // and including them put a stray "market" entry in the popover (twice, with the old
-  // catalog hint link). WORKSPACE page links are .viv-rail-link too, but the workspace
-  // group is skipped everywhere, so they're never hidden.
+  // catalog hint link). WORKSPACE page links are .viv-rail-link too, and ARE now
+  // customizable (hide/reorder) along with every other entry.
   var ENTRY_SEL = '.viv-rail-link, .viv-plugin-row';
   var KEY = function (ws) { return 'viv.rail.customize.' + (ws || 'default'); };
 
@@ -65,7 +68,7 @@
       for (i = 0; i < entries.length; i++) {
         el = entries[i]; id = entryId(el);
         if (!el.classList) continue;
-        var hide = group !== 'workspace' && id != null && hidden.indexOf(id) >= 0;
+        var hide = id != null && hidden.indexOf(id) >= 0;
         if (hide) el.classList.add(HIDDEN_CLASS); else el.classList.remove(HIDDEN_CLASS);
       }
       var ord = order[group];
@@ -131,8 +134,6 @@
     var groups = rail.querySelectorAll('[data-rail-group]');
     for (var gi = 0; gi < groups.length; gi++) {
       var g = groups[gi];
-      var group = g.dataset ? g.dataset.railGroup : null;
-      if (group === 'workspace') continue;                  // workspace pages are not customizable
       var entries = [].slice.call(g.querySelectorAll(ENTRY_SEL));
       entries.forEach(function (el) {
         var id = entryId(el); if (!id) return;
