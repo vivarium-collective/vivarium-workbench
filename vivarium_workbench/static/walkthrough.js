@@ -1373,6 +1373,23 @@
       };
       setTimeout(attemptOpen, 50);
     }
+
+    // ?study=<slug> → auto-open that study's detail view (mirrors ?investigation=;
+    // the hub's /<ws>/studies/<slug> pretty path redirects here). The retry covers
+    // the race where page-studies / the study list isn't mounted yet.
+    var qStudy = new URLSearchParams(window.location.search).get('study');
+    if (qStudy) {
+      if (!focusedPage) _switchPage('studies');
+      var sTries = 0;
+      var attemptOpenStudy = function() {
+        if (document.getElementById('study-detail-panel') && typeof _openStudyEmbedded === 'function') {
+          _openStudyEmbedded(qStudy);
+        } else if (sTries++ < 20) {
+          setTimeout(attemptOpenStudy, 100);
+        }
+      };
+      setTimeout(attemptOpenStudy, 50);
+    }
   }
 
   window._switchPage = _switchPage;
