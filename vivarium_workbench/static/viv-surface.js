@@ -33,7 +33,6 @@
 
   function placeOnce(desc) {
     if (placedIds[desc.id]) return;
-    if (desc.id === popoutId()) return;   // initPopout rehydrates it; placing would neutralize the activated page
     placedIds[desc.id] = true;
     try { api.place(desc.id, effectiveMode(desc)); } catch (e) { if (global.console && console.warn) console.warn('VivSurface.place failed for ' + desc.id, e); }
   }
@@ -206,6 +205,10 @@
   // window; nothing is docked or paged in the main window.
   function placeWindow(desc) {
     var id = desc.id;
+    // In this surface's own ?popout window, initPopout already shows it full-window
+    // as a page (body.viv-popout-pagemode); don't neutralize the page it activated.
+    if (id === popoutId() && document.body && document.body.classList &&
+        document.body.classList.contains('viv-popout-pagemode')) return;
     var sel = desc.launcherSel || desc.railSel;
     var a = sel ? document.querySelector(sel) : null;
     var winEl = resolveEl(desc, 'panel');
