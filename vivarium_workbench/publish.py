@@ -2214,6 +2214,51 @@ def _do_build(
 # CLI entry point
 # ---------------------------------------------------------------------------
 
+def _memoize_discovery_walk() -> None:
+    """Make the process-bigraph package-discovery walk run at most once per
+    distinct ``extra_packages`` set for the rest of this process.
+
+    ``discover_generators()`` imports every bigraph-schema-dependent
+    distribution's whole module tree so its ``@composite_generator`` decorators
+    fire. For a big workspace (v2ecoli: ParCa + wholecell + analyses) a single
+    walk is minutes — it re-imports the tree and re-attempts (and re-fails) the
+    ~28 optional-dependency imports that are not installed. The walk is
+    *additive*: once a package is imported its generators are registered for
+    good, so a second walk with the same inputs registers nothing new.
+
+    The read-only publish runs the study audit once per study (each an unguarded
+    ``discover_generators(extra_packages=<workspace pkgs>)``), so a workspace
+    with N studies walked the whole tree ~N times — the dominant cost that pushed
+    the v2ecoli / sms-ecoli republish past the 60-minute CI timeout. Publish is a
+    one-shot batch process (no runtime package installs, unlike the long-lived
+    dashboard), so memoizing the walk for its lifetime is safe.
+
+    We wrap the private ``_import_bigraph_packages`` rather than
+    ``discover_generators`` because the latter calls the former by module-global
+    name at call time, so this reaches every caller — the audit, the resolve
+    path, and the registry-empty guards — however each imported
+    ``discover_generators``.
+    """
+    try:
+        from process_bigraph import composite_generator as _cg
+    except Exception:  # noqa: BLE001 — never block a publish on this
+        return
+    orig = getattr(_cg, "_import_bigraph_packages", None)
+    if orig is None or getattr(orig, "_viva_publish_memoized", False):
+        return
+    done: set = set()
+
+    def _memoized(extra_packages=None):
+        key = frozenset(extra_packages or ())
+        if key in done:
+            return
+        orig(extra_packages)
+        done.add(key)
+
+    _memoized._viva_publish_memoized = True  # type: ignore[attr-defined]
+    _cg._import_bigraph_packages = _memoized
+
+
 def main(argv=None):
     """CLI entry point for ``vivarium-dashboard-publish``."""
     import argparse
@@ -2230,6 +2275,10 @@ def main(argv=None):
     except Exception:  # noqa: BLE001 — best-effort; never block a publish on this
         pass
     os.environ.setdefault("PYTHONUNBUFFERED", "1")
+
+    # The package-discovery walk is expensive and otherwise re-runs once per
+    # study (via the audit); memoize it for this one-shot publish process.
+    _memoize_discovery_walk()
 
     parser = argparse.ArgumentParser(
         prog="vivarium-workbench-publish",
