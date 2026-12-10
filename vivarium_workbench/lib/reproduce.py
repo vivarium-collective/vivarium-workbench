@@ -52,6 +52,22 @@ def _is_passing(verdict: str | None) -> bool:
     return (verdict or "").strip().lower() in _PASSING
 
 
+def _err_detail(out: dict | None) -> str:
+    """A debuggable one-line error from a failed rerun/grade response.
+
+    ``run_study_canonical`` returns the subprocess ``stderr_tail`` / ``stdout_tail``
+    and ``returncode`` on a 502 — surface them so a failing rerun says WHY it
+    failed (an import error, a missing dep), not just "canonical run failed"."""
+    o = out if isinstance(out, dict) else {}
+    parts = [str(o.get("error", out))]
+    if o.get("returncode") is not None:
+        parts.append(f"returncode={o['returncode']}")
+    tail = (o.get("stderr_tail") or o.get("stdout_tail") or "").strip()
+    if tail:
+        parts.append(tail[-800:])
+    return " | ".join(parts)
+
+
 @dataclass
 class ReproResult:
     """One study's reproducibility outcome."""
@@ -102,7 +118,7 @@ def reproduce_study(ws_root: Path, slug: str, *, steps: int | None = None) -> Re
         return res
     if rc not in (200, 0):
         res.reconcile = "error"
-        res.detail = f"rerun failed (rc={rc}): {(out or {}).get('error', out)}"
+        res.detail = f"rerun failed (rc={rc}): {_err_detail(out)}"
         return res
 
     # 3. Regrade the fresh run (writes computed outcomes back into study.yaml).
@@ -113,7 +129,7 @@ def reproduce_study(ws_root: Path, slug: str, *, steps: int | None = None) -> Re
         return res
     if grc not in (200, 0):
         res.reconcile = "error"
-        res.detail = f"grade failed (rc={grc}): {(grade_out or {}).get('error', grade_out)}"
+        res.detail = f"grade failed (rc={grc}): {_err_detail(grade_out)}"
         return res
 
     # 4. Fresh verdict, read the same way the dashboard/connector do.

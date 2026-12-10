@@ -101,7 +101,10 @@ jobs:
           [ -n "${{ inputs.investigation }}" ] && ARGS="$ARGS --investigation ${{ inputs.investigation }}"
           [ -n "${{ inputs.steps }}" ] && ARGS="$ARGS --steps ${{ inputs.steps }}"
           [ "${{ inputs.strict }}" = "true" ] && ARGS="$ARGS --strict"
-          uv run vivarium-workbench reproduce $ARGS \
+          # --no-sync: `uv run` would otherwise re-sync the project to its lockfile
+          # before running, reverting the `uv pip install vivarium-workbench@ref`
+          # from the sync step and churning the env the canonical reruns execute in.
+          uv run --no-sync vivarium-workbench reproduce $ARGS \
             --workspace "${{ inputs.workspace }}" \
             --out "$GITHUB_WORKSPACE/reproduce-report.json" \
             --badge "$GITHUB_WORKSPACE/reproduce-badge.json"
