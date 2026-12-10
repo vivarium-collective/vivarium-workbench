@@ -1,0 +1,156 @@
+name: Reproduce studies (reusable)
+
+# Reusable workflow_call that reruns a workspace's studies, regrades them, and
+# checks each reproduces the verdict recorded in its study.yaml — then publishes a
+# shields-style "reproduces today" badge with the library versions + date the rerun
+# ran under. Callers are the per-workspace repos' thin reproduce.yml (see the
+# example at the bottom of this file).
+#
+# Unlike publish-workbench.yml (a STATIC render that installs the workspace
+# --no-deps), reproduce must actually RUN the studies, so it needs the workspace's
+# own sim-deps. The workspace env is therefore authoritative: we `uv sync` the
+# workspace (optionally with extras via `sync_args`), then install vivarium-workbench
+# @ <workbench_ref> INTO that env so `vwb reproduce` runs with the real simulators.
+#
+# The job fails on a regression (a previously-passing study that no longer passes)
+# or a rerun error; a merely changed verdict is reported but does not fail unless
+# `strict: true`. The report + badge are always uploaded as artifacts; set
+# `publish_badge: true` to also commit the badge to the caller's gh-pages so shields
+# can render it from the raw URL.
+
+on:
+  workflow_call:
+    inputs:
+      workspace:
+        description: "Workspace root inside the caller repo (default: the repo root)."
+        type: string
+        default: "."
+      workbench_ref:
+        description: "vivarium-workbench ref to install for `vwb reproduce`."
+        type: string
+        default: "main"
+      studies:
+        description: "Space-separated study slugs to reproduce (empty = every study)."
+        type: string
+        default: ""
+      investigation:
+        description: "Reproduce an investigation's member studies instead of all."
+        type: string
+        default: ""
+      steps:
+        description: "Force every rerun to this many ticks (empty = each study's own length)."
+        type: string
+        default: ""
+      strict:
+        description: "Fail on any non-reproduction (changed/new), not just regressions/errors."
+        type: boolean
+        default: false
+      sync_args:
+        description: "Extra args for the workspace `uv sync` (e.g. --all-extras, --group dev)."
+        type: string
+        default: ""
+      python_version:
+        description: "Python to run the reruns under."
+        type: string
+        default: "3.12.9"
+      publish_badge:
+        description: "Commit the badge + report to the caller's gh-pages (under badge_dir)."
+        type: boolean
+        default: false
+      badge_dir:
+        description: "gh-pages subdir for the committed badge + report."
+        type: string
+        default: "reproduce"
+
+permissions:
+  contents: write   # publish_badge pushes to the caller's gh-pages branch
+
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      VIVARIUM_WORKBENCH_DISABLE_CSRF: "1"
+    steps:
+      - name: Check out the workspace (caller repo)
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install ${{ inputs.python_version }}
+
+      - name: Sync the workspace (with its sim-deps) + vivarium-workbench
+        run: |
+          set -euo pipefail
+          uv sync ${{ inputs.sync_args }}
+          # The workspace env is authoritative (it carries the real simulators);
+          # add the workbench into it so `vwb reproduce` can rerun + grade.
+          uv pip install \
+            "vivarium-workbench @ git+https://github.com/vivarium-collective/vivarium-workbench.git@${{ inputs.workbench_ref }}"
+
+      - name: Reproduce studies
+        id: repro
+        run: |
+          set -euo pipefail
+          ARGS=""
+          [ -n "${{ inputs.studies }}" ] && ARGS="$ARGS ${{ inputs.studies }}"
+          [ -n "${{ inputs.investigation }}" ] && ARGS="$ARGS --investigation ${{ inputs.investigation }}"
+          [ -n "${{ inputs.steps }}" ] && ARGS="$ARGS --steps ${{ inputs.steps }}"
+          [ "${{ inputs.strict }}" = "true" ] && ARGS="$ARGS --strict"
+          uv run vivarium-workbench reproduce $ARGS \
+            --workspace "${{ inputs.workspace }}" \
+            --out "$GITHUB_WORKSPACE/reproduce-report.json" \
+            --badge "$GITHUB_WORKSPACE/reproduce-badge.json"
+
+      - name: Upload report + badge
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reproduce
+          path: |
+            reproduce-report.json
+            reproduce-badge.json
+          if-no-files-found: warn
+
+      - name: Publish badge to gh-pages
+        if: ${{ always() && inputs.publish_badge }}
+        run: |
+          set -euo pipefail
+          test -f reproduce-badge.json || { echo "no badge to publish"; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch origin gh-pages --depth=1 || true
+          rm -rf _ghp
+          if git show-ref --verify --quiet refs/remotes/origin/gh-pages; then
+            git worktree add _ghp origin/gh-pages
+          else
+            git worktree add --orphan _ghp
+          fi
+          mkdir -p "_ghp/${{ inputs.badge_dir }}"
+          cp reproduce-badge.json "_ghp/${{ inputs.badge_dir }}/badge.json"
+          cp reproduce-report.json "_ghp/${{ inputs.badge_dir }}/report.json"
+          ( cd _ghp
+            git add "${{ inputs.badge_dir }}"
+            git commit -m "reproduce: update badge + report [skip ci]" || { echo "no change"; exit 0; }
+            git push origin HEAD:gh-pages )
+
+# ---------------------------------------------------------------------------
+# Example caller — commit this as .github/workflows/reproduce.yml in a workspace
+# repo (adjust inputs). The shields badge then reads from the gh-pages raw URL:
+#   ![reproduces](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/<owner>/<repo>/gh-pages/reproduce/badge.json)
+#
+#   name: Reproduce
+#   on:
+#     push: { branches: [main] }
+#     workflow_dispatch:
+#   jobs:
+#     reproduce:
+#       uses: vivarium-collective/vivarium-workbench/.github/workflows/reproduce.yml@main
+#       with:
+#         sync_args: "--all-extras"
+#         publish_badge: true
+# ---------------------------------------------------------------------------

@@ -370,6 +370,47 @@ def _parse_params(pairs) -> dict:
     return out
 
 
+def _print_reproduce_summary(report: dict) -> None:
+    marks = {
+        "reproduced": "PASS",
+        "regressed": "FAIL",
+        "error": "ERR ",
+        "changed": "CHG ",
+        "no-baseline": "NEW ",
+    }
+    for r in report.get("results", []):
+        print(f"{marks.get(r['reconcile'], '?   ')}  {r['slug']}: {r['detail']}")
+    b = report.get("badge", {})
+    s = report.get("summary", {})
+    print(f"\nreproduces: {b.get('message', '')} [{b.get('color', '')}]  ({report.get('date', '')})")
+    if s.get("regressed"):
+        print(f"REGRESSED: {', '.join(s['regressed'])}")
+    if s.get("errored"):
+        print(f"ERRORED:   {', '.join(s['errored'])}")
+
+
+def cmd_reproduce(args) -> int:
+    from vivarium_workbench.lib import reproduce as _repro
+    report = _repro.reproduce_workspace(
+        Path(args.workspace).resolve(),
+        slugs=(args.slug or None),
+        investigation=args.investigation,
+        steps=args.steps,
+        strict=args.strict,
+    )
+    if args.out:
+        Path(args.out).write_text(
+            json.dumps(report, indent=2, default=str), encoding="utf-8")
+    if args.badge:
+        Path(args.badge).write_text(
+            json.dumps(report["badge"], indent=2), encoding="utf-8")
+    if args.json:
+        _emit(report, True)
+    else:
+        _print_reproduce_summary(report)
+    return 0 if report["summary"]["ok"] else 1
+
+
 def cmd_run_study(args) -> int:
     from vivarium_workbench.lib import cli_runs
     params = _parse_params(args.param)
@@ -1737,7 +1778,7 @@ BACKEND_COMMANDS = frozenset({"serve", "server-restart", "run", "rerun", "run-co
 NO_BACKEND_COMMANDS = frozenset({
     "add-dashboard", "audit", "catalog-add", "compose-entry", "doctor", "gen-readme", "logs", "migrate-artifacts",
     "local", "mcp", "migrate-fields", "migrate-investigations", "migrate-studies", "new-plugin", "plugins",
-    "prepare-investigation", "preview", "publish-runner", "render-loom", "render-viz", "report", "runs",
+    "prepare-investigation", "preview", "publish-runner", "render-loom", "render-viz", "report", "reproduce", "runs",
     "scaffold-investigation", "scaffold-workspace", "server-open", "server-status", "server-stop", "smoke",
     "status", "sync", "update", "warm-catalog", "workspace-trust",
 })
@@ -2139,6 +2180,29 @@ def _build_parser(commands: "Sequence[Command] | None" = None) -> argparse.Argum
     rp.add_argument("--config", action="append", help="config key=value (repeatable)")
     _add_common(rp)
     rp.set_defaults(func=cmd_run_process)
+
+    p_repro = sub.add_parser(
+        "reproduce",
+        help="Rerun studies, regrade, and check each reproduces its recorded verdict (+ badge)")
+    p_repro.add_argument(
+        "slug", nargs="*",
+        help="studies to reproduce (default: every study in the workspace)")
+    p_repro.add_argument(
+        "--investigation", default=None,
+        help="reproduce an investigation's member studies instead")
+    p_repro.add_argument(
+        "--steps", type=int, default=None,
+        help="force every rerun to this many ticks")
+    p_repro.add_argument(
+        "--out", default=None, help="write the full JSON report to this path")
+    p_repro.add_argument(
+        "--badge", default=None,
+        help="write a shields.io endpoint-JSON badge to this path")
+    p_repro.add_argument(
+        "--strict", action="store_true",
+        help="fail on any non-reproduction (changed/new), not just regressions/errors")
+    _add_common(p_repro)
+    p_repro.set_defaults(func=cmd_reproduce)
 
     pr = sub.add_parser("rerun", help="Re-run a recorded run (replays its composite + recorded params/steps)")
     pr.add_argument("run_id")
