@@ -1,10 +1,10 @@
 """hub-url.js — pretty, shareable URLs for the published hub.
 
-The module is browser JS; its pure core (``prettyPath``/``shareHref``) is exercised
-here by running it under node with injected inputs (node is available in CI and
-locally), and its browser wiring is checked by static assertions on the file and
-the template, following this repo's convention for frontend-logic tests
-(e.g. test_sims_sort_frontend.py).
+The module is browser JS; its pure core (``prettyPath``) is exercised here by running
+it under node with injected inputs (node is available in CI and locally), and its
+browser wiring — the address bar that tracks the open view — is checked by static
+assertions on the file and the template, following this repo's convention for
+frontend-logic tests (e.g. test_sims_sort_frontend.py).
 """
 import json
 import shutil
@@ -43,10 +43,6 @@ def _pretty(params: dict, hash_: str = "", section_in_path: bool = False):
             % (json.dumps(params), json.dumps(hash_), json.dumps(bool(section_in_path)))
         )
     )
-
-
-def _share(loc: dict):
-    return json.loads(_run_node("VivHubUrl.shareHref(%s)" % json.dumps(loc)))
 
 
 # --- prettyPath (pure) ------------------------------------------------------
@@ -108,36 +104,12 @@ def test_values_are_url_encoded():
     assert _pretty({"ws": "a b/c"}) == "/a%20b%2Fc"
 
 
-# --- shareHref (pure) -------------------------------------------------------
-
-def test_share_href_builds_pretty_permalink():
-    loc = {
-        "origin": "https://vivaworkbench.org",
-        "pathname": "/app/",
-        "search": "?ws=viva-genesis",
-        "hash": "#github",
-        "href": "https://vivaworkbench.org/app/?ws=viva-genesis#github",
-    }
-    assert _share(loc) == "https://vivaworkbench.org/viva-genesis/branches"
-
-
-def test_share_href_falls_back_to_href_without_ws():
-    loc = {
-        "origin": "https://vivaworkbench.org",
-        "pathname": "/app/",
-        "search": "?data=https%3A%2F%2Fexternal.example%2Fbundle",
-        "hash": "",
-        "href": "https://vivaworkbench.org/app/?data=https%3A%2F%2Fexternal.example%2Fbundle",
-    }
-    assert _share(loc) == loc["href"]
-
-
 # --- browser wiring (static assertions) -------------------------------------
 
 def test_module_exports_for_node_and_browser():
     src = HUB_URL_JS.read_text()
     assert "module.exports" in src            # node/CommonJS (tested above)
-    assert "prettyPath" in src and "shareHref" in src
+    assert "prettyPath" in src                # the exported pure core
 
 
 def test_canonicalizes_address_bar_only_in_snapshot_mode():
@@ -147,24 +119,28 @@ def test_canonicalizes_address_bar_only_in_snapshot_mode():
     assert '"snapshot"' in src or "'snapshot'" in src
 
 
-def test_mounts_share_button_on_workspace_header():
+def test_no_share_button_anymore():
+    # The address bar tracks the view, so copying the URL is enough — the old
+    # injected "Share" button (and its clipboard copy) is gone.
     src = HUB_URL_JS.read_text()
-    assert "viv-wsp-trigger" in src           # anchor: the workspace-name header
-    assert "viv-share-link" in src            # the injected button
-    assert "clipboard" in src                 # copies the link
+    assert "viv-share-link" not in src
+    assert "clipboard" not in src
+    assert "viv-share-link" not in TEMPLATE.read_text()   # and its CSS
+
+
+def test_address_bar_tracks_open_item_live():
+    # The open study/investigation lives in SPA state, not the URL, and changes with
+    # no hashchange — so the bar is re-synced on an interval, reading that live state.
+    src = HUB_URL_JS.read_text()
+    assert "setInterval" in src           # keeps the bar in step as the view changes
+    assert "StudyPanel" in src            # the dockable study panel (authoritative)
+    assert "_studyDetailCurrent" in src   # the classic in-page open study
+    assert "_currentIset" in src          # the open investigation
 
 
 def test_template_loads_hub_url_js():
     tpl = TEMPLATE.read_text()
     assert 'assets/hub-url.js' in tpl
-
-
-def test_share_reads_current_open_item_from_spa_state():
-    # In-app navigation to a study/investigation doesn't put it in the URL, so the
-    # Share button reads the SPA's open-item state to emit the direct link.
-    src = HUB_URL_JS.read_text()
-    assert "_studyDetailCurrent" in src   # the open study
-    assert "_currentIset" in src          # the open investigation
 
 
 def test_walkthrough_boots_a_study_from_url():
