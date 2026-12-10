@@ -2238,14 +2238,20 @@ def _memoize_discovery_walk() -> None:
     name at call time, so this reaches every caller — the audit, the resolve
     path, and the registry-empty guards — however each imported
     ``discover_generators``.
+
+    Returns a callable that restores the original walk. The CLI installs this
+    only around the build and restores it in a ``finally``, so the memo never
+    leaks into a process that reuses the interpreter (e.g. the test suite, where
+    a later test may rely on ``discover_generators`` re-walking).
     """
+    _noop = lambda: None  # noqa: E731
     try:
         from process_bigraph import composite_generator as _cg
     except Exception:  # noqa: BLE001 — never block a publish on this
-        return
+        return _noop
     orig = getattr(_cg, "_import_bigraph_packages", None)
     if orig is None or getattr(orig, "_viva_publish_memoized", False):
-        return
+        return _noop
     done: set = set()
 
     def _memoized(extra_packages=None):
@@ -2257,6 +2263,12 @@ def _memoize_discovery_walk() -> None:
 
     _memoized._viva_publish_memoized = True  # type: ignore[attr-defined]
     _cg._import_bigraph_packages = _memoized
+
+    def _restore():
+        if getattr(_cg._import_bigraph_packages, "_viva_publish_memoized", False):
+            _cg._import_bigraph_packages = orig
+
+    return _restore
 
 
 def main(argv=None):
@@ -2275,10 +2287,6 @@ def main(argv=None):
     except Exception:  # noqa: BLE001 — best-effort; never block a publish on this
         pass
     os.environ.setdefault("PYTHONUNBUFFERED", "1")
-
-    # The package-discovery walk is expensive and otherwise re-runs once per
-    # study (via the audit); memoize it for this one-shot publish process.
-    _memoize_discovery_walk()
 
     parser = argparse.ArgumentParser(
         prog="vivarium-workbench-publish",
@@ -2403,11 +2411,19 @@ def main(argv=None):
     from vivarium_workbench.lib import frozen as _frozen
 
     use_frozen = args.frozen or _frozen.frozen_available(Path(args.workspace))
+    # The package-discovery walk is expensive and otherwise re-runs once per
+    # study (via the audit); memoize it for the duration of this build, then
+    # restore so the global is never left patched (matters only if a process
+    # reuses the interpreter, e.g. tests). In frozen mode the build never walks,
+    # so the memo simply never fires — harmless to install either way.
+    _restore_discovery = _memoize_discovery_walk()
     try:
         summary = _build_bundle_main(args, named, normalize_backend_base_url, use_frozen)
     except _frozen.FrozenModeViolation as e:
         print(f"ERROR: frozen snapshot missing/stale ({e}) -- run `vivarium-workbench freeze`", file=sys.stderr)
         return 2
+    finally:
+        _restore_discovery()
     print(json.dumps(summary, indent=2))
     if args.make_runs_public:
         from vivarium_workbench.lib.published_runs import publish_runs, terminal_confirm
