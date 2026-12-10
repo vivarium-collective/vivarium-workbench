@@ -65,8 +65,11 @@ def viewers_public(ws_root: Path) -> list[dict]:
     """JSON-safe descriptors for GET /api/analysis-viewers — discovered in the
     workspace's env worker. Best-effort: an unavailable worker yields ``[]``."""
     from vivarium_workbench.lib.env_worker_pool import get_pool
+    from vivarium_workbench.lib.frozen import FrozenModeViolation
     try:
         r = get_pool().call(Path(ws_root), "analysis_viewers", {"action": "list"})
+    except FrozenModeViolation:
+        return []  # frozen publish: no worker, so no contributed viewers (degrade)
     except Exception:  # noqa: BLE001 — no worker → no contributed viewers (page still renders)
         return []
     return r.get("viewers", []) if isinstance(r, dict) else []

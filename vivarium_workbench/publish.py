@@ -1072,15 +1072,24 @@ def build_bundle(
     # paths come back resolved — e.g. a ws_root under /tmp (-> /private/tmp on
     # macOS) or any symlinked parent.
     set_workspace_root(ws_root.resolve())
-    summary = _do_build(
-        ws_root, out_dir,
-        interactive_url=interactive_url,
-        base_path=base_path,
-        strict=strict,
-        compose_api_url=compose_api_url,
-        with_runner_db=with_runner_db,
-        frozen=frozen,
-    )
+    if frozen:
+        # Backstop: a frozen publish must never spawn the env-worker. Any site
+        # that misses a ``if frozen`` skip raises FrozenModeViolation here.
+        from vivarium_workbench.lib import env_worker_pool as _ewp
+        _ewp.forbid_pool("publish --frozen")
+    try:
+        summary = _do_build(
+            ws_root, out_dir,
+            interactive_url=interactive_url,
+            base_path=base_path,
+            strict=strict,
+            compose_api_url=compose_api_url,
+            with_runner_db=with_runner_db,
+            frozen=frozen,
+        )
+    finally:
+        if frozen:
+            _ewp.allow_pool()
     if relative:
         n = _relativize_bundle(out_dir)
         print(f"  relative: rewrote {n} page(s) to page-relative asset paths")
@@ -1391,6 +1400,8 @@ def _do_build(
                 continue  # committed override wins; skip live resolution
             except Exception:
                 pass
+        if frozen:
+            continue  # frozen: no live resolve; degrade to has_wiring=False
         try:
             data = resolve_composite(ws_root, cid)
             if data is not None:
@@ -1447,6 +1458,8 @@ def _do_build(
         # the full card commits reports/composite-resolve/<id>.json (handled above).
         if (committed_state_dir / f"{cid}.json").is_file():
             continue
+        if frozen:
+            continue  # frozen: committed-only, never resolve live
         try:
             payload = resolve_composite_for_request(ws_root, cid, {})
             if payload is not None:
@@ -1544,6 +1557,8 @@ def _do_build(
                 st = st["state"]
             if not isinstance(st, dict):
                 continue
+            if frozen:
+                continue  # frozen: committed inner states only
             try:
                 built = build_inner_states_for(ws_root, cid, st)
             except Exception:

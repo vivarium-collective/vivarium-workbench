@@ -264,11 +264,12 @@ def _discover_generators_via_worker(ws_root: Path) -> dict:
         return r.get("generators", {}) if isinstance(r, dict) else {}
     from vivarium_workbench.lib.env_worker_client import EnvWorkerUnavailable
     from vivarium_workbench.lib.env_worker_pool import get_pool
+    from vivarium_workbench.lib.frozen import FrozenModeViolation
     try:
         r = get_pool().call(ws_root, "discover_composites")
         return r.get("generators", {}) if isinstance(r, dict) else {}
-    except EnvWorkerUnavailable:
-        return {}
+    except (EnvWorkerUnavailable, FrozenModeViolation):
+        return {}  # frozen publish: no worker -> spec-only discovery (degrade)
 
 
 def _discover_workspace_generators(ws_root: Path, package_path: str) -> dict:
