@@ -53,6 +53,20 @@ function launchersOf(row) {
 }
 
 globalThis.VivPanelDock = { make() { dockMakeCalls++; return { open() {}, close() {}, toggle() {} }; } };
+// plugin-loader places dock panels via VivSurface.register; route that to the fake dock.
+globalThis.VivSurface = { register(d) {
+  return { id: d.id, ctl: d.defaultMode === 'dock'
+    ? globalThis.VivPanelDock.make(Object.assign({}, d.dockOpts, { panel: d.el, key: d.id, label: d.label })) : null };
+} };
+// (page placement stand-in: what VivSurface.placePage does to a dynamic section)
+const _reg = globalThis.VivSurface.register;
+globalThis.VivSurface.register = function (d) {
+  if (d.defaultMode === 'page') {
+    d.el.id = 'page-' + d.id; d.el.setAttribute('data-page', d.id);
+    globalThis.document.getElementById('viv-content').appendChild(d.el);
+  }
+  return _reg(d);
+};
 
 const { loadPlugins } = require('../../vivarium_workbench/static/plugin-loader.js');
 
