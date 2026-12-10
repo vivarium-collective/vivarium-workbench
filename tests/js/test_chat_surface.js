@@ -103,6 +103,29 @@ t('_openAiPanel opens via ctl', () => {
   assert.strictEqual(c.opens, 1);
 });
 
+t('_aiSeedPrompt opens via ctl when present', () => {
+  const c = ctlFake();
+  load({ ctl: c });
+  window._aiSeedPrompt('hello');
+  assert.strictEqual(c.opens, 1);
+});
+
+t('null ctl: launcher click does not toggle the inline panel (viv-surface owns it)', () => {
+  const { byId } = load({ ctl: null });
+  const p = byId['viv-ai-panel'];
+  p.hidden = false;
+  byId['viv-ai-toggle'].click();
+  assert.strictEqual(p.hidden, false);
+});
+
+t('ctl present: launcher click still toggles via setOpen', () => {
+  const c = ctlFake();
+  const { byId } = load({ ctl: c });
+  byId['viv-ai-panel'].hidden = true;
+  byId['viv-ai-toggle'].click();
+  assert.strictEqual(c.opens, 1);
+});
+
 t('null ctl (page/window mode): toggle, _openAiPanel, _aiSeedPrompt do not throw', () => {
   const { byId } = load({ ctl: null });
   window._openAiPanel();

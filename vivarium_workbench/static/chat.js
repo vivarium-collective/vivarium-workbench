@@ -1168,7 +1168,8 @@
       }
     }, true);
 
-    el.toggle.addEventListener('click', function (ev) { ev.preventDefault(); if (ctl && ctl.didDrag && ctl.didDrag()) return; setOpen(panel.hidden); });
+    el.toggle.addEventListener('click', function (ev) { ev.preventDefault(); if (!ctl) return;   // page/window mode: viv-surface owns the launcher
+      if (ctl.didDrag && ctl.didDrag()) return; setOpen(panel.hidden); });
     el.toggle.title = 'Chat — click to toggle';
     document.getElementById('viv-ai-back').addEventListener('click', closeSettings);
     window.addEventListener('viv:ai-changed', function () { refreshStatus(); });
