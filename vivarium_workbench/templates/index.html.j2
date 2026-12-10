@@ -3142,8 +3142,8 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
      overflow. Loads AFTER plugin-loader.js so plugin rows exist when overflow is computed. -->
 <script src="assets/rail-customize.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail customize unavailable */"></script>
 <!-- Configurable rail: tab registry → responsive overflow, per-tab placement, and its
-     Settings UI. rail-tabs first (the others read it); loaded after the panel modules
-     so placement.apply() sees the panels their own modules wired. -->
+     Settings UI. viv-surface places each tab (registered by the panel modules, which
+     load before it); rail-tabs is the registry, rail-placement the per-tab store. -->
 <script src="assets/viv-surface.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* viv surface unavailable */"></script>
 <script src="assets/rail-tabs.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail tabs unavailable */"></script>
 <script src="assets/rail-surface-bootstrap.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail surface bootstrap unavailable */"></script>

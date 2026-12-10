@@ -2,8 +2,8 @@
 //
 // Each descriptor names a tab's content element(s), the rail entry that launches
 // it, its default placement mode (matching today's behavior), and which modes it
-// may take. The placement controller (rail-placement.js) and the Settings "Tabs"
-// UI (rail-placement-ui.js) both read this registry; it is pure data + lookups so
+// may take. Placement lives in viv-surface.js (rail-placement.js is the per-tab store); both it and the
+// Settings "Tabs" UI (rail-placement-ui.js) read this registry; it is pure data + lookups so
 // it can be required() under node for tests.
 //
 //   pageSel   CSS selector for the tab's center `.page[data-page]` section, or null.

@@ -13,7 +13,7 @@
   const C = window.VivChatCore;
   const panel = document.getElementById('viv-ai-panel');
   const root = document.getElementById('viv-ai');
-  if (!C || !panel || !root || !window.VivSurface) return;
+  if (!C || !panel || !root) return;   // VivSurface is checked in init(): viv-surface.js loads AFTER this file
   if ((window.__DASH_CONFIG__ || {}).mode === 'snapshot') return;   // published bundle: no live server
 
   const STORE_KEY = 'viv.chat.v2';
@@ -1201,13 +1201,6 @@
     ctl = h && h.ctl;
   }
 
-  build();
-  try { renderAll(); } catch (x) {
-    // A corrupted stored transcript must not take the panel down.
-    store = C.newStore(); state = C.restore(store.chats[store.active].snap); save(); renderAll();
-  }
-  // Initial placement + restore of the open/closed state are handled by
-  // VivSurface (registered in build()); no separate dockTo/open needed.
   window._openAiPanel = function () { if (ctl) ctl.open(); };
   // Seed the composer with a prompt from another panel (e.g. the Discovery cycle's
   // "AI steer"): opens the chat and drops the text in, ready for the user to review
@@ -1226,4 +1219,18 @@
       if (!apply()) window.setTimeout(apply, 200);
     } catch (e) { /* ignore */ }
   };
+  // Build + register at DOMContentLoaded (like every other study module): viv-surface.js is
+  // loaded after chat.js, and register() only places eagerly (non-null ctl) once the DOM is ready.
+  function init() {
+    if (!window.VivSurface) return;
+    build();
+    try { renderAll(); } catch (x) {
+      // A corrupted stored transcript must not take the panel down.
+      store = C.newStore(); state = C.restore(store.chats[store.active].snap); save(); renderAll();
+    }
+    // Initial placement + restore of the open/closed state are handled by
+    // VivSurface (registered in build()); no separate dockTo/open needed.
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();

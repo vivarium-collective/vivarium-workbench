@@ -25,8 +25,15 @@
     return (m === 'page' || m === 'dock' || m === 'window') ? m : desc.defaultMode;
   }
 
+  // The ?popout=<id> target of this window, or null. initPopout is its SOLE placer.
+  function popoutId() {
+    try { return new URLSearchParams((global.location && global.location.search) || '').get('popout') || null; }
+    catch (e) { return null; }
+  }
+
   function placeOnce(desc) {
     if (placedIds[desc.id]) return;
+    if (desc.id === popoutId()) return;   // initPopout rehydrates it; placing would neutralize the activated page
     placedIds[desc.id] = true;
     try { api.place(desc.id, effectiveMode(desc)); } catch (e) { if (global.console && console.warn) console.warn('VivSurface.place failed for ' + desc.id, e); }
   }
@@ -210,7 +217,8 @@
       a._vivSurfaceWinBound = true;
       a.addEventListener('click', function (e) {
         if (e && e.preventDefault) e.preventDefault();
-        if (desc.popout) desc.popout();
+        var po = desc.popout || (desc.dockOpts && desc.dockOpts.popout);
+        if (po) po();
         else if (global.VivPanelDock && global.VivPanelDock.popout) global.VivPanelDock.popout(id);
       });
     }

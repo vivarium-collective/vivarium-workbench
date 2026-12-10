@@ -32,7 +32,7 @@ globalThis._switchPage = (id) => switched.push(id);
 const S = require('../../vivarium_workbench/static/viv-surface.js');
 let overridden = 0, opened = 0;
 S.register({ id: 'simulations', launcherSel: '#sim-link', elSelector: '#page-simulations', defaultMode: 'page' });
-S.register({ id: 'code', launcherSel: '#code-link', popout: () => { overridden++; }, defaultMode: 'dock' });
+S.register({ id: 'code', launcherSel: '#code-link', dockOpts: { popout: () => { overridden++; } }, defaultMode: 'dock' });
 
 // window place -> button, click pops out via dock
 const a = els['#sim-link'];
@@ -50,8 +50,8 @@ assert.deepStrictEqual(popped, ['simulations', 'simulations']);
 // override
 S.place('code', 'window');
 els['#code-link'].click();
-assert.strictEqual(overridden, 1);
-assert.strictEqual(popped.length, 2);
+assert.strictEqual(overridden, 1, 'dockOpts.popout override is the one invoked');
+assert.strictEqual(popped.length, 2, 'bare VivPanelDock.popout NOT called');
 
 // initPopout no-ops
 S.initPopout();
