@@ -63,8 +63,21 @@
       entry.addEventListener('click', function (e) {
         if (e && e.preventDefault) e.preventDefault();
         try { global.location.hash = '#' + id; } catch (err) { /* no-op */ }
+        // hashchange may not fire if already on this hash; drive the router directly
+        // (mirrors plugin-loader.js's page launchers).
+        if (typeof global._switchPage === 'function') { try { global._switchPage(id); } catch (err2) { /* no-op */ } }
       });
     }
+  }
+
+  // Close any docked panel registered under this key — whether the controller made it
+  // or a per-tab module (studies-panel.js, …) did. The module-wired panels expose only
+  // the dock registry, not a controller handle, so close by key via VivPanelDock.panels.
+  function closeDockTwin(id) {
+    var dock = global.VivPanelDock;
+    if (!dock || typeof dock.panels !== 'function') return;
+    try { dock.panels().forEach(function (p) { if (p && p.key === id && p.setOpen) p.setOpen(false); }); }
+    catch (e) { /* no-op */ }
   }
 
   function setRailAsToggle(entry, id, handle) {
@@ -107,32 +120,39 @@
     return handle;
   }
 
-  // Relocate a panel-only tab's element into a center .page wrapper and strip its dock
-  // chrome, so it renders as a page.
-  function makePageFromPanel(panelEl, id, mainEl) {
+  // Relocate a panel-only tab's element into the center #viv-content as a routable .page
+  // and strip its dock chrome. The SPA resolves pages by getElementById('page-'+id) and
+  // gates navigation on an allowlist it builds from window.__vivPluginPages — so BOTH the
+  // #page-<id> element id AND the allowlist entry are required (plugin-loader.js does the
+  // same for plugin page views).
+  function makePageFromPanel(panelEl, id) {
     var d = doc();
     if (!panelEl || !d) return;
     var tb = panelEl.querySelector && panelEl.querySelector('.vp-titlebar');
     if (tb && panelEl.removeChild) panelEl.removeChild(tb);
     if (panelEl.classList) { panelEl.classList.remove('vp-has-titlebar'); panelEl.classList.add('page'); panelEl.classList.add('active'); }
+    panelEl.id = 'page-' + id;
     if (panelEl.setAttribute) panelEl.setAttribute('data-page', id);
     if (panelEl.dataset) panelEl.dataset.page = id;
     panelEl.hidden = false;
-    if (mainEl && mainEl.appendChild && panelEl.parentNode !== mainEl) mainEl.appendChild(panelEl);
+    if (!global.__vivPluginPages) global.__vivPluginPages = [];
+    if (global.__vivPluginPages.indexOf(id) < 0) global.__vivPluginPages.push(id);
+    var content = q('#viv-content') || q('.viv-content') || q('.viv-main');
+    if (content && content.appendChild && panelEl.parentNode !== content) content.appendChild(panelEl);
   }
 
   function applyOne(tab, mode) {
     var pageEl = tab.pageSel ? q(tab.pageSel) : null;
     var panelEl = tab.panelSel ? q(tab.panelSel) : null;
     var entry = q(tab.railSel);
-    var mainEl = q('.viv-main');
     if (mode === 'page') {
       if (pageEl) {
-        // Already a page; just make the rail entry navigate, and close the panel twin.
-        if (panelEl && panelEl._vivPlacementHandle && panelEl._vivPlacementHandle.close) panelEl._vivPlacementHandle.close();
+        // Already a page; make the rail entry navigate and close the docked twin (if the
+        // tab also has a panel that a module opened — e.g. studies).
+        closeDockTwin(tab.id);
         setRailAsPageLink(entry, tab.id);
       } else if (panelEl) {
-        makePageFromPanel(panelEl, tab.id, mainEl);
+        makePageFromPanel(panelEl, tab.id);
         setRailAsPageLink(entry, tab.id);
       }
     } else { // dock or window

@@ -39,6 +39,9 @@ assert.strictEqual(studies.panelSel, '#viv-studies-panel', 'studies panel elemen
 // Search is a ⌘K overlay — placement-exempt (page-only).
 assert.deepStrictEqual(T.get('search').allowedModes, ['page'], 'search is page-only');
 
+// code resolves a real panel element so page/window placement isn't a silent no-op.
+assert.strictEqual(T.get('code').panelSel, '#viv-code-rail', 'code has a resolvable panel element');
+
 // Lookups.
 assert.strictEqual(T.get('nope'), null, 'unknown id -> null');
 assert.strictEqual(T.defaultMode('studies'), 'dock', 'defaultMode(studies)');

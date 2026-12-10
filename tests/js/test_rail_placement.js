@@ -78,36 +78,45 @@ function makeDoc() {
   return d;
 }
 
-// --- fake VivPanelDock: records make/popout; make() stamps .vp-has-titlebar ---
+// --- fake VivPanelDock: records make/popout; make() stamps .vp-has-titlebar; panels()
+//     returns a live registry so the controller can close a module-wired twin by key. ---
 function fakeDock() {
-  const calls = { make: [], popout: [] };
+  const calls = { make: [], popout: [], setOpen: [] };
+  const registry = [];
   return {
-    calls,
-    make(opts) { calls.make.push(opts.key); if (opts.panel && opts.panel.classList) opts.panel.classList.add('vp-has-titlebar'); return { open() {}, close() {}, setOpen() {} }; },
+    calls, registry,
+    seed(key) { const p = { key, _open: true, setOpen(o) { this._open = o; calls.setOpen.push(key + ':' + o); } }; registry.push(p); return p; },
+    make(opts) { calls.make.push(opts.key); if (opts.panel && opts.panel.classList) opts.panel.classList.add('vp-has-titlebar'); const h = { open() {}, close() {}, setOpen() {} }; return h; },
     popout(id) { calls.popout.push(id); },
-    panels() { return []; },
+    panels() { return registry; },
   };
 }
 
 function build(doc) {
   const main = doc.el('div'); main.setAttribute('class', 'viv-main');
+  const content = doc.el('main'); content.id = 'viv-content'; content.setAttribute('class', 'viv-content pages'); main.appendChild(content);
   const rail = doc.el('aside'); rail.setAttribute('class', 'viv-rail');
   const scroll = doc.el('div'); scroll.setAttribute('class', 'viv-rail-scroll');
   rail.appendChild(scroll);
   // #page-simulations (WORKSPACE, default page) + its rail link
   const pageSim = doc.el('section'); pageSim.id = 'page-simulations'; pageSim.setAttribute('class', 'page'); pageSim.setAttribute('data-page', 'simulations');
-  main.appendChild(pageSim);
+  content.appendChild(pageSim);
   const simLink = doc.el('a'); simLink.setAttribute('class', 'viv-rail-link'); simLink.setAttribute('data-page', 'simulations');
   scroll.appendChild(simLink);
   // studies: BOTH #page-studies and #viv-studies-panel + a toggle
   const pageStudies = doc.el('section'); pageStudies.id = 'page-studies'; pageStudies.setAttribute('class', 'page'); pageStudies.setAttribute('data-page', 'studies');
-  main.appendChild(pageStudies);
+  content.appendChild(pageStudies);
   const panelStudies = doc.el('aside'); panelStudies.id = 'viv-studies-panel';
   main.appendChild(panelStudies);
   const studiesToggle = doc.el('a'); studiesToggle.id = 'viv-studies-toggle'; studiesToggle.setAttribute('class', 'viv-rail-link');
   scroll.appendChild(studiesToggle);
+  // cycle: panel-only study tool (no #page-cycle) + a toggle
+  const panelCycle = doc.el('aside'); panelCycle.id = 'viv-cycle-panel';
+  main.appendChild(panelCycle);
+  const cycleToggle = doc.el('a'); cycleToggle.id = 'viv-cycle-toggle'; cycleToggle.setAttribute('class', 'viv-rail-link');
+  scroll.appendChild(cycleToggle);
   doc._root.appendChild(main); doc._root.appendChild(rail);
-  return { main, rail, pageSim, simLink, pageStudies, panelStudies, studiesToggle };
+  return { main, content, rail, pageSim, simLink, pageStudies, panelStudies, studiesToggle, panelCycle, cycleToggle };
 }
 
 const doc = makeDoc();
@@ -143,12 +152,24 @@ const madeBefore = globalThis.VivPanelDock.calls.make.length;
 P.apply(dom.rail);
 assert.strictEqual(globalThis.VivPanelDock.calls.make.length, madeBefore, 'idempotent: no re-make on second apply');
 
-// --- heterogeneous: studies -> page shows the page, no panel wrap for studies ---
+// --- heterogeneous: studies -> page shows #page-studies AND closes the docked twin ---
+// studies' panel is wired by its own module (studies-panel.js), so it is in the dock
+// registry but has no controller handle; the controller must close it by key.
+globalThis.VivPanelDock.seed('studies');          // module-wired, currently open
 P.save('wsA', { simulations: 'dock', studies: 'page' });
 P.apply(dom.rail);
-assert.ok(!dom.panelStudies.classList.contains('vp-has-titlebar') || true, 'studies page: uses #page-studies');
 assert.strictEqual(dom.studiesToggle.getAttribute('data-page'), 'studies', 'studies rail entry becomes a page link');
 assert.ok(globalThis.VivPanelDock.calls.make.indexOf('studies') < 0, 'studies never wrapped (it has a page)');
+assert.ok(globalThis.VivPanelDock.calls.setOpen.indexOf('studies:false') >= 0, 'docked studies twin is closed when switching to page (C3)');
+
+// --- panel-only study tool -> page: register it as a routable SPA page (C1) ---
+globalThis.__vivPluginPages = [];
+P.save('wsA', { cycle: 'page' });
+P.apply(dom.rail);
+assert.strictEqual(dom.panelCycle.id, 'page-cycle', 'cycle panel gets a #page-<id> so the SPA can resolve it');
+assert.ok((globalThis.__vivPluginPages || []).indexOf('cycle') >= 0, 'cycle registered as a valid SPA page');
+assert.strictEqual(dom.cycleToggle.getAttribute('data-page'), 'cycle', 'cycle rail entry navigates to the page');
+assert.strictEqual(dom.panelCycle.parentNode && dom.panelCycle.parentNode.id, 'viv-content', 'cycle page lives in #viv-content');
 
 // --- window: simulations -> window pops out ---
 P.save('wsA', { simulations: 'window' });

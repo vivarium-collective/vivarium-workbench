@@ -60,9 +60,8 @@
     { id: 'chat', group: S, pageSel: null, panelSel: '#viv-ai-panel',
       railSel: '#viv-ai-toggle', label: 'Chat',
       defaultMode: 'dock', allowedModes: ALL },
-    // code's panel is created at runtime by process-code.js; the controller resolves
-    // it by dock key 'code' when panelSel is null.
-    { id: 'code', group: S, pageSel: null, panelSel: null,
+    // code's panel element is #viv-code-rail (process-code.js wires its behavior).
+    { id: 'code', group: S, pageSel: null, panelSel: '#viv-code-rail',
       railSel: '#viv-code-toggle', label: 'Code',
       defaultMode: 'dock', allowedModes: ALL },
   ];
