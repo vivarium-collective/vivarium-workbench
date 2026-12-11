@@ -1,5 +1,6 @@
 // tests/js/test_study_surface.js — run with: node tests/js/test_study_surface.js
-// study-panel.js registers the launcher-less `study` panel with VivSurface and is null-ctl safe.
+// study-panel.js registers the `study` tab with VivSurface — its own rail launcher
+// (#viv-study-toggle), page/dock/window modes, and null-ctl (page/window) safe.
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -40,7 +41,7 @@ function fakeCtl(open) {
 let n = 0;
 function t(name, fn) { fn(); n++; console.log('ok - ' + name); }
 
-t('registers launcher-less study surface with dockOpts', () => {
+t('registers study surface with rail launcher + page/dock/window modes', () => {
   const ctl = fakeCtl();
   const { reg, head } = load({ id: 'study', ctl });
   assert.strictEqual(reg.length, 1);
@@ -48,7 +49,9 @@ t('registers launcher-less study surface with dockOpts', () => {
   assert.strictEqual(d.id, 'study');
   assert.strictEqual(d.defaultMode, 'dock');
   assert.strictEqual(d.panelSel, '#viv-study-panel');
-  assert.strictEqual(d.launcherSel, null);
+  assert.strictEqual(d.pageSel, '#page-study');
+  assert.strictEqual(d.launcherSel, '#viv-study-toggle');
+  assert.ok(Array.isArray(d.allowedModes) && d.allowedModes.indexOf('page') >= 0, 'page mode allowed');
   const o = d.dockOpts;
   assert.ok(/^<svg /.test(o.ghostIcon));
   assert.strictEqual(o.docks.length, 4);
