@@ -81,7 +81,30 @@
       : "/api/study-readouts?study=" + encodeURIComponent(slug);
   }
 
+  // Rewrite a url onto the recorded subdomain fallback (set at boot for a
+  // github.io/<repo>/workbench ?data= origin that a migrated hub repo 301s away from).
+  // "" when there is no fallback or the url isn't under the current base.
+  function _altUrl(url) {
+    var c = cfg(), base = c.basePath || "", alt = c.altBasePath || "";
+    return (alt && base && typeof url === "string" && url.indexOf(base) === 0)
+      ? alt + url.slice(base.length) : "";
+  }
+
   async function _get(url) {
+    try {
+      return await _getOnce(url);
+    } catch (err) {
+      var altUrl = _altUrl(url);
+      if (!altUrl) throw err;
+      var out = await _getOnce(altUrl);          // may throw → surfaces the real failure
+      var c = cfg();                              // success → promote the subdomain for later fetches
+      c.basePath = c.altBasePath;
+      c.altBasePath = "";
+      return out;
+    }
+  }
+
+  async function _getOnce(url) {
     // GitHub Pages / Fastly returns 429 (occasionally 503) under per-IP rate
     // limiting when the hosted snapshot fires its burst of parallel /api/*.json
     // fetches on a cold load. These are transient, so back off and retry rather
