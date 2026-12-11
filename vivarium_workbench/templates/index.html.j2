@@ -2593,16 +2593,9 @@ a.viv-bs-commit:hover { text-decoration: underline; }
          list→detail→back flow is identical in every placement. study-panel.js
          toggles #viv-study-list vs (#viv-study-back + iframe) on open/close. -->
     <div class="viv-study-body" id="viv-study-body">
-      <!-- Detail "← Back" bar: shown only while a single study is open. -->
-      <div class="viv-study-backbar" id="viv-study-back" style="display:none;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #e2e8f0;background:#fff">
-        <button type="button" class="btn-mini" onclick="window.StudyPanel&&StudyPanel.backToList()"
-                title="Back to all studies" aria-label="Back to all studies"
-                style="display:inline-flex;align-items:center;gap:5px;border:1px solid #d1d5db;border-radius:6px;background:#fff;padding:3px 9px;cursor:pointer;font:inherit;font-size:0.9em;color:#334155">
-          <span aria-hidden="true">←</span> Back
-        </button>
-      </div>
       <!-- Landing list of all studies (rendered by study-panel.js via the shared
-           Investigate study-table renderer). Shown when no single study is open. -->
+           Investigate study-table renderer). Shown when no single study is open;
+           a study opens into the iframe, whose own header carries the "← Back". -->
       <div class="viv-study-list-wrap" id="viv-study-list" style="overflow:auto;height:100%">
         <div class="viv-loading" style="padding:20px"><span class="viv-loading-spin" aria-hidden="true"></span><span>Loading studies…</span></div>
       </div>

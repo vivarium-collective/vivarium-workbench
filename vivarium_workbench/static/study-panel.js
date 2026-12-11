@@ -29,9 +29,10 @@
   // list. Reuses the SAME renderer the Investigate page's "Studies" view used
   // (_renderStudyBrowseTable), so the table (Study · Investigation · Status · …) is
   // identical. Rows call _openStudyEmbeddedNewTab → StudyPanel.open (opens detail).
-  function renderStudyList() {
+  function renderStudyList(attempt) {
     var host = el('viv-study-list');
     if (!host) return;
+    attempt = attempt || 0;
     function paint() {
       if (typeof global._renderStudyBrowseTable === 'function') {
         try { global._renderStudyBrowseTable(host); return; } catch (e) { /* fall through to fallback */ }
@@ -53,28 +54,30 @@
         });
       });
     }
+    // The studies array (window._investigations) loads asynchronously after boot.
+    // Keep the "Loading studies…" placeholder and RETRY until it's ready, so we
+    // never flash "No studies in this workspace yet" before the data arrives.
+    function retry() { if (attempt < 25) setTimeout(function () { renderStudyList(attempt + 1); }, 200); else paint(); }
     if (global._investigations && global._investigations.length) { paint(); return; }
-    // Not loaded yet — fetch the flat studies list (cache it), then render.
     try {
       if (global.DS && typeof global.DS.loadInvestigationsFlat === 'function') {
         global.DS.loadInvestigationsFlat().then(function (lst) {
-          if (lst && !(global._investigations && global._investigations.length)) global._investigations = lst;
-          paint();
-        }).catch(paint);
+          if (lst && lst.length && !(global._investigations && global._investigations.length)) global._investigations = lst;
+          if (global._investigations && global._investigations.length) paint(); else retry();
+        }).catch(retry);
         return;
       }
     } catch (e) { /* fall through */ }
-    paint();
+    retry();   // DS not ready yet — retry rather than paint an empty list
   }
 
   // Toggle the two faces of the Study body: the LIST (no study open) vs the
   // single-study DETAIL (the iframe + the "← Back" bar). Called on every open/back
   // so the dock panel and the #page-study page stay in sync.
   function reflectEmpty() {
-    var listEl = el('viv-study-list'), backEl = el('viv-study-back'), frame = el('viv-study-frame');
+    var listEl = el('viv-study-list'), frame = el('viv-study-frame');
     var has = !!current;
     if (frame) frame.style.display = has ? '' : 'none';
-    if (backEl) backEl.style.display = has ? 'flex' : 'none';
     if (listEl) {
       listEl.style.display = has ? 'none' : '';
       if (!has) renderStudyList();
