@@ -128,6 +128,9 @@ def composite_test_run(ws_root: Path, body: dict) -> tuple[dict, int]:
         emit_paths = []
     # Loom save-point fork: a full captured state to start this run FROM.
     seed_state = body.get("seed_state") or {}
+    # The ORIGINAL run this one derives from (a param-varied rerun), recorded for
+    # lineage + the completion-tail reproduction check (plan 2027 §2.4).
+    reran_from = (body.get("reran_from") or "").strip() or None
     if not isinstance(seed_state, dict):
         seed_state = {}
     # Config declaration surface: a composite-run body may declare analyses
@@ -253,7 +256,7 @@ def composite_test_run(ws_root: Path, body: dict) -> tuple[dict, int]:
         # the right operand is already absolute.
         log_rel = str(run_dir / "run.log")
     request_path = run_dir / "request.json"
-    request_path.write_text(json.dumps({
+    request = {
         "run_id": run_id,
         "spec_id": spec_id,
         "pkg": pkg,
@@ -271,7 +274,14 @@ def composite_test_run(ws_root: Path, body: dict) -> tuple[dict, int]:
         # A build reference the backend's ``dispatch_composite`` returned (``Detached.build_ref``),
         # carried to ``runs.run_composite``. None where the backend names none.
         "build_ref": build_ref,
-    }), encoding="utf-8")
+    }
+    if reran_from:
+        # The original run this one derives from (RunRequest.reran_from): run_runner
+        # records the lineage + runs verify_reproduction at completion. Added only
+        # for a re-run so a plain run's request carries no null lineage key (keeps
+        # the request's key set minimal -- RunRequest.reran_from defaults to None).
+        request["reran_from"] = reran_from
+    request_path.write_text(json.dumps(request), encoding="utf-8")
 
     # Reproducibility manifest (spec Part A): the composite path's full replay
     # record — params here IS the full effective config for this launch (no
@@ -285,6 +295,10 @@ def composite_test_run(ws_root: Path, body: dict) -> tuple[dict, int]:
         emitter=None, emit_paths=emit_paths, runtime={}, pkg=pkg,
         ws_root=ws_root,
     )
+    if reran_from:
+        # Record the lineage on the run's durable manifest so a reader (a fresh
+        # session, the continuity gate) sees this run derives from `reran_from`.
+        manifest["reran_from"] = reran_from
     # Where it runs, recorded in the manifest -- never in params, which a re-run sends back as the composite's
     # inputs. The run lands into this workspace's store, so without this its Origin would read "local".
     if plan.target == "deployment":
