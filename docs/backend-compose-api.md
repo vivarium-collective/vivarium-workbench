@@ -162,6 +162,12 @@ sends back, so it keeps the same record in its manifest (`compose.*`, and `code_
 - Adds one RAM emitter, `user_emitter`, recording what a local run of the study records
   (`study_runs.study_emit_paths`: the study's observables, else the composite's declared emitters).
 - With nothing to record, it requires the composite's own single emitter, and is otherwise a 422.
+- A run that names no environment (compose-api infers it from every class the document names) is sent without the
+  composite's own top-level emitters that nothing reads: the ones outside `process_bigraph`, when the study's
+  `user_emitter` is in the document. Landing takes `user_emitter` by name and leaves the others alone, so the record
+  is the same, and a composite's default sink (`viva_emitters.parquet_emitter.ParquetEmitter`, which writes to the
+  author's own directory and is in no environment compose-api can make) no longer makes the run refused. A prebuilt
+  environment is checked against its manifest as before and keeps the composite's own emitters.
 
 Numpy values export as the lists bigraph-schema realizes them from. Anything JSON cannot represent is refused
 rather than written as its `str`. Only the registry form is this strict. The import form (viva-api, SMS) writes
