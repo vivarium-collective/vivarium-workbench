@@ -95,7 +95,8 @@ def _write_frame(sock: socket.socket, obj: dict) -> None:
 
 
 _CAPABILITIES = ["initialize", "ping", "list_generators", "registry_catalog",
-                 "run_process", "process_template", "process_source", "process_source_write",
+                 "run_process", "run_composite",
+                 "process_template", "process_source", "process_source_write",
                  "composite_source", "composite_source_write",
                  "scaffold_template", "authoring_validate", "authoring_create",
                  "viz_classes", "resolve_composite_state", "composite_addresses", "config_to_composite", "observables",
@@ -4472,6 +4473,51 @@ def _provision_modules(specs: "list[dict] | None", *, target: "str | None" = Non
     return results
 
 
+def _run_composite(params: dict) -> dict:
+    """Run a composite IN THIS WARM WORKER — reusing the already-imported
+    workspace stack + core — instead of a cold ``run-composite`` subprocess.
+
+    This is the warm-run fast path for short/interactive runs (plan 2027 §1.2:
+    keep a warm worker): it reads the SAME run-request file the detached runner
+    uses and calls :func:`run_runner.execute`, so the result (runs.db, store,
+    metadata) is byte-identical to the subprocess path — it just skips the cold
+    spawn + base-stack import + first ``build_core``/discovery.
+
+    The hard-runtime watchdog's ``os._exit`` would kill this SHARED worker, so it
+    is neutralized here (a stuck run raises instead, and the worker survives);
+    callers must still gate LONG runs to the detached path. Returns
+    ``{ok, return_code, run_id}``.
+    """
+    from pathlib import Path
+
+    request_path = (params or {}).get("request_path")
+    if not request_path:
+        return {"ok": False, "error": "run_composite requires request_path"}
+    try:
+        from vivarium_workbench.lib import run_runner
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"run_runner unavailable: {e}"}
+
+    run_id = (params or {}).get("run_id")
+    _orig = getattr(run_runner, "_force_terminate_stuck_run", None)
+
+    def _raise_instead(req, step):  # keep the warm worker alive on a stuck run
+        raise RuntimeError(f"run exceeded max runtime at step {step}")
+
+    if _orig is not None:
+        run_runner._force_terminate_stuck_run = _raise_instead
+    try:
+        rc = run_runner.execute(Path(request_path))
+    except Exception as e:  # noqa: BLE001
+        import traceback as _tb
+        return {"ok": False, "run_id": run_id,
+                "error": f"{type(e).__name__}: {e}", "traceback": _tb.format_exc()[-1500:]}
+    finally:
+        if _orig is not None:
+            run_runner._force_terminate_stuck_run = _orig
+    return {"ok": rc == 0, "return_code": rc, "run_id": run_id}
+
+
 def _handle(method: str, params: dict) -> dict:
     """Dispatch one method (spec §11)."""
     if method == "ping":
@@ -4492,6 +4538,8 @@ def _handle(method: str, params: dict) -> dict:
         return _registry_catalog()
     if method == "run_process":
         return _run_process(params)
+    if method == "run_composite":
+        return _run_composite(params)
     if method == "process_template":
         return _process_template(params)
     if method == "process_source":
