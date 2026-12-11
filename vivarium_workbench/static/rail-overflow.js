@@ -82,14 +82,34 @@
     return { btn: btn, pop: pop, label: btn.querySelector('.viv-rail-more-label') };
   }
 
-  // Mirror one overflowed entry into the More popover: a row that re-fires the real
-  // entry's click (so page / dock / window activation is identical to the rail).
-  function moreRow(d, entry) {
+  // Customize-hidden entries (viv-rail-hidden): intentionally dropped from the rail,
+  // but still surfaced in the More popover so a hidden tab is never stranded. They
+  // are not measured and never participate in the overflow split.
+  function hiddenEntries(scrollEl) {
+    var all = (scrollEl.querySelectorAll && scrollEl.querySelectorAll(ENTRY_SEL)) || [];
+    var out = [];
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].classList && all[i].classList.contains(HIDDEN)) out.push(all[i]);
+    }
+    return out;
+  }
+
+  // Mirror one entry into the More popover: a row that re-fires the real entry's
+  // click (so page / dock / window activation is identical to the rail). A
+  // customize-hidden entry gets a muted "hidden" tag so its state is clear.
+  function moreRow(d, entry, markHidden) {
     var row = d.createElement('button');
     row.type = 'button';
-    row.className = 'viv-rail-more-item';
+    row.className = 'viv-rail-more-item' + (markHidden ? ' viv-rail-more-item-hidden' : '');
     var labelEl = entry.querySelector && entry.querySelector('.viv-rail-link-label, .viv-plugin-row-name');
     row.textContent = (labelEl && labelEl.textContent) || entry.id || 'Item';
+    if (markHidden) {
+      var tag = d.createElement('span');
+      tag.className = 'viv-rail-more-hidden-tag';
+      tag.textContent = 'hidden';
+      tag.setAttribute('style', 'margin-left:8px;font-size:0.72em;color:#94a3b8;border:1px solid #e2e8f0;border-radius:9999px;padding:0 6px;vertical-align:middle');
+      row.appendChild(tag);
+    }
     row.addEventListener('click', function () { if (entry.click) entry.click(); });
     return row;
   }
@@ -121,17 +141,22 @@
     for (var j = 0; j < hidden.length; j++) {
       if (hidden[j].classList) hidden[j].classList.add(OVERFLOWED);
     }
-    // Populate the More box (guarded; no-op without a document).
+    // The More popover lists BOTH height-overflowed entries AND customize-hidden
+    // ones, so every off-rail tab is reachable from one place. The button shows
+    // whenever either set is non-empty (so hidden tabs surface even with no overflow).
+    var custHidden = hiddenEntries(scrollEl);
     var box = ensureMoreBox(rail, scrollEl);
     if (box) {
       var d = doc();
       if (box.pop) { box.pop.innerHTML = ''; }
-      if (hidden.length && box.pop && d) {
-        for (var k = 0; k < hidden.length; k++) box.pop.appendChild(moreRow(d, hidden[k]));
+      if (box.pop && d) {
+        for (var k = 0; k < hidden.length; k++) box.pop.appendChild(moreRow(d, hidden[k], false));
+        for (var m = 0; m < custHidden.length; m++) box.pop.appendChild(moreRow(d, custHidden[m], true));
       }
-      if (box.btn) box.btn.hidden = hidden.length === 0;
-      if (box.label) box.label.textContent = hidden.length ? ('More (' + hidden.length + ')') : 'More';
-      if (!hidden.length && box.pop) box.pop.hidden = true;
+      var totalMore = hidden.length + custHidden.length;
+      if (box.btn) box.btn.hidden = totalMore === 0;
+      if (box.label) box.label.textContent = totalMore ? ('More (' + totalMore + ')') : 'More';
+      if (!totalMore && box.pop) box.pop.hidden = true;
     }
   }
 
