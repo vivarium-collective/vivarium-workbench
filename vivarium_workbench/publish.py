@@ -56,6 +56,35 @@ def _write_json(path: Path, data) -> None:
     )
 
 
+def _write_hub_json(ws_root: Path, out_dir: Path) -> None:
+    """Bake the ``workspace.yaml`` ``hub:`` block into ``<bundle>/hub.json`` — the
+    owner-authored metadata the vivaworkbench.org directory reads for a polished
+    listing (``name``, ``blurb``, ``tags``, ``avatar``) plus the ``publish: false``
+    opt-out. No ``hub:`` block → no file written, and the directory falls back to the
+    catalog ledger's metadata. Never aborts a publish.
+    """
+    try:
+        import yaml
+        wf = Path(ws_root) / "workspace.yaml"
+        if not wf.exists():
+            return
+        ws = yaml.safe_load(wf.read_text(encoding="utf-8")) or {}
+        hub = ws.get("hub")
+        if not isinstance(hub, dict):
+            return
+        payload: dict = {}
+        if "publish" in hub:
+            payload["publish"] = bool(hub.get("publish"))
+        for key in ("name", "blurb", "tags", "avatar"):
+            val = hub.get(key)
+            if val is not None:
+                payload[key] = val
+        if payload:
+            _write_json(out_dir / "hub.json", payload)
+    except Exception as exc:  # noqa: BLE001 — a bad hub: block must never abort the publish
+        print(f"  warn: hub.json not written ({exc}); directory listing falls back to the catalog")
+
+
 def _git_info(ws_root: Path) -> tuple:
     """Return ``(commit_sha, remote_url, branch_ref)``.  Tolerates non-git dirs
     (all three values become ``None``).
@@ -1228,6 +1257,11 @@ def _do_build(
         _write_json(out_dir / "manifest.json", build_manifest(ws_root))
     except Exception as exc:  # noqa: BLE001 — a missing manifest must never abort the publish
         print(f"  warn: manifest.json not written ({exc}); the 'Run locally' handoff will be unavailable")
+
+    # hub.json — owner-authored metadata for the vivaworkbench.org directory card
+    # (workspace.yaml `hub:` block). Written at the bundle ROOT so the directory
+    # builder can fetch <bundle>/hub.json. Absent when the workspace has no `hub:` block.
+    _write_hub_json(ws_root, out_dir)
 
     # ------------------------------------------------------------------
     # 2. Write per-resource API JSON files
