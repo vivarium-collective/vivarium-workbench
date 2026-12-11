@@ -163,6 +163,54 @@
     }
   }
 
+  // A resolved element is a raw center page section (a #page-* / .page in #viv-content), not a
+  // dock panel. A page-only surface (a WORKSPACE tab with no panelSel) has no panel to dock, so
+  // dock/window mode must BUILD one around the page (see buildPagePanel) — docking the section
+  // itself leaves it the center page with a reserved dock-lane margin (the symptom this fixes).
+  function isPageSection(el) {
+    if (!el || !el.classList || !el.classList.contains) return false;
+    if (el.classList.contains('vp-panel')) return false;          // already a real panel
+    if (typeof el.id === 'string' && el.id.indexOf('page-') === 0) return true;
+    return el.classList.contains('page');
+  }
+
+  // Build the dock-panel representation a page-only surface lacks. Mirrors plugin-loader.makePanel's
+  // DOM (vp-panel.viv-plugin-panel > .viv-plugin-panel-body + .vp-resize) so it reuses the proven
+  // dockable-panel CSS: the page element becomes the body's content (keeping its id + JS wiring),
+  // attached under .viv-layout; VivPanelDock.make adds the titlebar and docks it like any panel.
+  // Idempotent per surface (cached on the handle).
+  function buildPagePanel(desc, pageEl, launcher) {
+    var h = handles[desc.id] || (handles[desc.id] = { id: desc.id, ctl: null });
+    if (h.pagePanel) return h.pagePanel;
+    var doc = (pageEl && pageEl.ownerDocument) || global.document;
+    neutralizePage(pageEl, launcher, desc.id);   // stop the SPA router showing it as a center page
+    var wrap = doc.createElement('div');
+    wrap.className = 'vp-panel viv-plugin-panel viv-surface-page-panel';
+    wrap.id = 'viv-surfpanel-' + desc.id;
+    var body = doc.createElement('div');
+    body.className = 'viv-plugin-panel-body';
+    if (pageEl.parentNode && pageEl.parentNode.removeChild) pageEl.parentNode.removeChild(pageEl);
+    if (pageEl.classList && pageEl.classList.add) pageEl.classList.add('viv-surface-page-body');
+    body.appendChild(pageEl);
+    // neutralizePage() above hides the section (it sets `hidden` so a demoted dual-rep
+    // page leaves the center flow). Here the page BECOMES the panel body — its visible
+    // representation — so un-hide it, or the docked/windowed panel would render empty.
+    pageEl.hidden = false;
+    wrap.appendChild(body);
+    var grip = doc.createElement('div');
+    grip.className = 'vp-resize';
+    if (grip.setAttribute) {
+      grip.setAttribute('role', 'separator');
+      grip.setAttribute('aria-label', 'Resize ' + (desc.label || 'panel') + ' panel');
+      grip.setAttribute('title', 'Drag to resize');
+    }
+    wrap.appendChild(grip);
+    var layout = doc.querySelector('.viv-layout');
+    if (layout && layout.appendChild) layout.appendChild(wrap);
+    h.pagePanel = wrap; h.pageGrip = grip; h.pageBody = body;
+    return wrap;
+  }
+
   // mode "dock": wrap the PANEL element as a VivPanelDock panel; the rail launcher toggles it.
   // A module supplies module-specific options via desc.dockOpts (ghostIcon, route, docks,
   // resizeHandle, dragHandles, defaultDock, defaultSize, popout, onOpen, onClose, …); those
@@ -170,18 +218,26 @@
   // dockOpts cannot override them. Legacy single-element surfaces (no dockOpts) keep their
   // desc.resizeHandle/desc.side/desc.build/desc.popout behavior.
   function placeDock(desc) {
-    var el = resolveEl(desc, 'panel');
+    var raw = resolveEl(desc, 'panel');
     var Dock = global.VivPanelDock;
-    if (!el || !Dock || typeof Dock.make !== 'function') return;
+    if (!raw || !Dock || typeof Dock.make !== 'function') return;
     var id = desc.id;
     var h = handles[id] || (handles[id] = { id: id, ctl: null });
     var sel = desc.launcherSel || desc.railSel;
     var a = sel ? document.querySelector(sel) : null;
-    neutralizePage(el, a, id);
-    neutralizeDualPage(desc, el);
+    // Page-only WORKSPACE surface: build the panel it lacks; else dock the panel element in place.
+    var el, pageGrip = null;
+    if (desc.group === 'workspace' && isPageSection(raw)) {
+      el = buildPagePanel(desc, raw, a);
+      pageGrip = h.pageGrip;
+    } else {
+      el = raw;
+      neutralizePage(el, a, id);
+      neutralizeDualPage(desc, el);
+    }
     var opts = {};
     // Legacy/base defaults — overridable by dockOpts.
-    opts.resizeHandle = desc.resizeHandle;
+    opts.resizeHandle = pageGrip || desc.resizeHandle;
     opts.docks = ['left', 'right', 'bottom', 'top'];
     opts.defaultDock = desc.side || 'left';
     opts.onOpen = desc.build;

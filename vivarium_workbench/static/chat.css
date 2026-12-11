@@ -338,6 +338,11 @@ body.snapshot #viv-ai-panel{ display:none !important; }
 .vp-panel.viv-plugin-panel[data-dock="bottom"]{ border-top:1px solid var(--border, #e2e6eb); }
 .vp-panel.viv-plugin-panel[data-dock="top"]{ border-bottom:1px solid var(--border, #e2e6eb); }
 .viv-plugin-panel > .viv-plugin-panel-body{ flex:1 1 0; min-height:0; overflow:auto; }
+/* A WORKSPACE page placed in dock/window mode is BUILT into a plugin-style panel
+   (viv-surface.buildPagePanel): its body holds the former #page-* section, which no
+   longer sits inside #viv-content's padding, so restore comfortable gutters here. */
+.viv-surface-page-panel > .viv-plugin-panel-body{ padding:16px 18px; }
+.viv-surface-page-body{ max-width:none; }
 /* Plugin panels use the shared .vp-resize grip (positioning + the accent-bar
    affordance come from the unified rules near the top of this file). */
 body.focus-mode .viv-ai-panel, body.focus-mode #viv-ai-toggle{ display:none !important; }
