@@ -1090,6 +1090,17 @@ a.viv-bs-commit:hover { text-decoration: underline; }
         </span>
         <span class="viv-rail-link-label">Studies</span>
       </a>
+      <!-- Study: the SINGLE open study (study-panel.js). Its own rail tab, paired
+           with the Studies browser above. Icon = a document with a chart line (one
+           study's detail). Placement-switchable (Page / Panel / Window) in Settings. -->
+      <a href="#" id="viv-study-toggle" class="viv-rail-link" role="button" aria-pressed="false" title="The open study">
+        <span class="viv-rail-link-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="viv-rail-link-svg">
+            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8.5 16.5l2.5-2.5 2 2 2.5-3"/>
+          </svg>
+        </span>
+        <span class="viv-rail-link-label">Study</span>
+      </a>
       <a href="#" id="viv-cycle-toggle" class="viv-rail-link" role="button" aria-pressed="false" title="Discovery engine cycle — run the cycle on the loaded investigation">
         <span class="viv-rail-link-icon">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="viv-rail-link-svg">
@@ -1207,11 +1218,6 @@ a.viv-bs-commit:hover { text-decoration: underline; }
             </button>
           </div>
           <div class="viv-settings-row">
-            <span class="viv-settings-row-label">Sidebar items</span>
-            <button id="viv-rail-customize-trigger" class="viv-settings-sidebar-btn" type="button"
-                    title="Show, hide, or reorder sidebar tools and plugins (per workspace)">Customize…</button>
-          </div>
-          <div class="viv-settings-row">
             <span class="viv-settings-row-label">Panels</span>
             <button class="viv-settings-sidebar-btn" type="button"
                     title="Reset all docked panels to their default layout"
@@ -1219,26 +1225,22 @@ a.viv-bs-commit:hover { text-decoration: underline; }
           </div>
           <div class="viv-settings-row">
             <span class="viv-settings-row-label">Tabs</span>
-            <button id="viv-rail-placement-trigger" class="viv-settings-sidebar-btn" type="button"
-                    title="Choose how each tab opens — a main page, a dockable panel, or a window (per workspace)">Placement…</button>
+            <button id="viv-rail-tabs-trigger" class="viv-settings-sidebar-btn" type="button"
+                    title="Show or hide each tab and choose where it opens — a page, a dockable panel, or a window (per workspace)">Customize…</button>
           </div>
-          <!-- Sidebar-customize popover: checkboxes to show/hide EVERY rail entry
-               (WORKSPACE pages included now), plus a reset DISTINCT from the dock
-               panels' "Reset layout" above. -->
-          <div id="viv-rail-customize-pop" class="viv-rail-customize-pop" role="dialog" aria-label="Customize sidebar" hidden>
-            <div class="viv-settings-pop-title">Customize sidebar</div>
-            <div class="viv-rail-customize-list"></div>
+          <!-- Unified Tabs popover: ONE row per tab merging show/hide AND placement
+               into a single segmented control (Page / Panel / Window / Off). Built by
+               rail-placement-ui.js; a placement pick reloads to realize it, show/hide
+               is live. Replaces the old separate "Customize sidebar" + "Tab placement"
+               popovers. -->
+          <div id="viv-rail-tabs-pop" class="viv-rail-customize-pop viv-rail-tabs-pop" role="dialog" aria-label="Tabs" hidden>
+            <div class="viv-settings-pop-title">Tabs</div>
+            <div class="viv-settings-pop-hint">Show or hide each tab, and choose where it opens.</div>
+            <div id="viv-rail-tabs-list" class="viv-rail-tabs-list"></div>
             <div class="viv-rail-customize-actions">
-              <button id="viv-rail-customize-reset" class="viv-settings-sidebar-btn" type="button"
-                      title="Restore all sidebar items for this workspace">Reset sidebar</button>
+              <button id="viv-rail-tabs-reset" class="viv-settings-sidebar-btn" type="button"
+                      title="Restore all tabs and placements for this workspace">Reset</button>
             </div>
-          </div>
-          <!-- Tab-placement popover: a Page / Panel / Window control per tab. Built by
-               rail-placement-ui.js; changing a tab's mode persists per-workspace and
-               reloads to realize the new placement. -->
-          <div id="viv-rail-placement-pop" class="viv-rail-customize-pop viv-rail-placement-pop" role="dialog" aria-label="Tab placement" hidden>
-            <div class="viv-settings-pop-title">Tab placement</div>
-            <div id="viv-rail-placement-list" class="viv-rail-placement-list"></div>
           </div>
         </div>
       </div><!-- /.viv-rail-settings-wrap -->
@@ -1566,18 +1568,13 @@ a.viv-bs-commit:hover { text-decoration: underline; }
       </table>
     </div>
   </section>
-  <!-- Browse toggle: flip the same search + sort + card grid between the
-       Investigations and the (flat) Studies views. -->
-  <div class="iset-browse-tabs registry-tabs" role="tablist">
-    <button class="iset-browse-tab registry-tab active" data-browse="investigations" role="tab"
-            onclick="_setIsetBrowseTab('investigations')">Investigations <span class="count-badge" id="iset-tab-inv-count"></span></button>
-    <button class="iset-browse-tab registry-tab" data-browse="studies" role="tab"
-            onclick="_setIsetBrowseTab('studies')">Studies <span class="count-badge" id="iset-tab-study-count"></span></button>
-    <span class="iset-hdr-actions" style="margin-left:auto;align-self:center;display:inline-flex;gap:6px">
-      <button class="action-btn iset-hdr-btn iset-hdr-btn-primary" onclick="_openBrowseCreate('investigation')" title="Create a new investigation">+ Investigation</button>
-      <button class="action-btn iset-hdr-btn" onclick="_openBrowseCreate('study')" title="Create a new study">+ Study</button>
-      <button class="action-btn iset-hdr-btn" onclick="_openAuditReport()" title="Open the reproducibility audit report (L0–L5) — latest, or re-run">Audit Report</button>
-    </span>
+  <!-- Investigate is investigations-only now; the Studies list lives on its own
+       "Study" tab. No in-page Investigations/Studies toggle, no Audit Report —
+       just the create actions, right-aligned, for a streamlined top. -->
+  <div class="iset-browse-actions" style="display:flex;align-items:center;gap:6px;margin:0 0 6px">
+    <span style="flex:1"></span>
+    <button class="action-btn iset-hdr-btn iset-hdr-btn-primary" onclick="_openBrowseCreate('investigation')" title="Create a new investigation">+ Investigation</button>
+    <button class="action-btn iset-hdr-btn" onclick="_openBrowseCreate('study')" title="Create a new study">+ Study</button>
   </div>
   <!-- Two-row toolbar (mirrors the Registry/Modules layout): search + column
        control + semantic-zoom buttons on the TOP row; Sort + tip on row 2.
@@ -2118,6 +2115,12 @@ a.viv-bs-commit:hover { text-decoration: underline; }
   </div>
 </section>
 
+<!-- The SINGLE open study, when the Study tab is placed in PAGE mode (Settings →
+     Tabs). study-panel.js relocates #viv-study-body (the /studies/<name> iframe)
+     into here on load in page mode; in the default dock/window mode this stays
+     empty and neutralized by viv-surface. -->
+<section id="page-study" class="page" data-page="study" aria-label="Study"></section>
+
 <section id="page-studies" class="page" data-page="studies">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
     <h2 class="page-title" style="margin:0">Studies</h2>
@@ -2575,9 +2578,20 @@ a.viv-bs-commit:hover { text-decoration: underline; }
     <button type="button" class="viv-study-expand" title="Expand the study panel"
             aria-label="Expand the study panel"
             onclick="window.StudyPanel&&StudyPanel.expand()">Study</button>
+    <!-- The Study tab mirrors Investigate: a LIST of every study (click to open),
+         and the single-study DETAIL (iframe) with a "← Back" to the list. Both
+         the dock panel and the #page-study page host this same body, so the
+         list→detail→back flow is identical in every placement. study-panel.js
+         toggles #viv-study-list vs (#viv-study-back + iframe) on open/close. -->
     <div class="viv-study-body" id="viv-study-body">
+      <!-- Landing list of all studies (rendered by study-panel.js via the shared
+           Investigate study-table renderer). Shown when no single study is open;
+           a study opens into the iframe, whose own header carries the "← Back". -->
+      <div class="viv-study-list-wrap" id="viv-study-list" style="overflow:auto;height:100%">
+        <div class="viv-loading" style="padding:20px"><span class="viv-loading-spin" aria-hidden="true"></span><span>Loading studies…</span></div>
+      </div>
       <iframe id="viv-study-frame" class="viv-study-frame" src="" title="Study detail"
-              allowfullscreen allow="fullscreen"></iframe>
+              style="display:none" allowfullscreen allow="fullscreen"></iframe>
     </div>
   </aside>
 

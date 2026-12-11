@@ -29,6 +29,13 @@
      a single right-aligned row ABOVE the title, so the title + question below run
      the FULL width (fewer wrapped lines, far less white space). #}
   <div class="study-head-bar">
+    {# "← Back" to the studies list — shown only when this study page is embedded
+       in the Study tab (study-detail.js wires it to parent.StudyPanel.backToList).
+       margin-right:auto pins it to the LEFT so it rides inline in this action row
+       (like the Investigate detail's Back) instead of taking its own band. #}
+    <button type="button" id="study-back-embed" class="btn-mini" title="Back to all studies"
+            aria-label="Back to all studies"
+            style="display:none; margin-right:auto; align-items:center; gap:4px">&larr; Back</button>
     <span id="study-axis-markers" data-slug="{{ name }}" style="display:inline-flex; gap:8px; align-items:center; flex-wrap:wrap"></span>
     {# Shortcuts (report / notebook / figures) — outside-click dropdown wired by _wireStudyExportMenu. #}
     <span class="study-dl study-export-wrap" style="position:relative; display:inline-flex; align-self:center">

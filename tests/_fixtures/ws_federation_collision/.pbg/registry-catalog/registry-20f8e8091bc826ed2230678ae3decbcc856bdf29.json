@@ -1,0 +1,1 @@
+{"error": "could not import pbg_host_coll.core: No module named 'pbg_host_coll' \u2014 the workspace venv may be stale (the pinned sim/composite package is not installed); re-sync it with `uv pip install -e .` in the workspace root, or run `vivarium-workbench doctor --workspace .` to diagnose", "processes": [], "types": []}

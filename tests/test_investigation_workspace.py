@@ -81,9 +81,16 @@ def test_studies_grouped_by_investigation():
     assert "All studies" not in block           # the old single flat group is gone
 
 
-def test_explore_tab_row_has_counts():
-    assert 'id="iset-tab-inv-count"' in TPL
-    assert 'id="iset-tab-study-count"' in TPL
+def test_explore_top_is_streamlined():
+    # The Investigate (Explore) top was streamlined: the Investigations/Studies
+    # sub-tabs (and their count badges + the Audit Report button) were removed —
+    # Investigate is investigations-only now, Studies has its own standalone tab.
+    assert 'id="iset-tab-inv-count"' not in TPL
+    assert 'id="iset-tab-study-count"' not in TPL
+    # The +Investigation / +Study create actions stay, right-aligned.
+    assert 'iset-browse-actions' in TPL
+    assert "_openBrowseCreate('investigation')" in TPL
+    assert "_openBrowseCreate('study')" in TPL
     assert "Explore" in TPL                      # the surface label
 
 

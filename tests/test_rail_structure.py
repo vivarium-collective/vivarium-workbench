@@ -38,11 +38,12 @@ def test_settings_popover_has_no_autocollapse_toggle():
     assert 'viv.rail.autocollapse' not in TPL
 
 
-def test_customize_trigger_and_distinct_reset():
-    assert 'viv-rail-customize-trigger' in TPL        # a Customize-sidebar trigger
-    # The customize reset is DISTINCT from the dock panels' "Reset layout".
-    assert 'viv-rail-customize-reset' in TPL
-    assert 'Reset sidebar' in TPL                       # customize reset label
+def test_unified_tabs_trigger_and_distinct_reset():
+    # The old separate "Customize sidebar" + "Tab placement" controls were unified
+    # into ONE "Tabs" control (trigger + popover + reset).
+    assert 'viv-rail-tabs-trigger' in TPL              # the single unified Tabs trigger
+    # The Tabs reset is DISTINCT from the dock panels' "Reset layout".
+    assert 'viv-rail-tabs-reset' in TPL
     assert 'Reset layout' in TPL                        # ...and the separate dock-panels reset still exists
 
 
@@ -58,9 +59,9 @@ def test_configurable_rail_scripts_included():
         assert f'assets/{js}' in TPL, f"{js} must be loaded by the template"
 
 
-def test_tab_placement_settings_section_present():
-    assert 'viv-rail-placement-trigger' in TPL        # the "Placement…" button in Settings
-    assert 'id="viv-rail-placement-list"' in TPL       # the per-tab control list container
+def test_unified_tabs_popover_present():
+    assert 'id="viv-rail-tabs-pop"' in TPL             # the unified Tabs popover
+    assert 'id="viv-rail-tabs-list"' in TPL            # the per-tab control list container
 
 
 def test_customize_no_longer_skips_workspace_group():
