@@ -35,6 +35,7 @@
     var rail = railEl();
     var state = (VC && VC.loadCustomize) ? VC.loadCustomize(ws) : { hidden: [] };
     var hidden = state.hidden || [];
+    var keepScroll = container.scrollTop || 0;   // preserve scroll across live re-renders
     container.innerHTML = '';
 
     function isHidden(id) { return hidden.indexOf(id) >= 0; }
@@ -88,6 +89,7 @@
         // A placement pick: ensure the tab is visible, then set the mode.
         if (hid) writeHidden(eid, false);           // un-hide (live)
         if (key !== effectiveMode(tab)) {
+          rememberReopen(container);                // re-open the Tabs settings after the reload
           VivRailPlacement.setMode(tab.id, key);    // persists + reloads (applies un-hide too)
         } else {
           render(container);                        // only un-hid, no mode change — refresh live
@@ -107,9 +109,35 @@
         render(container);
       });
     });
+    container.scrollTop = keepScroll;
   }
 
   function byId(id) { var d = doc(); return (d && d.getElementById) ? d.getElementById(id) : null; }
+
+  // A placement pick reloads the page to realize the new mode, which would close
+  // the Settings popover. Remember that the Tabs settings were open (+ scroll) so
+  // we can re-open them right after the reload — the user keeps changing settings
+  // without re-navigating to them each time.
+  function rememberReopen(container) {
+    try {
+      if (!global.sessionStorage) return;
+      global.sessionStorage.setItem('viv.reopenTabsSettings', '1');
+      global.sessionStorage.setItem('viv.reopenTabsScroll', String((container && container.scrollTop) || 0));
+    } catch (e) { /* private mode — reopen simply won't fire */ }
+  }
+  function reopenTabsSettings(scrollTop) {
+    // Open the Settings popover (mirrors _vivToggleSettings' open path).
+    var sp = byId('viv-settings-popover'), sbtn = byId('viv-settings-toggle');
+    if (sp && sp.hasAttribute && sp.hasAttribute('hidden')) {
+      sp.removeAttribute('hidden');
+      if (sbtn && sbtn.setAttribute) sbtn.setAttribute('aria-expanded', 'true');
+      if (typeof global._vivAnchorSettings === 'function') { try { global._vivAnchorSettings(); } catch (e) { /* ignore */ } }
+    }
+    // Open the Tabs sub-popover, render, and restore scroll.
+    var tp = byId('viv-rail-tabs-pop'), c = byId('viv-rail-tabs-list');
+    if (tp) tp.hidden = false;
+    if (c) { render(c); if (scrollTop) c.scrollTop = scrollTop; }
+  }
 
   var _inited = false;
   function init() {
@@ -118,6 +146,15 @@
     if (list) render(list);
     if (_inited) return;
     _inited = true;
+    // After a placement-change reload, re-open the Tabs settings where we left off.
+    try {
+      if (global.sessionStorage && global.sessionStorage.getItem('viv.reopenTabsSettings') === '1') {
+        global.sessionStorage.removeItem('viv.reopenTabsSettings');
+        var _sc = parseInt(global.sessionStorage.getItem('viv.reopenTabsScroll') || '0', 10) || 0;
+        global.sessionStorage.removeItem('viv.reopenTabsScroll');
+        setTimeout(function () { try { reopenTabsSettings(_sc); } catch (e) { /* ignore */ } }, 160);
+      }
+    } catch (e) { /* ignore */ }
     var trigger = byId('viv-rail-tabs-trigger');
     if (trigger && trigger.addEventListener) {
       trigger.addEventListener('click', function (e) {
