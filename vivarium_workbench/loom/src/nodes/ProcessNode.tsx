@@ -238,9 +238,9 @@ function ProcessNode({ data }: NodeProps & { data: ProcessNodeData }) {
     />
   );
 
-  // Port names live INSIDE the card in a left column (inputs) and a right column
-  // (outputs), each aligned to its dot. The center content is margined clear of
-  // these columns, so the card reads inputs → contract → outputs spatially.
+  // Port names live OUTSIDE the card, in a left gutter (inputs) and a right gutter
+  // (outputs), each aligned to its border dot. The center content is margined clear
+  // of these gutters, so the card reads inputs → contract → outputs spatially.
   const insideLabel = (
     port: string, types: Record<string, unknown>, isOut: boolean, i: number, n: number,
   ) => {
@@ -252,7 +252,7 @@ function ProcessNode({ data }: NodeProps & { data: ProcessNodeData }) {
     const key = `${isOut ? 'o' : 'i'}-${port}`;
     const open = openPort === key;
     const semantic = isOut ? contract?.outputs?.[port] : contract?.inputs?.[port];
-    // Lead with the port NAME (the bound-store swatch keys it to its wire). The
+    // Lead with the port NAME (the border dot keys it to its wire by color). The
     // secondary line is the raw type as a small muted tag. The documented
     // contract meaning (`semantic`) can be a full sentence, so it is NOT drawn
     // inline on the card — it would wrap into a wall of overlapping paragraphs
@@ -266,7 +266,6 @@ function ProcessNode({ data }: NodeProps & { data: ProcessNodeData }) {
         onClick={(e) => { e.stopPropagation(); setOpenPort(open ? null : key); }}
       >
         <span className="port-in-head">
-          <span className="port-in-swatch" aria-hidden="true" />
           <span className="port-in-name">{port}</span>
         </span>
         {/* The raw type sits on its own sub-line as a small muted tag. The
@@ -401,9 +400,6 @@ function ProcessNode({ data }: NodeProps & { data: ProcessNodeData }) {
   const [openSection, setOpenSection] = useState<'config' | 'contract' | null>(null);
   const toggleSection = (s: 'config' | 'contract') =>
     setOpenSection((cur) => (cur === s ? null : s));
-  // Live width while dragging the port-label column resizer (null = not dragging).
-  const [dragCol, setDragCol] = useState<number | null>(null);
-  const dragColRef = useRef(0);
 
   // The card's minimum height must fit BOTH its text (CSS min-content) AND its
   // evenly-spaced port rows. Ports are absolutely positioned (out of flow), so
@@ -427,7 +423,7 @@ function ProcessNode({ data }: NodeProps & { data: ProcessNodeData }) {
   const typeFont = `${bigPorts ? 17 : 15}px ui-monospace, monospace`;
   // Auto column caps the widest label so a runaway name can't blow out the card.
   // Raised well past the old 140/150 so ordinary long port names ("mechanical_ext",
-  // "nucleic_acids") show in FULL under auto; a hand-set _portCol overrides it.
+  // "nucleic_acids") show in FULL.
   const labelCap = bigPorts ? 290 : 270;
   let widestLabel = 0;
   if (show.ports) {
@@ -449,15 +445,11 @@ function ProcessNode({ data }: NodeProps & { data: ProcessNodeData }) {
   // (narrowed so the middle name/description column keeps more of the box — the
   // ports gutter stays as thin as the widest label actually needs).
   const autoCol = Math.round(13 + Math.min(labelCap, widestLabel) + 4);
-  // _portCol: undefined = auto; 0 = ports COLLAPSED (hidden for this process);
-  // >0 = a hand-set width (drag). During a drag, dragCol is the live value.
-  const savedPortCol = (data as { _portCol?: number })._portCol;
-  const effPortCol = dragCol != null ? dragCol : savedPortCol;
-  const portsCollapsed = show.ports && effPortCol === 0;
-  const showPortLabels = show.ports && !portsCollapsed;
-  const portCol = !show.ports ? 14
-    : portsCollapsed ? 16
-      : (effPortCol != null && effPortCol > 0 ? effPortCol : autoCol);
+  // The port gutter width is purely adaptive — reserve exactly what the widest
+  // port label needs. The ports sit OUTSIDE the card in this gutter, so there is
+  // no manual width/collapse knob to tune.
+  const showPortLabels = show.ports;
+  const portCol = show.ports ? autoCol : 14;
   // Horizontal margins on the (in-flow) center do NOT expand a shrink-to-fit
   // card, so at the contract/full tiers — where the center renders the wide
   // description + governing equation + symbol legend — the center would
@@ -480,33 +472,14 @@ function ProcessNode({ data }: NodeProps & { data: ProcessNodeData }) {
   // so the rendered width and clusterGrid's reserved width use the SAME gate —
   // a plain process never renders wider than its (narrower) reserved footprint.
   const centerMin = richCenter ? 300 : 196;
-  const boxMinW = (show.ports && richCenter && !isCompact)
-    ? (portCol * 2 + 300 + 52) : undefined;
-  const commitPortCol = (data as { _commitPortCol?: (id: string, pc: number) => void })._commitPortCol;
-  const startColDrag = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    e.preventDefault();
-    if (!_nodeId || !commitPortCol) return;
-    const start = (savedPortCol != null && savedPortCol > 0) ? savedPortCol : autoCol;
-    const startX = e.clientX;
-    const zoom = (_rf.getViewport?.().zoom) || 1;
-    dragColRef.current = start;
-    const move = (ev: MouseEvent) => {
-      let w = Math.round(start + (ev.clientX - startX) / zoom);
-      if (w < 28) w = 0;                              // dragged fully shut → collapse
-      else w = Math.max(48, Math.min(600, w));
-      dragColRef.current = w;
-      setDragCol(w);
-    };
-    const up = () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-      commitPortCol(_nodeId, dragColRef.current);
-      setDragCol(null);
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
-  };
+  // Floor the node width so BOTH port gutters AND the center lane always fit —
+  // for EVERY process with ports, not just rich ones. The port NAMES now sit in
+  // the gutters OUTSIDE the card, so if the node shrink-wraps narrower than
+  // portCol*2 + center, the margins can't stay symmetric and the output dots land
+  // inside the card. This floor (matching clusterGrid's reserved footprint) keeps
+  // the gutters equal, so each border dot sits exactly on the card edge.
+  const boxMinW = (show.ports && !isCompact)
+    ? (portCol * 2 + centerMin + 52) : undefined;
 
   return (
     <div
@@ -526,45 +499,6 @@ function ProcessNode({ data }: NodeProps & { data: ProcessNodeData }) {
         ['--center-min' as string]: `${centerMin}px`,
       } as React.CSSProperties}
     >
-      <NodeResizer
-        isVisible
-        minWidth={120}
-        minHeight={48}
-        onResize={(_e, p) => setDims({ width: p.width, height: p.height })}
-        onResizeEnd={(_e, p) => commitSize(p.width, p.height)}
-        handleClassName="loom-resize-handle"
-        lineClassName="loom-resize-line"
-      />
-      {/* Snap-to-fit: collapse the rectangle down to its smallest content-fit
-          size. Hover-revealed so it never clutters; crop-mark glyph reads as
-          "shrink to frame". */}
-      <button
-        type="button"
-        className="process-node-fit-btn nodrag nopan"
-        title="Snap to smallest size — fit the rectangle to its content (the name)"
-        onClick={snapToFit}
-      >
-        <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
-          <path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4" fill="none"
-                stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"
-                strokeLinejoin="round" />
-        </svg>
-      </button>
-      {/* Open source: hover-revealed </> button that asks the embedding dashboard
-          to open THIS process's source in its right-rail Code panel — the same
-          panel the Processes tab opens. Only shown when the node has a registry
-          address to resolve (composite-process inner maps and unaddressed nodes
-          have no single source file). A no-op on the standalone loom page. */}
-      {(data as any).address && (
-        <button
-          type="button"
-          className="process-node-source-btn nodrag nopan"
-          title={`Open source in the Code panel — ${(data as any).address}`}
-          onClick={(e) => { e.stopPropagation(); postOpenSource(String((data as any).address)); }}
-        >
-          <span aria-hidden="true">&lt;/&gt;</span>
-        </button>
-      )}
       {/* Place-graph handles: a process nested inside a store (e.g. a Composite
           Process under a `simulations` store) is a place-graph child, so it needs
           the same top/bottom place anchors a store has — otherwise the parent's
@@ -575,29 +509,60 @@ function ProcessNode({ data }: NodeProps & { data: ProcessNodeData }) {
       {inputPorts.map((p, i) => borderHandle(p, false, i, inputPorts.length, inTypes))}
       {outputPorts.map((p, i) => borderHandle(p, true, i, outputPorts.length, outTypes))}
 
-      {/* Port-name columns INSIDE the card: inputs left, outputs right. */}
+      {/* Port-name columns in the OUTSIDE gutters: inputs left, outputs right. */}
       {showPortLabels && inputPorts.map((p, i) => insideLabel(p, inTypes, false, i, inputPorts.length))}
       {showPortLabels && outputPorts.map((p, i) => insideLabel(p, outTypes, true, i, outputPorts.length))}
-      {/* Port-column resizer: drag to widen the port-label column (labels stop
-          truncating); drag fully shut to COLLAPSE (hide) this process's ports.
-          The width (or the collapsed state) is saved as part of the view. */}
-      {show.ports && commitPortCol && (
-        <div
-          className={`port-col-resizer nodrag nopan${portsCollapsed ? ' is-collapsed' : ''}`}
-          style={{ left: 'var(--port-col)' }}
-          onMouseDown={startColDrag}
-          title={portsCollapsed
-            ? 'Ports hidden for this process — drag right to show them'
-            : 'Drag to widen the port-label column; drag fully left to hide this process’s ports (saved in the view)'}
-        />
-      )}
 
       {/* Center channel — margined clear of the port columns. Reads top-down:
           config (from above) → title → the contract (what inputs become). The
           left/right port columns supply the inputs→outputs framing spatially,
           so no abstract ƒ(inputs; config)→outputs line is needed. */}
-      <div className="process-node-center" ref={contentRef}
-        style={fitScale < 1 ? { transform: `scale(${fitScale})`, transformOrigin: 'top center' } : undefined}>
+      <div className="process-node-center">
+        {/* The resizer + the fit/source buttons are children of the CARD (not the
+            footprint), so they hug the card edges/corner no matter how wide the
+            outside port gutters get. They sit OUTSIDE the scaled/scrolled inner
+            wrapper below, so they never shrink with fitScale or scroll away. */}
+        <NodeResizer
+          isVisible
+          minWidth={120}
+          minHeight={48}
+          onResize={(_e, p) => setDims({ width: p.width, height: p.height })}
+          onResizeEnd={(_e, p) => commitSize(p.width, p.height)}
+          handleClassName="loom-resize-handle"
+          lineClassName="loom-resize-line"
+        />
+        {/* Snap-to-fit: collapse the rectangle down to its smallest content-fit
+            size. Hover-revealed so it never clutters; crop-mark glyph reads as
+            "shrink to frame". */}
+        <button
+          type="button"
+          className="process-node-fit-btn nodrag nopan"
+          title="Snap to smallest size — fit the rectangle to its content (the name)"
+          onClick={snapToFit}
+        >
+          <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
+            <path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4" fill="none"
+                  stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"
+                  strokeLinejoin="round" />
+          </svg>
+        </button>
+        {/* Open source: hover-revealed </> button that asks the embedding dashboard
+            to open THIS process's source in its right-rail Code panel. */}
+        {(data as any).address && (
+          <button
+            type="button"
+            className="process-node-source-btn nodrag nopan"
+            title={`Open source in the Code panel — ${(data as any).address}`}
+            onClick={(e) => { e.stopPropagation(); postOpenSource(String((data as any).address)); }}
+          >
+            <span aria-hidden="true">&lt;/&gt;</span>
+          </button>
+        )}
+        {/* The scaled/scrolled content lane: fitScale shrinks the CONTENT to fit the
+            card's fixed height (the card border itself stays put), and an is-sized
+            card scrolls its overflow here (hidden scrollbar, see App.css). */}
+        <div className="process-node-scroll" ref={contentRef}
+          style={fitScale < 1 ? { transform: `scale(${fitScale})`, transformOrigin: 'top center' } : undefined}>
         <div className="process-node-title">
           {locked && <span className="process-node-lock" title="Locked — click empty canvas to unlock">🔒</span>}
           {displayName(data.label)}
@@ -745,6 +710,7 @@ function ProcessNode({ data }: NodeProps & { data: ProcessNodeData }) {
             )}
           </div>
         )}
+        </div>
       </div>
     </div>
   );

@@ -22,8 +22,6 @@ import { tierForZoom } from './layouts/processColumn';
 import type { ZoomTierId } from './layouts/types';
 import type { ProcessNodeData } from './types';
 import { readersAndWriters, hubStoreIds } from './storeFacts';
-import { deriveContract } from './contract';
-import { portType } from './portInfo';
 import {
   loadLayout, saveLayout, clearLayout,
   applySavedPositions, positionsFromNodes, debounce,
@@ -771,25 +769,6 @@ export default function App() {
       }).catch(() => {});
     }, [setNodes, NO_PERSIST, compositeId, layoutMode.modeId]);
 
-  // Commit a hand-set port-label column width (or 0 = collapse/hide the ports)
-  // for one process node — same immediate-persist path as commitNodeSize, so a
-  // saved/default view restores how wide each process shows its port labels.
-  const commitPortCol = useCallback(
-    (id: string, pc: number) => {
-      setNodes((ns: any[]) => ns.map((n) =>
-        n.id === id ? { ...n, data: { ...n.data, _portCol: pc } } : n));
-      if (NO_PERSIST || !compositeId) return;
-      const updated = (nodesRef.current || []).map((n: any) =>
-        n.id === id ? { ...n, data: { ...n.data, _portCol: pc } } : n);
-      const positions = positionsFromNodes(updated as any);
-      saveLayout(compositeId, positions, layoutMode.modeId);
-      void fetch('/api/composite-layout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: compositeId, mode: layoutMode.modeId, positions }),
-      }).catch(() => {});
-    }, [setNodes, NO_PERSIST, compositeId, layoutMode.modeId]);
-
   // Semantic-zoom tier, driven by the live viewport zoom (process-column mode
   // only). The tier decides how much detail each process card shows AND how
   // tall it is, so the column must re-flow when it changes. `tierForZoom`'s
@@ -1423,7 +1402,6 @@ export default function App() {
             _rootId: rootIdRef.current,
             _hops: drillHops,
             _commitSize: commitNodeSize,
-            _commitPortCol: commitPortCol,
           },
         };
       }
@@ -1438,31 +1416,21 @@ export default function App() {
           ...n.data, _tier: effTier, _detailOverrides: detailOverrides, _minimal: minimalStyle, _isHub: isHub,
           _dim: L._dim, _lineage: L._lineage, _wired: L._wired,
           _readers: wiring.readers, _writers: wiring.writers, _commitSize: commitNodeSize,
-          _commitPortCol: commitPortCol,
         },
       };
     });
   }, [nodes, edges, effTier, detailOverrides, minimalStyle, focus.keptOpen, focus.selected, focus.locked, lineage, layoutMode.modeId, hubIds, drillHops, commitNodeSize]);
 
-  // Map from node id to node, for the edge stamp below (which needs the process
-  // end's port-type schema and derived contract). Rebuilt only when `nodes`
-  // changes identity — stable across pans within a tier.
-  const nodeById = useMemo(
-    () => new Map((nodes as any[]).map((n) => [n.id, n])),
-    [nodes],
-  );
-
-  // Assign each DRAWN wire its renderer + (for focused wires) its label.
+  // Assign each DRAWN wire its renderer.
   //
   // PERF: the default (non-focused) fan renders through the cheap `light` edge
-  // (straight, no floating-anchor recompute, no label layout) — ~110 wires that
-  // used to each recompute a floating circle anchor + a label per render. Only
-  // FOCUSED wires (a handful) keep the rich `floating` renderer, and only those
-  // carry the tier/port/type/semantic label stamp (skipped at `glyph`). Place
-  // edges keep React Flow's default renderer untouched.
+  // (straight, no floating-anchor recompute) — ~110 wires that used to each
+  // recompute a floating circle anchor per render. Only FOCUSED wires (a handful)
+  // keep the rich `floating` renderer. Place edges keep React Flow's default
+  // renderer untouched.
   //
-  // New objects are minted only when the drawn set, node map, or tier changes —
-  // so a plain pan/hover-within-a-tier does not churn the edge array.
+  // New objects are minted only when the drawn set or tier changes — so a plain
+  // pan/hover-within-a-tier does not churn the edge array.
   const tieredEdges = useMemo(() => {
     // Small composites: route EVERY wire around the cards (the floating edge's
     // perpendicular port exit) so dashed wires stay trackable instead of
@@ -1498,26 +1466,12 @@ export default function App() {
       // Non-focused wire → straight `light` edge in big graphs (perf); in small
       // graphs, route it around the cards like the focused wires do.
       if (!focused) return { ...e, type: routeAroundAll ? 'floating' : 'light' };
-      // Focused wire → rich floating edge; label it in step with the cards
-      // (except at glyph / non-tiered modes, where no label is drawn).
-      const base = { ...e, type: 'floating' };
-      if (!layoutMode.mode.tiers || effTier === 'glyph') return base;
-      const isOut = kind === 'output';
-      const pdata = nodeById.get(isOut ? e.source : e.target)?.data as
-        ProcessNodeData | undefined;
-      const port: string = (e.label as string) ?? (isOut ? e.sourceHandle : e.targetHandle) ?? '';
-      const types = ((pdata as any)?.[isOut ? 'outputSchema' : 'inputSchema']) ?? {};
-      const contract = pdata ? deriveContract(pdata) : null;
-      return {
-        ...base,
-        data: {
-          ...e.data, _tier: effTier, port,
-          _portType: portType(types[port]) || undefined,
-          _semantic: isOut ? contract?.outputs?.[port] : contract?.inputs?.[port],
-        },
-      };
+      // Focused wire → rich floating edge, routed around the cards. No mid-span
+      // label is drawn: the wire's colored endpoints — the port name on the card
+      // and the named store it binds — already identify what it carries.
+      return { ...e, type: 'floating' };
     });
-  }, [drawnEdges, nodeById, effTier, lineage, layoutMode.modeId, minimalStyle]);
+  }, [drawnEdges, effTier, lineage, layoutMode.modeId, minimalStyle]);
 
   // Persist node positions on every change. The layout effect itself sets
   // node positions; we save those too so the layout is "pinned" the first
