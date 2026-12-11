@@ -127,7 +127,15 @@ The code is not shipped. `GET /registry/entries` and `GET /registry/environments
    (`kind: prebuilt`, in the entry's `bundles`), its name becomes the run's `environment=`, so its default version runs,
    unless a version was built from HEAD's commit ([Building a commit](#building-a-commit)): the run then names it too
    (`environment_version=N`), and the document is checked against that version's own classes.
-3. If the entry has none, the run names **no environment**, and compose-api infers one from the classes the document
+3. If the entry has none, compose-api has a mash-up of exactly that entry, and HEAD is not the commit the registry
+   pins, the run names that mash-up and a ready version of it (its classes read back) that records HEAD's commit as the
+   entry's (`spec.entries[].install.commit`): the default version when it does, else the newest. The document is then
+   checked against that version's classes and the entry's module roots (a root or anything under it, as compose-api
+   checks); a document that does not pass (another entry's classes, say) goes as in step 4. A launch from a composite
+   card sends the version its launch check found, while that version is still ready, read back and records HEAD's
+   commit (otherwise 409 `version-changed`: launch again). The readiness check then answers `reason: environment`, not
+   `inferred`. With no such version, the run goes as in step 4.
+4. Otherwise the run names **no environment**, and compose-api infers one from the classes the document
    names: a ready environment that covers them, or else a `mash-up` it builds from the registry entries for a
    signed-in caller and caches by its entry set (`docs/plan-environment-composition.md` in compose-api, D7.1 to D7.7).
    `GET /registry/entries` does not say whether an entry can be composed, so compose-api decides and its refusal is
@@ -137,7 +145,7 @@ The code is not shipped. `GET /registry/entries` and `GET /registry/environments
    a signed-in caller ([Signing in](#signing-in); an anonymous one is a **401** that says so) and waits for the build;
    later runs reuse it. The preflight answers `reason: inferred`, with the entry, its level, and whether the
    workbench's calls are signed in (`signed_in`).
-4. No registry entry has the repository: the same as 3, with no entry. compose-api admits a document by its classes,
+5. No registry entry has the repository: the same as 4, with no entry. compose-api admits a document by its classes,
    each under its own registry entry, not by the repository it came from. So a workspace that composes other entries'
    classes, as viva-multiscale-nfkb composes viva-tellurium's, viva-maboss's, viva-pde-particle's and
    viva-basic-processes', needs no entry of its own. Each class runs its own entry's pinned code, not the checkout.

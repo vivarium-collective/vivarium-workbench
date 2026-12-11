@@ -600,6 +600,43 @@ def read_back(session: "ComposeSession", environment: str, number: int) -> bool:
     return hasattr(session.environment_version(environment, number).interfaces, "to_dict")
 
 
+def entry_commit(version: Any, entry_id: str) -> str | None:
+    """The commit a composed version installs ``entry_id`` at: its ``spec.entries[].install.commit``, which compose-api
+    records for every version it makes (a pin, or a commit moved to). None when the version records none."""
+    spec = getattr(version, "spec", None)
+    for item in getattr(spec, "additional_properties", {}).get("entries") or []:
+        if isinstance(item, dict) and item.get("id") == entry_id:
+            commit = (item.get("install") or {}).get("commit")
+            return commit.lower() if isinstance(commit, str) else None
+    return None
+
+
+def source_version(versions: Any, entry_id: str, commit: str) -> Any:
+    """The ready version of an entry's own mash-up that records ``commit`` as ``entry_id``'s commit: the default when
+    it does, else the newest; None when no ready version does. compose-api lists only the versions the caller may run
+    (``runnable_by``)."""
+    default = getattr(versions, "default", None)
+    found = [v for v in (getattr(versions, "versions", None) or [])
+             if _value(v.state) == "ready" and entry_commit(v, entry_id) == commit]
+    return max(found, key=lambda v: (v.number == default, v.number), default=None)
+
+
+def mash_up_version(session: "ComposeSession", ws_root: Path, environment: str, entry_id: str) -> int | None:
+    """The number of the version of ``environment`` (``entry_id``'s own mash-up) built from HEAD's commit, when a run
+    may name it: :func:`source_version` finds it and its classes are read back. Otherwise None, and the run names no
+    environment, as before. Best-effort, as :func:`head_version` is: a listing that cannot be read is None."""
+    try:
+        commit = head(ws_root)
+        if not _COMMIT_RE.match(commit):
+            return None
+        version = source_version(session.environment_versions(environment), entry_id, commit)
+        if version is None or not read_back(session, environment, version.number):
+            return None
+    except Exception:  # noqa: BLE001 - see the docstring: the run goes as it did before
+        return None
+    return int(version.number)
+
+
 def commit_version(versions: Any, image: dict | None, commit: str) -> Any:
     """THE rule for which version runs a commit, used by the status and by every run alike: the version whose image is
     the commit's (``image`` from :func:`image_for_commit`, its label the commit), else None."""
