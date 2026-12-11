@@ -192,6 +192,10 @@
     if (pageEl.parentNode && pageEl.parentNode.removeChild) pageEl.parentNode.removeChild(pageEl);
     if (pageEl.classList && pageEl.classList.add) pageEl.classList.add('viv-surface-page-body');
     body.appendChild(pageEl);
+    // neutralizePage() above hides the section (it sets `hidden` so a demoted dual-rep
+    // page leaves the center flow). Here the page BECOMES the panel body — its visible
+    // representation — so un-hide it, or the docked/windowed panel would render empty.
+    pageEl.hidden = false;
     wrap.appendChild(body);
     var grip = doc.createElement('div');
     grip.className = 'vp-resize';

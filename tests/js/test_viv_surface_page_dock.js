@@ -114,6 +114,9 @@ assert.strictEqual(o.launcher, launcher);
 assert.ok(!pageRes.classList.contains('page'), 'inner page loses the .page class');
 assert.strictEqual(pageRes.dataset.page, undefined, 'inner page loses data-page');
 assert.ok(!launcher.classList.contains('menu-link'), 'launcher stops being a page link');
+// neutralizePage() hides the section (hidden=true); once it becomes the panel body it
+// must be un-hidden, or the docked panel renders empty (regression w/ the dual-page hide).
+assert.strictEqual(pageRes.hidden, false, 'the page inside the built panel is visible, not hidden');
 
 // Idempotent: a second place must not build a second panel.
 S.place('resources', 'dock');
