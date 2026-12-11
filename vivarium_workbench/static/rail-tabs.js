@@ -51,6 +51,12 @@
     { id: 'studies', group: S, pageSel: '#page-studies', panelSel: '#viv-studies-panel',
       railSel: '#viv-studies-toggle', label: 'Studies',
       defaultMode: 'dock', allowedModes: ALL },
+    // study — the SINGLE open study (an iframe of /studies/<name>). Its own rail
+    // tab, paired with Studies (the browser). Dual-rep: a #page-study center page
+    // and the #viv-study-panel dock; study-panel.js owns the open/retarget logic.
+    { id: 'study', group: S, pageSel: '#page-study', panelSel: '#viv-study-panel',
+      railSel: '#viv-study-toggle', label: 'Study',
+      defaultMode: 'dock', allowedModes: ALL },
     { id: 'cycle', group: S, pageSel: null, panelSel: '#viv-cycle-panel',
       railSel: '#viv-cycle-toggle', label: 'Discovery',
       defaultMode: 'dock', allowedModes: ALL },
