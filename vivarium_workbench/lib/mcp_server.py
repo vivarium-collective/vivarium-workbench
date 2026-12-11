@@ -700,12 +700,23 @@ def tool_orient(ws_root: Path) -> dict[str, Any]:
     }
 
 
+def tool_component_card(ws_root: Path, component: str) -> dict[str, Any]:
+    """One process/step's component card: what it models, its I/O ports + config
+    schema, an example composite that uses it, and its version + git-sha — one
+    structured shape (``component_card/v1``) from this workspace's registry.
+    ``component`` is a process name or address (as ``list_simulators`` gives).
+    The host renders the returned shape as a card."""
+    from vivarium_workbench.lib import component_card as _cc
+    return _cc.build_component_card(ws_root, component)
+
+
 TOOLS = {
     "orient": (tool_orient, "The playbook for this workspace: the three workflows, the discovery honesty rules, and every tool's purpose. Call first if unsure."),
     "whoami": (tool_whoami, "Who this server fronts (a local, anonymous workbench backend) plus suggested_next: state-derived next tool calls."),
     "catalog": (tool_catalog, "The workspace catalog: installed modules, their process classes, and the curated modules you can install."),
     "list_composites": (tool_list_composites, "The runnable composites, each with its full id, short name and declared parameters."),
     "list_simulators": (tool_list_simulators, "The installed process classes (the local answer to viva-mcp's list_simulators)."),
+    "component_card": (tool_component_card, "One process/step's component card: what it models, I/O ports, config schema, an example composite, and version."),
     "install_module": (tool_install_module, "Install a curated simulator module (PyPI-only) into the workspace environment."),
     "run_simulation": (tool_run_composite, "Run a composite by full id or short name, with optional params overrides (wait=True to block)."),
     "rerun": (tool_rerun, "Rerun a previous run, optionally changing parameters."),
@@ -785,6 +796,11 @@ def build_mcp(ws_root: Path):
     def list_simulators() -> dict:
         """The installed process classes in this workspace (the local answer to viva-mcp's list_simulators), each with its address and config parameters."""
         return tool_list_simulators(ws_root)
+
+    @mcp.tool()
+    def component_card(component: str) -> dict:
+        """One process/step's component card: what it models, its inputs/outputs ports, config schema, an example composite that uses it, and its version + git-sha. `component` is a process name or address (as list_simulators gives). The host renders the returned shape as a card."""
+        return tool_component_card(ws_root, component)
 
     @mcp.tool()
     def install_module(name: str) -> dict:
