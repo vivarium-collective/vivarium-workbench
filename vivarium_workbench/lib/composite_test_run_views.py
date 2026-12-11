@@ -51,6 +51,52 @@ from vivarium_workbench.lib.workspace_paths import add_ws_to_sys_path as _ws_add
 # in the launch response (full-state snapshots per step add up).
 _HEAVY_RUN_STEPS = 250
 
+# Warm fast-path (plan 2027 §1.2). Opt-in: off unless VIVARIUM_WORKBENCH_WARM_RUN
+# is truthy, so default behavior / tests / the dashboard's detached-async UX are
+# unchanged. Gated to SHORT LOCAL runs (a long run would block the shared worker;
+# a deployment run isn't local). See _try_warm_run.
+_WARM_RUN_MAX_STEPS_DEFAULT = 200
+
+
+def _warm_run_enabled() -> bool:
+    import os
+    return os.environ.get("VIVARIUM_WORKBENCH_WARM_RUN", "").strip().lower() in (
+        "1", "true", "yes", "on")
+
+
+def _warm_run_max_steps() -> float:
+    import os
+    try:
+        return float(os.environ.get("VIVARIUM_WORKBENCH_WARM_RUN_MAX_STEPS",
+                                    _WARM_RUN_MAX_STEPS_DEFAULT))
+    except (TypeError, ValueError):
+        return float(_WARM_RUN_MAX_STEPS_DEFAULT)
+
+
+def _try_warm_run(ws_root, request_path, run_id, steps, target) -> bool:
+    """Run a SHORT LOCAL composite synchronously in the warm env-worker.
+
+    Returns True when it completed there (runs.db + metadata written by
+    ``run_runner.execute`` inside the worker, identical to the subprocess path),
+    False to fall back to the detached subprocess — when disabled, a deployment
+    run, a run longer than the warm cap, or ANY pool/worker error (fail-safe:
+    a warm miss never fails a run, it just takes the cold path)."""
+    if not _warm_run_enabled() or target == "deployment":
+        return False
+    try:
+        if float(steps) > _warm_run_max_steps():
+            return False
+    except (TypeError, ValueError):
+        return False
+    try:
+        from vivarium_workbench.lib import env_worker_pool
+        out = env_worker_pool.get_pool().call(
+            ws_root, "run_composite",
+            {"request_path": str(request_path), "run_id": run_id})
+    except Exception:  # noqa: BLE001 — any pool/worker error -> cold fallback
+        return False
+    return bool(isinstance(out, dict) and out.get("ok"))
+
 
 def composite_test_run(ws_root: Path, body: dict) -> tuple[dict, int]:
     """Start a detached composite run. Returns ``(response_dict, status_code)``.
@@ -263,15 +309,26 @@ def composite_test_run(ws_root: Path, body: dict) -> tuple[dict, int]:
                          params=overrides, label=label,
                          started_at=time.time(), n_steps=steps,
                          log_path=log_rel, workspace=ws_root, manifest=manifest)
-        try:
-            pid = run_registry.spawn_detached(
-                request_path, workspace=ws_root,
-                log_path=run_dir / "run.log")
-        except Exception as e:  # noqa: BLE001 — surface the spawn failure
-            cr.complete_metadata(conn, run_id=run_id, n_steps=0,
-                                 status="failed", workspace=ws_root)
-            return {"error": f"spawn failed: {e}", "run_id": run_id}, 500
-        cr.set_pid(conn, run_id=run_id, pid=pid)
+        # Warm fast-path (plan 2027 §1.2 — opt-in via VIVARIUM_WORKBENCH_WARM_RUN).
+        # A SHORT LOCAL run executes synchronously in the warm env-worker — reusing
+        # its already-loaded stack + core, skipping the cold run-composite
+        # subprocess (its spawn + base-stack import + first build_core/discovery).
+        # run_runner.execute (the same code the subprocess runs) completes the run
+        # AND its runs.db metadata in-worker, so results are byte-identical. Any
+        # failure, a long run, or a deployment run falls back to the detached
+        # subprocess below (which must outlive the server / not block the worker).
+        # The response still says "running"; the run has simply already finished, so
+        # the caller's first status poll returns completed (same contract as detach).
+        if not _try_warm_run(ws_root, request_path, run_id, steps, plan.target):
+            try:
+                pid = run_registry.spawn_detached(
+                    request_path, workspace=ws_root,
+                    log_path=run_dir / "run.log")
+            except Exception as e:  # noqa: BLE001 — surface the spawn failure
+                cr.complete_metadata(conn, run_id=run_id, n_steps=0,
+                                     status="failed", workspace=ws_root)
+                return {"error": f"spawn failed: {e}", "run_id": run_id}, 500
+            cr.set_pid(conn, run_id=run_id, pid=pid)
     finally:
         conn.close()
 

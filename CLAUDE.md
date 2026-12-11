@@ -219,6 +219,16 @@ runs outlive the server). Each run writes results to
 constructs like `run_jobs.py`'s background-thread job manager only track *progress*
 for polling endpoints and are lost on restart.
 
+**Warm fast-path (opt-in, `VIVARIUM_WORKBENCH_WARM_RUN=1`).** A SHORT LOCAL run
+(≤ `VIVARIUM_WORKBENCH_WARM_RUN_MAX_STEPS`, default 200; not a deployment run) can
+run *synchronously in the warm env-worker* (`env_worker._run_composite` →
+`run_runner.execute`, reusing the worker's already-loaded stack + core) instead of
+spawning a cold `run-composite` subprocess — the plan-2027 §1.2 latency win
+(measured: ~0.3 s warm steady-state vs a ~29 s cold-subprocess run). It is OFF by
+default (default behavior / the dashboard's detached-async UX unchanged) and
+**fails safe**: any pool/worker error, a long run, or a deployment run falls back
+to the detached subprocess. `composite_test_run_views._try_warm_run` is the gate.
+
 ### Static frontend (`static/` + `templates/`)
 Vanilla JS (no bundler/build). `index.html.j2` is rendered once at serve time
 (`lib/report.render_dashboard`). `client.js` is the SPA driver; `data-source.js`
