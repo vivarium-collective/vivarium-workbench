@@ -1060,7 +1060,10 @@
     if (!slug) return;
     try {
       if (typeof global._openStudyEmbeddedNewTab === "function") {
-        global._openStudyEmbeddedNewTab(slug, tab || "overview");
+        // Pass tab through as-is (undefined when this isn't a deep-link): a bare
+        // study-open should PRESERVE the currently-open study tab, not force
+        // "overview". _openStudyEmbeddedNewTab/StudyPanel.open restore the active tab.
+        global._openStudyEmbeddedNewTab(slug, tab || undefined);
         setStatus("Opened " + slug + ".");
       } else if (typeof global._openStudyEmbedded === "function") {
         global._openStudyEmbedded(slug);

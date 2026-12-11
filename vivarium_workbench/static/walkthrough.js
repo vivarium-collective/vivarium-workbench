@@ -17578,12 +17578,20 @@
   // active tab up on every switch; fall back to reading the iframe directly.
   window._wsStudyTabs = window._wsStudyTabs || {};
   function _currentStudyTab() {
+    // Prefer the tab the study iframe reported via postMessage (cross-origin-safe
+    // on the shared shell). Otherwise read the active pillar straight from the
+    // LIVE study panel frame (viv-study-frame, the dockable Study window), then
+    // the legacy inline porthole frame (ws-study-frame). Same-origin reads only;
+    // a cross-origin frame throws and falls through to the reported tab / undefined.
     if (window._wsStudyTabs && window._wsStudyTabs.tab) return window._wsStudyTabs.tab;
-    try {
-      var f = document.getElementById('ws-study-frame');
-      var p = f && f.contentWindow && f.contentWindow.document.querySelector('.study-pillar.active');
-      if (p && p.dataset && p.dataset.kind) return p.dataset.kind;
-    } catch (e) { /* cross-frame — ignore */ }
+    var ids = ['viv-study-frame', 'ws-study-frame'];
+    for (var i = 0; i < ids.length; i++) {
+      try {
+        var f = document.getElementById(ids[i]);
+        var p = f && f.contentWindow && f.contentWindow.document.querySelector('.study-pillar.active');
+        if (p && p.dataset && p.dataset.kind) return p.dataset.kind;
+      } catch (e) { /* cross-frame — ignore, try the next / fall through */ }
+    }
     return undefined;
   }
   window._currentStudyTab = _currentStudyTab;
