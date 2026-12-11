@@ -133,13 +133,12 @@ def run_rerun(ws_root, run_id):
     run_composite`` (detached subprocess). Never mutates the original run;
     always produces a new one.
 
-    Study-origin replays also pass ``reran_from=run_id`` (the ORIGINAL run's
-    id) so the new run's completion tail can call ``verify_reproduction``
-    once both runs' ``result_fingerprint``s are stored (Task 4 — this is the
-    producer T3 left unwired; see ``composite_subprocess.run_composite_subprocess``'s
-    ``reran_from`` handling). Composite-origin replays don't set it yet —
-    ``cli_runs.run_composite`` has no ``reran_from``/``seed`` seam; left as a
-    follow-up (mirrors T3's own noted composite-origin gap).
+    Both study- and composite-origin replays pass ``reran_from=run_id`` (the
+    ORIGINAL run's id) so the new run records its lineage and its completion tail
+    can call ``verify_reproduction`` once both runs' ``result_fingerprint``s are
+    stored. (Composite-origin was once unwired — ``cli_runs.run_composite`` gained
+    a ``reran_from`` seam threaded through ``composite_test_run_views`` into the
+    request + manifest; plan 2027 §2.4 / the continuity gate's "linked run".)
     """
     t = resolve_rerun_target(ws_root, run_id)
     if t is None:
@@ -174,7 +173,8 @@ def run_rerun(ws_root, run_id):
     else:
         resp, status = cli_runs.run_composite(
             ws_root, t["spec_id"], steps=t["n_steps"], params=t["params"],
-            emit_paths=t.get("emit_paths") or [], detach=True, environment=t.get("environment"))
+            emit_paths=t.get("emit_paths") or [], detach=True, environment=t.get("environment"),
+            reran_from=run_id)  # composite-origin lineage (the T3 seam, now wired)
 
     new_run_id = (resp.get("simulation_id") or resp.get("run_id")) if isinstance(resp, dict) else None
     _flag_env_drift(ws_root, original_run_id=run_id, new_run_id=new_run_id, study=t.get("study"),

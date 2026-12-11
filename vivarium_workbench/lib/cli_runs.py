@@ -87,12 +87,19 @@ def run_investigation(ws_root, name, *, studies=None, steps=None, server=None) -
 
 
 def run_composite(ws_root, spec_id, *, steps=5, emit_paths=None,
-                  params=None, dry_run=False, detach=False, environment=None) -> tuple[dict, int]:
+                  params=None, dry_run=False, detach=False, environment=None,
+                  reran_from=None) -> tuple[dict, int]:
     from vivarium_workbench.lib import composite_test_run_views
     body = {"id": spec_id, "steps": int(steps),
             "emit_paths": list(emit_paths or [])}
     if params:
         body["overrides"] = dict(params)
+    if reran_from:
+        # The ORIGINAL run this one derives from (a param-varied rerun). Recorded
+        # on the new run so its lineage is explicit and its completion tail can
+        # verify_reproduction against the original (plan 2027 §2.4 derived_from /
+        # the continuity gate's "linked run").
+        body["reran_from"] = str(reran_from)
     if environment:
         # A compose-api run's settings (lib.run_environment); composite_test_run refuses them for any other run.
         body["environment"] = dict(environment)
@@ -182,7 +189,8 @@ def rerun(ws_root, run_id, *, steps=None, params=None, detach=False) -> tuple[di
     overrides = {**(row.get("params") or {}), **(params or {})}
     n_steps = int(steps) if steps is not None else int(row.get("n_steps") or 5)
     return run_composite(ws_root, row["spec_id"], steps=n_steps,
-                         params=overrides, emit_paths=[], detach=detach)
+                         params=overrides, emit_paths=[], detach=detach,
+                         reran_from=run_id)
 
 
 def read_run_log(ws_root, run_id) -> str | None:

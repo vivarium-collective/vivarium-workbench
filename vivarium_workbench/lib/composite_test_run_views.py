@@ -128,6 +128,9 @@ def composite_test_run(ws_root: Path, body: dict) -> tuple[dict, int]:
         emit_paths = []
     # Loom save-point fork: a full captured state to start this run FROM.
     seed_state = body.get("seed_state") or {}
+    # The ORIGINAL run this one derives from (a param-varied rerun), recorded for
+    # lineage + the completion-tail reproduction check (plan 2027 §2.4).
+    reran_from = (body.get("reran_from") or "").strip() or None
     if not isinstance(seed_state, dict):
         seed_state = {}
     # Config declaration surface: a composite-run body may declare analyses
@@ -258,6 +261,9 @@ def composite_test_run(ws_root: Path, body: dict) -> tuple[dict, int]:
         "spec_id": spec_id,
         "pkg": pkg,
         "workspace": str(ws_root),
+        # The original run this one derives from (RunRequest.reran_from): run_runner
+        # records the lineage + runs verify_reproduction at completion.
+        "reran_from": reran_from,
         "overrides": overrides,
         "steps": steps,
         "emit_paths": emit_paths,
@@ -285,6 +291,10 @@ def composite_test_run(ws_root: Path, body: dict) -> tuple[dict, int]:
         emitter=None, emit_paths=emit_paths, runtime={}, pkg=pkg,
         ws_root=ws_root,
     )
+    if reran_from:
+        # Record the lineage on the run's durable manifest so a reader (a fresh
+        # session, the continuity gate) sees this run derives from `reran_from`.
+        manifest["reran_from"] = reran_from
     # Where it runs, recorded in the manifest -- never in params, which a re-run sends back as the composite's
     # inputs. The run lands into this workspace's store, so without this its Origin would read "local".
     if plan.target == "deployment":
