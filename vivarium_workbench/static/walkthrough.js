@@ -9961,6 +9961,46 @@
   }
   window._isetZoomIn = _isetZoomIn;
 
+  // Order investigations honoring the #iset-sort dropdown (window._isetSort), so
+  // the Sort control drives the TABLE view too — not just the cards view, which
+  // has its own equivalent _sortIsets below. 'default' keeps the card view's base
+  // order: closed/archived sink to the bottom, a "baseline" set floats to the
+  // top, otherwise declaration order.
+  function _isetsInUserOrder() {
+    var base = (window._isetIndex || []).map(function (it, i) { return [it, i]; });
+    base.sort(function (a, b) {
+      var ac = (a[0].status === 'archived' || a[0].status === 'closed') ? 1 : 0;
+      var bc = (b[0].status === 'archived' || b[0].status === 'closed') ? 1 : 0;
+      if (ac !== bc) return ac - bc;
+      var ab = /baseline/i.test(a[0].name || '') ? 0 : 1;
+      var bb = /baseline/i.test(b[0].name || '') ? 0 : 1;
+      if (ab !== bb) return ab - bb;
+      return a[1] - b[1];
+    });
+    var ordered = base.map(function (p) { return p[0]; });
+    var mode = window._isetSort || 'default';
+    if (mode === 'default') return ordered;
+    var rank = { running: 0, in_progress: 1, planning: 2, failed: 3, complete: 4, closed: 5, archived: 5 };
+    var updatedAt = function (iset) {
+      var t = '';
+      (window._isetStudyObjs ? window._isetStudyObjs(iset) : []).forEach(function (s) {
+        var st = s && (s.last_run || s.updated_at || '');
+        if (st && st > t) t = st;
+      });
+      return t;
+    };
+    var byName = function (a, b) { return String(a.title || a.name).localeCompare(String(b.title || b.name)); };
+    return ordered.slice().sort(function (a, b) {
+      if (mode === 'name') return byName(a, b);
+      if (mode === 'status') return ((rank[a.effective_status || a.status] ?? 9) - (rank[b.effective_status || b.status] ?? 9)) || byName(a, b);
+      if (mode === 'studies_desc') return ((b.n_studies || 0) - (a.n_studies || 0)) || byName(a, b);
+      if (mode === 'studies_asc') return ((a.n_studies || 0) - (b.n_studies || 0)) || byName(a, b);
+      if (mode === 'recent') return updatedAt(b).localeCompare(updatedAt(a)) || byName(a, b);
+      return 0;
+    });
+  }
+  window._isetsInUserOrder = _isetsInUserOrder;
+
   function _renderInvestigationSets() {
     var list = document.getElementById('investigations-list');
     if (!list) return;
@@ -9975,7 +10015,7 @@
       return;
     }
     if (window._isetZoom === 'table') {
-      _renderInvestigationTable(window._isetIndex, list);
+      _renderInvestigationTable(_isetsInUserOrder(), list);
       _filterInvestigations();
       var _icT = document.getElementById('iset-tab-inv-count');
       if (_icT) _icT.textContent = (window._isetIndex || []).length || '';
