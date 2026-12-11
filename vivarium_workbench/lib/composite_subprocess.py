@@ -197,6 +197,41 @@ def run_index_slugs_from_db_path(db_file) -> tuple[str | None, str | None]:
     return study_slug, inv_slug
 
 
+def _ensure_generator_registered(spec_id: str) -> None:
+    """Register ``spec_id``'s composite generator cheaply — scoping discovery to
+    the spec's own module instead of walking every installed bigraph package.
+
+    The full ``discover_generators()`` imports *every* module of *every*
+    bigraph-schema-dependent distribution (cobra, fipy, ... included) to fire
+    ``@composite_generator`` decorators — ~12 s in a rich environment, paid on
+    every run even for a Lotka-Volterra model that touches none of them. Instead:
+    import the spec's *own* defining module (``spec_id`` is ``<module>.<name>``),
+    which fires its generator if it is one. When that module imports but still
+    doesn't register ``spec_id``, it is a file-based (yaml) composite — no
+    generator walk is needed. Only when the module is *missing* do we fall back
+    to the full walk, so a generator registered from an unexpected location is
+    still found (correctness is preserved; only the common fast path is added).
+    """
+    import importlib
+
+    from process_bigraph.composite_generator import _REGISTRY, discover_generators
+
+    if spec_id in _REGISTRY:
+        return
+    module = spec_id.rsplit(".", 1)[0] if "." in spec_id else ""
+    imported = False
+    if module:
+        try:
+            importlib.import_module(module)
+            imported = True
+        except Exception:  # noqa: BLE001 — a bad workspace module must not abort the run
+            imported = False
+    # Module missing entirely → the spec may be a generator registered elsewhere;
+    # only then pay for the full package walk.
+    if spec_id not in _REGISTRY and not imported:
+        discover_generators()
+
+
 def run_composite_subprocess(
     ws_root,
     *,
@@ -322,10 +357,8 @@ def run_composite_subprocess(
     # composites) keep the old state-serialization path below.
     use_generator_path = False
     try:
-        from process_bigraph.composite_generator import _REGISTRY, discover_generators
-
-        if spec_id not in _REGISTRY:
-            discover_generators()
+        from process_bigraph.composite_generator import _REGISTRY
+        _ensure_generator_registered(spec_id)
         use_generator_path = spec_id in _REGISTRY
     except ImportError:
         pass
@@ -433,7 +466,22 @@ def run_composite_subprocess(
                 from bigraph_schema.json_codec import BigraphJSONEncoder as _BJE
                 _payload = {payload!r}
                 _steps_run = None  # set where run_with_division drives the run
-                if _payload['spec_id'] not in _REGISTRY: discover_generators()
+                # Scope discovery to the spec's own module (fires its generator)
+                # instead of walking every installed bigraph package; full walk
+                # only as a fallback when that module is missing.
+                _sid = _payload['spec_id']
+                if _sid not in _REGISTRY:
+                    _mod = _sid.rsplit('.', 1)[0] if '.' in _sid else ''
+                    _imp = False
+                    if _mod:
+                        try:
+                            import importlib as _il
+                            _il.import_module(_mod)
+                            _imp = True
+                        except Exception:
+                            _imp = False
+                    if _sid not in _REGISTRY and not _imp:
+                        discover_generators()
                 entry = _REGISTRY[_payload['spec_id']]
                 core = build_core()
                 core.register_link('SQLiteEmitter', SQLiteEmitter)
