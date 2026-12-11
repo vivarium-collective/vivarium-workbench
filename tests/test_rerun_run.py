@@ -32,12 +32,14 @@ def test_run_rerun_composite(monkeypatch, tmp_path):
         "params": {"x": 1}, "n_steps": 5, "emitter": None, "emit_paths": ["bulk"], "runtime": None})
     seen = {}
     monkeypatch.setattr(rerun.cli_runs, "run_composite",
-        lambda ws, spec_id, *, steps, params, emit_paths, detach, environment: seen.update(
-            spec_id=spec_id, params=params, emit_paths=emit_paths, detach=detach, environment=environment)
+        lambda ws, spec_id, *, steps, params, emit_paths, detach, environment, reran_from: seen.update(
+            spec_id=spec_id, params=params, emit_paths=emit_paths, detach=detach,
+            environment=environment, reran_from=reran_from)
             or ({"run_id": "r3", "status": "running"}, 202))
     resp, status = rerun.run_rerun(tmp_path, "r1")
     assert resp["run_id"] == "r3" and seen["detach"] is True and seen["emit_paths"] == ["bulk"]
     assert seen["environment"] is None  # a run with no settings is reproduced with none
+    assert seen["reran_from"] == "r1"  # composite-origin lineage: new run links to the original
 
 
 def test_run_rerun_not_found(monkeypatch, tmp_path):
