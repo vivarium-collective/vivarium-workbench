@@ -147,12 +147,18 @@
     // panel's auto-grow boxes so they show all content without a scrollbar.
     if (window._autoGrowTextareas) window._autoGrowTextareas();
     // Tell the parent workspace which tab is open, so stepping to the prev/next
-    // study (rail arrows / graph nav) can re-open it on the SAME tab.
+    // study (rail arrows / graph nav) can re-open it on the SAME tab. Use '*' as
+    // the targetOrigin (not window.location.origin): on the vivaworkbench.org
+    // shared shell this study page is served from a DIFFERENT origin than its
+    // parent (e.g. iframe on vivarium-collective.github.io, parent on
+    // vivaworkbench.org), so a same-origin targetOrigin would silently drop the
+    // message and tab preservation would break cross-origin. The payload is only
+    // a tab name, so broadcasting it is harmless.
     try {
       if (window.parent && window.parent !== window) {
-        window.parent.postMessage({ _vwStudyTab: kind }, window.location.origin);
+        window.parent.postMessage({ _vwStudyTab: kind }, '*');
       }
-    } catch (e) { /* cross-origin / no parent — ignore */ }
+    } catch (e) { /* no parent — ignore */ }
   }
   window._setStudyTab = _setStudyTab;
 
