@@ -397,3 +397,46 @@ def test_gallery_page_includes_native_gallery_html_not_only_declared(tmp_path):
     assert page is not None, "gallery page must not be None when viz/ HTML figures exist"
     assert "data:text/html;base64," in page, "the interactive HTML figure must be inlined"
     assert figs.build_figures_zip(ws, "inv2") is not None
+
+
+# --- study-scoped standalone gallery (study "Figures → Open in browser") -----
+
+
+def test_build_study_figures_gallery_page_embeds_figures_inline(tmp_path):
+    """The study-scoped standalone gallery (study "Figures → Open in browser")
+    returns a self-contained HTML page with the study's figures embedded as
+    data: URIs — the study analog of build_figures_gallery_page, so the study
+    action opens a real figure gallery in a new tab like the investigation one."""
+    ws = _make_ws(tmp_path)
+    html = figs.build_study_figures_gallery_page(ws, "fig-07")
+    assert html is not None
+    assert html.lstrip().lower().startswith("<!doctype html>")
+    # declared image panels are inlined as data: URIs (stands alone, no external refs)
+    assert "data:image/svg+xml;base64," in html
+    assert 'src="data:' in html and "/studies/" not in html
+    # the page is titled by the study, not an investigation
+    assert "Fig 7" in html
+
+
+def test_build_study_figures_gallery_page_includes_native_html_panels(tmp_path):
+    """A study whose figures are interactive viz/ HTML (not declared image viz)
+    still produces a non-empty gallery — the same native-gallery source that
+    build_study_outputs_zip ships, inlined as data:text/html."""
+    _write(tmp_path / "studies" / "html-02" / "study.yaml", yaml.safe_dump({
+        "name": "html-02", "title": "HTML-only study",
+        "visualizations": [{"name": "mass", "address": "local:MassChart", "chart": "html"}],
+    }))
+    _write(tmp_path / "studies" / "html-02" / "viz" / "mass.html",
+           "<html><body><h1>Mass</h1></body></html>")
+    html = figs.build_study_figures_gallery_page(tmp_path, "html-02")
+    assert html is not None
+    assert "data:text/html;base64," in html
+
+
+def test_build_study_figures_gallery_page_none_without_figures(tmp_path):
+    """No figures → None (the route turns this into a 404), never a broken page."""
+    _write(tmp_path / "studies" / "bare-02" / "study.yaml", yaml.safe_dump({
+        "name": "bare-02", "title": "Bare",
+    }))
+    assert figs.build_study_figures_gallery_page(tmp_path, "bare-02") is None
+    assert figs.build_study_figures_gallery_page(tmp_path, "no-such-study") is None

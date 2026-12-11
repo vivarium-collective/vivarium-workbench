@@ -1887,6 +1887,19 @@ def _do_build(
                 dst = figures_root / "studies" / f"{slug}.zip"
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 dst.write_bytes(blob)
+            # Self-contained gallery page so the snapshot study "Figures → Open in
+            # browser" VIEWS the figures (data:-URI inlined, no backend), mirroring
+            # the investigation gallery staged above. The frontend opens
+            # <base>/figures/studies/<slug>/index.html in snapshot mode.
+            try:
+                gallery_html = _figs.build_study_figures_gallery_page(ws_root, slug)
+            except Exception as exc:  # noqa: BLE001 — never abort a publish on one study
+                print(f"  warn: study figures gallery failed for {slug!r}: {exc}")
+                gallery_html = None
+            if gallery_html:
+                gdst = figures_root / "studies" / slug / "index.html"
+                gdst.parent.mkdir(parents=True, exist_ok=True)
+                gdst.write_text(gallery_html, encoding="utf-8")
     except Exception as exc:  # noqa: BLE001 — figures staging is best-effort
         print(f"  warn: figures staging failed: {exc}")
 

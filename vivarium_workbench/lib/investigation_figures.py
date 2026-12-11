@@ -944,3 +944,85 @@ def build_study_outputs_zip(ws_root, slug: str) -> Optional[bytes]:
             except (OSError, ValueError):
                 continue
     return buf.getvalue()
+
+
+def build_study_figures_gallery_page(ws_root, slug: str) -> Optional[str]:
+    """A STANDALONE (self-contained) HTML figure gallery for ONE study — its
+    figure files embedded inline as ``data:`` URIs, so the page opens in the
+    browser with no further requests. The study-scoped analog of
+    :func:`build_figures_gallery_page`; reuses :func:`figures_gallery_index_html`
+    (the same renderer the investigation gallery and the zip use). Returns
+    ``None`` when the study has no displayable figures. Backs
+    ``GET /api/study/<slug>/figures.html`` (the study "open figures in the
+    browser" action, mirroring the investigation one)."""
+    import base64
+
+    _MIME = {
+        ".svg": "image/svg+xml", ".png": "image/png", ".gif": "image/gif",
+        ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
+        ".html": "text/html",
+    }
+    ws_root = Path(ws_root).resolve()
+    _, spec = _load_study(ws_root, slug)
+
+    def _inline(src: Path) -> "Optional[str]":
+        suf = src.suffix.lower()
+        if suf not in _GALLERY_EXT or not src.is_file():
+            return None
+        try:
+            raw = src.read_bytes()
+        except OSError:
+            return None
+        return "data:" + _MIME.get(suf, "application/octet-stream") + ";base64," + \
+            base64.b64encode(raw).decode("ascii")
+
+    def _label(arc: str, src: "Optional[Path]", is_html: bool) -> str:
+        stem = Path(arc).stem
+        if is_html and src is not None:
+            try:
+                return _fig_label(src.read_text(errors="replace"), stem)
+            except OSError:
+                return stem
+        if stem == "model-loom":
+            return "Model structure (loom)"
+        return stem.replace("-", " ").replace("_", " ").strip() or stem
+
+    seen_arc: set[str] = set()
+    items: "list[tuple[str, str, bool, str]]" = []
+    # On-disk outputs: declared image panels (figures/…), embedded HTML reports +
+    # viz assets, and committed native-gallery panels under viz/… — the SAME set
+    # build_study_outputs_zip ships.
+    try:
+        for p, arc in study_output_files(ws_root, slug):
+            if arc in seen_arc:
+                continue
+            du = _inline(p)
+            if du is None:
+                continue
+            seen_arc.add(arc)
+            is_html = p.suffix.lower() == ".html"
+            items.append((du, _label(arc, p, is_html), is_html, p.stem))
+        # The latest run's rendered viz.json HTML panels (never committed to disk).
+        for pname, html in study_output_html_panels(ws_root, slug).items():
+            arc = "visualizations/" + _safe_panel_name(pname)
+            if arc in seen_arc:
+                continue
+            seen_arc.add(arc)
+            du = "data:text/html;base64," + base64.b64encode(html.encode("utf-8")).decode("ascii")
+            items.append((du, _fig_label(html, pname), True, Path(pname).stem))
+    except Exception:  # noqa: BLE001 — a view helper must never raise
+        pass
+
+    # Dedup by stem (a committed viz/<name>.html and its re-rendered run panel are
+    # one figure), mirroring build_figures_gallery_page's _dedup.
+    seen_stems: set[str] = set()
+    group_items: "list[tuple[str, str, bool]]" = []
+    for du, label, is_html, stem in items:
+        if stem in seen_stems:
+            continue
+        seen_stems.add(stem)
+        group_items.append((du, label, is_html))
+    if not group_items:
+        return None
+    title = str(spec.get("title") or slug)
+    return figures_gallery_index_html(title, [(title, slug, group_items)])
