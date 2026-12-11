@@ -35,6 +35,21 @@ _warned_borrowed: set[str] = set()
 _VENV_INTERPRETERS = (".venv/bin/python", ".venv/Scripts/python.exe")
 
 
+def _borrowing_allowed() -> bool:
+    """Whether a linked worktree may borrow its MAIN checkout's venv.
+
+    Default OFF (dependency-environment policy, rule 3): a worktree never
+    silently runs on a sibling checkout's venv, because that shared, mutable
+    env is exactly what drifts installed-set from committed-lock across
+    concurrent sessions. Each worktree is expected to `uv sync --locked` its
+    own `.venv` (serve.sh / `/viva-investigation open` do this). The borrow is
+    kept only as an explicit escape hatch for an operator who knowingly wants
+    the old behavior: `VIVARIUM_WORKBENCH_ALLOW_BORROWED_VENV=1`.
+    """
+    return (get_env("ALLOW_BORROWED_VENV", "") or "").strip().lower() \
+        not in ("", "0", "false", "no")
+
+
 def _linked_worktree_main(ws: Path) -> Path | None:
     """If ``ws`` is a linked git worktree, return its MAIN checkout root.
 
@@ -70,15 +85,18 @@ def resolve_interpreter(workspace: Path | str) -> str:
         cand = ws / rel
         if cand.is_file():
             return str(cand)
-    # A linked worktree (e.g. `<repo>--<task>`) rarely has its own `.venv`; use
-    # the main checkout's so it builds under the workspace's real dependencies
-    # (e.g. viva_human_atlas needs pbg_biomodels, absent from the server's venv).
-    main = _linked_worktree_main(ws)
-    if main is not None:
-        for rel in _VENV_INTERPRETERS:
-            cand = main / rel
-            if cand.is_file():
-                return str(cand)
+    # A linked worktree (e.g. `<repo>--<task>`) borrowing the MAIN checkout's
+    # `.venv` is the cross-worktree sharing the dependency-environment policy
+    # forbids: a sync in one worktree then drives another's runtime. Default
+    # OFF; each worktree syncs its own `.venv` instead (serve.sh /
+    # `/viva-investigation open`). Kept behind an explicit escape hatch only.
+    if _borrowing_allowed():
+        main = _linked_worktree_main(ws)
+        if main is not None:
+            for rel in _VENV_INTERPRETERS:
+                cand = main / rel
+                if cand.is_file():
+                    return str(cand)
     # A managed venv provisioned for this workspace's environment coordinate
     # (materialization-lifecycle §5), if one exists. Behavior-preserving today —
     # nothing populates the store until the managed path runs `uv sync` — so a
@@ -237,7 +255,7 @@ def _fallback_interpreter(ws: Path) -> str:
             "server image ships only the workbench and its own dependencies, so "
             "falling back to it would run workspace code in an interpreter that "
             "cannot import the workspace package.\n"
-            f"Provision one with: uv sync --project {ws}"
+            f"Provision one with: uv sync --locked --project {ws}"
         )
     if str(ws) not in _warned_no_venv:
         _warned_no_venv.add(str(ws))

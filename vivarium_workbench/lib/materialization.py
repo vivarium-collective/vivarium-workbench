@@ -166,8 +166,9 @@ def materialize(source: Path, *, timeout: float = _DEFAULT_TIMEOUT_S) -> str:
     venv_dir.parent.mkdir(parents=True, exist_ok=True)
 
     # Direct uv at the store venv (outside the checkout, so an in-place dev
-    # checkout is never mutated). `--frozen` installs from the existing lock
-    # (reproducible) when one is present; without a lock, let uv resolve.
+    # checkout is never mutated). `--locked` installs from the existing lock and
+    # asserts it is fresh (reproducible, fail-closed) when one is present;
+    # without a lock, let uv resolve.
     import os
     # UV_CACHE_DIR: without it, uv falls back to its own default (~/.cache/uv)
     # regardless of where UV_PROJECT_ENVIRONMENT points — a second HOME write
@@ -186,7 +187,11 @@ def materialize(source: Path, *, timeout: float = _DEFAULT_TIMEOUT_S) -> str:
     )
     cmd = ["uv", "sync"]
     if (src / "uv.lock").is_file():
-        cmd.append("--frozen")
+        # `--locked` (not `--frozen`): install from the lock AND assert it is
+        # up to date with pyproject, failing closed on drift (dependency-
+        # environment policy, rule 5). A managed clone ships a matching lock, so
+        # this passes; a drifted source fails loudly instead of installing stale.
+        cmd.append("--locked")
     try:
         proc = subprocess.run(
             cmd, cwd=str(src), env=env,

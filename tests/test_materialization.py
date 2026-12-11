@@ -141,6 +141,28 @@ def test_resolver_uses_managed_venv_when_present(store, tmp_path):
     assert env_resolver.resolve_interpreter(ws) == str(managed)
 
 
+def test_managed_sync_uses_locked_not_frozen(store, tmp_path, monkeypatch):
+    """Policy rule 5: managed materialization asserts the lock is fresh
+    (`--locked`) and fails closed on drift, rather than installing a possibly-
+    stale lock silently (`--frozen`)."""
+    src = _make_project(tmp_path / "proj")
+    captured = {}
+
+    class _Stop(Exception):
+        pass
+
+    def _fake_run(cmd, *a, **k):
+        captured["cmd"] = list(cmd)
+        raise _Stop()
+
+    monkeypatch.setattr(m.github_auth, "current_session", lambda: None)
+    monkeypatch.setattr(m.subprocess, "run", _fake_run)
+    with pytest.raises(_Stop):
+        m.materialize(src, timeout=30)
+    assert "--locked" in captured["cmd"]
+    assert "--frozen" not in captured["cmd"]
+
+
 # -- real uv sync (opt-in: needs uv; a tiny no-dep project, ~1s) --------------
 @pytest.mark.skipif(not __import__("shutil").which("uv"), reason="uv not on PATH")
 def test_materialize_runs_real_uv_sync(store, tmp_path, monkeypatch):

@@ -18,19 +18,56 @@ def test_uses_the_workspace_venv_when_present(tmp_path):
     assert env_resolver.resolve_interpreter(tmp_path) == str(venv_py)
 
 
-def test_worktree_borrows_the_main_checkouts_venv(tmp_path):
-    # Main checkout with a provisioned venv.
+def _make_linked_worktree(tmp_path, with_main_venv=True):
+    """A main checkout (optionally with a venv) + a linked worktree with none."""
     main = tmp_path / "repo"
     main_py = main / ".venv" / "bin" / "python"
-    main_py.parent.mkdir(parents=True)
-    main_py.write_text("#!/bin/sh\n")
-    # A linked worktree with NO venv of its own; its `.git` is a gitdir file.
+    if with_main_venv:
+        main_py.parent.mkdir(parents=True)
+        main_py.write_text("#!/bin/sh\n")
+    else:
+        main.mkdir()
     wt = tmp_path / "repo--task"
     wt.mkdir()
-    (wt / ".git").write_text(
-        "gitdir: %s/.git/worktrees/repo--task\n" % main
-    )
+    (wt / ".git").write_text("gitdir: %s/.git/worktrees/repo--task\n" % main)
+    return main_py, wt
+
+
+def test_worktree_does_not_borrow_main_venv_by_default(tmp_path, monkeypatch):
+    """Policy: a worktree never silently borrows a sibling checkout's venv.
+
+    The default (opt-out unset) must NOT resolve to the main checkout's
+    interpreter — that cross-worktree sharing is the dependency-drift this
+    policy forbids. With no managed venv and no base workspace configured, it
+    falls through to the running interpreter, not the sibling's.
+    """
+    monkeypatch.delenv("VIVARIUM_WORKBENCH_ALLOW_BORROWED_VENV", raising=False)
+    monkeypatch.delenv("VIVARIUM_WORKBENCH_WORKSPACE", raising=False)
+    monkeypatch.delenv("VIVARIUM_WORKBENCH_REQUIRE_WORKSPACE_VENV", raising=False)
+    main_py, wt = _make_linked_worktree(tmp_path)
+    resolved = env_resolver.resolve_interpreter(wt)
+    assert resolved != str(main_py)
+    assert resolved == sys.executable
+
+
+def test_worktree_borrows_main_venv_only_under_opt_in(tmp_path, monkeypatch):
+    """The borrow is an explicit escape hatch, not the default."""
+    monkeypatch.setenv("VIVARIUM_WORKBENCH_ALLOW_BORROWED_VENV", "1")
+    main_py, wt = _make_linked_worktree(tmp_path)
     assert env_resolver.resolve_interpreter(wt) == str(main_py)
+
+
+def test_strict_mode_fails_loud_with_locked_sync_hint(tmp_path, monkeypatch):
+    """A worktree with no local venv under strict mode raises with the
+    `uv sync --locked` provisioning hint (policy rule 5/6: fail closed)."""
+    monkeypatch.delenv("VIVARIUM_WORKBENCH_ALLOW_BORROWED_VENV", raising=False)
+    monkeypatch.delenv("VIVARIUM_WORKBENCH_WORKSPACE", raising=False)
+    monkeypatch.setenv("VIVARIUM_WORKBENCH_REQUIRE_WORKSPACE_VENV", "1")
+    _main_py, wt = _make_linked_worktree(tmp_path)
+    from vivarium_workbench.lib.env_worker_client import EnvWorkerUnavailable
+    with pytest.raises(EnvWorkerUnavailable) as exc:
+        env_resolver.resolve_interpreter(wt)
+    assert "uv sync --locked" in str(exc.value)
 
 
 def test_worktree_without_main_venv_falls_back(tmp_path):
