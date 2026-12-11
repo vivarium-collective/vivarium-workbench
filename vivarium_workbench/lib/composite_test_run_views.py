@@ -256,14 +256,11 @@ def composite_test_run(ws_root: Path, body: dict) -> tuple[dict, int]:
         # the right operand is already absolute.
         log_rel = str(run_dir / "run.log")
     request_path = run_dir / "request.json"
-    request_path.write_text(json.dumps({
+    request = {
         "run_id": run_id,
         "spec_id": spec_id,
         "pkg": pkg,
         "workspace": str(ws_root),
-        # The original run this one derives from (RunRequest.reran_from): run_runner
-        # records the lineage + runs verify_reproduction at completion.
-        "reran_from": reran_from,
         "overrides": overrides,
         "steps": steps,
         "emit_paths": emit_paths,
@@ -277,7 +274,14 @@ def composite_test_run(ws_root: Path, body: dict) -> tuple[dict, int]:
         # A build reference the backend's ``dispatch_composite`` returned (``Detached.build_ref``),
         # carried to ``runs.run_composite``. None where the backend names none.
         "build_ref": build_ref,
-    }), encoding="utf-8")
+    }
+    if reran_from:
+        # The original run this one derives from (RunRequest.reran_from): run_runner
+        # records the lineage + runs verify_reproduction at completion. Added only
+        # for a re-run so a plain run's request carries no null lineage key (keeps
+        # the request's key set minimal -- RunRequest.reran_from defaults to None).
+        request["reran_from"] = reran_from
+    request_path.write_text(json.dumps(request), encoding="utf-8")
 
     # Reproducibility manifest (spec Part A): the composite path's full replay
     # record — params here IS the full effective config for this launch (no
