@@ -8235,7 +8235,7 @@
   function _vivToggleRail() {
     // Flip the rail between the collapsed icon bar and the expanded, labelled
     // sidebar, persisting the choice. The expanded width restores the last
-    // drag-resized width (_vivRailSavedWidth), or _RAIL_NORMAL on first use.
+    // drag-resized width (_vivRailSavedWidth), or the icon+label fit width on first use.
     var rail = document.getElementById('viv-rail');
     if (!rail) return;
     var collapsed = !rail.classList.contains('viv-rail-collapsed');  // target state
@@ -8333,21 +8333,48 @@
   window._vivInitRailFlyoutPositioning = _vivInitRailFlyoutPositioning;
 
   // ---- Rail resize (drag the right edge to NARROW the rail; drag it in past the
-  //      floor to snap into the collapsed icon bar) --------------------------
+  //      floor to collapse into the icon bar) --------------------------------
   // The handle drags the rail narrower to reclaim space and, pulled all the way in,
-  // collapses it. It can widen a little past normal for long names, but is capped
-  // well short of eating the viewport (the old 560px cap felt "too wide").
-  var _RAIL_NORMAL = 240;      // the "normal" snap width (matches CSS default)
-  var _RAIL_MIN = 160;         // expanded floor (~2/3 of normal) — narrower than this collapses
-  var _RAIL_MAX = 320;         // modest widen cap — keep the rail from getting too wide
-  var _RAIL_SNAP = 28;         // within this of normal → snap to exactly normal
+  // collapses it. Widening is capped EXACTLY at the width that fits the icon+label
+  // menu (see _vivRailFitWidth) — it locks there, with no wider cap and no mid-drag
+  // "snap to normal" sticky point.
+  var _RAIL_MIN = 160;         // expanded floor — narrower than this collapses
+  var _RAIL_FALLBACK = 220;    // default width before the nav exists to measure
+  var _RAIL_MAX_HARD = 300;    // absolute guard ceiling (the real cap is the measured fit)
+
+  // The widen cap is the width that just fits the icon + label of the widest
+  // PRIMARY nav item — no wider. Measured with canvas (so it works even while the
+  // rail is collapsed, where the labels are display:none and scrollWidth reads 0)
+  // at font-weight 600, since the active item is bold and must not clip. Cached.
+  var _railFit = 0;
+  function _vivRailFitWidth() {
+    if (_railFit) return _railFit;
+    var rail = document.getElementById('viv-rail');
+    var labels = rail ? rail.querySelectorAll('.viv-rail-section .viv-rail-link-label') : [];
+    if (!labels.length) return _RAIL_FALLBACK;   // nav not rendered yet
+    var cs = getComputedStyle(labels[0]);
+    var canvas = _vivRailFitWidth._c || (_vivRailFitWidth._c = document.createElement('canvas'));
+    var ctx = canvas.getContext('2d');
+    ctx.font = '600 ' + cs.fontSize + ' ' + cs.fontFamily;
+    var maxText = 0;
+    for (var i = 0; i < labels.length; i++) {
+      var tw = ctx.measureText((labels[i].textContent || '').trim()).width;
+      if (tw > maxText) maxText = tw;
+    }
+    // Link chrome: border-left 3 + padding-x 32 + icon 20 + icon/label gap 12 = 67,
+    // plus a few px so the text never sits flush against the right edge.
+    var fit = Math.ceil(maxText + 67 + 8);
+    _railFit = Math.min(_RAIL_MAX_HARD, Math.max(_RAIL_MIN + 12, fit));
+    return _railFit;
+  }
 
   function _vivRailSavedWidth() {
     var raw = null;
     try { raw = localStorage.getItem('vivarium.rail-width'); } catch (e) {}
+    var fit = _vivRailFitWidth();
     var w = parseInt(raw, 10);
-    if (!w || isNaN(w)) return _RAIL_NORMAL;
-    return Math.min(_RAIL_MAX, Math.max(_RAIL_MIN, w));
+    if (!w || isNaN(w)) return fit;                // first visit → open at the fit width
+    return Math.min(fit, Math.max(_RAIL_MIN, w));  // clamp any old/saved width down to the fit
   }
   function _vivRailApplyWidth(rail, w) {
     rail.style.setProperty('--rail-w', w + 'px');
@@ -8396,8 +8423,8 @@
       if (collapsed) {
         _pending = { collapsed: true };
       } else {
-        var w = Math.min(_RAIL_MAX, Math.max(_RAIL_MIN, raw));
-        if (Math.abs(w - _RAIL_NORMAL) <= _RAIL_SNAP) w = _RAIL_NORMAL;  // snap to normal
+        // Lock at the icon+label fit width; no wider cap and no mid-drag snap.
+        var w = Math.min(_vivRailFitWidth(), Math.max(_RAIL_MIN, raw));
         lastW = w;
         _pending = { collapsed: false, w: w };
       }
@@ -8442,10 +8469,10 @@
     var rail = document.getElementById('viv-rail');
     if (!rail) return;
     rail.classList.remove('viv-rail-collapsed');
-    _vivRailApplyWidth(rail, _RAIL_NORMAL);
+    _vivRailApplyWidth(rail, _vivRailFitWidth());
     try {
       localStorage.setItem('vivarium.rail-collapsed', '0');
-      localStorage.setItem('vivarium.rail-width', String(_RAIL_NORMAL));
+      localStorage.setItem('vivarium.rail-width', String(_vivRailFitWidth()));
     } catch (e) { /* private mode */ }
     if (typeof _vivSyncRailToggleLabel === 'function') _vivSyncRailToggleLabel(false);
   }
