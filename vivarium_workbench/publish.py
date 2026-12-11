@@ -31,7 +31,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from vivarium_workbench.lib.report import _normalize_asset_urls
+from vivarium_workbench.lib.report import _normalize_asset_urls, shell_host_bundle_js
 
 
 # ---------------------------------------------------------------------------
@@ -208,6 +208,25 @@ def _normalize_base_path(base_path: str) -> str:
     if not bp.startswith("/"):
         bp = "/" + bp
     return bp
+
+
+def _shell_assets_base() -> str:
+    """Opt-in rollout switch for data-only bundles: when
+    ``VIVARIUM_WORKBENCH_SHELL_ASSETS`` names the hub shell's assets URL (e.g.
+    ``https://vivaworkbench.org/app/assets``), published pages load workbench JS from
+    the always-latest shell instead of the baked copy — so a framework change is live
+    after a shell rebuild, with no per-workspace republish. The baked assets stay as the
+    offline fallback. Empty (default) keeps today's fully self-contained bundles."""
+    import os
+    return os.environ.get("VIVARIUM_WORKBENCH_SHELL_ASSETS", "").strip()
+
+
+def _shell_host(html: str, base_path: str) -> str:
+    """Apply shell-hosted JS to a base-path-rewritten bundle page when opted in."""
+    sab = _shell_assets_base()
+    if sab and base_path:
+        return shell_host_bundle_js(html, f"{base_path}/assets", sab)
+    return html
 
 
 def _apply_base_path(html: str, base_path: str) -> str:
@@ -1060,6 +1079,7 @@ def build_shell(out_dir, *, base_path: str = "/app") -> dict:
     html = _render_home_html(out_dir, hub_shell=True)
     html = _normalize_asset_urls(html)
     html = _apply_base_path(html, base_path)
+    html = _shell_host(html, base_path)
     (out_dir / "index.html").write_text(html, encoding="utf-8")
 
     return {
@@ -2107,6 +2127,7 @@ def _do_build(
     home_html = _render_home_html(ws_root)
     home_html = _normalize_asset_urls(home_html)
     home_html = _apply_base_path(home_html, base_path)
+    home_html = _shell_host(home_html, base_path)
     home_html = _set_snapshot_config(
         home_html, interactive_url=interactive_url, base_path=base_path,
         inputs_download_base=inputs_download_base, provenance=provenance,
@@ -2181,6 +2202,7 @@ def _do_build(
             study_html = render_study_detail_html(ws_root, slug, spec)
             study_html = _normalize_asset_urls(study_html)
             study_html = _apply_base_path(study_html, base_path)
+            study_html = _shell_host(study_html, base_path)
             study_html = _set_snapshot_config(
                 study_html, interactive_url=interactive_url, base_path=base_path,
                 inputs_download_base=inputs_download_base, provenance=provenance,

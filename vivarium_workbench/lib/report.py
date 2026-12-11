@@ -442,6 +442,61 @@ def inject_base_path_shim(html: str, base_path: str) -> str:
     return shim + html
 
 
+def shell_host_bundle_js(html: str, baked_assets_prefix: str, shell_assets_base: str) -> str:
+    """Make a published bundle load its workbench JS from the always-latest hub shell,
+    falling back to the baked copy offline.
+
+    A published bundle ships a *copy* of the frontend JS under ``<prefix>/assets/*.js``;
+    a framework change then forces re-publishing every bundle just to ship new code. This
+    rewrites the bundle's own ``<script src="<prefix>/assets/<name>.js">`` tags into ONE
+    ordered loader that: probes ``shell_assets_base`` once (a cross-origin HEAD the hub's
+    GitHub Pages CORS-allows), loads every file from the shell when it's reachable (so a
+    framework fix is live after a shell rebuild, no republish), and falls back to the
+    baked ``<prefix>/assets/<name>.js`` per-file otherwise — chained via ``onload`` so the
+    original script ORDER is preserved. CSS and external/CDN/api URLs are untouched; the
+    baked assets stay in the bundle as the offline fallback.
+
+    ``baked_assets_prefix``: the in-bundle assets URL (e.g. ``/viva-x/workbench/assets``).
+    ``shell_assets_base``:  the hub shell assets URL (e.g.
+    ``https://vivaworkbench.org/app/assets``). A no-op when neither is set or the bundle
+    has no such scripts.
+    """
+    if not html or not baked_assets_prefix or not shell_assets_base:
+        return html
+    baked = baked_assets_prefix.rstrip("/")
+    shell = shell_assets_base.rstrip("/")
+    pat = re.compile(
+        r'[ \t]*<script\s+src="' + re.escape(baked)
+        + r'/([A-Za-z0-9_.\-]+\.js)"\s*>\s*</script>\n?'
+    )
+    matches = list(pat.finditer(html))
+    if not matches:
+        return html
+    names = [m.group(1) for m in matches]
+    loader = (
+        "<script>(function(){"
+        "var SHELL=" + json.dumps(shell + "/") + ",BAKED=" + json.dumps(baked + "/") + ";"
+        "var F=" + json.dumps(names) + ",base=SHELL;"
+        # One cross-origin HEAD probe: shell reachable → load from it; else baked.
+        "try{var x=new XMLHttpRequest();x.open('HEAD',SHELL+F[0],false);x.send();"
+        "if(!(x.status>=200&&x.status<400))base=BAKED;}catch(e){base=BAKED;}"
+        # Sequential (onload-chained) load preserves the original script order.
+        "(function nx(i){if(i>=F.length)return;var s=document.createElement('script');"
+        "s.src=base+F[i];s.onload=function(){nx(i+1);};"
+        "s.onerror=function(){if(base!==BAKED){var b=document.createElement('script');"
+        "b.src=BAKED+F[i];b.onload=function(){nx(i+1);};b.onerror=function(){nx(i+1);};"
+        "document.head.appendChild(b);}else{nx(i+1);}};document.head.appendChild(s);})(0);"
+        "})();</script>\n"
+    )
+    out, last = [], 0
+    for i, m in enumerate(matches):
+        out.append(html[last:m.start()])
+        out.append(loader if i == 0 else "")
+        last = m.end()
+    out.append(html[last:])
+    return "".join(out)
+
+
 def _apply_live_base_path(html: str, base_path: str) -> str:
     """Rewrite the rendered dashboard HTML to be served under *base_path* (e.g.
     ``/workbench``) behind a shared reverse proxy / ALB.
