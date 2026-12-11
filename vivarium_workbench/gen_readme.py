@@ -106,14 +106,22 @@ def hub_url(base: str) -> str:
 
 
 def hub_enabled(ws_root: Path) -> bool:
-    """True if the workspace is published in hub mode (``hub: true`` in workspace.yaml).
+    """True when the workspace is published in HUB (subdomain) mode.
 
-    Hub-mode repos publish their data bundle at ``<repo>.vivaworkbench.org`` and
-    redirect into the shared frontend; their README link is the ``?ws=`` form
-    (see ``ws_hub_url``), not the per-repo ``?data=<base>/workbench`` form. The
-    publish workflow's ``VIVARIUM_WORKBENCH_PUBLIC=hub`` actions variable is what
-    actually drives the publish; this declared flag is how gen-readme (which runs
-    offline, including in CI ``--check``) knows to emit the matching link.
+    Hub-mode repos publish their bundle at ``<repo>.vivaworkbench.org`` (a CNAME) and
+    redirect into the shared frontend; their README link is the ``?ws=`` form (see
+    ``ws_hub_url``), not the per-repo ``?data=<base>/workbench`` form. The publish
+    workflow's ``VIVARIUM_WORKBENCH_PUBLIC=hub`` variable drives the actual publish;
+    this declared signal is how gen-readme (offline, incl. CI ``--check``) matches it.
+
+    Two declarations are honored, because the ``hub:`` key now ALSO carries the
+    directory-card metadata block (``hub: {publish, name, blurb, tags, avatar}``),
+    which is ORTHOGONAL to the publish mode — a github.io-subpath repo can have a card
+    too. So:
+      * ``hub: true``                         → subdomain-published (legacy boolean).
+      * ``hub: {subdomain: true, ...}``        → subdomain-published + a card.
+      * ``hub: {publish: true, name: ...}``    → a card for a SUBPATH repo (``?data=`` form).
+      * no ``hub:``                            → subpath / not listed.
     """
     import yaml
 
@@ -124,7 +132,12 @@ def hub_enabled(ws_root: Path) -> bool:
         data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
     except Exception:
         return False
-    return bool(isinstance(data, dict) and data.get("hub"))
+    hub = data.get("hub") if isinstance(data, dict) else None
+    if hub is True:
+        return True
+    if isinstance(hub, dict):
+        return bool(hub.get("subdomain") or hub.get("mode") == "subdomain")
+    return False
 
 
 def ws_hub_url(slug: str) -> str:
