@@ -217,6 +217,15 @@ def test_hub_enabled_reads_workspace_yaml(tmp_path: Path):
     assert gen_readme.hub_enabled(off) is False
     # No workspace.yaml at all → not hub.
     assert gen_readme.hub_enabled(tmp_path / "missing") is False
+    # A `hub:` directory-card block is ORTHOGONAL to subdomain publishing: a card for a
+    # github.io-subpath repo must NOT be treated as subdomain-published (would emit a
+    # broken ?ws= link). Only an explicit subdomain/mode marker flips it on.
+    card = tmp_path / "card"
+    _write(card / "workspace.yaml", "name: z\nhub:\n  publish: true\n  name: Z\n")
+    assert gen_readme.hub_enabled(card) is False
+    sub = tmp_path / "sub"
+    _write(sub / "workspace.yaml", "name: z\nhub:\n  subdomain: true\n  name: Z\n")
+    assert gen_readme.hub_enabled(sub) is True
 
 
 def test_render_badges_hub_mode(tmp_path: Path):
