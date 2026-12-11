@@ -1218,11 +1218,6 @@ a.viv-bs-commit:hover { text-decoration: underline; }
             </button>
           </div>
           <div class="viv-settings-row">
-            <span class="viv-settings-row-label">Sidebar items</span>
-            <button id="viv-rail-customize-trigger" class="viv-settings-sidebar-btn" type="button"
-                    title="Show, hide, or reorder sidebar tools and plugins (per workspace)">Customize…</button>
-          </div>
-          <div class="viv-settings-row">
             <span class="viv-settings-row-label">Panels</span>
             <button class="viv-settings-sidebar-btn" type="button"
                     title="Reset all docked panels to their default layout"
@@ -1230,26 +1225,22 @@ a.viv-bs-commit:hover { text-decoration: underline; }
           </div>
           <div class="viv-settings-row">
             <span class="viv-settings-row-label">Tabs</span>
-            <button id="viv-rail-placement-trigger" class="viv-settings-sidebar-btn" type="button"
-                    title="Choose how each tab opens — a main page, a dockable panel, or a window (per workspace)">Placement…</button>
+            <button id="viv-rail-tabs-trigger" class="viv-settings-sidebar-btn" type="button"
+                    title="Show or hide each tab and choose where it opens — a page, a dockable panel, or a window (per workspace)">Customize…</button>
           </div>
-          <!-- Sidebar-customize popover: checkboxes to show/hide EVERY rail entry
-               (WORKSPACE pages included now), plus a reset DISTINCT from the dock
-               panels' "Reset layout" above. -->
-          <div id="viv-rail-customize-pop" class="viv-rail-customize-pop" role="dialog" aria-label="Customize sidebar" hidden>
-            <div class="viv-settings-pop-title">Customize sidebar</div>
-            <div class="viv-rail-customize-list"></div>
+          <!-- Unified Tabs popover: ONE row per tab merging show/hide AND placement
+               into a single segmented control (Page / Panel / Window / Off). Built by
+               rail-placement-ui.js; a placement pick reloads to realize it, show/hide
+               is live. Replaces the old separate "Customize sidebar" + "Tab placement"
+               popovers. -->
+          <div id="viv-rail-tabs-pop" class="viv-rail-customize-pop viv-rail-tabs-pop" role="dialog" aria-label="Tabs" hidden>
+            <div class="viv-settings-pop-title">Tabs</div>
+            <div class="viv-settings-pop-hint">Show or hide each tab, and choose where it opens.</div>
+            <div id="viv-rail-tabs-list" class="viv-rail-tabs-list"></div>
             <div class="viv-rail-customize-actions">
-              <button id="viv-rail-customize-reset" class="viv-settings-sidebar-btn" type="button"
-                      title="Restore all sidebar items for this workspace">Reset sidebar</button>
+              <button id="viv-rail-tabs-reset" class="viv-settings-sidebar-btn" type="button"
+                      title="Restore all tabs and placements for this workspace">Reset</button>
             </div>
-          </div>
-          <!-- Tab-placement popover: a Page / Panel / Window control per tab. Built by
-               rail-placement-ui.js; changing a tab's mode persists per-workspace and
-               reloads to realize the new placement. -->
-          <div id="viv-rail-placement-pop" class="viv-rail-customize-pop viv-rail-placement-pop" role="dialog" aria-label="Tab placement" hidden>
-            <div class="viv-settings-pop-title">Tab placement</div>
-            <div id="viv-rail-placement-list" class="viv-rail-placement-list"></div>
           </div>
         </div>
       </div><!-- /.viv-rail-settings-wrap -->

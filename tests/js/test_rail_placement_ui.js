@@ -1,6 +1,7 @@
 // tests/js/test_rail_placement_ui.js — run: node tests/js/test_rail_placement_ui.js
-// The Settings "Tabs" section: one row per tab with a Page/Panel/Window control,
-// reflecting the stored mode; clicking a segment re-places the tab.
+// The unified Settings "Tabs" panel: one row per tab with a segmented control of
+// its allowed placements PLUS an "Off" segment (show/hide). Reflects the stored
+// mode; clicking a placement segment re-places the tab.
 const assert = require('assert');
 
 const store = {};
@@ -36,7 +37,7 @@ function match(n, sel) {
   if (sel[0] === '.') return n.classList.contains(sel.slice(1));
   return false;
 }
-globalThis.document = { createElement: el };
+globalThis.document = { createElement: el, querySelector() { return null; }, getElementById() { return null; } };
 let reloaded = 0;
 globalThis.location = { reload() { reloaded++; }, hash: '' };
 globalThis.window = globalThis;
@@ -50,26 +51,28 @@ globalThis._workspaceName = 'wsUI';
 const container = el('div');
 UI.render(container);
 
-// one row per tab
-const rows = container.querySelectorAll('.viv-rail-placement-row');
+// one row per tab (no plugins present in this bare harness)
+const rows = container.querySelectorAll('.viv-tabs-row');
 assert.strictEqual(rows.length, T.TABS.length, 'one row per tab, got ' + rows.length);
 
-// each row's active segment reflects modeOf(id)
+// each row has exactly one active segment, reflecting modeOf(id) (not "off", since
+// nothing is hidden here), plus a trailing "Off" segment.
 rows.forEach(function (row) {
   const id = row.getAttribute('data-tab');
   const segs = row.querySelectorAll('.viv-seg-btn');
+  assert.ok(segs.some((b) => b.getAttribute('data-mode') === 'off'), id + ' has an Off segment');
   const active = segs.filter((b) => b.getAttribute('aria-pressed') === 'true');
   assert.strictEqual(active.length, 1, id + ' has exactly one active segment');
   assert.strictEqual(active[0].getAttribute('data-mode'), P.modeOf(id), id + ' active == modeOf');
 });
 
-// search offers only the Page segment (its single allowedMode)
-const searchRow = container.querySelectorAll('.viv-rail-placement-row').filter((r) => r.getAttribute('data-tab') === 'search')[0];
+// search offers its single placement (Page) + Off = two segments
+const searchRow = rows.filter((r) => r.getAttribute('data-tab') === 'search')[0];
 assert.ok(searchRow, 'search has a row');
-assert.strictEqual(searchRow.querySelectorAll('.viv-seg-btn').length, 1, 'search offers one mode');
+assert.strictEqual(searchRow.querySelectorAll('.viv-seg-btn').length, 2, 'search offers Page + Off');
 
 // clicking simulations' Panel segment re-places it to dock
-const simRow = container.querySelectorAll('.viv-rail-placement-row').filter((r) => r.getAttribute('data-tab') === 'simulations')[0];
+const simRow = container.querySelectorAll('.viv-tabs-row').filter((r) => r.getAttribute('data-tab') === 'simulations')[0];
 const panelBtn = simRow.querySelectorAll('.viv-seg-btn').filter((b) => b.getAttribute('data-mode') === 'dock')[0];
 panelBtn.click();
 assert.strictEqual(P.modeOf('simulations'), 'dock', 'clicking Panel sets dock');

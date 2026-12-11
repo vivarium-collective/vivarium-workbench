@@ -5956,6 +5956,27 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
 :root[data-theme="dark"] .viv-seg-btn{ background:#141b27; color:#9aa4b2; border-left-color:#2b3647; }
 :root[data-theme="dark"] .viv-seg-btn[aria-pressed="true"]{ background:#6366f1; color:#fff; }
 
+/* ── Unified "Tabs" panel (rail-placement-ui.js): one row per tab = label + a
+   segmented [Page / Panel / Window / Off] control that merges show/hide AND
+   placement into a single control. Replaces the separate checkbox + segmented
+   lists. ─────────────────────────────────────────────────────────────────── */
+.viv-settings-pop-hint{ font-size:0.76em; color:#8b95a3; margin:-4px 0 10px; line-height:1.4; }
+:root[data-theme="dark"] .viv-settings-pop-hint{ color:#6b7687; }
+.viv-rail-tabs-list{ display:flex; flex-direction:column; max-height:320px; overflow:auto; margin:2px 0; }
+.viv-tabs-row{
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:6px 2px; font-size:0.82em; color:#374151; border-bottom:1px solid #f1f3f6;
+}
+.viv-tabs-row:last-child{ border-bottom:0; }
+:root[data-theme="dark"] .viv-tabs-row{ color:#c0c7d2; border-bottom-color:#232c3a; }
+.viv-tabs-label{ flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.viv-rail-tabs-list .viv-seg{ flex:none; border-radius:8px; }
+.viv-rail-tabs-list .viv-seg-btn{ padding:3px 10px; }
+/* "Off" reads as muted/removed, not a placement choice — slate when active. */
+.viv-seg-btn.viv-seg-off{ color:#9aa1ab; }
+.viv-seg-btn.viv-seg-off[aria-pressed="true"]{ background:#64748b; color:#fff; }
+:root[data-theme="dark"] .viv-seg-btn.viv-seg-off[aria-pressed="true"]{ background:#475569; color:#fff; }
+
 .viv-rail-customize-pop{ margin-top:8px; padding-top:8px; border-top:1px solid #ececec; }
 :root[data-theme="dark"] .viv-rail-customize-pop{ border-top-color:#2b3647; }
 .viv-rail-customize-list{ display:flex; flex-direction:column; gap:3px; max-height:220px; overflow:auto; }

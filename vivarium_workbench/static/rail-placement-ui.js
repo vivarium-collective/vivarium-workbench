@@ -1,5 +1,9 @@
-// rail-placement-ui.js — the Settings "Tabs" section: one row per built-in tab with a
-// Page / Panel / Window segmented control, reflecting (and setting) its placement mode.
+// rail-placement-ui.js — the Settings "Tabs" panel: ONE unified row per tab that
+// merges show/hide (rail-customize) and placement (rail-placement) into a single
+// segmented control — the tab's allowed modes (Page / Panel / Window) plus an "Off"
+// segment that hides it (it then lives in the rail's "⋯ More" popover). Plugins get
+// a simple On / Off (they have no placement). Picking a placement reloads to realize
+// it; show/hide is live (no reload).
 (function (global) {
   'use strict';
 
@@ -11,43 +15,97 @@
   }
 
   var MODE_LABEL = { page: 'Page', dock: 'Panel', window: 'Window' };
-
   function doc() { return global.document || null; }
+  function wsName() { return (global._workspaceName) || 'default'; }
+  function railEl() { var d = doc(); return d ? (d.querySelector('.viv-rail') || d.getElementById('viv-rail')) : null; }
+  function entryIdOf(el, fallback) {
+    return (el && (el.id || (el.dataset && (el.dataset.page || el.dataset.plugin)))) || fallback;
+  }
+  function effectiveMode(tab) {
+    var m = VivRailPlacement && VivRailPlacement.modeOf && VivRailPlacement.modeOf(tab.id);
+    return (m === 'page' || m === 'dock' || m === 'window') ? m : tab.defaultMode;
+  }
 
-  // Build the rows into `container` (replacing any prior contents).
+  // Build the unified rows into `container` (replacing any prior contents).
   function render(container) {
     var d = doc();
     if (!container || !d || !VivRailTabs || !VivRailPlacement) return;
+    var VC = global.VivRailCustomize;
+    var ws = wsName();
+    var rail = railEl();
+    var state = (VC && VC.loadCustomize) ? VC.loadCustomize(ws) : { hidden: [] };
+    var hidden = state.hidden || [];
     container.innerHTML = '';
-    VivRailTabs.TABS.forEach(function (tab) {
-      var active = VivRailPlacement.modeOf(tab.id);
-      var row = d.createElement('div');
-      row.classList.add('viv-rail-placement-row');
-      row.setAttribute('data-tab', tab.id);
 
-      var label = d.createElement('span');
-      label.classList.add('viv-rail-placement-label');
-      label.textContent = tab.label || tab.id;
-      row.appendChild(label);
+    function isHidden(id) { return hidden.indexOf(id) >= 0; }
+    function writeHidden(id, hide) {
+      if (!VC) return;
+      var st = VC.loadCustomize(ws); st.hidden = st.hidden || [];
+      var at = st.hidden.indexOf(id);
+      if (hide && at < 0) st.hidden.push(id);
+      else if (!hide && at >= 0) st.hidden.splice(at, 1);
+      VC.saveCustomize(ws, st);
+      if (rail && VC.applyCustomize) VC.applyCustomize(rail, st);
+    }
 
-      var seg = d.createElement('div');
-      seg.classList.add('viv-seg');
-      (tab.allowedModes || ['page']).forEach(function (mode) {
-        var btn = d.createElement('button');
-        btn.type = 'button';
-        btn.classList.add('viv-seg-btn');
-        btn.setAttribute('data-mode', mode);
-        btn.setAttribute('aria-pressed', mode === active ? 'true' : 'false');
-        btn.textContent = MODE_LABEL[mode] || mode;
-        btn.addEventListener('click', function (e) {
+    function addRow(rowId, label, segs, activeKey, onPick) {
+      var r = d.createElement('div'); r.classList.add('viv-tabs-row');
+      if (r.setAttribute) r.setAttribute('data-tab', rowId);
+      var lab = d.createElement('span'); lab.classList.add('viv-tabs-label'); lab.textContent = label;
+      r.appendChild(lab);
+      var seg = d.createElement('div'); seg.classList.add('viv-seg');
+      segs.forEach(function (s) {
+        var b = d.createElement('button');
+        b.type = 'button';
+        b.classList.add('viv-seg-btn');
+        if (s.key === 'off') b.classList.add('viv-seg-off');
+        if (s.key === activeKey) b.classList.add('is-active');
+        b.setAttribute('data-mode', s.key);
+        b.setAttribute('aria-pressed', s.key === activeKey ? 'true' : 'false');
+        b.textContent = s.label;
+        b.addEventListener('click', function (e) {
           if (e && e.preventDefault) e.preventDefault();
-          if (mode === VivRailPlacement.modeOf(tab.id)) return;   // already there
-          VivRailPlacement.setMode(tab.id, mode);                 // persists + reloads
+          if (s.key === activeKey) return;
+          onPick(s.key);
         });
-        seg.appendChild(btn);
+        seg.appendChild(b);
       });
-      row.appendChild(seg);
-      container.appendChild(row);
+      r.appendChild(seg);
+      container.appendChild(r);
+    }
+
+    // Built-in tabs: [allowed placement modes] + Off.
+    VivRailTabs.TABS.forEach(function (tab) {
+      var el = rail && rail.querySelector && rail.querySelector(tab.railSel);
+      var eid = entryIdOf(el, tab.id);
+      var hid = isHidden(eid);
+      var mode = effectiveMode(tab);
+      var active = hid ? 'off' : mode;
+      var segs = (tab.allowedModes || ['page']).map(function (m) { return { key: m, label: MODE_LABEL[m] || m }; });
+      segs.push({ key: 'off', label: 'Off' });
+      addRow(tab.id, tab.label || tab.id, segs, active, function (key) {
+        if (key === 'off') { writeHidden(eid, true); render(container); return; }
+        // A placement pick: ensure the tab is visible, then set the mode.
+        if (hid) writeHidden(eid, false);           // un-hide (live)
+        if (key !== effectiveMode(tab)) {
+          VivRailPlacement.setMode(tab.id, key);    // persists + reloads (applies un-hide too)
+        } else {
+          render(container);                        // only un-hid, no mode change — refresh live
+        }
+      });
+    });
+
+    // Plugins (EXTENSIONS rows) have no placement — a simple On / Off.
+    var plugins = rail ? [].slice.call(rail.querySelectorAll('.viv-plugin-row')) : [];
+    plugins.forEach(function (el) {
+      var eid = entryIdOf(el, null); if (!eid) return;
+      var labelEl = el.querySelector && el.querySelector('.viv-plugin-row-name, .viv-rail-link-label');
+      var name = (labelEl && labelEl.textContent) || eid;
+      var hid = isHidden(eid);
+      addRow(eid, name, [{ key: 'on', label: 'On' }, { key: 'off', label: 'Off' }], hid ? 'off' : 'on', function (key) {
+        writeHidden(eid, key === 'off');
+        render(container);
+      });
     });
   }
 
@@ -56,20 +114,32 @@
   var _inited = false;
   function init() {
     if (!doc()) return;
-    var list = byId('viv-rail-placement-list');
+    var list = byId('viv-rail-tabs-list');
     if (list) render(list);
     if (_inited) return;
     _inited = true;
-    // The "Placement…" button in Settings toggles the placement popover and (re)renders
-    // it, so the active segments always reflect the current per-workspace placement.
-    var trigger = byId('viv-rail-placement-trigger');
+    var trigger = byId('viv-rail-tabs-trigger');
     if (trigger && trigger.addEventListener) {
       trigger.addEventListener('click', function (e) {
         if (e && e.preventDefault) e.preventDefault();
-        var pop = byId('viv-rail-placement-pop');
-        var c = byId('viv-rail-placement-list');
+        var pop = byId('viv-rail-tabs-pop');
+        var c = byId('viv-rail-tabs-list');
         if (pop) { pop.hidden = !pop.hidden; if (!pop.hidden && c) render(c); }
         else if (c) render(c);
+      });
+    }
+    var reset = byId('viv-rail-tabs-reset');
+    if (reset && reset.addEventListener) {
+      reset.addEventListener('click', function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        var ws = wsName();
+        var VC = global.VivRailCustomize;
+        if (VC && VC.resetCustomize) VC.resetCustomize(ws);
+        if (VivRailPlacement && VivRailPlacement.reset) VivRailPlacement.reset(ws);
+        var rail = railEl();
+        if (rail && VC && VC.applyCustomize) VC.applyCustomize(rail, VC.loadCustomize(ws));
+        // Placement reset needs a reload to realize; it also re-renders the list.
+        try { global.location.reload(); } catch (_e) { var c = byId('viv-rail-tabs-list'); if (c) render(c); }
       });
     }
   }
