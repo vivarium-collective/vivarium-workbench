@@ -65,9 +65,10 @@ ARCHIVE_SUFFIX = "-results.zip"
 #: A session's timeout in seconds for each request: long enough for an upload or a slow answer from a run.
 SESSION_TIMEOUT = 120.0
 #: The timeout for the environment check the composite card makes before it launches (:func:`check_environment`),
-#: which runs inside the launch request: two small listings (environments, registry entries). The client caps each
-#: read at ``min(timeout, 60)`` and adds a 5 s connect, so the card waits at most about 40 s for a hung compose-api
-#: (two GETs), where the readiness check (:func:`dispatch_preflight`, the session's own timeout) waits up to 60 s per
+#: which runs inside the launch request: two small listings (environments, registry entries), and, for a checkout of
+#: an entry with a mash-up of its own away from the registry's pin, that mash-up's versions and one version's detail.
+#: The client caps each read at ``min(timeout, 60)`` and adds a 5 s connect, so the card waits at most about 40 s for a
+#: hung compose-api (two GETs; up to about 80 s in that case, accepted for it), where the readiness check (:func:`dispatch_preflight`, the session's own timeout) waits up to 60 s per
 #: read. A compose-api slower than 15 s but under 60 s can therefore show a ready badge while the card refuses with
 #: 502 "backend unreachable"; accepted (a launch must not hold the request for a minute).
 CHECK_TIMEOUT = 15.0
@@ -266,6 +267,11 @@ def resolve_environment(session: "ComposeSession", ws_root: Path, *, version: bo
     ``version`` is the prebuilt environment's version registered for HEAD's commit, which a run then names
     (``environment_version``; docs/backend-compose-api.md, "Building a commit"), else None and the run gets the
     environment's default (:func:`compose_build.head_version`; not looked up with ``version=False``).
+    An entry with no prebuilt environment but a mash-up of its own (compose-api's environment of exactly that entry),
+    checked out at a commit other than the registry's pin, runs in that mash-up when a ready version of it records
+    HEAD's commit as the entry's, naming that version (:func:`compose_build.mash_up_version`); otherwise as above, with
+    ``name`` None and ``own_mash_up`` the mash-up's name. :func:`_dispatch` goes back to ``name`` None when the
+    document is not that version's to run (another entry's classes).
     Raises :class:`ComposeDispatchError` (409) for a named environment compose-api lacks.
     """
     from vivarium_workbench.lib.env_compat import get_env
@@ -296,11 +302,57 @@ def resolve_environment(session: "ComposeSession", ws_root: Path, *, version: bo
     prebuilt = [environments[b] for b in (entry.bundles or [])
                 if b in environments and environments[b].kind == "prebuilt" and environments[b].simulator] if entry else []
     if not prebuilt:
-        return {"name": None, "simulator": None, "image": None, "entry": entry,
-                "module_roots": list(entry.module_roots or []) if entry else [], "stale": False, "version": None}
+        inferred = {"name": None, "simulator": None, "image": None, "entry": entry,
+                    "module_roots": list(entry.module_roots or []) if entry else [], "stale": False, "version": None}
+        own = _own_mash_up(environments, entry)
+        if own is None or head_matches_entry(ws_root, entry) is not False:
+            return inferred  # at the registry's pin, the run already gets that commit's code
+        inferred["own_mash_up"] = own.name
+        if version:
+            from vivarium_workbench.lib import compose_build
+
+            number = compose_build.mash_up_version(session, ws_root, own.name, entry.id)
+            if number is not None:
+                return _named_mash_up(inferred, number)
+        return inferred
     env = prebuilt[0]
     return with_version({"name": env.name, "simulator": env.simulator, "image": env.image, "entry": entry,
                          "module_roots": _module_roots(entries, env.name), "stale": bool(env.stale)})
+
+
+def _named_mash_up(inferred: dict, number: int) -> dict:
+    """``inferred`` (a run naming no environment) naming its entry's own mash-up at version ``number`` instead."""
+    return {**inferred, "name": inferred["own_mash_up"], "version": number}
+
+
+def _pinned_mash_up(session: "ComposeSession", ws_root: Path, inferred: dict, number: int) -> dict:
+    """``inferred`` naming the version ``number`` of its entry's own mash-up that a launch pinned, when that version is
+    still ready, read back and built from HEAD's commit; 409 (``version-changed``) otherwise. The client's errors
+    propagate: a version that cannot be read is a backend error, never a moved checkout."""
+    from vivarium_workbench.lib import compose_build
+
+    from compose_api_client.ext import NotFoundError
+
+    name = inferred["own_mash_up"]
+    try:
+        detail = session.environment_version(name, number)
+    except NotFoundError:
+        detail = None
+    if (detail is None or compose_build._value(detail.state) != "ready"
+            or compose_build.entry_commit(detail, inferred["entry"].id) != _head(ws_root)
+            or not hasattr(detail.interfaces, "to_dict")):
+        raise ComposeDispatchError({
+            "error": f"version {name}@{number}, which the run was launched with, no longer runs this checkout's commit: "
+                     "launch it again", "reason": "version-changed"}, 409)
+    return _named_mash_up(inferred, number)
+
+
+def _own_mash_up(environments: "dict[str, Any]", entry: Any) -> Any:
+    """The mash-up of exactly ``entry`` (compose-api keeps one environment per set of entries), else None."""
+    if entry is None:
+        return None
+    return next((e for e in environments.values()
+                 if e.kind == "mash-up" and sorted(r.id for r in (e.entries or [])) == [entry.id]), None)
 
 
 def _module_roots(entries: "list[Any]", environment: str) -> list[str]:
@@ -387,7 +439,7 @@ def manifest_violations(document: dict, components: "list[str] | None", module_r
         root = path.split(".", 1)[0]
         if root == ENGINE_MODULE_ROOT:
             continue
-        if root not in module_roots:
+        if not any(path == r or path.startswith(r + ".") for r in module_roots):  # compose-api's rule: a root or under it
             problems.append(f"{address}: module {root!r} is not in this environment (it provides "
                             f"{', '.join(module_roots) or 'nothing registered'})")
         elif path not in listed:
@@ -651,6 +703,12 @@ def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, param
                 "error": f"the checkout moved since the run was launched (HEAD was {str(pinned['commit'])[:7]}): "
                          "launch it again", "reason": "checkout-moved"}, 409)
         env = {**resolve_environment(session, ws_root, version=False), "version": pinned.get("environment_version")}
+        if env["name"] is None and env["version"] is not None:
+            if not env.get("own_mash_up"):  # the mash-up, or the checkout's distance from the pin, changed since
+                raise ComposeDispatchError({
+                    "error": "the environment the run was launched with no longer runs this checkout: launch it again",
+                    "reason": "version-changed"}, 409)
+            env = _pinned_mash_up(session, ws_root, env, int(env["version"]))
     try:
         document = export_document(ws_root, composite_id, params, emit_paths)
     except ComposeDispatchError:
@@ -670,6 +728,10 @@ def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, param
                          f"{composite_id!r} cannot be checked against it ({e})",
                 "reason": "no-manifest", "environment": env["name"]}, 409) from e
         problems = manifest_violations(document, components, env["module_roots"])
+        if problems and env.get("own_mash_up"):
+            # Not the version's to run (another entry's classes, say): sent as it would be without that version.
+            env = {**env, "name": None, "version": None, "stale": False}
+            problems = manifest_violations(document, None, [])
     if problems:
         raise ComposeDispatchError({
             "error": (f"environment {env['name']!r}" if env["name"] else "compose-api")

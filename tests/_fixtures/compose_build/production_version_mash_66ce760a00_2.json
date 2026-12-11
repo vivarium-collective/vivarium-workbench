@@ -1,0 +1,547 @@
+{
+ "database_id": 31,
+ "environment_id": 53,
+ "environment": "mash-66ce760a00",
+ "number": 2,
+ "state": "ready",
+ "simulator_id": 314,
+ "image": null,
+ "spec": {
+  "core": {
+   "bigraph-schema": "1.8.1",
+   "process-bigraph": "1.9.1"
+  },
+  "types": [],
+  "python": "3.12",
+  "entries": [
+   {
+    "id": "vivarium-tyssue",
+    "conda": {},
+    "install": {
+     "git": "https://github.com/vivarium-collective/vivarium-tyssue",
+     "commit": "5cd5cd9946d099e65dcfa0a5747b75589368b41f",
+     "extras": [
+      "sim"
+     ]
+    }
+   }
+  ],
+  "platform": "linux-64",
+  "pixi_image": "ghcr.io/prefix-dev/pixi@sha256:17e1043a38e45b12db5c5339815de0d8973886fd76c922d705d823e146fff4d8"
+ },
+ "origin": "registry",
+ "resolved_at": "2026-11-19T20:00:59",
+ "lock_sha256": "f467d583071b631097ca162b0b17cd9f16739bf72a721945276755322cbd305c",
+ "runtime_contract": 2,
+ "created_by": "google-oauth2|<redacted>",
+ "created_at": "2026-11-19T20:00:59.883421",
+ "note": "vivarium-tyssue at #37's merge 5cd5cd9 (compose-api 0.7.95): regulators are Processes, SBMLCellCycle admitted, meshes clean (vivarium-tyssue #34-#36)",
+ "failure": null,
+ "last_used_at": null,
+ "interfaces": {
+  "errors": [],
+  "$schema": "https://biosimulations.github.io/process-bigraph-lang/schemas/pbg-interfaces-1.schema.json",
+  "components": [
+   {
+    "kind": "step",
+    "name": "ConsoleEmitter",
+    "inputs": null,
+    "module": "process_bigraph.emitter",
+    "address": "local:!process_bigraph.emitter.ConsoleEmitter",
+    "outputs": {
+     "results": "node"
+    },
+    "description": "Print state to console each timestep.",
+    "config_schema": {
+     "emit": "schema"
+    },
+    "dynamic_ports": true
+   },
+   {
+    "kind": "step",
+    "name": "Emitter",
+    "inputs": null,
+    "module": "process_bigraph.emitter",
+    "address": "local:!process_bigraph.emitter.Emitter",
+    "outputs": {
+     "results": "node"
+    },
+    "description": "Base emitter class: defines schema and stub methods.",
+    "config_schema": {
+     "emit": "schema"
+    },
+    "dynamic_ports": true
+   },
+   {
+    "kind": "step",
+    "name": "JSONEmitter",
+    "inputs": null,
+    "module": "process_bigraph.emitter",
+    "address": "local:!process_bigraph.emitter.JSONEmitter",
+    "outputs": {
+     "results": "node"
+    },
+    "description": "Append simulation state to a persistent JSON Lines file each timestep.",
+    "config_schema": {
+     "emit": "schema",
+     "file_path": {
+      "_type": "string",
+      "_default": "./out"
+     },
+     "simulation_id": {
+      "_type": "string",
+      "_default": null
+     }
+    },
+    "dynamic_ports": true
+   },
+   {
+    "kind": "step",
+    "name": "RAMEmitter",
+    "inputs": null,
+    "module": "process_bigraph.emitter",
+    "address": "local:!process_bigraph.emitter.RAMEmitter",
+    "outputs": {
+     "results": "node"
+    },
+    "description": "Store historical states in memory.",
+    "config_schema": {
+     "emit": "schema",
+     "max_len": {
+      "_type": "maybe[integer]",
+      "_default": null
+     },
+     "subsample": {
+      "_type": "integer",
+      "_default": 1
+     }
+    },
+    "dynamic_ports": true
+   },
+   {
+    "kind": "process",
+    "name": "SBMLCellCycle",
+    "inputs": {
+     "datasets": {
+      "_type": "tyssue_data"
+     },
+     "global_time": "float"
+    },
+    "module": "vivarium_tyssue.processes.cell_cycle",
+    "address": "local:!vivarium_tyssue.processes.cell_cycle.SBMLCellCycle",
+    "outputs": {
+     "behaviors": "list[node]"
+    },
+    "description": "Per-cell SBML ODE model whose cell-cycle phase decides growth and division.",
+    "config_schema": {
+     "geom": {
+      "_type": "string",
+      "_default": "SheetGeometry"
+     },
+     "phases": {
+      "_type": "list[string]",
+      "_default": []
+     },
+     "burn_in": {
+      "_type": "float",
+      "_default": 200.0
+     },
+     "max_step": {
+      "_type": "float",
+      "_default": 0.01
+     },
+     "birth_area": {
+      "_type": "float",
+      "_default": 1.0
+     },
+     "input_args": "map[map[float]]",
+     "parameters": "map[float]",
+     "time_scale": {
+      "_type": "float",
+      "_default": 1.0
+     },
+     "growth_rate": {
+      "_type": "float",
+      "_default": 0.1
+     },
+     "model_source": "string",
+     "default_phase": {
+      "_type": "string",
+      "_default": "G1"
+     },
+     "growth_phases": {
+      "_type": "list[string]",
+      "_default": []
+     },
+     "initial_state": {
+      "_type": "string",
+      "_default": "limit_cycle"
+     },
+     "input_columns": "map[string]",
+     "record_prefix": {
+      "_type": "string",
+      "_default": "cc_"
+     },
+     "sample_window": {
+      "_type": "float",
+      "_default": 100.0
+     },
+     "division_phase": {
+      "_type": "string",
+      "_default": "M"
+     },
+     "input_functions": "map[string]",
+     "parameter_noise": "map[float]",
+     "scale_perimeter": {
+      "_type": "boolean",
+      "_default": true
+     },
+     "max_prefered_area": {
+      "_type": "float",
+      "_default": 0.0
+     },
+     "no_division_types": {
+      "_type": "list[string]",
+      "_default": []
+     },
+     "min_division_interval": {
+      "_type": "float",
+      "_default": 0.0
+     }
+    },
+    "dynamic_ports": false
+   },
+   {
+    "kind": "process",
+    "name": "EulerSolver",
+    "inputs": {
+     "behaviors": "list[node]",
+     "global_time": "float"
+    },
+    "module": "vivarium_tyssue.processes.eulersolver",
+    "address": "local:!vivarium_tyssue.processes.eulersolver.EulerSolver",
+    "outputs": null,
+    "description": "Generalized Euler solver for Tyssue-based epithelial simulations",
+    "config_schema": {
+     "eptm": "string",
+     "geom": "string",
+     "maps": "map",
+     "name": "string",
+     "bounds": "map[float]",
+     "backend": "string",
+     "factory": "string",
+     "settings": "map",
+     "substeps": "integer",
+     "effectors": "list[string]",
+     "parameters": "map[map]",
+     "tissue_type": "string",
+     "history_file": "string",
+     "ref_effector": "string",
+     "auto_reconnect": "map",
+     "output_columns": "map[list[string]]",
+     "record_history": "boolean",
+     "history_columns": "map[list[string]]",
+     "max_displacement": "float",
+     "history_save_every": "integer",
+     "check_intersections": "boolean",
+     "intersection_options": "map"
+    },
+    "dynamic_ports": true
+   },
+   {
+    "kind": "process",
+    "name": "Gillespie",
+    "inputs": {
+     "datasets": "tyssue_data",
+     "behaviors": "list[node]",
+     "global_time": "float"
+    },
+    "module": "vivarium_tyssue.processes.gillespie",
+    "address": "local:!vivarium_tyssue.processes.gillespie.Gillespie",
+    "outputs": {
+     "behaviors": "list[node]",
+     "gillespie_trigger": "float"
+    },
+    "config_schema": {
+     "geom": "string",
+     "rates_max": "map[map[float]]",
+     "cell_types": "list[string]",
+     "growth_rate": "float",
+     "regulations": "map[map[map[string]]]",
+     "shrink_rate": "float",
+     "division_crit": "float",
+     "apoptosis_crit": "float",
+     "regulation_loc": "map[string]",
+     "global_interval": "float",
+     "transition_lengths": "map[map[float]]",
+     "michaelis_constants": "map[map[float]]"
+    },
+    "dynamic_ports": false
+   },
+   {
+    "kind": "process",
+    "name": "AnisotropicTension",
+    "inputs": {
+     "datasets": "tyssue_data"
+    },
+    "module": "vivarium_tyssue.processes.regulations",
+    "address": "local:!vivarium_tyssue.processes.regulations.AnisotropicTension",
+    "outputs": {
+     "datasets": "tyssue_data",
+     "behaviors": "list[node]"
+    },
+    "description": "Two-level line tension by edge orientation, shipped as ``update_parameter``\ndeltas of its share of ``line_tension`` (mirrored in the ``component`` column).",
+    "config_schema": {
+     "axes": "list[string]",
+     "component": {
+      "_type": "string",
+      "_default": "anisotropic_tension"
+     },
+     "tension_values": "list[float]"
+    },
+    "dynamic_ports": false
+   },
+   {
+    "kind": "process",
+    "name": "CellDeaths",
+    "inputs": {
+     "datasets": {
+      "_type": "tyssue_data"
+     },
+     "global_time": "float"
+    },
+    "module": "vivarium_tyssue.processes.regulations",
+    "address": "local:!vivarium_tyssue.processes.regulations.CellDeaths",
+    "outputs": {
+     "behaviors": "list[node]"
+    },
+    "description": "Randomly triggers cell deaths (apoptotic extrusion) as a Poisson process.",
+    "config_schema": {
+     "geom": "string",
+     "rate": "float",
+     "crit_area": "float",
+     "death_floor": {
+      "_type": "float",
+      "default": 0.5
+     },
+     "shrink_rate": "float",
+     "contract_perimeter": {
+      "_type": "boolean",
+      "default": false
+     }
+    },
+    "dynamic_ports": false
+   },
+   {
+    "kind": "process",
+    "name": "CellDivisions",
+    "inputs": {
+     "datasets": {
+      "_type": "tyssue_data"
+     },
+     "global_time": "float"
+    },
+    "module": "vivarium_tyssue.processes.regulations",
+    "address": "local:!vivarium_tyssue.processes.regulations.CellDivisions",
+    "outputs": {
+     "behaviors": "list[node]"
+    },
+    "description": "Randomly triggers cell divisions as a Poisson process at a fixed ``rate``.",
+    "config_schema": {
+     "geom": "string",
+     "rate": "float",
+     "crit_area": "float",
+     "growth_rate": "float"
+    },
+    "dynamic_ports": false
+   },
+   {
+    "kind": "process",
+    "name": "CellJamming",
+    "inputs": {
+     "datasets": {
+      "_type": "tyssue_data"
+     },
+     "global_time": "float"
+    },
+    "module": "vivarium_tyssue.processes.regulations",
+    "address": "local:!vivarium_tyssue.processes.regulations.CellJamming",
+    "outputs": {
+     "behaviors": "list[node]"
+    },
+    "description": "At ``trigger_time``, starts the ``cell_jamming`` ramp of every cell's\n``prefered_perimeter`` (``rate`` per unit time, relative to the live value).",
+    "config_schema": {
+     "rate": "float",
+     "limits": "list[float]",
+     "component": {
+      "_type": "string",
+      "_default": ""
+     },
+     "trigger_time": "float"
+    },
+    "dynamic_ports": false
+   },
+   {
+    "kind": "process",
+    "name": "DifferentialAdhesion",
+    "inputs": {
+     "datasets": {
+      "_type": "tyssue_data"
+     }
+    },
+    "module": "vivarium_tyssue.processes.regulations",
+    "address": "local:!vivarium_tyssue.processes.regulations.DifferentialAdhesion",
+    "outputs": {
+     "behaviors": "list[node]"
+    },
+    "description": "Differential-adhesion cell sorting: drives the ``differential_adhesion``\nbehavior, which retensions every junction from the identity of the two cells\nit separates.",
+    "config_schema": {
+     "component": {
+      "_type": "string",
+      "_default": "adhesion_tension"
+     },
+     "type_column": {
+      "_type": "string",
+      "_default": "cell_type"
+     },
+     "record_column": {
+      "_type": "string",
+      "_default": "heterotypic"
+     },
+     "boundary_tension": {
+      "_type": "float",
+      "_default": 0.0
+     },
+     "homotypic_tension": "float",
+     "heterotypic_tension": "float",
+     "apply_boundary_tension": {
+      "_type": "boolean",
+      "_default": false
+     }
+    },
+    "dynamic_ports": false
+   },
+   {
+    "kind": "process",
+    "name": "DirectionalLineTension",
+    "inputs": {
+     "datasets": {
+      "_type": "tyssue_data"
+     }
+    },
+    "module": "vivarium_tyssue.processes.regulations",
+    "address": "local:!vivarium_tyssue.processes.regulations.DirectionalLineTension",
+    "outputs": {
+     "datasets": "tyssue_data",
+     "behaviors": "list[node]"
+    },
+    "description": "Planar-polarised junction tension: line tension graded by the angle\nbetween each junction and a user-supplied polarity vector.",
+    "config_schema": {
+     "coords": {
+      "_type": "list[string]",
+      "_default": []
+     },
+     "profile": {
+      "_type": "string",
+      "_default": "cos2"
+     },
+     "polarity": "list[float]",
+     "component": {
+      "_type": "string",
+      "_default": "directional_tension"
+     },
+     "sharpness": {
+      "_type": "float",
+      "_default": 1.0
+     },
+     "tension_max": "float",
+     "tension_min": {
+      "_type": "float",
+      "_default": 0.0
+     },
+     "record_column": {
+      "_type": "string",
+      "_default": "polar_alignment"
+     }
+    },
+    "dynamic_ports": false
+   },
+   {
+    "kind": "process",
+    "name": "ParameterGradient",
+    "inputs": {
+     "datasets": "tyssue_data"
+    },
+    "module": "vivarium_tyssue.processes.regulations",
+    "address": "local:!vivarium_tyssue.processes.regulations.ParameterGradient",
+    "outputs": {
+     "datasets": "tyssue_data",
+     "behaviors": "list[node]"
+    },
+    "description": "Creates a 1D gradient of chemical or mechanical signal.",
+    "config_schema": {
+     "args": "map[float]",
+     "axis": "string",
+     "gradient_type": "string",
+     "component_prefix": {
+      "_type": "string",
+      "_default": "gradient_"
+     },
+     "model_parameters": "map[string]"
+    },
+    "dynamic_ports": false
+   },
+   {
+    "kind": "process",
+    "name": "StochasticLineTension",
+    "inputs": {
+     "datasets": {
+      "_type": "tyssue_data"
+     }
+    },
+    "module": "vivarium_tyssue.processes.regulations",
+    "address": "local:!vivarium_tyssue.processes.regulations.StochasticLineTension",
+    "outputs": {
+     "datasets": "tyssue_data",
+     "behaviors": "list[node]"
+    },
+    "description": "Ornstein-Uhlenbeck line tension: each junction's stochastic share ``x`` follows",
+    "config_schema": {
+     "tau": {
+      "_type": "float",
+      "_default": 1.0
+     },
+     "sigma": "float",
+     "component": {
+      "_type": "string",
+      "_default": "stochastic_tension"
+     }
+    },
+    "dynamic_ports": false
+   }
+  ],
+  "environment": {
+   "name": "mash-66ce760a00",
+   "image": "mash-66ce760a00@2",
+   "roots": [
+    "process_bigraph.emitter",
+    "vivarium_tyssue.processes.cell_cycle",
+    "vivarium_tyssue.processes.eulersolver",
+    "vivarium_tyssue.processes.gillespie",
+    "vivarium_tyssue.processes.regulations"
+   ],
+   "python": "3.12.16",
+   "packages": {
+    "process-bigraph": "1.9.1",
+    "vivarium-tyssue": "0.0.0"
+   },
+   "generated_by": "process_bigraph_lang/v2/describe_env.py",
+   "bigraph_schema": "1.8.1",
+   "process_bigraph": "1.9.1"
+  },
+  "schema_version": "pbg-interfaces/1"
+ },
+ "findings": [],
+ "against": null,
+ "changes": null
+}
