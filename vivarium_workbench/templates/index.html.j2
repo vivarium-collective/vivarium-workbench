@@ -3015,7 +3015,17 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
     if (api) {
       C = { mode: "local-server", apiBase: clean(api) };
     } else if (data) {
-      C = { mode: "snapshot", basePath: clean(data) };
+      var bp = clean(data);
+      C = { mode: "snapshot", basePath: bp };
+      // Migrated hub repos carry a CNAME, so GitHub Pages 301-redirects
+      // <org>.github.io/<repo>/* → <repo>.vivaworkbench.org/*, and the old /workbench
+      // subpath doesn't exist at that subdomain root — so a stale
+      // ?data=…github.io/<repo>/workbench link (e.g. from an older README) dead-ends
+      // in "Load failed". Record the subdomain root as a FALLBACK; DataSource switches
+      // to it only if the github.io origin actually fails, so a genuinely non-migrated
+      // github.io bundle (no subdomain) is never disturbed.
+      var mg = /^https?:\/\/[^./]+\.github\.io\/([^/]+)\/(?:workbench|dashboard)$/i.exec(bp);
+      if (mg) C.altBasePath = "https://" + mg[1] + ".vivaworkbench.org";
     } else if (ws && /^[A-Za-z0-9-]+$/.test(ws)) {
       C = { mode: "snapshot", basePath: "https://" + ws + ".vivaworkbench.org" };
     }
