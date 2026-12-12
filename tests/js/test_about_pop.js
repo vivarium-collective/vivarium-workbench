@@ -55,6 +55,7 @@ s.fire(s.doc, 'click', { target: s.pop });
 assert.strictEqual(s.pop.hidden, false, 'inside click keeps open');
 s.fire(s.doc, 'click', { target: {} });
 assert.strictEqual(s.pop.hidden, true, 'outside click closes');
+assert.strictEqual(s.btn.getAttribute('aria-expanded'), 'false', 'aria-expanded false after outside click');
 
 // template: popover markup + links, page gone
 const tpl = fs.readFileSync(path.join(root, 'templates', 'index.html.j2'), 'utf8');
