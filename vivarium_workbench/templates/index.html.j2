@@ -1457,6 +1457,7 @@ a.viv-bs-commit:hover { text-decoration: underline; }
           <button class="market-type-chip"        data-type="composite"     onclick="_setMarketType('composite')" title="Composites">Composites</button>
           <button class="market-type-chip"        data-type="study"         onclick="_setMarketType('study')" title="Studies">Studies</button>
           <button class="market-type-chip"        data-type="investigation" onclick="_setMarketType('investigation')" title="Investigations">Investigations</button>
+          <button class="market-type-chip"        data-type="plugin"        onclick="_setMarketType('plugin')" title="Workbench plugins">Plugins</button>
         </span>
       </div>
     </div>
@@ -3089,6 +3090,7 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
 <script src="assets/backend-features.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <script src="assets/render-helpers.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <script src="assets/toast.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script src="assets/plugins-market.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <script src="assets/confirm-modal.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <script src="assets/server-reload.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* reload watcher unavailable */"></script>
 <script src="assets/client.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* live mode unavailable */"></script>

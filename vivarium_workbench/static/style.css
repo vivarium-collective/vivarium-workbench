@@ -7413,3 +7413,9 @@ details[open] > .mdef-cfg-sum::before{ content:'▾ '; }
 :root[data-theme="dark"] .rr-chip.rr-done{ background:#103a31; color:#bbf7d0 }
 :root[data-theme="dark"] .rr-chip.rr-failed{ background:#4a1a15; color:#fecaca }
 :root[data-theme="dark"] .rr-chip.rr-unknown{ background:var(--surface-3); color:#c6d1e0 }
+
+/* Catalog Plugins artifact cards */
+.plugin-badge { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--surface-3, #eee); }
+.plugin-badge-enabled { background: #16a34a; color: #fff; }
+.plugin-badge-installed { background: #2563eb; color: #fff; }
+.plugin-repo-link { font-size: 12px; margin-right: auto; }
