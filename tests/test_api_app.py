@@ -1837,7 +1837,7 @@ def test_report_lint_typed_passthrough(client, monkeypatch):
 
     monkeypatch.setattr(
         _app._report_views, "build_report_lint",
-        lambda ws: (
+        lambda ws, investigation=None: (
             {"findings": [
                 {"study": "s1", "check": "missing_readouts",
                  "severity": "warning", "message": "no readouts",
