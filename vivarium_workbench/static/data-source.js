@@ -81,6 +81,16 @@
       : "/api/study-readouts?study=" + encodeURIComponent(slug);
   }
 
+  // Plugins catalog (Catalog → Plugins). Snapshot reads the baked static file
+  // (publish.py writes api/plugins-catalog.json); live hits the server endpoint.
+  // The generic apiUrl() can't do this — it only prefixes the base path, so
+  // `/api/plugins-catalog` has no `.json` and 404s on a static host.
+  function pluginsCatalogUrl() {
+    return cfg().mode === "snapshot"
+      ? _base() + "/api/plugins-catalog.json"
+      : "/api/plugins-catalog";
+  }
+
   // Rewrite a url onto the recorded subdomain fallback (set at boot for a
   // github.io/<repo>/workbench ?data= origin that a migrated hub repo 301s away from).
   // "" when there is no fallback or the url isn't under the current base.
@@ -408,6 +418,9 @@
 
     /** Study Readouts URL (snapshot: baked per-study file; live: ?study=). */
     readoutsUrl: readoutsUrl,
+
+    /** Plugins-catalog URL (snapshot: baked api/plugins-catalog.json; live: route). */
+    pluginsCatalogUrl: pluginsCatalogUrl,
 
     /** Native figure-gallery URL (snapshot: baked per-study .json; live: route). */
     nativeGalleryUrl: _nativeGalleryUrl,

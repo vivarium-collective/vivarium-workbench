@@ -759,6 +759,17 @@ def _export_plugins(ws_root: Path, out_dir: Path) -> None:
     plugins_api.mkdir(parents=True, exist_ok=True)
     _write_json(plugins_api / "manifest.json", manifest)
 
+    # Bake the Catalog → Plugins ledger (GET /api/plugins-catalog) so the
+    # read-only bundle can list plugins offline instead of showing
+    # "Plugin catalog unavailable." Fail-soft: an unreachable ledger → empty list.
+    try:
+        from vivarium_workbench.lib.plugins_catalog_views import plugins_catalog
+
+        body, _status = plugins_catalog(ws_root)
+        _write_json(out_dir / "api" / "plugins-catalog.json", body)
+    except Exception:
+        _write_json(out_dir / "api" / "plugins-catalog.json", {"plugins": []})
+
     for c in contribs:
         if c.static_dir and Path(c.static_dir).is_dir():
             dst = out_dir / "plugins" / c.name

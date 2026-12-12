@@ -13,6 +13,16 @@
   function _api(p) {
     return (root.DataSource && root.DataSource.apiUrl) ? root.DataSource.apiUrl(p) : p;
   }
+  // Read-only published bundle: no server, so no Enable/Disable (both need a restart).
+  function _snap() {
+    var c = root.__DASH_CONFIG__;
+    return !!(c && c.mode === 'snapshot');
+  }
+  function _catalogUrl() {
+    return (root.DataSource && root.DataSource.pluginsCatalogUrl)
+      ? root.DataSource.pluginsCatalogUrl()
+      : _api('/api/plugins-catalog');
+  }
   function _toast(msg, danger) {
     if (typeof root._showToast === 'function') root._showToast(msg, { danger: !!danger, durationMs: 0 });
     else if (root.alert) root.alert(msg);
@@ -36,14 +46,15 @@
     }).join('');
     var link = (p.repo && /^https?:\/\//.test(p.repo))
       ? '<a class="plugin-repo-link" href="' + _esc(p.repo) + '" target="_blank" rel="noopener">Repository</a>' : '';
+    var button = _snap() ? ''  // read-only bundle: no server to enable/disable against
+      : '<button class="btn plugin-act" data-plugin-act="' + act + '" data-plugin-name="' + _esc(p.name) + '">'
+        + (act === 'enable' ? 'Enable' : 'Disable') + '</button>';
     return '<div class="market-card plugin-card market-type-plugin" data-plugin-name="' + _esc(p.name) + '">'
       + '<div class="market-card-title"><span class="market-name-full">' + _esc(p.display_name || p.name) + '</span></div>'
       + '<div class="market-card-tags"><span class="plugin-badge plugin-badge-' + st.key + '">' + st.label + '</span>' + reqs + '</div>'
       + (p.description ? '<div class="market-desc">' + _esc(p.description) + '</div>' : '')
       + (p.adds ? '<div class="market-desc plugin-adds"><b>Adds:</b> ' + _addsText(p.adds) + '</div>' : '')
-      + '<div class="market-card-foot">' + link
-      + '<button class="btn plugin-act" data-plugin-act="' + act + '" data-plugin-name="' + _esc(p.name) + '">'
-      + (act === 'enable' ? 'Enable' : 'Disable') + '</button></div>'
+      + '<div class="market-card-foot">' + link + button + '</div>'
       + '</div>';
   }
 
@@ -54,7 +65,7 @@
 
   function _load(force) {
     if (_cache && !force) return Promise.resolve(_cache);
-    return root.fetch(_api('/api/plugins-catalog')).then(function (r) {
+    return root.fetch(_catalogUrl()).then(function (r) {
       if (!r.ok) throw new Error('catalog ' + r.status);
       return r.json();
     }).then(function (j) { _cache = (j && j.plugins) || []; return _cache; });

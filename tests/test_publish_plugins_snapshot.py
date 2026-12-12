@@ -49,6 +49,17 @@ def test_bundle_snapshots_viewers_payload(tmp_workspace, tmp_path):
     assert not (d / "simularium.json").exists()
 
 
+def test_bundle_bakes_plugins_catalog(tmp_workspace, tmp_path):
+    # The Catalog → Plugins artifact reads /api/plugins-catalog, which is a live
+    # endpoint. Without a baked static copy the published bundle shows
+    # "Plugin catalog unavailable." publish.py must bake it (fail-soft).
+    out = _build(tmp_workspace, tmp_path)
+    cat = out / "api" / "plugins-catalog.json"
+    assert cat.is_file(), "publish must bake api/plugins-catalog.json"
+    body = json.loads(cat.read_text())
+    assert isinstance(body.get("plugins"), list)  # the merged ledger (may be empty)
+
+
 def test_registry_run_plugin_marked_view_only():
     from vivarium_workbench.publish import _mark_view_only
     entries = [{"name": "a", "capabilities": ["registry:run"]},
