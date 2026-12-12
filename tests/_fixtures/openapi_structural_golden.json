@@ -12164,6 +12164,41 @@
         ]
       }
     },
+    "/api/study/{slug}/figures.html": {
+      "get": {
+        "operationId": "study_figures_gallery_route_api_study__slug__figures_html_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Standalone HTML figure gallery for ONE study (figures inlined) \u2014 open in browser",
+        "tags": [
+          "Downloads"
+        ]
+      }
+    },
     "/api/study/{slug}/figures.zip": {
       "get": {
         "operationId": "study_figures_zip_route_api_study__slug__figures_zip_get",
