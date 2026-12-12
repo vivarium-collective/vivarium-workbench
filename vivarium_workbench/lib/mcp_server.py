@@ -390,6 +390,18 @@ def tool_run_status(ws_root: Path, run_id: str) -> dict[str, Any]:
             body = {**body, **prog}
     except Exception:  # noqa: BLE001 — never raise from a tool
         pass
+    # Turn the opaque schema conflict a common wiring mistake trips (a store wired as
+    # both a maybe[...] input and an overwrite[...] output of one process — the
+    # TelluriumProcess.species case) into an actionable hint, so a failed run points
+    # at the fix instead of a bare "cannot resolve two different wrappings".
+    err = str(body.get("error") or "").lower()
+    if "two different wrappings" in err or ("maybe" in err and "overwrite" in err):
+        body = {**body, "wiring_hint": (
+            "a store looks wired as BOTH an input (a maybe[...] read-back) and an "
+            "output (an overwrite[...] write) of the same process, which the schema "
+            "cannot merge. Wire only the output to that store (drop the input wire), "
+            "or make the two ports' types compatible."
+        )}
     return body
 
 
@@ -590,6 +602,21 @@ def _invalidate_registry(ws_root: Path) -> None:
         pass
 
 
+def _pypi_requires_python(dist: str) -> "str | None":
+    """Best-effort: the ``Requires-Python`` of a dist's latest PyPI release, or None.
+
+    Looked up only when an install already failed (no happy-path cost, and the
+    connector could reach PyPI to attempt the install in the first place)."""
+    import json
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(f"https://pypi.org/pypi/{dist}/json", timeout=15) as r:
+            return (json.load(r).get("info") or {}).get("requires_python") or None
+    except Exception:  # noqa: BLE001 — best-effort; fall back to the raw install error
+        return None
+
+
 def tool_install_module(ws_root: Path, name: str, *, timeout: float = 600.0) -> dict[str, Any]:
     """Install a **curated** simulator module into the running workspace environment.
 
@@ -630,7 +657,21 @@ def tool_install_module(ws_root: Path, name: str, *, timeout: float = 600.0) -> 
         return {"ok": False, "error": f"install timed out after {timeout:.0f}s", "module": mod.dist}
     if proc.returncode != 0:
         tail = "\n".join((proc.stderr or proc.stdout or "").strip().splitlines()[-8:])
-        return {"ok": False, "error": "install failed", "module": mod.dist, "detail": tail}
+        out: dict[str, Any] = {"ok": False, "error": "install failed", "module": mod.dist, "detail": tail}
+        # A Python-version incompatibility surfaces as an opaque "no matching
+        # distribution found" (the spatio-flux-on-3.13 case). Name the real cause so
+        # Claude can relay a next step instead of a dead-end pip error.
+        low = tail.lower()
+        if "no matching distribution" in low or "requires-python" in low or "requires python" in low:
+            rp = _pypi_requires_python(mod.dist)
+            pyv = ".".join(map(str, sys.version_info[:3]))
+            if rp:
+                out["error"] = f"{mod.dist} needs Python {rp}, but this environment is Python {pyv}"
+                out["hint"] = (
+                    f"recreate the workspace venv with a Python that satisfies {rp} "
+                    f"(e.g. `uv venv --python <version>`), then install {mod.dist} there"
+                )
+        return out
     _invalidate_registry(ws_root)
     result = {
         "ok": True,

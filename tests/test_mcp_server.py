@@ -169,6 +169,46 @@ def test_fetch_results_unknown_run_is_a_clean_error(ws: Path):
     assert "series" not in out
 
 
+def test_install_module_names_a_python_version_mismatch(ws: Path, monkeypatch):
+    # A requires-python mismatch (spatio-flux on 3.13) surfaces from pip/uv as an
+    # opaque "no matching distribution found". install_module should name the real
+    # cause instead, so Claude can relay a next step.
+    import shutil
+    import subprocess
+
+    monkeypatch.setattr(shutil, "which", lambda _x: "/usr/bin/uv")  # pretend uv is present
+
+    class _Fail:
+        returncode = 1
+        stderr = "error: No matching distribution found for spatio-flux"
+        stdout = ""
+
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: _Fail())
+    monkeypatch.setattr(mcp_server, "_pypi_requires_python", lambda _dist: ">=3.11,<3.13")
+
+    out = mcp_server.tool_install_module(ws, "spatio-flux")
+    assert out["ok"] is False
+    assert ">=3.11,<3.13" in out["error"] and "Python" in out["error"]
+    assert "hint" in out
+
+
+def test_run_status_adds_wiring_hint_for_maybe_vs_overwrite_conflict(ws: Path, monkeypatch):
+    # A store wired as both a maybe[...] input and an overwrite[...] output of one
+    # process fails realize with an opaque "cannot resolve two different wrappings";
+    # the status tool should attach an actionable hint.
+    from vivarium_workbench.lib import composite_run_views
+
+    monkeypatch.setattr(
+        composite_run_views, "build_composite_run_status",
+        lambda ws_root, run_id: (
+            {"run_id": run_id, "status": "failed",
+             "error": "cannot resolve two different wrappings: Maybe vs Overwrite"}, 200),
+    )
+    out = mcp_server.tool_run_status(ws, "r1")
+    assert out["status"] == "failed"
+    assert "wiring_hint" in out and "output" in out["wiring_hint"].lower()
+
+
 def test_tool_surface_overlaps_viva_mcp_names():
     # the run-loop names a client/skill fails over to must stay present and
     # viva-mcp-shaped (the study/investigation/discovery tools are additive — see
