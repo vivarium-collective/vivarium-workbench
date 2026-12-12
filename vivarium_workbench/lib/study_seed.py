@@ -81,8 +81,12 @@ def _seed_from_finding(workspace: Path, parent_name: str, finding_id: str, *,
         write_child_study,
     )
 
-    studies_root = WorkspacePaths.load(workspace).studies
-    parent_yaml = studies_root / parent_name / "study.yaml"
+    # Resolve the parent across BOTH layouts — nested
+    # investigations/<inv>/studies/<slug> and legacy flat studies/<slug> (#1875).
+    # The child's placement is handled by write_child_study, which co-locates it
+    # with the parent (discovery-engine #284).
+    parent_yaml = WorkspacePaths.load(workspace).study_dir(
+        parent_name, must_exist=True) / "study.yaml"
     if not parent_yaml.is_file():
         raise FileNotFoundError(f"parent study not found: {parent_yaml}")
     parent_spec = yaml.safe_load(parent_yaml.read_text(encoding="utf-8")) or {}
@@ -139,11 +143,16 @@ def seed_followup_study(workspace: Path, parent_name: str,
             workspace, parent_name, finding_id, proposal_id=proposal_id,
             study_type=study_type)
 
-    studies_root = WorkspacePaths.load(workspace).studies
-    parent_dir = studies_root / parent_name
+    # Resolve the parent across nested + flat layouts (#1875), and seed the child
+    # BESIDE the parent: a nested parent's child lands in the same investigation
+    # (investigations/<inv>/studies/<new>), a flat parent's child stays flat
+    # (parent_dir.parent == studies/) — unchanged for flat workspaces.
+    parent_dir = WorkspacePaths.load(workspace).study_dir(
+        parent_name, must_exist=True)
     parent_yaml = parent_dir / "study.yaml"
     if not parent_yaml.is_file():
         raise FileNotFoundError(f"parent study not found: {parent_yaml}")
+    siblings_root = parent_dir.parent
 
     parent_spec = yaml.safe_load(parent_yaml.read_text(encoding="utf-8")) or {}
 
@@ -153,7 +162,7 @@ def seed_followup_study(workspace: Path, parent_name: str,
         or (proposal_idx is not None)
     if using_proposal:
         return _seed_from_proposal(
-            workspace, parent_name, parent_spec, studies_root,
+            workspace, parent_name, parent_spec, siblings_root,
             proposal_id=proposal_id, proposal_idx=proposal_idx)
 
     if followup_idx < 0:
@@ -171,7 +180,7 @@ def seed_followup_study(workspace: Path, parent_name: str,
     if parent_prefix_match:
         base_slug = f"{parent_prefix_match.group(1)}f-{base_slug}"
 
-    new_dir = _unique_dir(studies_root, base_slug)
+    new_dir = _unique_dir(siblings_root, base_slug)
     new_name = new_dir.name
     new_dir.mkdir(parents=True, exist_ok=False)
 
@@ -317,7 +326,7 @@ def seed_followup_study(workspace: Path, parent_name: str,
 
 
 def _seed_from_proposal(workspace: Path, parent_name: str, parent_spec: dict,
-                        studies_root: Path, *,
+                        siblings_root: Path, *,
                         proposal_id=None, proposal_idx: int | None = None) -> str:
     """Seed a child study from a ``discovery_implications.followup_study_proposals``
     entry. The child inherits the proposal's title / study_type /
@@ -349,7 +358,7 @@ def _seed_from_proposal(workspace: Path, parent_name: str, parent_spec: dict,
     parent_prefix_match = re.match(r"^([a-z]+-\d+)", parent_name)
     if parent_prefix_match:
         base_slug = f"{parent_prefix_match.group(1)}f-{base_slug}"
-    new_dir = _unique_dir(studies_root, base_slug)
+    new_dir = _unique_dir(siblings_root, base_slug)
     new_name = new_dir.name
     new_dir.mkdir(parents=True, exist_ok=False)
 

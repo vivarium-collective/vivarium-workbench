@@ -40,6 +40,22 @@ def _write_parent(ws: Path, name: str, **fields) -> Path:
     return p
 
 
+def _write_nested_parent(ws: Path, inv: str, name: str, **fields) -> Path:
+    """Write a parent study under the NESTED layout
+    investigations/<inv>/studies/<name>/study.yaml."""
+    p = ws / "investigations" / inv / "studies" / name / "study.yaml"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    data = {
+        "schema_version": 4,
+        "name": name,
+        "status": "ran",
+        "baseline": [{"name": "b", "composite": "x"}],
+        **fields,
+    }
+    p.write_text(yaml.safe_dump(data, sort_keys=False))
+    return p
+
+
 def _proposals():
     return [
         {
@@ -76,6 +92,36 @@ def test_seed_legacy_follow_up_studies(_ws):
         {"study": "p1", "relation": "leads-to"}]
     assert "parent_studies" not in child
     assert child["seeded_from"]["parent"] == "p1"
+
+
+def test_seed_legacy_nested_parent_colocates_child(_ws):
+    """#1875: a parent under investigations/<inv>/studies/ is resolved (not just
+    the flat root), and the legacy follow_up_studies child lands in the SAME
+    investigation, not the flat studies/ root."""
+    _write_nested_parent(_ws, "dnaa", "p1", follow_up_studies=[
+        {"title": "nested follow-up", "kind": "new", "why": "because"},
+    ])
+    new_name = seed_followup_study(_ws, "p1", 0)
+    nested_child = _ws / "investigations" / "dnaa" / "studies" / new_name / "study.yaml"
+    assert nested_child.is_file()
+    assert not (_ws / "studies" / new_name).exists()  # NOT the flat root
+    child = yaml.safe_load(nested_child.read_text())
+    assert child["seeded_from"]["parent"] == "p1"
+
+
+def test_seed_from_proposal_nested_parent_colocates_child(_ws):
+    """#1875: the discovery_implications proposal path also resolves a nested
+    parent and co-locates the seeded child beside it."""
+    _write_nested_parent(_ws, "dnaa", "p1", discovery_implications={
+        "followup_study_proposals": _proposals(),
+    })
+    new_name = seed_followup_study(_ws, "p1", proposal_id="fup-sweep")
+    nested_child = _ws / "investigations" / "dnaa" / "studies" / new_name / "study.yaml"
+    assert nested_child.is_file()
+    assert not (_ws / "studies" / new_name).exists()
+    child = yaml.safe_load(nested_child.read_text())
+    assert child["pipeline_gate"]["prerequisites"] == [
+        {"study": "p1", "relation": "leads-to"}]
 
 
 def test_seed_from_proposal_by_id_sets_leads_to_edge(_ws):
