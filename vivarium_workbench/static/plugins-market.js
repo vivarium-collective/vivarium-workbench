@@ -24,19 +24,23 @@
     return { key: 'available', label: 'Available' };
   }
 
+  function _addsText(a) {
+    return (Array.isArray(a) ? a.map(_esc).join(', ') : _esc(a || ''));
+  }
+
   function _card(p) {
     var st = _state(p);
     var act = p.enabled ? 'disable' : 'enable';
     var reqs = (p.requires || []).map(function (r) {
       return '<span class="market-repo plugin-req">' + _esc(r) + '</span>';
     }).join('');
-    var link = p.repo
+    var link = (p.repo && /^https?:\/\//.test(p.repo))
       ? '<a class="plugin-repo-link" href="' + _esc(p.repo) + '" target="_blank" rel="noopener">Repository</a>' : '';
     return '<div class="market-card plugin-card market-type-plugin" data-plugin-name="' + _esc(p.name) + '">'
       + '<div class="market-card-title"><span class="market-name-full">' + _esc(p.display_name || p.name) + '</span></div>'
       + '<div class="market-card-tags"><span class="plugin-badge plugin-badge-' + st.key + '">' + st.label + '</span>' + reqs + '</div>'
       + (p.description ? '<div class="market-desc">' + _esc(p.description) + '</div>' : '')
-      + (p.adds ? '<div class="market-desc plugin-adds"><b>Adds:</b> ' + _esc(p.adds) + '</div>' : '')
+      + (p.adds ? '<div class="market-desc plugin-adds"><b>Adds:</b> ' + _addsText(p.adds) + '</div>' : '')
       + '<div class="market-card-foot">' + link
       + '<button class="btn plugin-act" data-plugin-act="' + act + '" data-plugin-name="' + _esc(p.name) + '">'
       + (act === 'enable' ? 'Enable' : 'Disable') + '</button></div>'
@@ -50,22 +54,31 @@
 
   function _load(force) {
     if (_cache && !force) return Promise.resolve(_cache);
-    return root.fetch(_api('/api/plugins-catalog')).then(function (r) { return r.json(); })
-      .then(function (j) { _cache = (j && j.plugins) || []; return _cache; });
+    return root.fetch(_api('/api/plugins-catalog')).then(function (r) {
+      if (!r.ok) throw new Error('catalog ' + r.status);
+      return r.json();
+    }).then(function (j) { _cache = (j && j.plugins) || []; return _cache; });
   }
 
   function _paint(host) { host.innerHTML = html(_cache); }
 
-  function _act(host, name, act) {
+  function _act(host, name, act, btn) {
+    host._pmBusy = host._pmBusy || {};
+    if (host._pmBusy[name]) return Promise.resolve();
+    host._pmBusy[name] = true;
+    if (btn) btn.disabled = true;
+    function done() { host._pmBusy[name] = false; if (btn) btn.disabled = false; }
     return root.fetch(_api('/api/plugin-' + act), {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name }),
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok && j.ok !== false, j: j }; });
     }).then(function (res) {
       if (!res.ok) { _toast((act === 'enable' ? 'Enable' : 'Disable') + ' failed: ' + (res.j.error || 'unknown error'), true); return; }
-      _toast((act === 'enable' ? 'Enabled' : 'Disabled') + ' ' + name + ' — restart the workbench to ' + (act === 'enable' ? 'load it' : 'unload it'));
-      return _load(true).then(function () { _paint(host); });
-    }).catch(function (e) { _toast('Plugin ' + act + ' failed: ' + (e && e.message || e), true); });
+      _toast((act === 'enable' ? 'Enabled' : 'Disabled') + ' ' + name + ' \u2014 restart the workbench to ' + (act === 'enable' ? 'load it' : 'unload it'));
+      // The action succeeded; a failed refetch must not read as an action failure.
+      return _load(true).then(function () { _paint(host); }, function () {});
+    }).catch(function (e) { _toast('Plugin ' + act + ' failed: ' + (e && e.message || e), true); })
+      .then(done, done);
   }
 
   function render(host) {
@@ -76,7 +89,7 @@
         if (!b) return;
         if (e.preventDefault) e.preventDefault();
         if (e.stopPropagation) e.stopPropagation();
-        return _act(host, b.getAttribute('data-plugin-name'), b.getAttribute('data-plugin-act'));
+        return _act(host, b.getAttribute('data-plugin-name'), b.getAttribute('data-plugin-act'), b);
       });
     }
     host.innerHTML = '<p class="empty-state">Loading&hellip;</p>';

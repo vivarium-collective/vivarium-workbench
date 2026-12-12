@@ -66,13 +66,16 @@ def plugin_enable(ws_root: Path, body: dict) -> tuple[dict, int]:
             out["log"] = resp["log"]
         return out, status
     ws_file = ws_root / "workspace.yaml"
-    ws = load_workspace(ws_file)
-    plugins = ws.get("plugins")
-    if not isinstance(plugins, list):
-        plugins = ws["plugins"] = []
-    if name not in plugins:
-        plugins.append(name)
-        save_workspace(ws_file, ws)
+    try:
+        ws = load_workspace(ws_file)
+        plugins = ws.get("plugins")
+        if not isinstance(plugins, list):
+            plugins = ws["plugins"] = []
+        if name not in plugins:
+            plugins.append(name)
+            save_workspace(ws_file, ws)
+    except Exception as e:  # noqa: BLE001
+        return {"error": f"installed but not enabled: {e}", "installed": True}, 500
     return {"ok": True, "name": name, "installed": True,
             "restart_required": True, "log": resp.get("log", "")}, 200
 

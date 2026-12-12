@@ -7416,6 +7416,6 @@ details[open] > .mdef-cfg-sum::before{ content:'▾ '; }
 
 /* Catalog Plugins artifact cards */
 .plugin-badge { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--surface-3, #eee); }
-.plugin-badge-enabled { background: #16a34a; color: #fff; }
+.plugin-badge-enabled { background: #15803d; color: #fff; }
 .plugin-badge-installed { background: #2563eb; color: #fff; }
 .plugin-repo-link { font-size: 12px; margin-right: auto; }

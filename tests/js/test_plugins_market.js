@@ -11,10 +11,10 @@ const SRC = fs.readFileSync(
 
 const PLUGINS = [
   { name: 'viva-parsimony', display_name: 'Parsimony 3D', description: 'Parsimonious 3D viewer.',
-    adds: 'a 3D viewer panel', requires: ['viva-cpm', 'numpy'], repo: 'https://github.com/vivarium-collective/viva-parsimony',
+    adds: ['3D viewer panel', 'Graph panel'], requires: ['viva-cpm', 'numpy'], repo: 'https://github.com/vivarium-collective/viva-parsimony',
     installed: true, enabled: true },
   { name: 'viva-other', display_name: 'Other Plugin', description: 'Does other things.',
-    adds: 'a tab', requires: [], repo: 'https://github.com/vivarium-collective/viva-other',
+    adds: ['a tab'], requires: [], repo: 'https://github.com/vivarium-collective/viva-other',
     installed: false, enabled: false },
 ];
 
@@ -26,7 +26,8 @@ function load(responses) {
       calls.push({ url, opts });
       const r = responses[(opts && opts.method) === 'POST' ? url : 'GET'];
       const res = typeof r === 'function' ? r(opts) : r;
-      return Promise.resolve({ ok: res.ok !== false, status: res.status || 200, json: () => Promise.resolve(res.body) });
+      const out = { ok: res.ok !== false, status: res.status || 200, json: () => Promise.resolve(res.body) };
+      return res.gate ? res.gate.then(() => out) : Promise.resolve(out);
     },
     _showToast(msg, o) { toasts.push({ msg, o }); },
   };
@@ -56,7 +57,7 @@ test('renders one card per plugin with badge, button, description, requires, rep
   const cards = host.innerHTML.split('class="market-card plugin-card').length - 1;
   assert.strictEqual(cards, 2);
   const [a, b] = host.innerHTML.split('class="market-card plugin-card').slice(1);
-  assert.ok(a.includes('Parsimony 3D') && a.includes('Parsimonious 3D viewer.') && a.includes('a 3D viewer panel'));
+  assert.ok(a.includes('Parsimony 3D') && a.includes('Parsimonious 3D viewer.') && a.includes('3D viewer panel, Graph panel'));
   assert.ok(a.includes('viva-cpm') && a.includes('numpy'));
   assert.ok(a.includes('href="https://github.com/vivarium-collective/viva-parsimony"'));
   assert.ok(a.includes('plugin-badge-enabled') && a.includes('Enabled here'));
@@ -103,6 +104,44 @@ test('failed call surfaces the returned error', async () => {
   await clickBtn(host, 'viva-parsimony', 'disable');
   assert.ok(toasts[0].msg.includes('pip exploded'));
   assert.strictEqual(toasts[0].o.danger, true);
+});
+
+test('non-http repo URL is not linked', () => {
+  const { PM } = load({});
+  const h = PM.html([{ name: 'x', repo: 'javascript:alert(1)', requires: [] }]);
+  assert.ok(!h.includes('javascript:') && !h.includes('plugin-repo-link'));
+});
+
+test('catalog fetch non-ok is not cached', async () => {
+  let n = 0;
+  const { PM } = load({ GET: () => (++n === 1 ? { ok: false, status: 500, body: {} } : { body: { plugins: PLUGINS } }) });
+  const h1 = makeHost(); await PM.render(h1);
+  assert.ok(h1.innerHTML.includes('unavailable'));
+  const h2 = makeHost(); await PM.render(h2);
+  assert.ok(h2.innerHTML.includes('Parsimony 3D'));
+});
+
+test('double-click does not fire a second POST while pending', async () => {
+  let release; const gate = new Promise((r) => { release = r; });
+  const { PM, calls } = load({ GET: { body: { plugins: PLUGINS } },
+    '/api/plugin-enable': { gate, body: { ok: true } } });
+  const host = makeHost(); await PM.render(host);
+  const first = clickBtn(host, 'viva-other', 'enable');
+  await clickBtn(host, 'viva-other', 'enable');
+  release(); await first;
+  assert.strictEqual(calls.filter((c) => c.url === '/api/plugin-enable').length, 1);
+});
+
+test('refetch failure after successful action shows no failure toast', async () => {
+  let gets = 0;
+  const { PM, toasts } = load({
+    GET: () => (++gets === 1 ? { body: { plugins: PLUGINS } } : { ok: false, status: 500, body: {} }),
+    '/api/plugin-enable': { body: { ok: true } },
+  });
+  const host = makeHost(); await PM.render(host);
+  await clickBtn(host, 'viva-other', 'enable');
+  assert.strictEqual(toasts.length, 1);
+  assert.ok(/restart the workbench/i.test(toasts[0].msg));
 });
 
 (async () => {

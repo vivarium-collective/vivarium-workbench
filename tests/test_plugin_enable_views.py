@@ -185,3 +185,14 @@ def test_pip_install_no_venv_no_uv(tmp_path, monkeypatch):
     monkeypatch.setattr(v.subprocess, "run", lambda *a, **k: called.append(1))
     body, st = v.pip_install(tmp_path, "pkg")
     assert st == 500 and "pip" in body["error"] and not called
+
+
+def test_enable_yaml_failure_after_install_is_clean_error(ws, monkeypatch):
+    def boom(*a, **k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(v, "save_workspace", boom)
+    body, st = v.plugin_enable(ws, {"name": "parsimony-3d"})
+    assert st == 500
+    assert body["installed"] is True
+    assert body["error"].startswith("installed but not enabled:") and "disk full" in body["error"]
