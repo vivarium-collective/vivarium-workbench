@@ -696,6 +696,36 @@
   window.__fitFigureFrame = _fitFigureFrame;
   var _FIGURE_IFRAME_ONLOAD = "window.__fitFigureFrame&&window.__fitFigureFrame(this)";
 
+  // Render the declared (study.yaml `visualizations:`) charts, optionally
+  // grouped under collapsible headers when entries carry a `group:` field
+  // (#1674). A study that uses no groups is byte-identical to the old flat
+  // list; charts without a group render flat (before any group sections),
+  // exactly as before. Groups appear in first-appearance order.
+  function _renderDeclaredCharts(declared) {
+    var anyGroup = declared.some(function (c) {
+      return c.group != null && String(c.group).trim() !== '';
+    });
+    if (!anyGroup) return declared.map(_renderChartCard).join('');
+    var ungrouped = [], order = [], buckets = {};
+    declared.forEach(function (c) {
+      var g = (c.group != null) ? String(c.group).trim() : '';
+      if (!g) { ungrouped.push(c); return; }
+      if (!buckets[g]) { buckets[g] = []; order.push(g); }
+      buckets[g].push(c);
+    });
+    var html = ungrouped.length ? ungrouped.map(_renderChartCard).join('') : '';
+    html += order.map(function (g) {
+      return '<details class="rawgroup viz-group" open style="margin:12px 0">' +
+        '<summary style="cursor:pointer;font-weight:600;padding:4px 0">' +
+        escapeHtmlForTests(g) +
+        ' <span class="muted" style="font-weight:400;font-size:0.85em">(' +
+        buckets[g].length + ')</span></summary>' +
+        '<div class="viz-group-body">' + buckets[g].map(_renderChartCard).join('') +
+        '</div></details>';
+    }).join('');
+    return html;
+  }
+
   function _renderChartCard(c) {
     // c.svg=inline svg; c.img=data-URI <img>; a declared threejs:/html: figure
     // carries c.iframe_url (live) OR c.srcdoc (self-contained, static publish —
@@ -2507,7 +2537,7 @@
         var stat = figs.filter(function(c) { return c.source === 'static'; });
         var html = '';
         if (declared.length) {
-          html += declared.map(_renderChartCard).join('');
+          html += _renderDeclaredCharts(declared);
         }
         if (stat.length) {
           if (declared.length) {

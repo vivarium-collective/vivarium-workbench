@@ -284,6 +284,27 @@ def test_study_charts_api_carries_iframe_url_and_media(tmp_path, inproc_client):
     assert rec["iframe_url"] == "/studies/demo3d/scene.html"
 
 
+def test_study_charts_api_carries_group(tmp_path, inproc_client):
+    """#1674: the optional `group` field survives the real
+    GET /api/study-charts/<slug> response_model (ChartPayload is extra="allow",
+    same seam as iframe_url) so the SPA can bucket by it."""
+    ws = tmp_path / "ws"
+    study_dir = ws / "studies" / "grp"
+    study_dir.mkdir(parents=True)
+    (ws / "workspace.yaml").write_text("name: ws\n")
+    (study_dir / "a.svg").write_text("<svg><rect/></svg>", encoding="utf-8")
+    (study_dir / "study.yaml").write_text(yaml.safe_dump({
+        "schema_version": 3, "name": "grp",
+        "baseline": [{"name": "core", "composite": "pkg.composites.core"}],
+        "variants": [],
+        "visualizations": [{"name": "a", "address": "svg:a.svg", "group": "40 generations"}],
+    }), encoding="utf-8")
+    resp = inproc_client(ws).get("/api/study-charts/grp")
+    assert resp.status_code == 200
+    [rec] = [c for c in resp.json()["charts"] if c.get("source") == "declared"]
+    assert rec["group"] == "40 generations"
+
+
 def test_declared_figure_that_is_also_an_embed_is_deduped(tmp_path):
     """A visualizations[] figure that is ALSO declared in embed_visualizations
     (rendered separately as an iframe in the study tab + report) must NOT also
@@ -352,6 +373,49 @@ def test_local_renderer_without_committed_html_yields_no_declared_chart(tmp_path
     }), encoding="utf-8")
     charts = build_study_charts_payload(ws, "demo")["charts"]
     assert not [c for c in charts if c.get("source") == "declared"]
+
+
+def test_declared_viz_group_is_passed_through(tmp_path):
+    """#1674: an optional `group:` on a visualizations[] entry flows verbatim into
+    the chart record (whitespace-collapsed), so the Visualizations tab can bucket
+    same-group charts under one collapsible header. Ungrouped entries carry no
+    `group` key at all — the SPA renders those flat, exactly as before."""
+    ws = tmp_path / "ws"
+    study_dir = ws / "studies" / "demo"
+    study_dir.mkdir(parents=True)
+    for fn in ("a.svg", "b.svg", "c.svg"):
+        (study_dir / fn).write_text("<svg><rect/></svg>", encoding="utf-8")
+    (study_dir / "study.yaml").write_text(yaml.safe_dump({
+        "name": "demo",
+        "visualizations": [
+            {"name": "a", "address": "svg:a.svg", "group": "40 generations"},
+            {"name": "b", "address": "svg:b.svg", "group": "40  generations"},
+            {"name": "c", "address": "svg:c.svg"},  # ungrouped
+        ],
+    }), encoding="utf-8")
+    charts = build_study_charts_payload(ws, "demo")["charts"]
+    by_key = {c["key"]: c for c in charts if c.get("source") == "declared"}
+    # Same group, whitespace normalized so "40 generations" == "40  generations".
+    assert by_key["a"]["group"] == "40 generations"
+    assert by_key["b"]["group"] == "40 generations"
+    # Ungrouped entry has no group key (flat render, no regression).
+    assert "group" not in by_key["c"]
+
+
+def test_declared_viz_blank_group_is_dropped(tmp_path):
+    """A blank/whitespace-only `group:` is treated as no group (no `group` key),
+    so an empty value can't produce a stray empty header."""
+    ws = tmp_path / "ws"
+    study_dir = ws / "studies" / "demo"
+    study_dir.mkdir(parents=True)
+    (study_dir / "a.svg").write_text("<svg><rect/></svg>", encoding="utf-8")
+    (study_dir / "study.yaml").write_text(yaml.safe_dump({
+        "name": "demo",
+        "visualizations": [{"name": "a", "address": "svg:a.svg", "group": "   "}],
+    }), encoding="utf-8")
+    charts = build_study_charts_payload(ws, "demo")["charts"]
+    [rec] = [c for c in charts if c.get("source") == "declared"]
+    assert "group" not in rec
 
 
 def test_nested_per_arm_viz_is_surfaced(tmp_path):
