@@ -18,7 +18,7 @@ const PLUGINS = [
     installed: false, enabled: false },
 ];
 
-function load(responses) {
+function load(responses, extra) {
   const calls = [];
   const toasts = [];
   const win = {
@@ -32,9 +32,10 @@ function load(responses) {
     _showToast(msg, o) { toasts.push({ msg, o }); },
   };
   win.window = win;
+  Object.assign(win, extra || {});
   vm.createContext(win);
   vm.runInContext(SRC, win);
-  return { PM: win.PluginsMarket, calls, toasts };
+  return { PM: win.PluginsMarket, calls, toasts, win };
 }
 function makeHost() {
   const h = { innerHTML: '', handlers: {}, addEventListener(t, f) { this.handlers[t] = f; } };
@@ -142,6 +143,34 @@ test('refetch failure after successful action shows no failure toast', async () 
   await clickBtn(host, 'viva-other', 'enable');
   assert.strictEqual(toasts.length, 1);
   assert.ok(/restart the workbench/i.test(toasts[0].msg));
+});
+
+test('snapshot mode reads the baked catalog URL from DataSource', async () => {
+  const { PM, calls } = load(
+    { GET: { body: { plugins: PLUGINS } } },
+    {
+      __DASH_CONFIG__: { mode: 'snapshot' },
+      DataSource: { pluginsCatalogUrl: () => '/ws/api/plugins-catalog.json', apiUrl: (p) => p },
+    });
+  const host = makeHost();
+  await PM.render(host);
+  assert.strictEqual(calls[0].url, '/ws/api/plugins-catalog.json');
+  assert.ok(host.innerHTML.includes('Parsimony 3D'), 'still lists plugins offline');
+});
+
+test('snapshot mode (read-only) hides Enable/Disable buttons', () => {
+  const { PM } = load({}, { __DASH_CONFIG__: { mode: 'snapshot' } });
+  const h = PM.html(PLUGINS);
+  assert.ok(!h.includes('data-plugin-act'), 'no action buttons in read-only');
+  assert.ok(!h.includes('plugin-act'));
+  // still informative: badges and descriptions remain
+  assert.ok(h.includes('plugin-badge-enabled') && h.includes('Parsimonious 3D viewer.'));
+});
+
+test('live mode keeps Enable/Disable buttons', () => {
+  const { PM } = load({});  // no __DASH_CONFIG__ → not snapshot
+  const h = PM.html(PLUGINS);
+  assert.ok(h.includes('data-plugin-act="disable"') && h.includes('data-plugin-act="enable"'));
 });
 
 (async () => {
