@@ -541,34 +541,50 @@ def tool_fetch_results(
         out["viz_html"] = status["viz_html"]
     if "error" in status:
         return {**out, **status}
-    # Canonical resolution of the composite-runs DB (a workspace may relocate .pbg).
-    db = WorkspacePaths.load(ws_root).pbg / "composite-runs.db"
-    if not db.is_file():
-        return {**out, "observables": [], "note": "no run database on disk"}
-    try:
-        cats = explorer_data.list_observables(
-            str(db), run_id=run_id, workspace=ws_root
-        ).get("categories", {})
-    except Exception as e:  # noqa: BLE001 — never raise from a tool
-        return {**out, "observables": [], "note": f"{type(e).__name__}: {e}"}
-    leaves = [
-        leaf
-        for items in cats.values() if isinstance(items, list)
-        for leaf in items if isinstance(leaf, dict) and leaf.get("path")
-    ]
-    out["observables"] = [{"path": leaf["path"], "kind": leaf.get("kind")} for leaf in leaves[:200]]
-    scalar_paths = [leaf["path"] for leaf in leaves if leaf.get("kind") == "scalar"][: int(max_series)]
-    if scalar_paths:
+    # Resolve the run's output store (a workspace may relocate .pbg). Try the sqlite
+    # loom (composite-runs.db) FIRST, then the run's own directory. A run that went
+    # through the XArray/parquet emitter writes its time series to
+    # .pbg/runs/<run_id>/ (a store.zarr or *.pq), NOT into composite-runs.db — so
+    # reading only the db returned an empty catalog for a completed run (its whole
+    # series was on disk, just in a store fetch_results didn't look at).
+    # explorer_data's _resolve_run_source auto-detects sqlite / zarr / parquet from
+    # the path, so pointing it at the run dir reads whichever store the run wrote.
+    paths = WorkspacePaths.load(ws_root)
+    db = paths.pbg / "composite-runs.db"
+    run_dir = paths.pbg / "runs" / run_id
+    sources = [p for p in (db, run_dir) if p.exists()]
+    if not sources:
+        return {**out, "observables": [], "note": "no run output on disk"}
+    last_note = "no observables found in the run's store"
+    for src in sources:
         try:
-            got = explorer_data.get_series(
-                str(db), [(p, None) for p in scalar_paths],
-                subsample=int(points), run_id=run_id, workspace=ws_root,
-            )
-            out["time"] = got.get("time", [])
-            out["series"] = got.get("series", {})
-        except Exception as e:  # noqa: BLE001 — series are best-effort
-            out["note"] = f"series unavailable: {type(e).__name__}: {e}"
-    return out
+            cats = explorer_data.list_observables(
+                str(src), run_id=run_id, workspace=ws_root
+            ).get("categories", {})
+        except Exception as e:  # noqa: BLE001 — never raise from a tool; try the next source
+            last_note = f"{type(e).__name__}: {e}"
+            continue
+        leaves = [
+            leaf
+            for items in cats.values() if isinstance(items, list)
+            for leaf in items if isinstance(leaf, dict) and leaf.get("path")
+        ]
+        if not leaves:
+            continue  # empty here (e.g. a zarr run leaves composite-runs.db seriesless) — fall through
+        out["observables"] = [{"path": leaf["path"], "kind": leaf.get("kind")} for leaf in leaves[:200]]
+        scalar_paths = [leaf["path"] for leaf in leaves if leaf.get("kind") == "scalar"][: int(max_series)]
+        if scalar_paths:
+            try:
+                got = explorer_data.get_series(
+                    str(src), [(p, None) for p in scalar_paths],
+                    subsample=int(points), run_id=run_id, workspace=ws_root,
+                )
+                out["time"] = got.get("time", [])
+                out["series"] = got.get("series", {})
+            except Exception as e:  # noqa: BLE001 — series are best-effort
+                out["note"] = f"series unavailable: {type(e).__name__}: {e}"
+        return out
+    return {**out, "observables": [], "note": last_note}
 
 
 #: The tool surface, as ``name -> (callable, description)``. One source of truth
