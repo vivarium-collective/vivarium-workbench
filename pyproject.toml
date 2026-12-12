@@ -5,7 +5,8 @@ build-backend = "hatchling.build"
 [project]
 name = "vivarium-workbench"
 version = "0.6.21"
-description = "Web-based workbench for Vivarium / process-bigraph workspaces"
+description = "Web workbench and local MCP for process-bigraph multiscale biology simulation — run SBML/FBA/cell/spatial composites into reproducible studies and reports."
+keywords = ["process-bigraph", "systems-biology", "sbml", "biomodels", "fba", "cellular-potts", "simulation", "multiscale", "dashboard", "mcp", "computational-biology"]
 authors = [{name = "Vivarium Collective", email = "team@vivarium-collective.org"}]
 requires-python = ">=3.11"
 dependencies = [
