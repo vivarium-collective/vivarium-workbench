@@ -48,7 +48,6 @@
     modules: "modules",
     market: "market",
     audit: "audit",
-    about: "about",
     github: "branches"
   };
 
