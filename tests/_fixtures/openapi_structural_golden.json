@@ -7312,6 +7312,29 @@
         ]
       }
     },
+    "/api/plugins-catalog": {
+      "get": {
+        "operationId": "plugins_catalog_api_plugins_catalog_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Plugins Catalog Api Plugins Catalog Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Plugin ledger with per-workspace enabled/installed state",
+        "tags": [
+          "Registry & catalog"
+        ]
+      }
+    },
     "/api/plugins/manifest": {
       "get": {
         "operationId": "plugins_manifest_api_plugins_manifest_get",

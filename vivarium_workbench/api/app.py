@@ -145,6 +145,7 @@ from vivarium_workbench.lib import workspace_deps_views as _workspace_deps
 from vivarium_workbench.lib import workspace_manifest_views as _workspace_manifest_views
 from vivarium_workbench.lib import install_views as _install_views
 from vivarium_workbench.lib import catalog_install_views as _catalog_install_views
+from vivarium_workbench.lib import plugins_catalog_views as _plugins_catalog_views
 from vivarium_workbench.lib import catalog_uninstall_views as _catalog_uninstall_views
 from vivarium_workbench.lib.catalog_uninstall_impact import module_uninstall_impact  # noqa: F401  (referenced via _THIN_ROUTE_TABLE through _APP_MODULE)
 from vivarium_workbench.lib import finding_views as _finding_views
@@ -776,6 +777,10 @@ _THIN_ROUTE_TABLE: tuple[R, ...] = (
     R('get', '/api/catalog', (_APP_MODULE, 'build_catalog'), 'catalog',
       shape='C', adapter='pos',
       response_model=CatalogPayload, summary='Package catalog with per-workspace install state', tags=['Registry & catalog'],
+    ),
+    R('get', '/api/plugins-catalog', (_plugins_catalog_views, 'plugins_catalog'), 'plugins_catalog',
+      shape='A', adapter='pos',
+      response_model=dict, summary='Plugin ledger with per-workspace enabled/installed state', tags=['Registry & catalog'],
     ),
     R('get', '/api/catalog-uninstall-impact', (_APP_MODULE, 'module_uninstall_impact'), 'catalog_uninstall_impact',
       shape='B', adapter='pos',
