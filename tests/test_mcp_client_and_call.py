@@ -35,6 +35,24 @@ def test_call_tool_passes_params(ws: Path):
     assert out["status"] == "completed" and out["run_id"]
 
 
+def test_call_tool_accepts_guessed_param_aliases(ws: Path):
+    # Claude copies list_composites' `id`/`default_n_steps` (and catalog's `key`)
+    # into the next call; accept them as aliases so the first call lands.
+    out = mcp_server.call_tool(ws, "run_simulation",
+                               {"composite": "lotka-volterra", "n_steps": 5, "wait": True})
+    assert out["status"] == "completed" and out["run_id"]
+
+
+def test_apply_param_aliases_maps_to_canonical_without_clobbering():
+    f = mcp_server._apply_param_aliases
+    assert f("run_simulation", {"composite": "lv", "n_steps": 7}) == {"composite_id": "lv", "steps": 7}
+    assert f("install_module", {"key": "cpm"}) == {"name": "cpm"}
+    # an explicit canonical value is never overwritten by an alias
+    assert f("run_simulation", {"composite_id": "a", "id": "b"}) == {"composite_id": "a"}
+    # unknown tool / no aliases: untouched
+    assert f("whoami", {"x": 1}) == {"x": 1}
+
+
 def test_call_tool_unknown_raises_keyerror(ws: Path):
     with pytest.raises(KeyError):
         mcp_server.call_tool(ws, "nope")

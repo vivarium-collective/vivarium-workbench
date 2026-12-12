@@ -745,6 +745,33 @@ def tool_names() -> list[str]:
     return list(TOOLS)
 
 
+# Parameter names Claude is likely to GUESS from another tool's output, mapped to
+# each tool's canonical name. Claude copies a field from one tool's result into the
+# next call, so a mismatch (`list_composites` gives `id`/`default_n_steps`; `catalog`
+# gives `key`) made its first call fail every time. Accepting the guesses as aliases
+# turns those dead-ends into a landing call. Canonical names are unchanged.
+_TOOL_PARAM_ALIASES: dict[str, dict[str, str]] = {
+    "run_simulation": {"composite": "composite_id", "id": "composite_id",
+                       "n_steps": "steps", "default_n_steps": "steps"},
+    "install_module": {"key": "name", "module": "name"},
+}
+
+
+def _apply_param_aliases(tool: str, params: dict[str, Any]) -> dict[str, Any]:
+    """Rewrite a tool's alias params to its canonical names (alias wins only when
+    the canonical key is absent, so an explicit canonical value is never clobbered)."""
+    amap = _TOOL_PARAM_ALIASES.get(tool)
+    if not amap:
+        return params
+    out = dict(params)
+    for alias, canon in amap.items():
+        if alias in out:
+            v = out.pop(alias)  # always drop the alias (else it errors as an unknown arg)
+            if canon not in out:  # but an explicit canonical value wins
+                out[canon] = v
+    return out
+
+
 def call_tool(ws_root: Path, name: str, params: "dict[str, Any] | None" = None) -> dict[str, Any]:
     """Invoke a tool by name in-process, the same function the MCP server wraps.
 
@@ -756,7 +783,8 @@ def call_tool(ws_root: Path, name: str, params: "dict[str, Any] | None" = None) 
     if entry is None:
         raise KeyError(name)
     fn = entry[0]
-    return fn(Path(ws_root).expanduser().resolve(), **(params or {}))
+    params = _apply_param_aliases(name, dict(params or {}))
+    return fn(Path(ws_root).expanduser().resolve(), **params)
 
 
 def build_mcp(ws_root: Path):
@@ -803,19 +831,24 @@ def build_mcp(ws_root: Path):
         return tool_component_card(ws_root, component)
 
     @mcp.tool()
-    def install_module(name: str) -> dict:
-        """Install a curated simulator module (by key like 'cpm' or dist 'viva-cpm') into the running workspace environment. Gated to the known PyPI-installable set — see catalog's 'installable'. PyPI-only, so it works in a sandbox. After install the package is importable and composable (wrap it with /viva:model); it lists in list_simulators once a workspace composite imports it."""
-        return tool_install_module(ws_root, name)
+    def install_module(name: str = "", key: str = "", module: str = "") -> dict:
+        """Install a curated simulator module (by key like 'cpm' or dist 'viva-cpm') into the running workspace environment. Gated to the known PyPI-installable set — see catalog's 'installable'. PyPI-only, so it works in a sandbox. After install the package is importable and composable (wrap it with /viva:model); it lists in list_simulators once a workspace composite imports it. (`key` and `module` are accepted as aliases for `name`, since catalog outputs `key`.)"""
+        return tool_install_module(ws_root, name or key or module)
 
     @mcp.tool()
     def run_simulation(
-        composite_id: str,
+        composite_id: str = "",
         steps: int = 5,
         params: dict | None = None,
         wait: bool = False,
+        composite: str = "",
+        id: str = "",
+        n_steps: int | None = None,
     ) -> dict:
-        """Run a composite by full id (pkg.composites.name) or short name. params overrides declared parameters (e.g. {"alpha": 1.5}); wait=True blocks for results."""
-        return tool_run_composite(ws_root, composite_id, steps=steps, params=params, wait=wait)
+        """Run a composite by full id (pkg.composites.name) or short name. params overrides declared parameters (e.g. {"alpha": 1.5}); wait=True blocks for results. (`composite` and `id` are accepted as aliases for `composite_id`, and `n_steps` for `steps`, since list_composites outputs `id` and `default_n_steps`.)"""
+        return tool_run_composite(
+            ws_root, composite_id or composite or id,
+            steps=(n_steps if n_steps is not None else steps), params=params, wait=wait)
 
     @mcp.tool()
     def rerun(run_id: str, steps: int | None = None, params: dict | None = None, wait: bool = False) -> dict:
