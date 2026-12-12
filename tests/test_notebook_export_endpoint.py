@@ -75,3 +75,36 @@ def test_investigation_figures_gallery_404_without_figures(inproc_client, ws_cop
         assert resp.status_code == 200
         assert resp.headers["content-type"].startswith("text/html")
         assert "attachment" not in resp.headers.get("content-disposition", "")
+
+
+def test_study_figures_gallery_route_serves_inline_html(inproc_client, ws_copy):
+    """GET /api/study/<slug>/figures.html serves a study's figures as an inline
+    HTML gallery (the study "Figures → Open in browser" action), mirroring the
+    investigation route. Seed a one-figure study into the copied workspace."""
+    import yaml
+
+    sdir = ws_copy / "studies" / "figs-study"
+    (sdir / "visualizations").mkdir(parents=True, exist_ok=True)
+    (sdir / "study.yaml").write_text(yaml.safe_dump({
+        "name": "figs-study", "title": "Figs study",
+        "visualizations": [
+            {"name": "panel", "address": "image:visualizations/p.svg", "chart": "image"},
+        ],
+    }), encoding="utf-8")
+    (sdir / "visualizations" / "p.svg").write_text("<svg/>", encoding="utf-8")
+
+    client = inproc_client(workspace=ws_copy)
+    resp = client.get("/api/study/figs-study/figures.html")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/html")
+    assert "attachment" not in resp.headers.get("content-disposition", "")
+    assert "data:image/svg+xml;base64," in resp.text  # figure inlined, stands alone
+
+
+def test_study_figures_gallery_route_404_without_figures(inproc_client, ws_copy):
+    """A clean 404 JSON when the study has no displayable figures (never a route
+    miss) — the frontend never opens a blank tab."""
+    client = inproc_client(workspace=ws_copy)
+    resp = client.get("/api/study/no-such-study/figures.html")
+    assert resp.status_code == 404
+    assert "error" in resp.json()

@@ -4630,6 +4630,38 @@ def create_app() -> FastAPI:
         return {"ok": True, "started": True, "pid": proc.pid, "command": " ".join(parts)}
 
     @app.get(
+        "/api/study/{slug}/figures.html",
+        tags=["Downloads"],
+        summary="Standalone HTML figure gallery for ONE study (figures inlined) — open in browser",
+        response_class=Response,
+    )
+    def study_figures_gallery_route(
+        slug: str,
+        ws: Path = Depends(get_workspace),
+    ) -> Response:
+        """Serve a self-contained HTML gallery of a single study's figures (each
+        embedded inline as a ``data:`` URI), so they can be VIEWED in the browser
+        rather than only downloaded as a zip — the study-scoped analog of
+        ``/api/investigation/<slug>/figures.html``. Served inline (``text/html``,
+        no ``Content-Disposition``).
+
+        404 ``{"error": …}`` when the study has no displayable figures.
+        Library-backed via ``lib.investigation_figures.build_study_figures_gallery_page``.
+        """
+        from vivarium_workbench.lib import investigation_figures as _figs
+        html = _figs.build_study_figures_gallery_page(ws, slug)
+        if html is None:
+            return JSONResponse(
+                status_code=404,
+                content={"error": f"no figures for study {slug!r}"},
+            )
+        return Response(
+            content=html,
+            media_type="text/html",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.get(
         "/api/study/{slug}/figures.zip",
         tags=["Downloads"],
         summary="Zip of a single study's figures (panels + its composite)",

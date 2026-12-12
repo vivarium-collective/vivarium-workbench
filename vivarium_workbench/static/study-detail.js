@@ -777,7 +777,15 @@
   };
   window._vivStudyFiguresOpen = function (ev, slug) {
     if (ev && ev.stopPropagation) ev.stopPropagation(); _hideStudyExportMenu();
-    if (typeof window._setStudyTab === 'function') window._setStudyTab('visualize');
+    // Mirror the investigation "Figures → Open in browser": open a self-contained
+    // figure gallery in a NEW TAB (data:-URI figures live; the extracted gallery
+    // in a snapshot), rather than only flipping the in-page Visualizations tab.
+    var c = window.__DASH_CONFIG__ || {};
+    var base = c.basePath || '';
+    var url = (c.mode === 'snapshot')
+      ? base + '/figures/studies/' + encodeURIComponent(slug) + '/index.html'
+      : (window.__BASE_PATH__ || '') + '/api/study/' + encodeURIComponent(slug) + '/figures.html';
+    window.open(url, '_blank', 'noopener');
   };
 
   window._vivStudyFiguresFromCard = function (ev, slug) {

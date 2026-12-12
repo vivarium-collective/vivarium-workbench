@@ -17,7 +17,7 @@ from vivarium_workbench.api import app as appmod  # noqa: E402
 from vivarium_workbench.lib import ai_tools  # noqa: E402
 from vivarium_workbench.lib import backends  # noqa: E402
 
-#: Every OpenAPI operation the AI tool index leaves out, with providers on (304 operations, 250 indexed).
+#: Every OpenAPI operation the AI tool index leaves out, with providers on (305 operations, 250 indexed).
 EXCLUDED_OPERATIONS = [
     ("DELETE", "/api/ai/credentials/{provider}"), ("GET", "/api/ai/capabilities"), ("GET", "/api/ai/status"),
     ("GET", "/api/auth/compose-api/status"), ("GET", "/api/auth/github/orgs"), ("GET", "/api/auth/github/poll"), ("GET", "/api/auth/github/status"),
@@ -29,7 +29,7 @@ EXCLUDED_OPERATIONS = [
     ("GET", "/api/source/builds"), ("GET", "/api/source/manifest"), ("GET", "/api/source/materialization"),
     ("GET", "/api/source/remote-health"), ("GET", "/api/study-analysis-zip"), ("GET", "/api/study-export"),
     ("GET", "/api/study-report/{slug}"),
-    ("GET", "/api/study/{slug}/figures.zip"), ("GET", "/api/study/{slug}/notebook"),
+    ("GET", "/api/study/{slug}/figures.html"), ("GET", "/api/study/{slug}/figures.zip"), ("GET", "/api/study/{slug}/notebook"),
     ("GET", "/api/study/{slug}/outputs.zip"), ("GET", "/api/workspaces"), ("POST", "/api/ai/credentials"),
     ("POST", "/api/ai/ollama-models"), ("POST", "/api/ai/select"), ("POST", "/api/auth/compose-api/logout"),
     ("POST", "/api/auth/compose-api/start"), ("POST", "/api/auth/github/logout"),
