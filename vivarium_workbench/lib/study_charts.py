@@ -615,6 +615,13 @@ def discover_declared_figure_charts(study_dir: Path,
         # dedup this declared record against a same-file static chart (which is
         # keyed by stem) even though this record is keyed by the study name.
         rec["fig_stem"] = fig.stem
+        # Optional study-authored grouping (#1674): a `group:` on the viz entry
+        # lets the Visualizations tab render same-group charts under one
+        # collapsible header. Passed through verbatim; the SPA buckets by it in
+        # first-appearance order and ungrouped charts render flat as before.
+        grp = " ".join(str(entry.get("group") or "").split())
+        if grp:
+            rec["group"] = grp
         out.append(rec)
         seen_keys.add(key)
         try:
