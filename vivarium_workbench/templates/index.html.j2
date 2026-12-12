@@ -1244,17 +1244,34 @@ a.viv-bs-commit:hover { text-decoration: underline; }
           </div>
         </div>
       </div><!-- /.viv-rail-settings-wrap -->
-      <a href="#about" id="viv-rail-about" class="viv-rail-link menu-link" data-page="about" title="About Vivarium Workbench">
+      <button type="button" id="viv-rail-about" class="viv-rail-link" aria-haspopup="dialog" aria-expanded="false" aria-controls="viv-about-pop" title="About Vivarium Workbench">
         <span class="viv-rail-link-icon">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="viv-rail-link-svg">
             <circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10h.01"/>
           </svg>
         </span>
         <span class="viv-rail-link-label">About</span>
-      </a>
+      </button>
     </div>
 
   </aside>
+
+  <div id="viv-about-pop" class="viv-about-pop" role="dialog" aria-label="About Vivarium Workbench" hidden>
+    <div class="viv-about-pop-head">
+      <img class="viv-about-pop-logo" src="assets/vivarium-logo.png{% if asset_version %}?v={{ asset_version }}{% endif %}" alt="Vivarium"
+           data-light-src="assets/vivarium-logo.png{% if asset_version %}?v={{ asset_version }}{% endif %}"
+           data-dark-src="assets/vivarium-logo-dark.png{% if asset_version %}?v={{ asset_version }}{% endif %}"
+           onerror="if(this.dataset.lightSrc&&this.src.indexOf('logo-dark')>=0){this.src=this.dataset.lightSrc;}">
+      <strong>Vivarium Workbench</strong>
+    </div>
+    <p class="viv-about-pop-tag">A local, git-backed workspace for multi-scale simulations of cells and other living systems.</p>
+    <ul class="viv-about-pop-links">
+      <li><a href="https://vivaworkbench.org" target="_blank" rel="noopener">vivaworkbench.org — explore the ecosystem <span aria-hidden="true">↗</span></a></li>
+      <li><a href="https://vivarium-collective.github.io/viva-docs/" target="_blank" rel="noopener">User's guide <span aria-hidden="true">↗</span></a></li>
+      <li><a href="https://github.com/vivarium-collective" target="_blank" rel="noopener">GitHub <span aria-hidden="true">↗</span></a></li>
+    </ul>
+    <div class="viv-about-pop-foot">Built by <a href="https://vivariumlab.com" target="_blank" rel="noopener">Vivarium Lab <span aria-hidden="true">↗</span></a></div>
+  </div><!-- /viv-about-pop -->
 
   <!-- MAIN: topbar + content -->
   <div class="viv-main">
@@ -1266,87 +1283,6 @@ a.viv-bs-commit:hover { text-decoration: underline; }
     <!-- Top banner removed — was a non-functional breadcrumb + "Coming soon" Share/settings placeholders + a decorative avatar. -->
 
     <main class="viv-content pages" id="viv-content">
-
-<!-- ===== PAGE: ABOUT (opened from the Vivarium brand logo) ===== -->
-<section id="page-about" class="page" data-page="about">
-  <div class="page-fill">
-    <div class="about-page">
-
-      <header class="about-hero">
-        <img class="about-logo" src="assets/vivarium-logo.png{% if asset_version %}?v={{ asset_version }}{% endif %}" alt="Vivarium"
-             data-light-src="assets/vivarium-logo.png{% if asset_version %}?v={{ asset_version }}{% endif %}"
-             data-dark-src="assets/vivarium-logo-dark.png{% if asset_version %}?v={{ asset_version }}{% endif %}"
-             onerror="if(this.dataset.lightSrc&&this.src.indexOf('logo-dark')>=0){this.src=this.dataset.lightSrc;}">
-        <div class="about-hero-text">
-          <h1>Vivarium&nbsp;Workbench</h1>
-          <p class="about-tagline">A local, git-backed workspace for building, running, and sharing
-            multi-scale simulations of cells and other living systems.</p>
-        </div>
-      </header>
-
-      <section class="about-block">
-        <h2>What is Vivarium?</h2>
-        <p><strong>Vivarium</strong> is a framework for <em>integrative, multi-scale</em> modeling. Instead of one
-          monolithic model, you write small, self-contained <strong>Processes</strong> — each describing one
-          mechanism (metabolism, gene expression, physics, transport) — and wire them together into
-          <strong>Composites</strong> that share state through a typed <em>bigraph</em>. Processes advance in time
-          (<em>Temporal</em>) or transform state as dataflow (<em>Steps</em>), and any composite can itself be used
-          as a process inside a larger one. This makes models modular, reusable, and composable across scales —
-          from molecules to whole cells to colonies.</p>
-        <p class="about-fineprint">Built on <code>process-bigraph</code> and <code>bigraph-schema</code>.</p>
-      </section>
-
-      <section class="about-block">
-        <h2>What is the Workbench?</h2>
-        <p>The Workbench is a web UI over a Vivarium <strong>workspace</strong> — a directory of composites,
-          studies, investigations, and data. It reads <em>and writes</em> that workspace, committing every action
-          to a git branch so you get a full audit trail. From here you can browse the registry, configure and run
-          simulations, explore a composite's wiring, organize work into studies and investigations, and view the
-          resulting reports and visualizations.</p>
-      </section>
-
-      <section class="about-block">
-        <h2>Finding your way around</h2>
-        <p>The left rail is a compact icon bar — hover any icon to see its name. It has three parts:</p>
-        <ul class="about-steps">
-          <li><strong>Workspace badge</strong> (top) — the avatar for the workspace you're in; click it to
-            switch workspaces or open its <em>Source</em> (repository · branch · commit).</li>
-          <li><strong>Pages</strong> — <strong>Investigations</strong> (the default view),
-            <strong>Resources</strong> (datasets, references, and expert notes, plus the curated scientific
-            resources a workspace ships), <strong>Catalog</strong> and <strong>Registry</strong> (the
-            Composites and Processes you can configure, explore, and run), <strong>Runs</strong> (every
-            simulation you've launched, with its results and artifacts), and <strong>Explore</strong>
-            (interactive analysis &amp; visualization matched to what your runs produced).</li>
-          <li><strong>Panels</strong> (grouped at the bottom) — <strong>Studies</strong>,
-            <strong>Chat</strong>, and <strong>Code</strong> open as inset windows you can dock to any edge
-            and resize, so a study list, the AI assistant, or a process's source can sit beside your work.</li>
-        </ul>
-        <p class="about-fineprint">Tip: open <strong>Catalog → Composites</strong>, pick a composite (e.g.
-          <code>ecoli_baseline</code>), set <strong>Steps</strong>, and hit <strong>▶ Run</strong> — progress
-          and figures appear under <em>Outputs</em>. Press <kbd>⌘K</kbd> to search everything.</p>
-      </section>
-
-      <section class="about-block">
-        <h2>Learn more</h2>
-        <p>New to Vivarium, or want the full walkthrough? The <strong>user's guide</strong> covers getting
-          started, building and composing models, running studies, and working with the AI agents — with a
-          reference for the skills, HTTP API, and schemas.</p>
-      </section>
-
-      <footer class="about-links">
-        <a class="about-link-btn" href="https://vivarium-collective.github.io/viva-docs/" target="_blank" rel="noopener">
-          User's guide ↗</a>
-        <a class="about-link-btn about-link-ghost" href="https://vivariumlab.com" target="_blank" rel="noopener">
-          Vivarium Lab website ↗</a>
-        <a class="about-link-btn about-link-ghost" href="https://github.com/vivarium-collective" target="_blank" rel="noopener">
-          GitHub: vivarium-collective ↗</a>
-        <a class="about-link-btn about-link-ghost" href="https://github.com/vivarium-collective/process-bigraph" target="_blank" rel="noopener">
-          process-bigraph ↗</a>
-      </footer>
-
-    </div>
-  </div>
-</section>
 
 <!-- ===== PAGE: AUDIT (read-only L0-L5 reproducibility report) ===== -->
 <section id="page-audit" class="page" data-page="audit">
@@ -3168,6 +3104,7 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
      (session-per-tab): ready / ⏳ preparing / ⚠️ failed. -->
 <script src="assets/session-status.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <script src="assets/workspace-picker.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script src="assets/about-pop.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <script src="assets/viv-context.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <!-- Plugin loader: registers enabled plugins' panels/assets from /api/plugins/manifest. Generic; never edited per-plugin. -->
 <script src="assets/plugin-loader.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* plugins unavailable */"></script>
