@@ -1,0 +1,44 @@
+name: Notify hub (rebuild /app/ shell)
+
+# On every merge to main, ping vivaworkbench so it rebuilds the single
+# always-latest frontend at vivaworkbench.org/app/ from this repo's main (see
+# vivaworkbench/.github/workflows/build-shell.yml, trigger: repository_dispatch
+# type "shell"). This dispatch is what keeps the hub current within ~1-2 min of
+# a merge; the hub's own cron is only a once-daily backstop because GitHub's
+# scheduled workflows stop firing for long stretches.
+#
+# Fire-and-forget: a missing token or a failed POST never fails the job, so this
+# can never block or redden a merge. Uses the VIVAWORKBENCH_DISPATCH_TOKEN org
+# secret (a fine-grained PAT with Contents: write on vivaworkbench), the same
+# secret the workspace publish flow uses to notify the hub.
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Dispatch shell rebuild to vivaworkbench
+        env:
+          TOKEN: ${{ secrets.VIVAWORKBENCH_DISPATCH_TOKEN }}
+        run: |
+          set -uo pipefail
+          if [ -z "${TOKEN:-}" ]; then
+            echo "VIVAWORKBENCH_DISPATCH_TOKEN not available; skipping hub notify"
+            exit 0
+          fi
+          code=$(curl -sS -o /tmp/resp -w '%{http_code}' -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/vivarium-collective/vivaworkbench/dispatches \
+            -d '{"event_type":"shell"}' || true)
+          echo "dispatch HTTP $code"
+          # 204 = accepted. Anything else is logged but non-fatal.
+          if [ "$code" != "204" ]; then
+            echo "hub notify did not return 204 (non-fatal):"; cat /tmp/resp || true
+          fi
+          exit 0
