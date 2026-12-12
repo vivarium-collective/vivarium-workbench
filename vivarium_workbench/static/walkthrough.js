@@ -6686,6 +6686,10 @@
 
   function _setMarketType(t) {
     window._marketType = t || 'all';
+    window._marketFacet = 'all';   // type chips live on the Artifacts facet; also lands the EXTENSIONS "+" there
+    document.querySelectorAll('.market-facet').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.facet === 'all');
+    });
     try { localStorage.setItem('viv.market-type', window._marketType); } catch (e) {}
     document.querySelectorAll('.market-type-chip').forEach(function (b) {
       b.classList.toggle('active', b.dataset.type === window._marketType);
