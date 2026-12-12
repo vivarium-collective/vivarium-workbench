@@ -90,3 +90,98 @@ def test_disable_not_enabled_noops(ws):
 
 def test_disable_builtin_400(ws):
     assert v.plugin_disable(ws, {"name": "core"})[1] == 400
+
+
+# --- YAML round-trip -------------------------------------------------------
+
+_EXTRA = (
+    'schema_version: 3\nname: t\ncreated: "2026-01-01"\nplugin_version: "0.14.0"\n'
+    "package_path: pbg_t\ndatasets: [{name: d1, path: data/d1.csv, claims: []}]\n"
+    "expert_docs: [{name: a, path: docs/a.md}]\nimports:\n  foo: {source: 'https://x/foo.git', ref: main, mode: reference, path: external/foo, installed: true}\n"
+)
+
+
+def test_other_keys_survive_enable_and_disable(ws):
+    (ws / "workspace.yaml").write_text(_EXTRA, encoding="utf-8")
+    before = yaml.safe_load(_EXTRA)
+    v.plugin_enable(ws, {"name": "parsimony-3d"})
+    after = yaml.safe_load((ws / "workspace.yaml").read_text())
+    assert after.pop("plugins") == ["parsimony-3d"]
+    assert after == before
+    v.plugin_disable(ws, {"name": "parsimony-3d"})
+    after = yaml.safe_load((ws / "workspace.yaml").read_text())
+    assert not after.get("plugins")
+    after.pop("plugins", None)
+    assert after == before
+
+
+# --- pip_install -----------------------------------------------------------
+
+import subprocess  # noqa: E402
+
+
+class _CP:
+    def __init__(self, rc=0, out="", err=""):
+        self.returncode, self.stdout, self.stderr = rc, out, err
+
+
+def _mkvenv(ws, pip=True):
+    b = ws / ".venv" / "bin"
+    b.mkdir(parents=True)
+    (b / "python3").write_text("")
+    if pip:
+        (b / "pip").write_text("")
+
+
+def test_pip_install_argv_is_list_spec_bare_no_shell(tmp_path, monkeypatch):
+    _mkvenv(tmp_path)
+    seen = {}
+
+    def run(cmd, **kw):
+        seen["cmd"], seen["kw"] = cmd, kw
+        return _CP(0, "ok")
+
+    monkeypatch.setattr(v.subprocess, "run", run)
+    spec = "viva-parsimony[workbench]; rm -rf /"
+    body, st = v.pip_install(tmp_path, spec)
+    assert st == 200 and body["ok"]
+    assert isinstance(seen["cmd"], list) and spec in seen["cmd"]
+    assert not seen["kw"].get("shell")
+
+
+def test_pip_install_nonzero_returns_error_and_trimmed_log(tmp_path, monkeypatch):
+    _mkvenv(tmp_path)
+    monkeypatch.setattr(v.subprocess, "run", lambda *a, **k: _CP(1, "x" * 5000, "boom"))
+    body, st = v.pip_install(tmp_path, "pkg")
+    assert st == 500 and body["error"] == "install failed"
+    assert len(body["log"]) <= 1000 and body["log"].endswith("boom")
+
+
+def test_pip_install_timeout(tmp_path, monkeypatch):
+    _mkvenv(tmp_path)
+
+    def run(*a, **k):
+        raise subprocess.TimeoutExpired("pip", 300)
+
+    monkeypatch.setattr(v.subprocess, "run", run)
+    body, st = v.pip_install(tmp_path, "pkg")
+    assert st == 500 and "timed out" in body["error"]
+
+
+def test_pip_install_uv_fallback(tmp_path, monkeypatch):
+    _mkvenv(tmp_path, pip=False)
+    seen = {}
+    monkeypatch.setattr(v.shutil, "which", lambda n: "/usr/bin/uv")
+    monkeypatch.setattr(v.subprocess, "run",
+                        lambda cmd, **k: seen.update(cmd=cmd) or _CP(0))
+    body, st = v.pip_install(tmp_path, "pkg")
+    assert st == 200
+    assert seen["cmd"][:3] == ["/usr/bin/uv", "pip", "install"] and "pkg" in seen["cmd"]
+
+
+def test_pip_install_no_venv_no_uv(tmp_path, monkeypatch):
+    monkeypatch.setattr(v.shutil, "which", lambda n: None)
+    called = []
+    monkeypatch.setattr(v.subprocess, "run", lambda *a, **k: called.append(1))
+    body, st = v.pip_install(tmp_path, "pkg")
+    assert st == 500 and "pip" in body["error"] and not called
