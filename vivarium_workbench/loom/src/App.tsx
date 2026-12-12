@@ -2329,6 +2329,11 @@ export default function App() {
       id: 'config',
       title: 'Configure & Inputs',
       defaultSide: 'left',
+      // In the card embed (registry / study surfaces) the composite WIRING is the
+      // focus, so the config panel starts collapsed to a slim left tab and the
+      // graph canvas gets the full width — one click reopens it. Standalone /
+      // popout (hideHeader=false) keep config open, where configuring+running leads.
+      defaultCollapsed: hideHeader,
       render: () => (
         <ConfigPanel
           compositeId={compositeId}
