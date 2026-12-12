@@ -3564,19 +3564,29 @@ def create_app() -> FastAPI:
         tags=["Data, inputs & references"],
         summary="Per-study report-readiness linter findings",
     )
-    def report_lint(ws: Path = Depends(get_workspace)) -> ReportLint:
+    def report_lint(
+        investigation: "str | None" = None,
+        ws: Path = Depends(get_workspace),
+    ) -> ReportLint:
         """Run the deterministic workspace report-linter and return its findings.
 
         Runs ``discovery_engine.reporting.linter.lint_workspace_report`` over the
         workspace and returns ``{findings: [{study, check, severity, message,
         field_path}]}``, in the linter's stable error→warning→info order.
 
+        ``?investigation=<slug>`` scopes the result to that one investigation's
+        member studies (nested ``investigations/<inv>/studies/*`` plus flat studies
+        whose ``investigation:`` back-reference names it) — mirroring
+        ``GET /api/needs-attention``. The scope is passed through to the linter
+        when it supports it (discovery-engine #282, which also skips the other
+        studies' scan); otherwise the findings are filtered to the member studies.
+
         Always HTTP 200 — degrades to ``{findings: []}`` when the linter is
         unavailable (older viva_superpowers) or the workspace cannot be scanned.
 
         Library-backed via ``lib.report_views.build_report_lint``.
         """
-        body, _ = _report_views.build_report_lint(ws)
+        body, _ = _report_views.build_report_lint(ws, investigation=investigation)
         return ReportLint.model_validate(body)
 
     @app.get(

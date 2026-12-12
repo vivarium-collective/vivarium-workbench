@@ -326,16 +326,24 @@ def _iter_study_slugs(ws_root: Path):
         yield d.name, spec
 
 
-def _readout_emit_plan_findings(ws_root: Path) -> list[dict]:
+def _readout_emit_plan_findings(
+        ws_root: Path, only_slugs: "set[str] | None" = None) -> list[dict]:
     """Findings for authored readouts whose store_path isn't an emit-plan leaf.
 
     Reuses ``readouts_views.build_study_readouts`` — any row with
     ``emit_status == 'not_in_emit_plan'`` (authored ``available`` readout that is
     missing a store_path or points off the emit plan) becomes an error finding
     feeding the readiness gaps. ``derived`` / ``emitted`` rows are clean.
+
+    ``only_slugs`` (the scoped investigation's member studies) skips the per-study
+    composite build for non-members — this is the expensive scan, so scoping its
+    compute (not just filtering its output) is what makes a per-investigation lint
+    fast (#1873).
     """
     out: list[dict] = []
     for slug, spec in _iter_study_slugs(ws_root):
+        if only_slugs is not None and slug not in only_slugs:
+            continue
         # Fix 2 (perf): skip composite build for studies with no authored readouts —
         # they can never produce not_in_emit_plan findings.
         if not (spec.get("readouts") or spec.get("observables")):
@@ -467,7 +475,7 @@ def _linkage_cached_index(ws_root: Path) -> Optional[dict]:
 # Public builders
 # ---------------------------------------------------------------------------
 
-def build_report_lint(ws_root: Path) -> tuple[dict, int]:
+def build_report_lint(ws_root: Path, investigation: "str | None" = None) -> tuple[dict, int]:
     """GET /api/report-lint builder.
 
     Runs the deterministic linter (``discovery_engine.reporting.linter``) over
@@ -496,8 +504,24 @@ def build_report_lint(ws_root: Path) -> tuple[dict, int]:
         )
     except Exception:  # noqa: BLE001 — older viva_superpowers lacks the linter
         return {"findings": []}, 200
+    # Scope to one investigation when asked (#1873). Pass the scope straight to
+    # the linter when it supports it (discovery-engine #282 — fast, the scan skips
+    # other studies); otherwise fall back to filtering the findings to the
+    # investigation's member studies below (correct, but the scan is still
+    # workspace-wide). Either way the supplemental dashboard scans below are
+    # workspace-wide, so the member filter runs whenever a scope is given.
+    scope_kw: dict = {}
+    if investigation:
+        import inspect
+        try:
+            supports_scope = "investigation" in inspect.signature(
+                lint_workspace_report).parameters
+        except (TypeError, ValueError):  # pragma: no cover — builtins have no sig
+            supports_scope = False
+        if supports_scope:
+            scope_kw["investigation"] = investigation
     try:
-        raw = lint_workspace_report(ws_root)
+        raw = lint_workspace_report(ws_root, **scope_kw)
     except Exception as e:  # noqa: BLE001
         return {"findings": [], "error": str(e)}, 200
 
@@ -518,11 +542,58 @@ def build_report_lint(ws_root: Path) -> tuple[dict, int]:
             "field_path": d.get("field_path", ""),
         })
 
+    members = (_investigation_member_study_slugs(ws_root, investigation)
+               if investigation else None)
     findings.extend(_composite_resolution_findings(ws_root))
-    findings.extend(_readout_emit_plan_findings(ws_root))
+    findings.extend(_readout_emit_plan_findings(ws_root, only_slugs=members))
     findings.extend(_question_approach_findings(ws_root))
     findings.extend(_visualization_gap_findings(ws_root))
+
+    if investigation:
+        keep = (members or set()) | {investigation, "<workspace>"}
+        findings = [f for f in findings if f.get("study") in keep]
     return {"findings": findings}, 200
+
+
+def _investigation_member_study_slugs(ws_root: Path, investigation: str) -> "set[str]":
+    """Slugs of one investigation's member studies: every study under its nested
+    ``investigations/<investigation>/studies/`` dir (dir-scoped) plus any FLAT
+    ``studies/<slug>/`` whose ``study.yaml`` back-refs
+    ``investigation: <investigation>``. Deliberately NEVER the whole flat studies
+    dir — an undeclared membership must not pull a sibling investigation's studies
+    into a scoped lint. Mirrors discovery-engine's linter scope (#282) so the
+    pass-through and fallback paths agree on membership."""
+    out: "set[str]" = set()
+    try:
+        wp = WorkspacePaths.load(ws_root)
+    except Exception:  # noqa: BLE001
+        return out
+    nested_studies = (wp.investigations / investigation / "studies").resolve()
+    try:
+        study_dirs = list(wp.iter_study_dirs())
+    except Exception:  # noqa: BLE001
+        return out
+    for child in study_dirs:
+        spec_path = child / "study.yaml"
+        if not spec_path.is_file():
+            continue
+        is_nested = child.resolve().parent == nested_studies
+        data: dict = {}
+        try:
+            loaded = yaml.safe_load(spec_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                data = loaded
+        except yaml.YAMLError:
+            data = {}
+        back = " ".join(str(data.get("investigation") or "").split())
+        if is_nested or back == investigation:
+            # Carry BOTH identifiers: findings key on the study's `name`
+            # (study_slug), but the supplemental scans enumerate flat studies by
+            # DIR name — add both so either kind of match counts as a member.
+            out.add(child.name)
+            if data.get("name"):
+                out.add(str(data["name"]))
+    return out
 
 
 def build_linkage_index(
