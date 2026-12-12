@@ -145,6 +145,8 @@ from vivarium_workbench.lib import workspace_deps_views as _workspace_deps
 from vivarium_workbench.lib import workspace_manifest_views as _workspace_manifest_views
 from vivarium_workbench.lib import install_views as _install_views
 from vivarium_workbench.lib import catalog_install_views as _catalog_install_views
+from vivarium_workbench.lib import plugins_catalog_views as _plugins_catalog_views
+from vivarium_workbench.lib import plugin_enable_views as _plugin_enable_views
 from vivarium_workbench.lib import catalog_uninstall_views as _catalog_uninstall_views
 from vivarium_workbench.lib.catalog_uninstall_impact import module_uninstall_impact  # noqa: F401  (referenced via _THIN_ROUTE_TABLE through _APP_MODULE)
 from vivarium_workbench.lib import finding_views as _finding_views
@@ -468,6 +470,8 @@ from vivarium_workbench.lib.models import (
     ImportInstallRequest,
     CatalogInstallRequest,
     CatalogUninstallRequest,
+    PluginEnableRequest,
+    PluginDisableRequest,
 )
 from investigation_contracts import FindingCreateBody, EvidenceCreateBody, DecisionCreateBody, ConclusionCreateBody
 from vivarium_workbench.lib.catalog import build_catalog
@@ -777,6 +781,10 @@ _THIN_ROUTE_TABLE: tuple[R, ...] = (
       shape='C', adapter='pos',
       response_model=CatalogPayload, summary='Package catalog with per-workspace install state', tags=['Registry & catalog'],
     ),
+    R('get', '/api/plugins-catalog', (_plugins_catalog_views, 'plugins_catalog'), 'plugins_catalog',
+      shape='A', adapter='pos',
+      response_model=dict, summary='Plugin ledger with per-workspace enabled/installed state', tags=['Registry & catalog'],
+    ),
     R('get', '/api/catalog-uninstall-impact', (_APP_MODULE, 'module_uninstall_impact'), 'catalog_uninstall_impact',
       shape='B', adapter='pos',
       response_model=dict, summary='What uninstalling a module would remove/break in this workspace', tags=['Registry & catalog'],
@@ -940,6 +948,16 @@ _THIN_ROUTE_TABLE: tuple[R, ...] = (
       shape='A', adapter='model_dump_none',
       summary='Uninstall a catalog module (PyPI or git-submodule) from the workspace', tags=['Registry & catalog'],
       params=(P('req', CatalogUninstallRequest),),
+    ),
+    R('post', '/api/plugin-enable', (_plugin_enable_views, 'plugin_enable'), 'plugin_enable',
+      shape='A', adapter='model_dump_none',
+      summary='Enable a catalog plugin: pip-install + add to workspace.yaml plugins (restart required)', tags=['Registry & catalog'],
+      params=(P('req', PluginEnableRequest),),
+    ),
+    R('post', '/api/plugin-disable', (_plugin_enable_views, 'plugin_disable'), 'plugin_disable',
+      shape='A', adapter='model_dump_none',
+      summary='Disable a plugin: remove from workspace.yaml plugins (restart required)', tags=['Registry & catalog'],
+      params=(P('req', PluginDisableRequest),),
     ),
     # ── Auth: GitHub device-flow + compose-api sign-in ──────────────────────────
     # Pure (resp, code) delegators with no workspace dependency (adapter nows_pos).

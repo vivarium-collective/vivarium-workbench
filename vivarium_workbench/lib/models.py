@@ -3334,6 +3334,18 @@ class CatalogInstallRequest(_Passthrough):
     skip_system_deps_check: Optional[bool] = None
 
 
+class PluginEnableRequest(_Passthrough):
+    """POST /api/plugin-enable request body — ``{"name": <plugin slug>}``."""
+
+    name: str = ""
+
+
+class PluginDisableRequest(_Passthrough):
+    """POST /api/plugin-disable request body — ``{"name": <plugin slug>}``."""
+
+    name: str = ""
+
+
 class CatalogUninstallRequest(_Passthrough):
     """POST /api/catalog-uninstall request body — ``{"name"}``.
 

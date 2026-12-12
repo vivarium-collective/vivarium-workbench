@@ -7312,6 +7312,107 @@
         ]
       }
     },
+    "/api/plugin-disable": {
+      "post": {
+        "operationId": "plugin_disable_api_plugin_disable_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginDisableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Disable a plugin: remove from workspace.yaml plugins (restart required)",
+        "tags": [
+          "Registry & catalog"
+        ]
+      }
+    },
+    "/api/plugin-enable": {
+      "post": {
+        "operationId": "plugin_enable_api_plugin_enable_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginEnableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enable a catalog plugin: pip-install + add to workspace.yaml plugins (restart required)",
+        "tags": [
+          "Registry & catalog"
+        ]
+      }
+    },
+    "/api/plugins-catalog": {
+      "get": {
+        "operationId": "plugins_catalog_api_plugins_catalog_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Plugins Catalog Api Plugins Catalog Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Plugin ledger with per-workspace enabled/installed state",
+        "tags": [
+          "Registry & catalog"
+        ]
+      }
+    },
     "/api/plugins/manifest": {
       "get": {
         "operationId": "plugins_manifest_api_plugins_manifest_get",
@@ -18010,6 +18111,32 @@
         }
       },
       "title": "OpenWindowRequest",
+      "type": "object"
+    },
+    "PluginDisableRequest": {
+      "additionalProperties": true,
+      "description": "POST /api/plugin-disable request body \u2014 ``{\"name\": <plugin slug>}``.",
+      "properties": {
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "title": "PluginDisableRequest",
+      "type": "object"
+    },
+    "PluginEnableRequest": {
+      "additionalProperties": true,
+      "description": "POST /api/plugin-enable request body \u2014 ``{\"name\": <plugin slug>}``.",
+      "properties": {
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "title": "PluginEnableRequest",
       "type": "object"
     },
     "ProposedInputDecisionBody": {
