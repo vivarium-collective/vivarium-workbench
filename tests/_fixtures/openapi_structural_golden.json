@@ -9074,6 +9074,24 @@
     "/api/report-lint": {
       "get": {
         "operationId": "report_lint_api_report_lint_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "investigation",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Investigation"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -9084,6 +9102,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Per-study report-readiness linter findings",
