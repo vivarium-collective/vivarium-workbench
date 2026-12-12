@@ -161,6 +161,46 @@ def test_fetch_results_rejects_missing_id(ws: Path):
     assert "error" in mcp_server.tool_fetch_results(ws, "")
 
 
+def test_fetch_results_falls_back_to_the_runs_zarr_store(ws: Path):
+    # A run that went through the XArray emitter writes its time series to
+    # .pbg/runs/<run_id>/store.zarr, NOT into composite-runs.db. fetch_results used
+    # to read only the db and returned an empty catalog for such a completed run;
+    # it must now fall back to the run's own store.
+    xr = pytest.importorskip("xarray")
+    pytest.importorskip("zarr")
+    DataTree = getattr(xr, "DataTree", None) or pytest.importorskip("datatree").DataTree
+    from vivarium_workbench.lib import composite_runs
+    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+
+    paths = WorkspacePaths.load(ws)
+    rid = "zarr-run-1"
+    # 1. a completed run row so tool_run_status resolves "completed" (not an error),
+    #    but with NO sqlite history series.
+    db = paths.pbg / "composite-runs.db"
+    db.parent.mkdir(parents=True, exist_ok=True)
+    conn = composite_runs.connect(str(db))
+    composite_runs.save_metadata(conn, spec_id="x.comp", run_id=rid, params={},
+                                 label="", started_at=0.0, n_steps=2)
+    composite_runs.complete_metadata(conn, run_id=rid, n_steps=2, status="completed")
+    conn.commit()
+    conn.close()
+    # 2. the run's zarr store in the XArray layout (what _resolve_run_source finds).
+    base = "experiment_id=E/variant=0/lineage_seed=0"
+    tree = DataTree.from_dict({
+        base: xr.Dataset({"time_gen=1": ("t", [0.0, 1.0, 2.0])}),
+        f"{base}/stores/P1": xr.Dataset({"generation=1": ("t", [1.0, 5.0, 2.0])}),
+    })
+    run_dir = paths.pbg / "runs" / rid
+    run_dir.mkdir(parents=True, exist_ok=True)
+    tree.to_zarr(str(run_dir / "store.zarr"))
+    # 3. fetch_results surfaces the zarr observables + a series — not an empty list.
+    out = mcp_server.tool_fetch_results(ws, rid)
+    assert out["status"] == "completed", out
+    found = {o["path"] for o in out.get("observables", [])}
+    assert any("P1" in p for p in found), out
+    assert out.get("series"), out  # the scalar series was read from the zarr
+
+
 def test_fetch_results_unknown_run_is_a_clean_error(ws: Path):
     # no raise; surfaces the status error and never fabricates observables
     out = mcp_server.tool_fetch_results(ws, "does-not-exist")
