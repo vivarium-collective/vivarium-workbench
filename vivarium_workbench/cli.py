@@ -768,7 +768,13 @@ def cmd_mcp(args: argparse.Namespace) -> int:
 
     ws = _Path(args.workspace).expanduser().resolve()
     if not (ws / "workspace.yaml").is_file():
-        print(f"ERROR: no workspace.yaml in {ws} (pass --workspace)", file=sys.stderr)
+        print(
+            f"ERROR: no workspace.yaml in {ws}.\n"
+            f"Create one with:\n"
+            f"  vivarium-workbench scaffold-workspace --name my-lab --target {ws}\n"
+            f"then rerun (or pass --workspace <dir> pointing at an existing workspace).",
+            file=sys.stderr,
+        )
         return 2
 
     if getattr(args, "action", "serve") == "call":

@@ -204,8 +204,19 @@ def tool_list_simulators(ws_root: Path) -> dict[str, Any]:
             "source": p.get("source"),
         }
         for p in _registry_processes(ws_root)
+        if not _is_illustration_process(p)
     ]
     return {"workspace": _workspace_name(ws_root), "simulators": sims}
+
+
+def _is_illustration_process(p: dict) -> bool:
+    """A figure/illustration placeholder, not a runnable simulator — hidden from
+    list_simulators so the real process classes aren't buried. Catches a
+    ``*.paper_figures.*`` address (e.g. spatio_flux's ProcessSchematic / Tests /
+    Emitter report figures) and any class a package marks ``kind: illustration``."""
+    addr = str(p.get("address") or "").lower()
+    kind = str(p.get("kind") or "").lower()
+    return ".paper_figures." in addr or kind in {"illustration", "figure"}
 
 
 def _short_name(composite_id: str) -> str:

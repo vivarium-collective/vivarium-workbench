@@ -249,6 +249,17 @@ def test_run_status_adds_wiring_hint_for_maybe_vs_overwrite_conflict(ws: Path, m
     assert "wiring_hint" in out and "output" in out["wiring_hint"].lower()
 
 
+def test_list_simulators_hides_figure_placeholders():
+    # paper_figures report classes (spatio_flux ProcessSchematic / Tests / Emitter)
+    # and anything marked kind: illustration are not runnable simulators — hide them
+    # so the real process classes aren't buried in list_simulators.
+    f = mcp_server._is_illustration_process
+    assert f({"address": "local:!spatio_flux.paper_figures.ProcessSchematic"})
+    assert f({"address": "local:!x.Foo", "kind": "illustration"})
+    assert not f({"address": "local:!spatio_flux.processes.DiffusionAdvection", "kind": "process"})
+    assert not f({"address": "local:!pbg_smoke.processes.LotkaVolterra"})
+
+
 def test_tool_surface_overlaps_viva_mcp_names():
     # the run-loop names a client/skill fails over to must stay present and
     # viva-mcp-shaped (the study/investigation/discovery tools are additive — see
