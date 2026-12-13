@@ -1491,6 +1491,13 @@ h1.study-title{font-size:1.35em;line-height:1.26;font-weight:700}
    wires them unchanged; still live-backend only (hidden in the snapshot). #}
 <div id="sim-run-actions" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 16px 0">
   <button type="button" id="study-run-current-spec" class="action-btn" title="Run this study's CURRENT baseline spec (POST /api/study-run-baseline) as a brand-new run">▶ Run current spec</button>
+  {# Run-length control (#1618): "Run current spec" previously posted no length,
+     so it silently used the composite default. This lets the user set how many
+     steps to run; blank falls back to the study/workspace default. #}
+  {% set _dns = (study.runtime or {}).get('default_n_steps') or (study.runtime or {}).get('n_steps') %}
+  <label for="study-run-steps" style="font-size:0.8em;color:#475569;display:inline-flex;align-items:center;gap:4px" title="How many steps to run. Blank = the study/workspace default.">
+    steps <input type="number" id="study-run-steps" min="1" step="1" placeholder="{{ _dns or 'default' }}" style="width:5.5em;font-size:0.9em;padding:2px 4px">
+  </label>
   <button type="button" id="study-reproduce" class="btn-mini" title="Replay this study's most recent run's RECORDED manifest verbatim (POST /api/study-reproduce) — ignores any study.yaml edits made since">↻ Reproduce</button>
   {# A backend's launch plugin may add its own buttons here (the launch script
      loaded below appends the remote "Dispatch composite" button, hidden until a
