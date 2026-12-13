@@ -36,10 +36,11 @@ interface DockState {
   widths: Record<DockSide, number>;
 }
 
-// v3: ALL dock panels (Processes, Inspector, Nodes) default collapsed so the
-// graph gets the full width; bumping the key resets returning users to the new
-// collapsed default instead of resurrecting a stale expanded blob.
-const STORAGE_KEY = 'loom.dock.v3';
+// v4: the config panel also defaults collapsed in the card embed (hideHeader) so
+// the composite wiring leads full-width there (Processes, Inspector, Nodes already
+// default collapsed). Bumping the key resets returning users to the new default
+// instead of resurrecting a stale expanded blob.
+const STORAGE_KEY = 'loom.dock.v4';
 const DEFAULT_WIDTH = 300;
 
 function lsGet(key: string): string | null {

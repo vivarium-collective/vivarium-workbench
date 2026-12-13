@@ -287,7 +287,7 @@
   // Per-lane cross-axis grow share (keyed by lane index; reset on structural change).
   function stackLaneGrowKey(side) { return 'viv.stack.' + side + '.lanegrows'; }
   function stackLaneGrows(side) { try { return JSON.parse(lsGet(stackLaneGrowKey(side), '{}')) || {}; } catch (e) { return {}; } }
-  function defaultSideSize(side) { return isVertSide(side) ? 320 : 440; }
+  function defaultSideSize(side) { return isVertSide(side) ? 320 : 360; }
 
   function ensureStack(side) {
     var s = STACKS[side];
