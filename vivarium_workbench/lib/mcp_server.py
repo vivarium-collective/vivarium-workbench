@@ -839,6 +839,7 @@ _TOOL_EXAMPLES: "dict[str, dict[str, Any]]" = {
     "study_audit": {"slug": "<study-slug from list_studies>"},
     "study_figures": {"slug": "<study-slug>"},
     "investigation_detail": {"slug": "<slug from list_investigations>"},
+    "create_investigation": {"name": "glucose-limitation", "overview": "Does growth rate track glucose availability?"},
     "run_study": {"study": "<study-slug>", "steps": 100},
     "run_investigation": {"investigation": "<investigation-slug>"},
     "discovery_apply": {"result": {"<kind>": "a host-filled generation result from discovery_next"}},
@@ -918,6 +919,7 @@ TOOLS = {
     "study_figures": (mcp_study.tool_study_figures, "A study's figures as metadata (title, caption, interpretation, source) — the Visualizations tab, minus the heavy image bytes."),
     "list_investigations": (mcp_study.tool_list_investigations, "The investigations in this workspace with their status and verdict."),
     "investigation_detail": (mcp_study.tool_investigation_detail, "One investigation: members, acceptance roll-up, executive verdict, and machine-checked closure."),
+    "create_investigation": (mcp_study.tool_create_investigation, "Create a new investigation (scaffold investigations/<name>/investigation.yaml) — the connector's first authoring tool."),
     "run_study": (mcp_study.tool_run_study, "Run a study's baseline or a variant (params/steps overrides); results land in the study's runs.db."),
     "run_investigation": (mcp_study.tool_run_investigation, "Run every member study of an investigation (synchronous)."),
     "discovery_status": (mcp_study.tool_discovery_status, "Read-only discovery readout: closure, next action, open frontier, suggestions."),
@@ -1097,6 +1099,11 @@ def build_mcp(ws_root: Path):
     def investigation_detail(slug: str) -> dict:
         """One investigation's structured state: question, member studies, acceptance roll-up, executive verdict + decisions needed, and machine-checked closure."""
         return mcp_study.tool_investigation_detail(ws_root, slug)
+
+    @mcp.tool()
+    def create_investigation(name: str, overview: str = "", parent_studies: list | None = None) -> dict:
+        """Create a new investigation — scaffold investigations/<name>/investigation.yaml (a v2-shape spec with the narrative spine seeded as TODOs). `name` is a kebab-case slug; `overview` becomes the description; `parent_studies` optionally seeds member study slugs. The connector's first authoring tool: start an investigation from chat, then add studies and drive it with the study/discovery tools. Errors on a non-kebab name (400) or an existing investigation (409)."""
+        return mcp_study.tool_create_investigation(ws_root, name, overview=overview, parent_studies=parent_studies)
 
     @mcp.tool()
     def run_study(study: str, variant: str | None = None, steps: int | None = None, params: dict | None = None, wait: bool = False) -> dict:

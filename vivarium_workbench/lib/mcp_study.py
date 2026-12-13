@@ -441,6 +441,36 @@ def tool_run_study(
     return out
 
 
+def tool_create_investigation(
+    ws_root: Path, name: str, overview: str = "", parent_studies: "list | None" = None
+) -> dict[str, Any]:
+    """Create a new investigation — scaffold ``investigations/<name>/investigation.yaml``
+    (a v2-shape spec with the narrative spine seeded as TODOs). ``name`` is a kebab-case
+    slug (``^[a-z0-9][a-z0-9-]*$``); ``overview`` becomes the description; ``parent_studies``
+    optionally seeds member study slugs.
+
+    This is the connector's first AUTHORING tool — Claude can START an investigation from
+    chat, not only read or run existing ones. After creating it, add member studies and
+    drive it with the study / discovery tools. Errors: a non-kebab ``name`` (400) or an
+    investigation that already exists (409)."""
+    from vivarium_workbench.lib import scaffold_mutations
+
+    body, status = scaffold_mutations.investigation_create(
+        ws_root,
+        {"name": name, "overview": overview, "parent_studies": list(parent_studies or [])},
+    )
+    if status != 200:
+        return {"error": (body or {}).get("error", "create failed"), "status": status}
+    return {
+        "created": True,
+        "slug": body.get("slug") or name,
+        "title": body.get("title") or name,
+        "status": body.get("status"),
+        "members": body.get("members") or [],
+        "next": "add member studies, then drive it with discovery_status / discovery_next / run_investigation",
+    }
+
+
 def tool_run_investigation(
     ws_root: Path, investigation: str, *, steps: "int | None" = None
 ) -> dict[str, Any]:
