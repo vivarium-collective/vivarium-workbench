@@ -81,3 +81,12 @@ def study_sections() -> list[dict[str, Any]]:
 def spa_kinds() -> list[str]:
     """The SPA pillar ``data-kind``s the registry maps to, in display order."""
     return [section["spa_kind"] for section in STUDY_SECTIONS]
+
+
+def section_labels() -> dict[str, str]:
+    """``{spa_kind: canonical_label}`` — what the SPA renders each pillar's label FROM.
+
+    The study-detail template injects this into the pillar buttons so the tab text is
+    *derived* from the registry (rename a label here, the UI follows) instead of being
+    a hand-kept parallel copy."""
+    return {section["spa_kind"]: section["label"] for section in STUDY_SECTIONS}
