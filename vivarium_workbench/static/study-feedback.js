@@ -760,6 +760,30 @@
     refreshChrome();
     renderTray();
   }
+  // Remove EVERY feedback item for this workspace (all stores) — used after the
+  // notes have been handed off (sent to the agent / posted as an issue) so the
+  // same comments aren't re-sent next time. Clears storage, the in-memory map,
+  // and the on-page corner/region markers, then refreshes the chrome + tray.
+  function clearAllFeedback() {
+    var pfx = STORE_PREFIX + WS() + ".";
+    try {
+      var keys = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf(pfx) === 0) keys.push(k);
+      }
+      keys.forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e) {}
+    Object.keys(FB).forEach(function (sid) { delete FB[sid]; });
+    document.querySelectorAll(".fb-corner.has").forEach(function (b) {
+      b.classList.remove("has"); b.textContent = "💬";
+    });
+    document.querySelectorAll(".fb-region.fb-has").forEach(function (r) {
+      r.classList.remove("fb-has");
+    });
+    refreshChrome();
+    renderTray();
+  }
   function jumpTo(store, sid) {
     // Only this surface's regions are reachable from its own engine instance;
     // items from another frame/surface simply don't scroll (cross-frame).
@@ -920,8 +944,12 @@
     })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (res) {
-        if (res.ok && res.j && res.j.sent) toast("Sent to agent (" + (res.j.count || "?") + " note" + (res.j.count === 1 ? "" : "s") + ")");
-        else toast((res.j && res.j.error) || "Send failed", false);
+        if (res.ok && res.j && res.j.sent) {
+          toast("Sent to agent (" + (res.j.count || "?") + " note" + (res.j.count === 1 ? "" : "s") + ") — cleared");
+          clearAllFeedback();  // dispatched → clear so they aren't re-sent
+        } else {
+          toast((res.j && res.j.error) || "Send failed", false);
+        }
       })
       .catch(function (err) { toast("Send failed: " + err, false); });
   }
@@ -941,8 +969,9 @@
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (res) {
         if (res.ok && res.j && res.j.posted) {
-          toast("Opened issue #" + (res.j.number || "?"));
+          toast("Opened issue #" + (res.j.number || "?") + " — cleared");
           if (res.j.url) { try { window.open(res.j.url, "_blank", "noopener"); } catch (e) {} }
+          clearAllFeedback();  // filed as an issue → clear so they aren't re-posted
         } else {
           toast((res.j && res.j.error) || "Post failed", false);
         }
