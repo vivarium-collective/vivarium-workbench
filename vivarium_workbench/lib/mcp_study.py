@@ -688,3 +688,20 @@ def tool_study_figures(ws_root: Path, slug: str) -> dict[str, Any]:
         "live_count": payload.get("live_count"),
         "db_exists": payload.get("db_exists"),
     }
+
+
+def tool_study_sections(ws_root: Path) -> dict[str, Any]:
+    """The Study-view SECTION registry — the single source of truth for the sections a
+    study is shown in, each mapping its canonical label to the data it holds and the MCP
+    tool that serves it (study_detail / study_audit / study_figures / study_results).
+    The workbench tabs, the published bundle, and this connector all derive from this one
+    list, so the taxonomies can't drift (the SPA still labels two sections "Audit" /
+    "Visualizations"; the canonical labels here are "Tests" / "Figures"). The workspace is
+    not read — this is the static taxonomy."""
+    del ws_root  # static taxonomy; no workspace read
+    from vivarium_workbench.lib.study_sections import study_sections
+
+    return {
+        "sections": study_sections(),
+        "note": "canonical section taxonomy shared by the workbench tabs, the published bundle, and the MCP study_* tools",
+    }

@@ -917,6 +917,7 @@ TOOLS = {
     "study_results": (mcp_study.tool_study_results, "A study's results to visualize: verdict, key_metrics, graded tests, and numeric run series."),
     "study_audit": (mcp_study.tool_study_audit, "A study's assurance layer (the Audit tab): the rigor scorecard, the L0–L5 reproducibility contract, and test-sufficiency."),
     "study_figures": (mcp_study.tool_study_figures, "A study's figures as metadata (title, caption, interpretation, source) — the Visualizations tab, minus the heavy image bytes."),
+    "study_sections": (mcp_study.tool_study_sections, "The Study-view section registry: section -> canonical label, the data it holds, and the MCP tool that serves it. The one taxonomy the tabs/bundle/tools share."),
     "list_investigations": (mcp_study.tool_list_investigations, "The investigations in this workspace with their status and verdict."),
     "investigation_detail": (mcp_study.tool_investigation_detail, "One investigation: members, acceptance roll-up, executive verdict, and machine-checked closure."),
     "create_investigation": (mcp_study.tool_create_investigation, "Create a new investigation (scaffold investigations/<name>/investigation.yaml) — the connector's first authoring tool."),
@@ -1089,6 +1090,11 @@ def build_mcp(ws_root: Path):
     def study_figures(slug: str) -> dict:
         """A study's figures as structured metadata (the Visualizations tab): per figure its title, caption, interpretation, source, run_id, and whether an image/vector is attached. The heavy inline image bytes are omitted to keep the response small — view them in the dashboard/published bundle, or use render_movie for a spatial run's frames."""
         return mcp_study.tool_study_figures(ws_root, slug)
+
+    @mcp.tool()
+    def study_sections() -> dict:
+        """The Study-view section registry: the one source of truth for the sections a study is shown in, each mapping its canonical label to the data it holds and the MCP tool that serves it (study_detail / study_audit / study_figures / study_results). The workbench tabs, the published bundle, and this connector all derive from this list, so the taxonomies can't drift."""
+        return mcp_study.tool_study_sections(ws_root)
 
     @mcp.tool()
     def list_investigations() -> dict:
