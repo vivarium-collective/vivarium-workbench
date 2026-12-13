@@ -714,6 +714,11 @@ window.__VIVA_FB_CONFIG__ = (function () {
 const INV = JSON.parse(document.getElementById('data').textContent);
 const esc = s => (s==null?'':String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
+// A study's `findings` is normally a list, but a gap-analysis study authors it as
+// {entries:[...], summary:{...}} (its own documented schema). Normalize so report
+// code can always iterate it as a list (mirrors static/walkthrough.js _asFindings).
+const _asFindings = v => Array.isArray(v) ? v : (v && typeof v === 'object' ? (Array.isArray(v.entries) ? v.entries : Object.values(v)) : []);
+
 // Light markdown for authored prose fields (conclusions carry ## headers, **bold**, `code`).
 function mdLite(t){
   if(t==null) return '';
@@ -1782,7 +1787,7 @@ function _collectCites(inv){
   (inv.studies||[]).forEach(s=>{
     (s.literature_anchors||[]).forEach(a=>bump(a.cites));
     (s.behavior_tests||[]).forEach(t=>bump(t.cites));
-    (s.findings||[]).forEach(f=>bump((f.expected&&f.expected.cites)||f.cites));
+    _asFindings(s.findings).forEach(f=>bump((f.expected&&f.expected.cites)||f.cites));
   });
   bump(inv.inv_references);
   return cnt;
@@ -2652,7 +2657,7 @@ function integratedFindings(inv){
   const blocks=sts.map((st,i)=>{
     const studyChips=(st.studies||[]).map(m=>`<span style="display:inline-flex;gap:5px;align-items:center;margin:0 10px 5px 0;font-size:12px">${_studyLink(m.slug,m.title)} ${_gradeChip(m.grade)}${m.variant?' <span style="font-size:10px;color:var(--ink-3)">alt</span>':''}</span>`).join('');
     const md=st.model_dependence?`<div class="evnote" style="margin:8px 0"><b>Model dependence.</b> This result holds in one model class but not another at matched conditions — reported as model dependence, not two independent outcomes.</div>`:'';
-    const finds=(st.findings||[]).filter(f=>f.statement).slice(0,5).map(f=>{
+    const finds=_asFindings(st.findings).filter(f=>f.statement).slice(0,5).map(f=>{
       const obs=f.observed?` <span class="mono" style="color:var(--ink-2)">[${esc(f.observed)}${f.units?' '+esc(f.units):''}]</span>`:'';
       const sIcon=(String(f.status||'').toLowerCase()==='contradicts'||String(f.status||'').toLowerCase()==='refutes')?'✗ ':(String(f.status||'').toLowerCase()==='confirms'?'✓ ':'');
       return `<li style="margin-top:5px">${sIcon}${esc(f.statement)}${obs} <span style="color:var(--ink-3);font-size:11px">— ${_studyLink(f.study,f.title)}</span></li>`;
