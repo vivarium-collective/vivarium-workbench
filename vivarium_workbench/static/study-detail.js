@@ -2838,6 +2838,24 @@
   }
   window._submitStudyFindingAdd = _submitStudyFindingAdd;
 
+  function _submitStudyBehaviorTestAdd(form) {
+    var status = form.parentNode.querySelector('.study-behavior-test-add-status');
+    var name = (form.name && form.name.value || '').trim();
+    var classification = (form.classification && form.classification.value || 'primary').trim();
+    var description = (form.description && form.description.value || '').trim();
+    if (!name) { if (status) status.textContent = 'Test name required.'; return false; }
+    if (status) status.textContent = 'Declaring…';
+    api('POST', '/api/study-behavior-test-add',
+        {study: studyName(), name: name, classification: classification, description: description})
+      .then(function (r) {
+        if (r.status === 200) { location.reload(); return; }
+        if (status) status.textContent = 'Error: ' + (r.body && r.body.error || r.status);
+      })
+      .catch(function (err) { if (status) status.textContent = 'Error: ' + (err.body && err.body.error || err.status); });
+    return false;
+  }
+  window._submitStudyBehaviorTestAdd = _submitStudyBehaviorTestAdd;
+
   // --- Analyses (Model tab) ---
   // Reuses /api/study-set-analyses (lib.metadata_mutations.set_investigation_analyses,
   // which despite its name resolves any study by name via study_dir() — flat
@@ -3626,6 +3644,15 @@
     var name = btn.dataset.name;
     if (!confirm('Delete intervention “' + name + '”?')) return;
     api('POST', '/api/study-intervention-delete', {study: studyName(), name: name})
+      .then(function (r) {
+        if (r.status === 200) location.reload();
+        else alert('Error: ' + (r.body && r.body.error || r.status));
+      });
+  });
+  bindAll('.study-behavior-test-del', function(btn) {
+    var name = btn.dataset.name;
+    if (!confirm('Delete behavior test “' + name + '”? (its grading, if any, is removed too)')) return;
+    api('POST', '/api/study-behavior-test-delete', {study: studyName(), name: name})
       .then(function (r) {
         if (r.status === 200) location.reload();
         else alert('Error: ' + (r.body && r.body.error || r.status));

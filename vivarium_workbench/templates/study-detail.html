@@ -1792,6 +1792,8 @@ h1.study-title{font-size:1.35em;line-height:1.26;font-weight:700}
         {% if b.requires_simulation %}
         <span class="muted" style="font-size:0.78em">requires: <code>{{ b.requires_simulation }}</code></span>
         {% endif %}
+        {% if b.declared_at %}<span class="muted" style="font-size:0.74em">declared {{ b.declared_at }}</span>{% endif %}
+        {% if b.name %}<button type="button" class="action-btn study-behavior-test-del" data-name="{{ b.name }}" title="Delete this behavior test" style="margin-left:auto;font-size:0.72em;line-height:1;padding:2px 6px">✕</button>{% endif %}
       </div>
       <div style="margin-top: 6px; font-size: 0.95em;">{{ b.description or b.en or '' }}</div>
       {% if _out %}
@@ -1850,6 +1852,32 @@ cites:   {{ b.cites|tojson }}{% endif %}</pre>
       the auto-generated assertions.</li>
   </ul>
   {% endif %}
+
+  {# Declare-a-test authoring (#1618, Rashmi's 2nd pass) — a new user had no way
+     to STATE the tests that would settle the question. This declares a
+     behavior_tests[] entry (name / classification / description) with a
+     server-stamped declared_at; the measure/pass_if grading machinery is filled
+     in later via /tests. Writes via /api/study-behavior-test-add. #}
+  <div id="study-behavior-test-authoring" style="margin-top:14px">
+    <h3 class="overview-label" style="font-size:0.95em">Declare a behavior test</h3>
+    <form class="study-behavior-test-add-form" onsubmit="return _submitStudyBehaviorTestAdd(this)" style="display:flex;flex-direction:column;gap:8px;max-width:680px">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <label style="font-size:0.78em;color:#475569;flex:1;min-width:220px">Test name<br>
+          <input name="name" required placeholder="e.g. daughters-hydrated"
+                 style="width:100%;font-size:0.82em;padding:3px 6px"></label>
+        <label style="font-size:0.78em;color:#475569">Classification<br>
+          <select name="classification" style="font-size:0.82em;padding:3px 6px">
+            <option value="primary">primary</option>
+            <option value="secondary">secondary</option>
+          </select></label>
+      </div>
+      <textarea name="description" rows="2"
+                placeholder="What behavior do you expect? (the test's intent — the measure is added later via /tests)"
+                style="font-size:0.9em;padding:6px 8px;resize:vertical"></textarea>
+      <div><button type="submit" class="action-btn" style="font-size:0.82em">+ Declare a behavior test</button></div>
+    </form>
+    <div class="study-behavior-test-add-status muted" style="font-size:0.8em;margin-top:4px"></div>
+  </div>
   </div>
   </div>
 
