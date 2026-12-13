@@ -1,4 +1,4 @@
-"""The reproducibility spine: rerun → regrade → fresh-vs-recorded verdict → env stamp.
+"""The reproducibility spine: rerun → regrade → fresh-vs-recorded verdict → env drift.
 
 This is a *thin orchestrator* over machinery that already exists — it writes no new
 run / grade / verdict / environment code. For each study it:
@@ -9,8 +9,12 @@ run / grade / verdict / environment code. For each study it:
    (:func:`cli_runs.run_study` with ``canonical=True``),
 3. **regrades** the fresh run, which writes the computed outcomes back into
    ``study.yaml`` (:func:`study_grade.grade_study`),
-4. reads the **fresh** verdict the same way, and
-5. stamps the library versions + date the rerun ran under
+4. reads the **fresh** verdict the same way,
+5. compares the baseline run's env fingerprint (``env_id``, committed in
+   ``study.yaml``'s run entries) against the rerun's — a mismatch is flagged as
+   ``env_drift`` (a WARNING, not a gate failure: the reproduction happened under a
+   different simulator environment, which is weaker evidence), and
+6. stamps the library versions + date the rerun ran under
    (:func:`env_fingerprint.compute_env`).
 
 A study *reproduces* when its fresh verdict matches the recorded one. The headline
@@ -83,6 +87,12 @@ class ReproResult:
     counts: dict[str, int] = field(default_factory=dict)
     run_id: str | None = None
     run_age_seconds: float | None = None
+    # Environment drift (reproducibility spine): the baseline run's env fingerprint
+    # vs the rerun's. A mismatch is a WARNING, not a gate failure — reproducing under
+    # a drifted environment is weaker evidence, but the verdict still decides the gate.
+    env_recorded: str | None = None
+    env_fresh: str | None = None
+    env_drift: bool = False
     detail: str = ""
 
     def to_dict(self) -> dict[str, Any]:
@@ -98,9 +108,25 @@ def _derive(spec: dict | None) -> dict:
         return {"verdict": "", "source": "none", "counts": {}, "_error": str(exc)}
 
 
+def _latest_env_id(spec: dict | None) -> str | None:
+    """The env_id of a study's newest committed run — its recorded simulator
+    environment. ``study.yaml`` run entries carry ``env_id`` (the run-recording path
+    commits it); the newest one is the environment the recorded verdict was produced
+    under. ``None`` when no committed run carries an env_id (older studies)."""
+    runs = [
+        r for r in ((spec or {}).get("runs") or [])
+        if isinstance(r, dict) and r.get("env_id")
+    ]
+    if not runs:
+        return None
+    runs.sort(key=lambda r: r.get("timestamp") or 0, reverse=True)
+    return runs[0].get("env_id")
+
+
 def reproduce_study(ws_root: Path, slug: str, *, steps: int | None = None) -> ReproResult:
-    """Rerun one study's canonical command, regrade it, and compare the fresh
-    verdict to the one recorded in ``study.yaml``."""
+    """Rerun one study's canonical command, regrade it, compare the fresh verdict to
+    the one recorded in ``study.yaml``, and flag simulator-environment drift between
+    the baseline run and the rerun."""
     ws_root = Path(ws_root)
     res = ReproResult(slug=slug)
 
@@ -141,10 +167,26 @@ def reproduce_study(ws_root: Path, slug: str, *, steps: int | None = None) -> Re
     res.run_id = fresh.get("run_id")
     res.run_age_seconds = fresh.get("run_age_seconds")
 
-    # 5. Reconcile fresh vs recorded.
+    # 5. Environment drift — the baseline run's env fingerprint vs the rerun's. Both
+    # env_ids are computed by the same run-recording path (committed into study.yaml's
+    # run entries), so they are directly comparable. A mismatch is surfaced as a
+    # WARNING: the reproduction happened under a DIFFERENT simulator environment
+    # (package/version/commit), which is weaker evidence — but it does not fail the
+    # gate (the verdict reconcile below does).
+    res.env_recorded = _latest_env_id(before)
+    res.env_fresh = _latest_env_id(after)
+    res.env_drift = bool(
+        res.env_recorded and res.env_fresh and res.env_recorded != res.env_fresh
+    )
+
+    # 6. Reconcile fresh vs recorded.
     res.reconcile, res.reproduced, res.passed, res.detail = _reconcile(
         res.recorded_verdict, res.recorded_source, res.fresh_verdict
     )
+    if res.env_drift:
+        res.detail = (
+            f"{res.detail} [env drift: baseline {res.env_recorded} != rerun {res.env_fresh}]"
+        )
     return res
 
 
@@ -220,6 +262,8 @@ def reproduce_workspace(
     errored = [r["slug"] for r in results if r["reconcile"] == "error"]
     changed = [r["slug"] for r in results if r["reconcile"] == "changed"]
     no_baseline = [r["slug"] for r in results if r["reconcile"] == "no-baseline"]
+    # Env drift is a WARNING, not a gate input — it never affects `ok`.
+    env_drifted = [r["slug"] for r in results if r.get("env_drift")]
 
     if strict:
         ok = all(r["reproduced"] for r in results)
@@ -233,6 +277,7 @@ def reproduce_workspace(
         "errored": errored,
         "changed": changed,
         "no_baseline": no_baseline,
+        "env_drifted": env_drifted,
         "ok": ok,
         "strict": strict,
     }

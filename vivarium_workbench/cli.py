@@ -387,6 +387,8 @@ def _print_reproduce_summary(report: dict) -> None:
         print(f"REGRESSED: {', '.join(s['regressed'])}")
     if s.get("errored"):
         print(f"ERRORED:   {', '.join(s['errored'])}")
+    if s.get("env_drifted"):
+        print(f"ENV DRIFT (warning, not a gate): {', '.join(s['env_drifted'])}")
 
 
 def cmd_reproduce(args) -> int:

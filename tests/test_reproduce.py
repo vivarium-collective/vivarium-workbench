@@ -191,3 +191,55 @@ def test_resolve_slugs_investigation_members(monkeypatch, tmp_path):
 def test_resolve_slugs_defaults_to_all(monkeypatch, tmp_path):
     monkeypatch.setattr(R, "_study_slugs", lambda ws: ["all1", "all2"])
     assert R._resolve_slugs(tmp_path, None, None) == ["all1", "all2"]
+
+
+# --- P3: environment-drift detection (hermetic, rerun monkeypatched) --------- #
+def _wire_env(monkeypatch, *, before_env, after_env, verdict="passing"):
+    specs = iter([
+        {"_phase": "before", "verdict": verdict,
+         "runs": [{"name": "r1", "timestamp": 2, "env_id": before_env}] if before_env else []},
+        {"_phase": "after", "verdict": verdict,
+         "runs": [{"name": "r2", "timestamp": 3, "env_id": after_env}] if after_env else []},
+    ])
+    monkeypatch.setattr(R, "_load_study_yaml", lambda ws, slug: next(specs))
+
+    def fake_derive(spec):
+        base = {"verdict": spec["verdict"], "source": "run", "counts": {}}
+        if spec.get("_phase") == "after":
+            base.update(run_id="run-fresh", run_age_seconds=1.0)
+        return base
+
+    monkeypatch.setattr(R.sd, "run_derived_verdict", fake_derive)
+    monkeypatch.setattr(R.cli_runs, "run_study", lambda ws, slug, **kw: ({"run_id": "run-fresh"}, 200))
+    monkeypatch.setattr(R.study_grade, "grade_study", lambda ws, slug: ({"graded": True}, 200))
+
+
+def test_latest_env_id_picks_newest_run_with_env():
+    assert R._latest_env_id({"runs": [
+        {"env_id": "old", "timestamp": 1}, {"env_id": "new", "timestamp": 9}, {"env_id": "mid", "timestamp": 5},
+    ]}) == "new"
+    assert R._latest_env_id({"runs": [{"name": "r", "timestamp": 1}]}) is None  # no env_id
+    assert R._latest_env_id({}) is None
+
+
+def test_reproduce_study_flags_env_drift_as_a_warning(monkeypatch, tmp_path):
+    _wire_env(monkeypatch, before_env="AAAA", after_env="BBBB")
+    res = R.reproduce_study(tmp_path, "s1")
+    assert res.reconcile == "reproduced"                 # the verdict still reproduces
+    assert res.env_recorded == "AAAA" and res.env_fresh == "BBBB"
+    assert res.env_drift is True
+    assert "env drift" in res.detail
+    assert res.passed is True                            # drift does NOT fail the gate
+
+
+def test_reproduce_study_no_drift_when_env_matches(monkeypatch, tmp_path):
+    _wire_env(monkeypatch, before_env="SAME", after_env="SAME")
+    res = R.reproduce_study(tmp_path, "s1")
+    assert res.env_drift is False and res.env_recorded == "SAME"
+
+
+def test_reproduce_study_no_drift_when_baseline_has_no_env(monkeypatch, tmp_path):
+    # older study with no committed env_id — nothing to compare, no false warning
+    _wire_env(monkeypatch, before_env=None, after_env="BBBB")
+    res = R.reproduce_study(tmp_path, "s1")
+    assert res.env_recorded is None and res.env_drift is False
