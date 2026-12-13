@@ -86,6 +86,32 @@ def _example_composite(ws_root: Path, rec: dict) -> dict | None:
     return None
 
 
+def _port_json_schema(core, ports):
+    """Project a ports map ``{port_name: bigraph_type}`` to ``{port_name:
+    json_schema}`` via bigraph-schema's ``to_json_schema``. Best-effort per port — a
+    port whose type the base core can't project (e.g. a workspace-custom type) is
+    dropped rather than failing the card."""
+    if not isinstance(ports, dict):
+        return None
+    out = {}
+    for name, type_schema in ports.items():
+        try:
+            out[name] = core.to_json_schema(type_schema)
+        except Exception:  # noqa: BLE001 — unknown/custom type → skip this port
+            continue
+    return out
+
+
+def _config_json_schema(core, config_schema):
+    """Project a config schema (a record of typed params) to a JSON Schema object."""
+    if config_schema is None:
+        return None
+    try:
+        return core.to_json_schema(config_schema)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def build_component_card(
     ws_root: Path, component_id: str, *, reproduce_summary: dict | None = None,
 ) -> dict[str, Any]:
@@ -102,14 +128,27 @@ def build_component_card(
         return {"schema": CARD_SCHEMA, "error": f"component not found: {component_id}"}
 
     env = env_fingerprint.compute_env(ws_root=ws_root)
+    from bigraph_schema import allocate_core
+
+    core = allocate_core()
+    inputs, outputs = rec.get("inputs"), rec.get("outputs")
+    config_schema = rec.get("config_schema")
     return {
         "schema": CARD_SCHEMA,
         "id": rec.get("address") or rec.get("name"),
         "name": rec.get("name"),
         "kind": rec.get("kind"),
         "models": rec.get("description"),
-        "ports": {"inputs": rec.get("inputs"), "outputs": rec.get("outputs")},
-        "config_schema": rec.get("config_schema"),
+        "ports": {"inputs": inputs, "outputs": outputs},
+        # Ports + config projected to JSON Schema via bigraph-schema's to_json_schema
+        # — the type system's OWN description, not a hand re-extraction. A consumer
+        # (an MCP client, a form generator) reads these directly.
+        "ports_schema": {
+            "inputs": _port_json_schema(core, inputs),
+            "outputs": _port_json_schema(core, outputs),
+        },
+        "config_schema": config_schema,
+        "config_json_schema": _config_json_schema(core, config_schema),
         "source": rec.get("source"),
         "use_count": rec.get("use_count"),
         "example_composite": _example_composite(ws_root, rec),

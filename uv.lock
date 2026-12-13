@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -187,7 +187,7 @@ wheels = [
 
 [[package]]
 name = "bigraph-schema"
-version = "1.8.4"
+version = "1.9.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
@@ -196,9 +196,9 @@ dependencies = [
     { name = "pint" },
     { name = "plum-dispatch" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/91/b7/6c64dc74630817670dd4b9a04dc9450f08f4d0063ffc1d2b6f0d1440329d/bigraph_schema-1.8.4.tar.gz", hash = "sha256:8419b21d2c640113742fe5b2abf37bf3ef2aeaca0d91a9881d402729433d289e", size = 184250, upload-time = "2026-11-20T22:49:17.854Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/31/e3/21315d20c3f60c31557bfaf9f918375933322269a9bca2bd6b0237e5258f/bigraph_schema-1.9.1.tar.gz", hash = "sha256:a70e20eb540f644bc5f1c993f3bb77dde162cb1b7915af3fc0befb9e0560281d", size = 188897, upload-time = "2026-12-13T18:08:31.579Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/94/85/b7cdd78a10ac073ddeb1ca5240cd409c4271d93d316b3d444257a5b49bc0/bigraph_schema-1.8.4-py3-none-any.whl", hash = "sha256:23c2a14a2fb6881bcd65f1dc030fcc2d57252d103f1f336e92ec6eaf7846ffca", size = 182170, upload-time = "2026-11-20T22:49:16.493Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/60/76ffb573c8265df4054e239c6a57cbb96fcba02d924196dd27dc60a86cf1/bigraph_schema-1.9.1-py3-none-any.whl", hash = "sha256:a665317b243236093ce950ebd44c30738e9a0224ea107967d6b2b2e9b3776e72", size = 185247, upload-time = "2026-12-13T18:08:30.414Z" },
 ]
 
 [[package]]
@@ -1464,7 +1464,7 @@ name = "importlib-metadata"
 version = "9.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "zipp", marker = "python_full_version < '3.12'" },
+    { name = "zipp" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/6f/7e/1e7e8dc30634b93ebb3d58a3dea569ad146e656218d3960ab04f62047b29/importlib_metadata-9.0.1.tar.gz", hash = "sha256:ab830580bc0ef3db61ce8fae716389e5462b67e033018bab6d8f80ef17172f99", size = 59124, upload-time = "2026-08-28T15:30:34.646Z" }
 wheels = [
@@ -4092,6 +4092,7 @@ dependencies = [
 name = "vivarium-workbench"
 version = "0.6.21"
 source = { editable = "." }
+default-groups = ["plugins"]
 dependencies = [
     { name = "bigraph-schema" },
     { name = "compose-api-client" },
@@ -4165,7 +4166,7 @@ plugins = [
 
 [package.metadata]
 requires-dist = [
-    { name = "bigraph-schema", specifier = ">=1.8.1" },
+    { name = "bigraph-schema", specifier = ">=1.9.1" },
     { name = "compose-api-client", specifier = ">=0.7.72" },
     { name = "compose-api-client", extras = ["auth"], marker = "extra == 'compose-api-signin'", specifier = ">=0.7.100" },
     { name = "fastapi", specifier = ">=0.110" },
