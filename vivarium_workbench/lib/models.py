@@ -1488,6 +1488,26 @@ class StudyBehaviorTestAddBody(_Passthrough):
     description: Optional[str] = None
 
 
+class StudyBehaviorTestUpdateBody(_Passthrough):
+    """POST /api/study-behavior-test-update
+
+    {study|investigation, name, measure?, pass_if?, classification?, description?}.
+    Fills in or edits the grading machinery (``measure``/``pass_if``) of a declared
+    behavior test. Only the keys present are written (the route passes
+    ``model_dump(exclude_unset=True)``); ``measure`` accepts a bare observable name
+    (string) or a dict.
+    """
+
+
+    study: Optional[str] = None
+    investigation: Optional[str] = None
+    name: Optional[str] = None
+    measure: Optional[Any] = None
+    pass_if: Optional[dict] = None
+    classification: Optional[str] = None
+    description: Optional[str] = None
+
+
 class StudyBehaviorTestDeleteBody(_Passthrough):
     """POST /api/study-behavior-test-delete {study|investigation, name}"""
 

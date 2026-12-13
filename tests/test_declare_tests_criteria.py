@@ -75,6 +75,61 @@ def test_behavior_test_add_rejects_bad_classification_and_dupes(tmp_path):
     assert scm.study_behavior_test_add(ws, {"study": "s1", "name": "t"})[1] == 409
 
 
+def test_behavior_test_update_fills_measure_and_pass_if(tmp_path):
+    ws = _study_ws(tmp_path, {"schema_version": 3, "name": "s1"})
+    scm.study_behavior_test_add(ws, {"study": "s1", "name": "t"})
+    body, status = scm.study_behavior_test_update(ws, {
+        "study": "s1", "name": "t",
+        "measure": "final_biomass",
+        "pass_if": {"operator": "<=", "value": 0.5},
+    })
+    assert status == 200 and body["ok"] and body["graded"] is True
+    spec = yaml.safe_load((ws / "studies" / "s1" / "study.yaml").read_text())
+    t = spec["behavior_tests"][0]
+    assert t["measure"] == "final_biomass"
+    assert t["pass_if"] == {"operator": "<=", "value": 0.5}
+
+
+def test_behavior_test_update_is_partial_keeps_untouched_field(tmp_path):
+    ws = _study_ws(tmp_path, {"schema_version": 3, "name": "s1"})
+    scm.study_behavior_test_add(ws, {"study": "s1", "name": "t"})
+    scm.study_behavior_test_update(ws, {"study": "s1", "name": "t", "pass_if": {"low": 1, "high": 2}})
+    # a measure-only edit must not clobber the pass_if set above
+    b, s = scm.study_behavior_test_update(ws, {"study": "s1", "name": "t", "measure": "obs"})
+    assert s == 200 and b["graded"] is True
+    t = yaml.safe_load((ws / "studies" / "s1" / "study.yaml").read_text())["behavior_tests"][0]
+    assert t["measure"] == "obs"
+    assert t["pass_if"] == {"low": 1, "high": 2}
+
+
+def test_behavior_test_update_unknown_name_404(tmp_path):
+    ws = _study_ws(tmp_path, {"schema_version": 3, "name": "s1"})
+    scm.study_behavior_test_add(ws, {"study": "s1", "name": "t"})
+    assert scm.study_behavior_test_update(ws, {"study": "s1", "name": "nope", "measure": "x"})[1] == 404
+
+
+def test_behavior_test_update_rejects_bad_types(tmp_path):
+    ws = _study_ws(tmp_path, {"schema_version": 3, "name": "s1"})
+    scm.study_behavior_test_add(ws, {"study": "s1", "name": "t"})
+    assert scm.study_behavior_test_update(ws, {"study": "s1", "name": "t", "pass_if": "nope"})[1] == 400
+    assert scm.study_behavior_test_update(ws, {"study": "s1", "name": "t", "measure": [1, 2]})[1] == 400
+    assert scm.study_behavior_test_update(
+        ws, {"study": "s1", "name": "t", "classification": "x"})[1] == 400
+
+
+def test_behavior_test_update_edits_classification_and_description(tmp_path):
+    ws = _study_ws(tmp_path, {"schema_version": 3, "name": "s1"})
+    scm.study_behavior_test_add(ws, {"study": "s1", "name": "t", "description": "old"})
+    scm.study_behavior_test_update(
+        ws, {"study": "s1", "name": "t", "classification": "secondary", "description": "new"})
+    t = yaml.safe_load((ws / "studies" / "s1" / "study.yaml").read_text())["behavior_tests"][0]
+    assert t["classification"] == "secondary"
+    assert t["description"] == "new"
+    # declaration-only test stays ungraded until both measure and pass_if are set
+    b, _ = scm.study_behavior_test_update(ws, {"study": "s1", "name": "t", "measure": "obs"})
+    assert b["graded"] is False  # pass_if still empty
+
+
 def test_behavior_test_delete_by_name(tmp_path):
     ws = _study_ws(tmp_path, {"schema_version": 3, "name": "s1"})
     scm.study_behavior_test_add(ws, {"study": "s1", "name": "t1"})
@@ -144,6 +199,17 @@ def test_routes_declare_and_persist(inproc_client, tmp_path):
     assert r.status_code == 200 and r.json()["declared_at"] == date.today().isoformat()
     spec = yaml.safe_load((ws / "studies" / "s1" / "study.yaml").read_text())
     assert spec["behavior_tests"][0]["name"] == "t1"
+
+    # fill in grading via the real route (exercises exclude_unset partial writes)
+    r = c.post("/api/study-behavior-test-update",
+               json={"study": "s1", "name": "t1", "pass_if": {"low": 0, "high": 1}})
+    assert r.status_code == 200 and r.json()["graded"] is False
+    r = c.post("/api/study-behavior-test-update",
+               json={"study": "s1", "name": "t1", "measure": "final_biomass"})
+    assert r.status_code == 200 and r.json()["graded"] is True
+    spec = yaml.safe_load((ws / "studies" / "s1" / "study.yaml").read_text())
+    bt = spec["behavior_tests"][0]
+    assert bt["measure"] == "final_biomass" and bt["pass_if"] == {"low": 0, "high": 1}
 
     r = c.post("/api/investigation-acceptance-criterion-add",
                json={"investigation": "inv1", "statement": "resets on division"})

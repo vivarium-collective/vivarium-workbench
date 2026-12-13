@@ -722,6 +722,80 @@ def study_behavior_test_add(ws_root: Path, body: dict) -> tuple[dict, int]:
     return {"ok": True, "name": name, "declared_at": entry["declared_at"]}, 200
 
 
+def study_behavior_test_update(ws_root: Path, body: dict) -> tuple[dict, int]:
+    """Fill in or edit a declared behavior test's grading machinery. (response, code).
+
+    Body:
+      study or investigation: <study name>
+      name:                   <test name>  (required; must already exist)
+      measure:                <bare observable name (str) or dict>  (optional)
+      pass_if:                <dict: operator/value/band/tolerance>  (optional)
+      classification:         primary | secondary                   (optional)
+      description:            <what behavior we expect>              (optional)
+
+    Declaration (``study_behavior_test_add``) leaves ``measure``/``pass_if`` empty;
+    this fills them so the test grades against the canonical run like any other
+    (``auto_evaluate`` → ``runs[].outcomes`` → the behavior-test report card). Only
+    the keys PRESENT in the body are written — a measure-only edit keeps the
+    existing ``pass_if`` — so the route passes ``model_dump(exclude_unset=True)``.
+    404 when no test carries ``name``. ``measure`` accepts a bare observable name
+    (string, the workbench convention) or a dict (``run_delta`` etc.).
+    """
+    # NB: read study/investigation explicitly, NOT _study_name_from_body — the
+    # test's own `name` field would otherwise be taken as the study identifier.
+    study = (body.get("study") or body.get("investigation") or "").strip()
+    name = (body.get("name") or "").strip()
+    if not study:
+        return {"error": "missing study"}, 400
+    if not name:
+        return {"error": "name is required"}, 400
+
+    # Validate the typed fields that are present before touching disk.
+    if "classification" in body:
+        classification = (body.get("classification") or "").strip()
+        if classification not in _BT_CLASSIFICATIONS:
+            return {
+                "error": f"classification must be one of {sorted(_BT_CLASSIFICATIONS)}"
+            }, 400
+    pass_if = body.get("pass_if")
+    if "pass_if" in body and pass_if is not None and not isinstance(pass_if, dict):
+        return {"error": "pass_if must be an object"}, 400
+    measure = body.get("measure")
+    if "measure" in body and measure is not None and not isinstance(measure, (str, dict)):
+        return {"error": "measure must be a string or an object"}, 400
+
+    study_dir = _study_spec_lib.study_dir(ws_root, study)
+    sf = _study_spec_lib.study_spec_file(study_dir)
+    if not sf.is_file():
+        return {"error": "study not found"}, 404
+
+    spec, dump = load_yaml_preserving(sf.read_text(encoding="utf-8"))
+    tests = spec.get("behavior_tests") or []
+    if not isinstance(tests, list):
+        return {"error": "study.yaml behavior_tests is not a list"}, 422
+    target = next(
+        (t for t in tests if isinstance(t, dict) and t.get("name") == name), None)
+    if target is None:
+        return {"error": f"behavior test {name!r} not found"}, 404
+
+    if "measure" in body:
+        target["measure"] = measure if measure is not None else {}
+    if "pass_if" in body:
+        target["pass_if"] = pass_if if pass_if is not None else {}
+    if "classification" in body:
+        target["classification"] = (body.get("classification") or "").strip()
+    if "description" in body:
+        desc = (body.get("description") or "").strip()
+        if desc:
+            target["description"] = desc
+        else:
+            target.pop("description", None)
+
+    sf.write_text(dump(spec), encoding="utf-8")
+    graded = bool(target.get("measure")) and bool(target.get("pass_if"))
+    return {"ok": True, "name": name, "graded": graded}, 200
+
+
 def study_behavior_test_delete(ws_root: Path, body: dict) -> tuple[dict, int]:
     """Remove a behavior test from study.yaml ``behavior_tests[]`` by name.
 
