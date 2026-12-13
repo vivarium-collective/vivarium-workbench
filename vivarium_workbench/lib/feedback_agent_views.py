@@ -129,51 +129,35 @@ def feedback_to_agent(ws_root: Path, body: dict) -> "tuple[dict, int]":
 
 
 def feedback_to_issue(ws_root: Path, body: dict) -> "tuple[dict, int]":
-    """POST /api/feedback-to-issue: open a GitHub issue from the collected
-    ``{meta, annotations}`` feedback, using the workspace's GitHub remote and the
-    signed-in GitHub session (the same auth the Branches tab uses). The issue body
-    is the SAME Markdown briefing as "Send to agent".
+    """POST /api/feedback-to-issue: build a prefilled GitHub "new issue" compose
+    URL from the collected ``{meta, annotations}`` feedback. The reviewer opens
+    it, reviews the draft, and submits it on GitHub themselves — nothing is filed
+    automatically, and no server-side GitHub token is needed (the compose page
+    uses the reviewer's own browser session). The body is the SAME Markdown
+    briefing as "Send to agent".
 
-    Returns ``({posted: True, url, number, count}, 200)`` on success.
+    Returns ``({compose: True, url, title, count}, 200)`` with the compose URL.
 
     - 400 — no comments, or the workspace has no GitHub remote.
-    - 401 — not signed in to GitHub (connect in the Branches tab).
-    - 502 — the GitHub API call failed.
     """
     meta, annotations, count = _parse_payload(body)
     if not count:
         return {"posted": False, "error": "annotations required"}, 400
 
+    from urllib.parse import quote, urlencode
+
     from vivarium_workbench import gen_readme
-    from vivarium_workbench.lib import github_auth
 
     slug = gen_readme.repo_slug(Path(ws_root))
     if not slug:
         return {"posted": False, "error": "workspace has no GitHub remote"}, 400
-    session = github_auth.current_session()
-    if not session or not session.token:
-        return {
-            "posted": False,
-            "error": "not signed in to GitHub — connect in the Branches tab first",
-        }, 401
 
     subject = meta.get("study") or meta.get("investigation") or "study"
     plural = "s" if count != 1 else ""
     title = f"Reviewer feedback: {subject} ({count} comment{plural})"
     md = _render_markdown(meta, annotations)
-    try:
-        status, resp = github_auth.api_request(
-            "POST", f"/repos/{slug}/issues", token=session.token,
-            payload={"title": title, "body": md},
-        )
-    except Exception as exc:
-        return {"posted": False, "error": f"{type(exc).__name__}: {exc}"}, 502
-    if status not in (200, 201) or not isinstance(resp, dict):
-        msg = resp.get("message") if isinstance(resp, dict) else str(resp)
-        return {"posted": False, "error": f"GitHub API error ({status}): {msg}"}, 502
-    return {
-        "posted": True,
-        "url": resp.get("html_url"),
-        "number": resp.get("number"),
-        "count": count,
-    }, 200
+    # Prefill the issue via query params; the reviewer approves + submits it.
+    query = urlencode({"title": title, "body": md}, quote_via=quote)
+    url = f"https://github.com/{slug}/issues/new?{query}"
+    return {"posted": False, "compose": True, "url": url, "title": title,
+            "count": count}, 200

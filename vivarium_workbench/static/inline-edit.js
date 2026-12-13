@@ -170,6 +170,46 @@
     });
   }
 
+  // ── edit-mode capability: one toggle gates every field's ✎ ──────────────────
+  // The ✎ pencils used to be always-on, cluttering every field. Now they live
+  // behind an "Edit" toggle (a study capability that sits beside Feedback's
+  // "Give feedback"): OFF by default → a clean read-only page; ON → every
+  // [data-edit-field] shows its ✎ and the fields read as editable. The toggle
+  // state is a body class (ie-edit-on) the CSS keys off, persisted per browser.
+  var EDIT_ON = false;
+  var EDIT_KEY = "viva.inline.edit";
+  function applyEditMode() {
+    try { document.body.classList.toggle("ie-edit-on", EDIT_ON); } catch (e) {}
+    var t = document.getElementById("ie-mode-toggle");
+    if (t) {
+      t.classList.toggle("on", EDIT_ON);
+      t.innerHTML = EDIT_ON
+        ? '✎ Editing <span class="ie-mode-hint">— click any field</span>'
+        : "✎ Edit fields";
+      t.title = EDIT_ON
+        ? "Edit mode on — click any field to change it; turn off to lock"
+        : "Turn on edit mode to change study fields";
+    }
+  }
+  function setEditMode(on) {
+    EDIT_ON = !!on;
+    try { localStorage.setItem(EDIT_KEY, EDIT_ON ? "1" : ""); } catch (e) {}
+    applyEditMode();
+    if (EDIT_ON) toast("Edit on — click any field to change it; saves to the workspace YAML");
+  }
+  function buildToggle() {
+    if (document.getElementById("ie-mode-toggle")) return;
+    // Only the study detail page carries the toggle — not stray iframes/other docs.
+    if (!document.querySelector("main.study-page")) return;
+    try { EDIT_ON = !!localStorage.getItem(EDIT_KEY); } catch (e) {}
+    var b = document.createElement("button");
+    b.id = "ie-mode-toggle";
+    b.type = "button";
+    b.addEventListener("click", function () { setEditMode(!EDIT_ON); });
+    document.body.appendChild(b);
+    applyEditMode();
+  }
+
   function save(kind, slug, field, value) {
     var url = "/api/prose-edit";
     try {
@@ -200,6 +240,21 @@
       ".ie-editable:hover>.ie-pencil,.ie-pencil:focus{opacity:.95;transform:none;}",
       ".ie-pencil:hover{opacity:1;box-shadow:0 2px 8px rgba(0,0,0,.28);}",
       ".ie-editing>.ie-pencil{display:none;}",
+      // STUDY PAGE: no per-field ✎ at all — editing is driven by the Edit toggle,
+      // and in edit mode the FIELD ITSELF is the click target (direct edit). The
+      // pencil is only kept for other surfaces (e.g. the always-editable
+      // investigation brief, which has no toggle) where it stays the trigger.
+      "main.study-page .ie-pencil{display:none !important;}",
+      // In edit mode every editable field reads as editable (dashed ring + text
+      // cursor) and clicking anywhere in it opens the editor (see the handler).
+      "body.ie-edit-on main.study-page .ie-editable{outline:1px dashed rgba(45,108,223,.35);outline-offset:3px;border-radius:5px;cursor:text;}",
+      "body.ie-edit-on main.study-page .ie-editable:hover{outline-color:rgba(45,108,223,.75);background:rgba(45,108,223,.05);}",
+      // The capability toggle — mirrors #fb-review-toggle, stacked above it.
+      "#ie-mode-toggle{position:fixed;right:18px;bottom:114px;z-index:99998;padding:10px 15px;border:1px solid var(--line,#d6d9e0);",
+      "  border-radius:22px;background:var(--card,#fff);color:var(--ink,#111);box-shadow:0 2px 10px rgba(0,0,0,.12);cursor:pointer;",
+      "  font-size:13px;font-weight:600;font-family:inherit;}",
+      "#ie-mode-toggle.on{background:#2d6cdf;border-color:#2d6cdf;color:#fff;box-shadow:0 4px 18px rgba(45,108,223,.45);}",
+      "#ie-mode-toggle .ie-mode-hint{font-weight:400;opacity:.9;font-size:12px;}",
       ".ie-editor{display:block;margin:2px 0;}",
       ".ie-editor-h{font-size:11px;color:var(--ink-2,#64748b);margin-bottom:4px;text-transform:uppercase;letter-spacing:.03em;}",
       ".ie-input{width:100%;box-sizing:border-box;border:1px solid #2d6cdf;border-radius:8px;padding:8px 10px;font:inherit;line-height:1.5;resize:vertical;",
@@ -214,7 +269,7 @@
       "  padding:9px 16px;border-radius:9px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.3);opacity:0;transition:opacity .25s,transform .25s;}",
       ".ie-toast.in{opacity:1;transform:translateX(-50%) translateY(0);}",
       ".ie-toast.err{background:#d23f3f;}",
-      "@media print{.ie-pencil{display:none !important;}}",
+      "@media print{.ie-pencil,#ie-mode-toggle{display:none !important;}}",
     ].join("\n");
     var st = document.createElement("style");
     st.id = "ie-style";
@@ -223,22 +278,32 @@
   }
 
   var tmr = null;
-  function schedule() { if (tmr) return; tmr = setTimeout(function () { tmr = null; decorateAll(); }, 150); }
+  function schedule() { if (tmr) return; tmr = setTimeout(function () { tmr = null; decorateAll(); buildToggle(); }, 150); }
 
   function init() {
     if (isSnapshot()) return; // live only
     injectStyle();
     decorateAll();
+    buildToggle();  // the study page may arrive later → schedule() retries it too
     var root = document.querySelector("main.study-page") || document.querySelector("#viv-content") || document.body;
     new MutationObserver(schedule).observe(root, { childList: true, subtree: true });
-    // Edit is triggered only by the ✎ button (so the field text stays selectable).
     document.addEventListener("click", function (ev) {
+      // 1) An explicit ✎ click always opens the editor (brief + other surfaces).
       var pen = ev.target.closest(".ie-pencil");
-      if (!pen) return;
-      var el = pen.closest(".ie-editable");
-      if (!el || el.classList.contains("ie-editing")) return;
+      if (pen) {
+        var pel = pen.closest(".ie-editable");
+        if (pel && !pel.classList.contains("ie-editing")) { ev.preventDefault(); ev.stopPropagation(); openEditor(pel); }
+        return;
+      }
+      // 2) On the study page in EDIT MODE the field itself is the target — click
+      // the text to edit it directly (no pencil). Off edit mode the field text
+      // stays plain + selectable. Real controls inside a field (links, the Q
+      // toggle, the open editor) are never hijacked.
+      if (!document.body.classList.contains("ie-edit-on")) return;
+      if (ev.target.closest("a,button,input,select,textarea,.ie-editor")) return;
+      var el = ev.target.closest(".ie-editable");
+      if (!el || el.classList.contains("ie-editing") || !el.closest("main.study-page")) return;
       ev.preventDefault();
-      ev.stopPropagation();
       openEditor(el);
     });
   }

@@ -563,10 +563,13 @@ def _normalize_asset_urls(html: str) -> str:
         if url.startswith(("https://", "http://", "/api/", "/assets/")):
             return m.group(0)
 
-        # Strip query string to get the bare filename, then rebuild
-        url_no_qs = url.split("?", 1)[0]
+        # Split off any query string (e.g. a ?v= cache-bust stamp), normalize the
+        # path to /assets/<basename>, then RE-APPEND the query. Dropping it
+        # defeated the asset_version cache-busting and left browsers running
+        # stale JS/CSS after a server update (e.g. the Edit toggle vanishing).
+        url_no_qs, sep, qs = url.partition("?")
         basename  = url_no_qs.rsplit("/", 1)[-1]
-        return f'{attr}="/assets/{basename}"'
+        return f'{attr}="/assets/{basename}{sep}{qs}"'
 
     return re.sub(
         r'\b(src|href)="([^"]+\.(?:js|css)[^"]*)"',

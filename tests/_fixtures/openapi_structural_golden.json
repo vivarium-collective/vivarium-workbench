@@ -16334,8 +16334,13 @@
     },
     "FeedbackToIssueResult": {
       "additionalProperties": true,
-      "description": "``POST /api/feedback-to-issue`` response: ``{posted, url, number, count}``\non success; failures carry ``error`` via ``extra=\"allow\"``.\n\nSource: ``lib.feedback_agent_views.feedback_to_issue``.",
+      "description": "``POST /api/feedback-to-issue`` response: ``{compose, url, title, count}``\n\u2014 a prefilled GitHub \"new issue\" compose URL the reviewer opens and submits\nthemselves (``posted`` stays False; nothing is filed server-side). Failures\ncarry ``error`` via ``extra=\"allow\"``.\n\nSource: ``lib.feedback_agent_views.feedback_to_issue``.",
       "properties": {
+        "compose": {
+          "default": false,
+          "title": "Compose",
+          "type": "boolean"
+        },
         "count": {
           "default": 0,
           "title": "Count",
@@ -16356,6 +16361,17 @@
           "default": false,
           "title": "Posted",
           "type": "boolean"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Title"
         },
         "url": {
           "anyOf": [

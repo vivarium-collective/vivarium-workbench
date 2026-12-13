@@ -1931,15 +1931,19 @@ class FeedbackToAgentResult(_Passthrough):
 
 
 class FeedbackToIssueResult(_Passthrough):
-    """``POST /api/feedback-to-issue`` response: ``{posted, url, number, count}``
-    on success; failures carry ``error`` via ``extra="allow"``.
+    """``POST /api/feedback-to-issue`` response: ``{compose, url, title, count}``
+    — a prefilled GitHub "new issue" compose URL the reviewer opens and submits
+    themselves (``posted`` stays False; nothing is filed server-side). Failures
+    carry ``error`` via ``extra="allow"``.
 
     Source: ``lib.feedback_agent_views.feedback_to_issue``.
     """
 
 
     posted: bool = False
+    compose: bool = False
     url: Optional[str] = None
+    title: Optional[str] = None
     number: Optional[int] = None
     count: int = 0
 

@@ -119,10 +119,9 @@ def test_route_feedback_to_agent_empty_is_400(inproc_client, tmp_path: Path) -> 
 
 # ── Post issue (GitHub) ──────────────────────────────────────────────────────
 
-import types  # noqa: E402
+from urllib.parse import parse_qs, urlparse  # noqa: E402
 
 from vivarium_workbench import gen_readme  # noqa: E402
-from vivarium_workbench.lib import github_auth  # noqa: E402
 
 
 def _issue_body() -> dict:
@@ -132,25 +131,21 @@ def _issue_body() -> dict:
     }
 
 
-def test_feedback_to_issue_opens_issue(tmp_path: Path, monkeypatch) -> None:
-    calls = {}
-
-    def fake_api(method, path, *, token, payload=None, **kw):
-        calls.update(method=method, path=path, token=token, payload=payload)
-        return 201, {"html_url": "https://github.com/o/r/issues/7", "number": 7}
-
+def test_feedback_to_issue_builds_compose_url(tmp_path: Path, monkeypatch) -> None:
+    # "Post issue" no longer files anything itself (and needs no signed-in GitHub
+    # session): it returns a prefilled GitHub "new issue" compose URL that the
+    # reviewer opens, reviews, and submits in their own browser.
     monkeypatch.setattr(gen_readme, "repo_slug", lambda _ws: "o/r")
-    monkeypatch.setattr(github_auth, "current_session", lambda: types.SimpleNamespace(token="tok"))
-    monkeypatch.setattr(github_auth, "api_request", fake_api)
-
     body, status = fav.feedback_to_issue(tmp_path, _issue_body())
     assert status == 200
-    assert body["posted"] is True and body["number"] == 7
-    assert body["url"] == "https://github.com/o/r/issues/7"
-    # It posted to the right repo with the located briefing as the body.
-    assert calls["method"] == "POST" and calls["path"] == "/repos/o/r/issues"
-    assert "**Section:** Visualizations" in calls["payload"]["body"]
-    assert "fig-01" in calls["payload"]["title"]
+    assert body["posted"] is False and body["compose"] is True
+    u = urlparse(body["url"])
+    assert u.netloc == "github.com" and u.path == "/o/r/issues/new"
+    # Title + the located-briefing body are prefilled on the draft.
+    q = parse_qs(u.query)
+    assert "fig-01" in q["title"][0]
+    assert "**Section:** Visualizations" in q["body"][0]
+    assert body["title"] == q["title"][0] and body["count"] == 1
 
 
 def test_feedback_to_issue_no_remote_is_400(tmp_path: Path, monkeypatch) -> None:
@@ -159,25 +154,6 @@ def test_feedback_to_issue_no_remote_is_400(tmp_path: Path, monkeypatch) -> None
     assert status == 400 and body["posted"] is False
 
 
-def test_feedback_to_issue_not_signed_in_is_401(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(gen_readme, "repo_slug", lambda _ws: "o/r")
-    monkeypatch.setattr(github_auth, "current_session", lambda: None)
-    body, status = fav.feedback_to_issue(tmp_path, _issue_body())
-    assert status == 401 and body["posted"] is False
-
-
 def test_feedback_to_issue_empty_is_400(tmp_path: Path) -> None:
     body, status = fav.feedback_to_issue(tmp_path, {"meta": {}, "annotations": {}})
     assert status == 400 and body["posted"] is False
-
-
-def test_feedback_to_issue_github_error_is_502(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(gen_readme, "repo_slug", lambda _ws: "o/r")
-    monkeypatch.setattr(github_auth, "current_session", lambda: types.SimpleNamespace(token="tok"))
-    monkeypatch.setattr(
-        github_auth, "api_request",
-        lambda *a, **k: (422, {"message": "Validation Failed"}),
-    )
-    body, status = fav.feedback_to_issue(tmp_path, _issue_body())
-    assert status == 502 and body["posted"] is False
-    assert "Validation Failed" in body["error"]

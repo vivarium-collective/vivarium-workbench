@@ -960,7 +960,13 @@
     try {
       if (window.DataSource && typeof window.DataSource.apiUrl === "function") url = window.DataSource.apiUrl("/api/feedback-to-issue");
     } catch (e) {}
-    toast("Opening a GitHub issue…");
+    // Open a blank tab synchronously (inside the click gesture) so the popup
+    // isn't blocked; point it at the compose URL once the server returns it.
+    // (No "noopener" here: that makes window.open return null, so we couldn't
+    // set the tab's location afterwards. Open about:blank, then sever opener.)
+    var win = null;
+    try { win = window.open("about:blank", "_blank"); if (win) win.opener = null; } catch (e) {}
+    toast("Opening a GitHub issue draft…");
     fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -968,15 +974,17 @@
     })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (res) {
-        if (res.ok && res.j && res.j.posted) {
-          toast("Opened issue #" + (res.j.number || "?") + " — cleared");
-          if (res.j.url) { try { window.open(res.j.url, "_blank", "noopener"); } catch (e) {} }
-          clearAllFeedback();  // filed as an issue → clear so they aren't re-posted
+        if (res.ok && res.j && res.j.url) {
+          // A prefilled compose page — the reviewer approves and submits it on
+          // GitHub. Do NOT clear: nothing is filed until they hit submit there.
+          if (win) { win.location = res.j.url; } else { try { window.open(res.j.url, "_blank", "noopener"); } catch (e) {} }
+          toast("Opened a GitHub issue draft — review and submit it there");
         } else {
-          toast((res.j && res.j.error) || "Post failed", false);
+          if (win) { try { win.close(); } catch (e) {} }
+          toast((res.j && res.j.error) || "Could not open issue draft", false);
         }
       })
-      .catch(function (err) { toast("Post failed: " + err, false); });
+      .catch(function (err) { if (win) { try { win.close(); } catch (e) {} } toast("Could not open issue draft: " + err, false); });
   }
   // <<< FB_LIVE_SAVE
 
