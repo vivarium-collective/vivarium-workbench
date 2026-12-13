@@ -259,3 +259,40 @@ def test_discovery_apply_surfaces_engine_rejection(ws: Path):
     }
     out = mcp_study.tool_discovery_apply(ws, "demo-inv", req, result)
     assert out["ok"] is False and out["kind"] == "interpret_finding"
+
+
+# --- P1: audit / figures / enriched detail (the Claude connector consuming more
+#         of the studies infrastructure) ------------------------------------- #
+def test_study_detail_surfaces_model_conclusions_provenance(ws: Path):
+    det = mcp_study.tool_study_detail(ws, "demo-study")
+    assert isinstance(det.get("model"), dict)
+    assert "composite" in det["model"] and "parameters" in det["model"]
+    assert "conclusions" in det                      # authored prose (may be None)
+    assert "provenance" in det                       # None when no captured run
+
+
+def test_study_audit_returns_the_three_reports(ws: Path):
+    out = mcp_study.tool_study_audit(ws, "demo-study")
+    assert out["slug"] == "demo-study"
+    for key in ("rigor", "reproducibility", "test_sufficiency"):
+        assert isinstance(out[key], dict)            # data OR an {unavailable} block
+
+
+def test_study_audit_missing_lists_available(ws: Path):
+    out = mcp_study.tool_study_audit(ws, "nope")
+    assert "error" in out and out["available"] == ["demo-study"]
+
+
+def test_study_figures_returns_metadata_without_image_bytes(ws: Path):
+    out = mcp_study.tool_study_figures(ws, "demo-study")
+    assert out["slug"] == "demo-study"
+    assert isinstance(out["figures"], list) and out["count"] == len(out["figures"])
+    for f in out["figures"]:
+        assert "svg" not in f and "img" not in f     # heavy bytes stripped
+        assert "has_image" in f and "title" in f
+
+
+def test_audit_and_figures_reachable_through_call_tool(ws: Path):
+    assert {"study_audit", "study_figures"} <= set(mcp_server.TOOLS)
+    assert "slug" in mcp_server.call_tool(ws, "study_audit", {"slug": "demo-study"})
+    assert "figures" in mcp_server.call_tool(ws, "study_figures", {"slug": "demo-study"})

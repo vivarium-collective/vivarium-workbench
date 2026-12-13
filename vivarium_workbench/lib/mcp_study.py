@@ -211,10 +211,67 @@ def tool_list_studies(ws_root: Path) -> dict[str, Any]:
     return {"workspace": _ws_name(ws_root), "studies": studies}
 
 
+def _model_summary(spec: "dict") -> dict:
+    """A cheap model pointer for a study — the baseline composite id + declared
+    parameters + the variants' composite ids, read straight from the spec with NO
+    composite build. The fully resolved structure (ports/processes/bigraph) is left
+    to the composite tools, so this stays fast for a read."""
+    from vivarium_workbench.lib import study_spec
+
+    iface = _safe(study_spec.study_interface, spec) or {}
+    return {
+        "composite": iface.get("composite"),
+        "config": iface.get("config") or {},
+        "parameters": spec.get("parameters") or {},
+        "variants": [
+            {"name": v.get("name"), "composite": v.get("composite")}
+            for v in (spec.get("variants") or [])
+            if isinstance(v, dict)
+        ],
+    }
+
+
+def _latest_run_provenance(ws_root: Path, slug: str) -> "dict | None":
+    """The simulator-environment fingerprint of the study's most recent run — git
+    commit + curated package versions + python/platform + the env_id digest — read
+    from the study's runs.db. ``None`` when there is no run, or the newest runs
+    predate environment capture (older manifests carry no ``env`` block)."""
+    db = _study_runs_db(ws_root, slug)
+    if not db.exists():
+        return None
+    from vivarium_workbench.lib import composite_runs, run_index
+
+    conn = _safe(composite_runs.connect, db)
+    if conn is None:
+        return None
+    try:
+        for row in _safe(composite_runs.query_all_runs, conn) or []:  # newest first
+            env = (run_index._parse_manifest(row) or {}).get("env")
+            if env:
+                return {
+                    "run_id": row.get("run_id"),
+                    "started_at": row.get("started_at"),
+                    "env_id": row.get("env_id") or env.get("env_id"),
+                    "workspace_commit": env.get("workspace_commit"),
+                    "dirty": env.get("dirty"),
+                    "branch": env.get("branch"),
+                    "python": env.get("python"),
+                    "platform": env.get("platform"),
+                    "lockfile_hash": env.get("lockfile_hash"),
+                    "sim_packages": env.get("sim_packages"),
+                }
+        return None
+    finally:
+        _safe(conn.close)
+
+
 def tool_study_detail(ws_root: Path, slug: str) -> dict[str, Any]:
-    """One study's full structured state: narrative + model summary + DERIVED
-    verdict/key_metrics/outcomes (computed from runs + graded tests, not authored)
-    + findings, graded tests, and decisions still needed."""
+    """One study's full structured state: narrative + model pointer (baseline
+    composite id + params) + DERIVED verdict/key_metrics/outcomes (computed from
+    runs + graded tests, not authored) + findings, graded tests, decisions still
+    needed, the authored conclusions prose, and the latest run's environment
+    fingerprint. For the assurance layer (rigor/reproducibility/test-sufficiency)
+    call ``study_audit``; for the figures call ``study_figures``."""
     spec = _load_study_yaml(ws_root, slug)
     if spec is None:
         return {"error": f"study not found: {slug!r}", "available": _study_slugs(ws_root)}
@@ -241,6 +298,12 @@ def tool_study_detail(ws_root: Path, slug: str) -> dict[str, Any]:
         "decisions_needed": spec.get("design_pivot_required") or [],
         "baseline": [b.get("name") for b in (spec.get("baseline") or []) if isinstance(b, dict)],
         "variants": [v.get("name") for v in (spec.get("variants") or []) if isinstance(v, dict)],
+        # Surfaced for the Claude connector (previously UI-only): the model pointer
+        # (composite id + declared params), the authored conclusions prose, and the
+        # latest run's simulator-environment fingerprint.
+        "model": _model_summary(spec),
+        "conclusions": spec.get("conclusions"),
+        "provenance": _latest_run_provenance(ws_root, slug),
     }
 
 
@@ -521,3 +584,77 @@ def tool_discovery_apply(
     except Exception as e:  # noqa: BLE001 — an honesty-gate rejection surfaces here, not silently
         return {"ok": False, "error": f"apply refused or failed: {e}", "kind": req.kind}
     return {"ok": True, "kind": req.kind, "applied": outcome}
+
+
+def tool_study_audit(ws_root: Path, slug: str) -> dict[str, Any]:
+    """A study's assurance layer — the three computed reports behind the workbench
+    Audit tab that the connector did not expose:
+
+    - ``rigor``: the rigor scorecard. Dimensions (replication, negative_control,
+      threshold_provenance, held_out_generalization, conservation_ledger, …) each
+      graded GAP / WARN / OK / NA, with an overall score.
+    - ``reproducibility``: the L0–L5 reproducibility contract (each check pass /
+      warn / fail, hard / soft tier) + the worst status.
+    - ``test_sufficiency``: whether the study's OWN tests are rigorous — is a band
+      discriminating, does a null/scrambled model also pass, is the mechanism
+      covered — plus the sufficiency gate.
+
+    Each is best-effort: an ``{"unavailable": ...}`` block means that report could
+    not be computed for this study (e.g. a descriptive study with no tests)."""
+    if _load_study_yaml(ws_root, slug) is None:
+        return {"error": f"study not found: {slug!r}", "available": _study_slugs(ws_root)}
+
+    from vivarium_workbench.lib import audit_panel_views, audit_views, rigor_views
+
+    rigor = _safe(rigor_views.build_study_rigor, ws_root, slug)
+    repro = _safe(audit_views.build_study_audit, ws_root, slug)
+    ta = _safe(audit_panel_views.build_study_test_audit, ws_root, slug)
+    # build_study_test_audit returns (payload, status); keep the payload only on 200.
+    test_sufficiency: "dict | None" = None
+    if isinstance(ta, tuple) and ta:
+        payload = ta[0]
+        status = ta[1] if len(ta) > 1 else 200
+        test_sufficiency = payload if status == 200 and isinstance(payload, dict) else None
+
+    return {
+        "slug": slug,
+        "rigor": rigor if isinstance(rigor, dict) else {"unavailable": True, "reason": "rigor report could not be computed"},
+        "reproducibility": repro if isinstance(repro, dict) else {"unavailable": True, "reason": "reproducibility audit could not be computed"},
+        "test_sufficiency": test_sufficiency or {"unavailable": True, "reason": "test-sufficiency audit could not be computed"},
+    }
+
+
+def tool_study_figures(ws_root: Path, slug: str) -> dict[str, Any]:
+    """A study's figures as structured metadata — the charts behind the workbench
+    Visualizations tab (title, caption, interpretation, source, and whether an
+    image/vector is attached), so Claude can reason about what the study SHOWS
+    without re-plotting. The heavy inline image/SVG bytes are omitted to keep the
+    response small; view the images in the dashboard or published bundle, or use
+    ``render_movie`` for a spatial run's field frames."""
+    if _load_study_yaml(ws_root, slug) is None:
+        return {"error": f"study not found: {slug!r}", "available": _study_slugs(ws_root)}
+
+    from vivarium_workbench.lib import study_charts
+
+    payload = _safe(study_charts.build_study_charts_payload, ws_root, slug) or {}
+    figures = [
+        {
+            "key": c.get("key"),
+            "title": c.get("title"),
+            "caption": c.get("caption"),
+            "interpretation": c.get("interpretation"),
+            "source": c.get("source"),
+            "run_id": c.get("run_id"),
+            "has_image": bool(c.get("svg") or c.get("img")),
+        }
+        for c in (payload.get("charts") or [])
+        if isinstance(c, dict)
+    ]
+    return {
+        "slug": slug,
+        "figures": figures,
+        "count": len(figures),
+        "static_count": payload.get("static_count"),
+        "live_count": payload.get("live_count"),
+        "db_exists": payload.get("db_exists"),
+    }
