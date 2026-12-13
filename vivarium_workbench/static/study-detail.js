@@ -2807,10 +2807,22 @@
     var status = form.parentNode.querySelector('.study-intervention-add-status');
     var name = (form.name && form.name.value || '').trim();
     var description = (form.description && form.description.value || '').trim();
+    var variant = (form.variant && form.variant.value || '').trim();
+    var ovrRaw = (form.overrides && form.overrides.value || '').trim();
     if (!name) { if (status) status.textContent = 'Name required.'; return false; }
+    var overrides = null;
+    if (ovrRaw) {
+      try { overrides = JSON.parse(ovrRaw); }
+      catch (e) { if (status) status.textContent = 'Overrides must be valid JSON (e.g. {"k": 2}).'; return false; }
+      if (typeof overrides !== 'object' || Array.isArray(overrides)) {
+        if (status) status.textContent = 'Overrides must be a JSON object.'; return false;
+      }
+    }
     if (status) status.textContent = 'Adding…';
-    api('POST', '/api/study-intervention-add',
-        {study: studyName(), name: name, description: description})
+    var body = {study: studyName(), name: name, description: description};
+    if (variant) body.variant = variant;
+    if (overrides) body.param_overrides = overrides;
+    api('POST', '/api/study-intervention-add', body)
       .then(function (r) {
         if (r.status === 200) { location.reload(); return; }
         if (status) status.textContent = 'Error: ' + (r.body && r.body.error || r.status);

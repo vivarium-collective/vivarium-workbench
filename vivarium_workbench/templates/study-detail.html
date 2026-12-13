@@ -1398,10 +1398,16 @@ h1.study-title{font-size:1.35em;line-height:1.26;font-weight:700}
       {% for iv in study.interventions %}
       <div class="var-card">
         <div class="var-card-main">
-          <div class="var-card-head"><code class="var-name">{{ iv.name or '?' }}</code></div>
+          <div class="var-card-head">
+            <code class="var-name">{{ iv.name or '?' }}</code>
+            {% if iv.variant %}<span class="var-base">runs <code>{{ iv.variant }}</code></span>{% endif %}
+          </div>
           <div class="iv-desc">{% if iv.description %}{{ iv.description }}{% else %}<span class="var-nochange">no description</span>{% endif %}</div>
+          {% set _ivovr = iv.param_overrides or iv.parameter_overrides or {} %}
+          {% if _ivovr %}<div class="var-overrides">{% for k, val in _ivovr.items() %}<span class="ovr-chip"><span class="ovr-k">{{ k }}</span><span class="ovr-eq">=</span><span class="ovr-v">{{ val }}</span></span>{% endfor %}</div>{% endif %}
         </div>
         <div class="var-card-actions">
+          {% if iv.variant %}<button type="button" class="action-btn study-variant-run" data-variant="{{ iv.variant }}" title="Run the linked variant">▶ Run</button>{% endif %}
           <button type="button" class="icon-btn study-intervention-del" data-name="{{ iv.name }}" title="Delete intervention" aria-label="Delete intervention {{ iv.name }}">✕</button>
         </div>
       </div>
@@ -1422,6 +1428,21 @@ h1.study-title{font-size:1.35em;line-height:1.26;font-weight:700}
           <span class="msub-lbl">Description</span>
           <input name="description" placeholder="what the intervention does" class="msub-input">
           <span class="msub-hint">a short, human-readable summary</span>
+        </label>
+        {# Runnable link (#1618 Task 4): map the intervention to a variant (the
+           runnable unit) so it can be executed, and/or record its overrides. #}
+        <label class="msub-field">
+          <span class="msub-lbl">Runs via variant</span>
+          <select name="variant" class="msub-input">
+            <option value="">— none (documented only) —</option>
+            {% for v in study.variants or [] %}<option value="{{ v.name }}">{{ v.name }}</option>{% endfor %}
+          </select>
+          <span class="msub-hint">a variant makes it runnable</span>
+        </label>
+        <label class="msub-field msub-field-wide">
+          <span class="msub-lbl">Parameter overrides</span>
+          <input name="overrides" placeholder='{"dnaA": 0}' class="msub-input mono">
+          <span class="msub-hint">JSON object of parameter → value (optional record of the perturbation)</span>
         </label>
       </div>
       <div class="msub-addcard-foot">
