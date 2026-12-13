@@ -96,6 +96,24 @@ def _to_yaml_friendly(obj):
     return obj
 
 
+def _workspace_package(workspace_root: Path) -> str | None:
+    """The workspace's Python package name — ``package_path`` in workspace.yaml,
+    else the ``pbg_<name>`` default. ``None`` when no workspace.yaml is present:
+    ``resolve_generator_entry`` then skips the targeted import and relies on the
+    live registry + global discovery. Best-effort; never raises."""
+    try:
+        data = yaml.safe_load(
+            (Path(workspace_root) / "workspace.yaml").read_text(encoding="utf-8")
+        ) or {}
+    except Exception:  # noqa: BLE001 — no/invalid workspace.yaml → no package hint
+        return None
+    pkg = data.get("package_path")
+    if pkg:
+        return str(pkg)
+    name = str(data.get("name") or "").strip()
+    return ("pbg_" + name.replace("-", "_")) if name else None
+
+
 def _resolve_composite_source_or_generate(
     ref: str, workspace_root: Path,
 ) -> tuple[Path | None, bool, str]:
@@ -115,34 +133,40 @@ def _resolve_composite_source_or_generate(
     try:
         path, name = _resolve_composite_source(ref, workspace_root)
         return path, False, name
-    except FileNotFoundError:
-        pass  # fall through to generator lookup
+    except (FileNotFoundError, ValueError):
+        # No YAML source: either the file is missing (FileNotFoundError) or the
+        # ref has no `.composites.` segment (ValueError). W0.1 keeps `.composites.`
+        # a HINT, not a requirement — fall through to the generator registry so a
+        # ref like `pbg_smoke.colony.colony-diffusion` still resolves.
+        pass
 
     try:
-        from process_bigraph.composite_generator import (
-            _REGISTRY, discover_generators,
-        )
+        from process_bigraph.composite_generator import _REGISTRY  # noqa: F401
     except ImportError as e:
         raise FileNotFoundError(
             f"no YAML source for {ref!r} and pbg-superpowers is unavailable: {e}"
         )
 
-    if not _REGISTRY:
-        discover_generators()
-    if ref not in _REGISTRY:
+    # W0.1 (workspace composites resolve on every path): import the workspace
+    # package (package_path in workspace.yaml) BEFORE generator discovery, and
+    # accept ANY registered composite id — a short `entry.name` or a dotted id,
+    # not only a `.composites.` ref. resolve_generator_entry does both: it imports
+    # the workspace package so its @composite_generator composites register, then
+    # matches by _REGISTRY id key OR entry.name.
+    from vivarium_workbench.lib.composite_lookup import resolve_generator_entry
+    entry = resolve_generator_entry(ref, _workspace_package(workspace_root))
+    if entry is None:
         raise FileNotFoundError(
             f"no YAML source for {ref!r} and not registered as a "
-            f"@composite_generator (registry has "
-            f"{len(_REGISTRY)} entries)"
+            f"@composite_generator"
         )
 
-    # Generators use the trailing dotted segment (function name) as the
-    # canonical short name — matches the catalog's id-stem convention and
-    # avoids ugly `baseline.baseline` sidecars for `pkg.composites.foo.foo`
-    # style refs.
-    parts = ref.split('.')
-    composites_idx = parts.index('composites')  # _resolve already validated
-    name = parts[-1] if (composites_idx + 1) < len(parts) else parts[composites_idx]
+    # Generators use the trailing dotted segment (function name) as the canonical
+    # short name — matches the catalog's id-stem convention and avoids ugly
+    # `baseline.baseline` sidecars for `pkg.composites.foo.foo` refs. Prefer the
+    # resolved entry's own name; fall back to the ref's trailing segment (covers a
+    # placeholder registry entry that carries no name).
+    name = getattr(entry, "name", None) or ref.rsplit(".", 1)[-1]
     return None, True, name
 
 
