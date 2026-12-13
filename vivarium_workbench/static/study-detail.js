@@ -2868,6 +2868,74 @@
   }
   window._submitStudyBehaviorTestAdd = _submitStudyBehaviorTestAdd;
 
+  // Grading editor (#1618 grading follow-up): reveal the pass_if inputs the
+  // chosen operator needs, and write measure/pass_if onto a declared behavior
+  // test via /api/study-behavior-test-update. Once both are set, "Run tests"
+  // (/api/study-grade) grades it against the latest run with no re-simulation.
+  function _studyBtGradingToggle(sel) {
+    var form = sel.form || sel.closest('form');
+    if (!form) return true;
+    var op = sel.value;
+    var show = {
+      '<=': ['value'], '>=': ['value'],
+      'band': ['low', 'high'], 'tol': ['target', 'tolerance'],
+    }[op] || [];
+    ['value', 'low', 'high', 'target', 'tolerance'].forEach(function (f) {
+      var lab = form.querySelector('.study-bt-grading-f-' + f);
+      if (lab) lab.style.display = (show.indexOf(f) >= 0) ? '' : 'none';
+    });
+    return true;
+  }
+  window._studyBtGradingToggle = _studyBtGradingToggle;
+
+  function _submitStudyBehaviorTestGrading(form) {
+    var status = form.querySelector('.study-bt-grading-status');
+    var name = (form.getAttribute('data-name') || '').trim();
+    var measure = (form.measure && form.measure.value || '').trim();
+    var op = form.op && form.op.value;
+    var num = function (f) {
+      var el = form.querySelector('[name="' + f + '"]');
+      var v = el && el.value !== '' ? Number(el.value) : NaN;
+      return isFinite(v) ? v : null;
+    };
+    var pass_if = null;
+    if (op === '<=' || op === '>=') {
+      var v = num('value');
+      if (v !== null) pass_if = {operator: op, value: v};
+    } else if (op === 'band') {
+      var lo = num('low'), hi = num('high');
+      if (lo !== null && hi !== null) pass_if = {low: lo, high: hi};
+    } else if (op === 'tol') {
+      var t = num('target'), tol = num('tolerance');
+      if (t !== null && tol !== null) pass_if = {target: t, tolerance: tol};
+    }
+    if (!measure && !pass_if) {
+      if (status) status.textContent = 'Enter a measure and/or a complete pass_if.';
+      return false;
+    }
+    var body = {study: studyName(), name: name};
+    if (measure) body.measure = measure;
+    if (pass_if) body.pass_if = pass_if;
+    if (status) status.textContent = 'Saving…';
+    api('POST', '/api/study-behavior-test-update', body)
+      .then(function (r) {
+        if (r.status !== 200) {
+          if (status) status.textContent = 'Error: ' + (r.body && r.body.error || r.status);
+          return;
+        }
+        if (status) {
+          status.textContent = (r.body && r.body.graded)
+            ? 'Saved — click “Run tests” above to grade.'
+            : 'Saved (still needs both a measure and a pass_if to grade).';
+        }
+        if (typeof window._reloadStudyAndTests === 'function') window._reloadStudyAndTests();
+        else location.reload();
+      })
+      .catch(function (err) { if (status) status.textContent = 'Error: ' + (err.body && err.body.error || err.status); });
+    return false;
+  }
+  window._submitStudyBehaviorTestGrading = _submitStudyBehaviorTestGrading;
+
   // --- Analyses (Model tab) ---
   // Reuses /api/study-set-analyses (lib.metadata_mutations.set_investigation_analyses,
   // which despite its name resolves any study by name via study_dir() — flat

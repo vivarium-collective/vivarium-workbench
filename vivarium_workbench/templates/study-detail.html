@@ -1859,6 +1859,52 @@ requires: {{ b.requires|tojson }}{% endif %}{% if b.cites %}
 cites:   {{ b.cites|tojson }}{% endif %}</pre>
       </details>
       {% endif %}
+      {% if b.name %}
+      {# Grading editor (#1618 grading follow-up) — fill in the measure/pass_if a
+         declared behavior test needs to GRADE. Declaration leaves them empty; this
+         writes them via /api/study-behavior-test-update, after which "Run tests"
+         (/api/study-grade) produces the PASS/FAIL verdict with no re-simulation.
+         `measure` is a free-text measure/observable name resolved on the study's
+         composite module (an honest input — the model author defines it); the
+         pass_if builder covers the common comparator/band/tolerance shapes. #}
+      {% set _graded = b.measure and b.pass_if %}
+      <details class="study-bt-grading" data-test-name="{{ b.name }}" style="margin-top:6px; font-size:0.82em">
+        <summary class="muted" style="cursor:pointer; color:#2563eb">{{ '✎ Edit grading' if _graded else '＋ Set grading (measure / pass_if)' }}</summary>
+        <form class="study-bt-grading-form" onsubmit="return _submitStudyBehaviorTestGrading(this)"
+              data-name="{{ b.name }}"
+              style="display:flex;flex-direction:column;gap:8px;max-width:620px;margin-top:8px;padding:10px;background:#fff;border:1px solid #e2e8f0;border-radius:4px">
+          <label style="color:#475569">Measure
+            <span class="muted" style="font-weight:normal">— a measure/observable name defined on this study's composite (e.g. <code>final_biomass</code>)</span><br>
+            <input name="measure" value="{{ b.measure if b.measure is string else '' }}"
+                   placeholder="measure name on the composite module"
+                   style="width:100%;font-size:0.9em;padding:3px 6px"></label>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+            <label style="color:#475569">Passes if<br>
+              <select name="op" class="study-bt-grading-op" onchange="_studyBtGradingToggle(this)" style="font-size:0.9em;padding:3px 6px">
+                <option value="&lt;=">≤ at most</option>
+                <option value="&gt;=">≥ at least</option>
+                <option value="band">within band [low, high]</option>
+                <option value="tol">within tolerance (target ± tol)</option>
+              </select></label>
+            <label class="study-bt-grading-f-value" style="color:#475569">value<br>
+              <input name="value" type="number" step="any" style="width:120px;font-size:0.9em;padding:3px 6px"></label>
+            <label class="study-bt-grading-f-low" style="color:#475569;display:none">low<br>
+              <input name="low" type="number" step="any" style="width:100px;font-size:0.9em;padding:3px 6px"></label>
+            <label class="study-bt-grading-f-high" style="color:#475569;display:none">high<br>
+              <input name="high" type="number" step="any" style="width:100px;font-size:0.9em;padding:3px 6px"></label>
+            <label class="study-bt-grading-f-target" style="color:#475569;display:none">target<br>
+              <input name="target" type="number" step="any" style="width:100px;font-size:0.9em;padding:3px 6px"></label>
+            <label class="study-bt-grading-f-tol" style="color:#475569;display:none">tolerance<br>
+              <input name="tolerance" type="number" step="any" style="width:100px;font-size:0.9em;padding:3px 6px"></label>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button type="submit" class="action-btn" style="font-size:0.82em">Save grading</button>
+            <span class="muted" style="font-size:0.78em">then click “Run tests” above to grade against the latest run</span>
+          </div>
+          <div class="study-bt-grading-status muted" style="font-size:0.8em"></div>
+        </form>
+      </details>
+      {% endif %}
       {% if b.calibration_anchor %}
       <details style="margin-top: 6px; font-size: 0.82em">
         <summary class="muted" style="cursor:pointer; color:#92400e">⚠ Calibration anchor</summary>
