@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Study: {{ name }}</title>
-<link rel="stylesheet" href="/style.css">
-<link rel="stylesheet" href="/progress-track.css">
-<link rel="stylesheet" href="/responsive.css">
+<link rel="stylesheet" href="/style.css{% if asset_version %}?v={{ asset_version }}{% endif %}">
+<link rel="stylesheet" href="/progress-track.css{% if asset_version %}?v={{ asset_version }}{% endif %}">
+<link rel="stylesheet" href="/responsive.css{% if asset_version %}?v={{ asset_version }}{% endif %}">
 <!-- Inherit the workbench light/dark theme (this page loads in an iframe;
      same-origin, so it shares the parent's localStorage 'viv.theme'; the
      'storage' event, which the browser fires here when the parent toggles,
@@ -2589,10 +2589,10 @@ cites:   {{ b.cites|tojson }}{% endif %}</pre>
 
 </main>
 <script>window.__DASH_CONFIG__ = { mode: "local-server" };</script>
-<script src="/data-source.js"></script>
-<script src="/backend-features.js"></script>
-<script src="/rerun-link.js"></script>
-<script src="/toast.js"></script>
+<script src="/data-source.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script src="/backend-features.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script src="/rerun-link.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script src="/toast.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <script>
 window._studyName = "{{ name }}";
 window.__STUDY_INVESTIGATION__ = "{{ study_investigation }}";  // owning investigation (feedback save routing)
@@ -2706,9 +2706,9 @@ function _seedFollowupProposal(parent, proposalId) {
 window._seedFollowupStudy = _seedFollowupStudy;
 window._seedFollowupProposal = _seedFollowupProposal;
 </script>
-<script src="/configure-run.js"></script>
-<script src="/perfetto-open.js"></script>
-<script src="/sim-table.js"></script>
+<script src="/configure-run.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script src="/perfetto-open.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script src="/sim-table.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <!-- composite-card.js: shared composite-card renderer (extracted from
      walkthrough.js, study-spine-reorg Task 6) — the Model tab uses
      _renderCompositeCardFull to show the SAME rich card the Modules/
@@ -2718,20 +2718,20 @@ window._seedFollowupProposal = _seedFollowupProposal;
      which this iframe does NOT load). composite-card.js's _pcardToggleSec needs
      it to MOUNT a composite's loom — without it, opening a composite from a
      Model card stays stuck on "Resolving composite…". -->
-<script src="/loom-embed.js"></script>
-<script src="/composite-card.js"></script>
-<script src="/checklist-select.js"></script>
-<script src="/progress-track.js"></script>
-<script src="/comparison-view.js"></script>
+<script src="/loom-embed.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script src="/composite-card.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script src="/checklist-select.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script src="/progress-track.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script src="/comparison-view.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <!-- The backend launch plugin's script (remote-pinned dispatch + the
      "Dispatch composite" panel), quarantined out of study-detail.js. Loaded
      BEFORE it: study-detail.js calls window.SmsLaunch.mount() while it loads,
      and runs local-only when the file is absent. -->
-<script src="/sms-launch.js"></script>
-<script src="/study-detail.js"></script>
-<script src="/study-feedback.js"></script>
-<script src="/inline-edit.js"></script>
-<script src="/capability-dock.js"></script>
+<script src="/sms-launch.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script src="/study-detail.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script src="/study-feedback.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script src="/inline-edit.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script src="/capability-dock.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <script>
 // Re-assert the refresh-aware seed handlers AFTER study-detail.js (which
 // defines its own navigate-away _seedFollowupStudy). The embedded

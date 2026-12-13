@@ -959,7 +959,19 @@ def render_study_detail_html(ws_root: Path, name: str, spec: dict, *, base_path:
         study_investigation = _WP.load(ws_root).study_owner(name) or ""
     except Exception:
         study_investigation = ""
+    # Cache-bust this page's own JS/CSS: stamp the asset URLs with the newest
+    # static-file mtime so a browser never keeps running a stale inline-edit.js /
+    # capability-dock.js after the server is updated. index.html.j2 already does
+    # this; study-detail.html referenced its scripts bare, which stranded users
+    # on old edit-mode JS (e.g. the Edit toggle vanishing) until a hard reload.
+    try:
+        _static_dir = Path(__file__).resolve().parent.parent / "static"
+        asset_version = str(int(max(
+            (p.stat().st_mtime for p in _static_dir.glob("*.js")), default=0)))
+    except Exception:
+        asset_version = ""
     html = tpl.render(study=spec, name=name, result_figure=result_figure,
+                      asset_version=asset_version,
                       study_investigation=study_investigation,
                       derived_metrics=_D.key_metrics(spec),
                       display_name=spec.get("title") or _hn["title"],
