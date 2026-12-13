@@ -792,6 +792,8 @@ _TOOL_EXAMPLES: "dict[str, dict[str, Any]]" = {
     "render_movie": {"run_id": "<a spatial run id>", "fmt": "html"},
     "study_detail": {"slug": "<study-slug from list_studies>"},
     "study_results": {"slug": "<study-slug>"},
+    "study_audit": {"slug": "<study-slug from list_studies>"},
+    "study_figures": {"slug": "<study-slug>"},
     "investigation_detail": {"slug": "<slug from list_investigations>"},
     "run_study": {"study": "<study-slug>", "steps": 100},
     "run_investigation": {"investigation": "<investigation-slug>"},
@@ -868,6 +870,8 @@ TOOLS = {
     "list_studies": (mcp_study.tool_list_studies, "The studies in this workspace with their phase and derived verdict."),
     "study_detail": (mcp_study.tool_study_detail, "One study's structured state: narrative, model, derived verdict/metrics, graded tests, findings."),
     "study_results": (mcp_study.tool_study_results, "A study's results to visualize: verdict, key_metrics, graded tests, and numeric run series."),
+    "study_audit": (mcp_study.tool_study_audit, "A study's assurance layer (the Audit tab): the rigor scorecard, the L0–L5 reproducibility contract, and test-sufficiency."),
+    "study_figures": (mcp_study.tool_study_figures, "A study's figures as metadata (title, caption, interpretation, source) — the Visualizations tab, minus the heavy image bytes."),
     "list_investigations": (mcp_study.tool_list_investigations, "The investigations in this workspace with their status and verdict."),
     "investigation_detail": (mcp_study.tool_investigation_detail, "One investigation: members, acceptance roll-up, executive verdict, and machine-checked closure."),
     "run_study": (mcp_study.tool_run_study, "Run a study's baseline or a variant (params/steps overrides); results land in the study's runs.db."),
@@ -1029,6 +1033,16 @@ def build_mcp(ws_root: Path):
     def study_results(slug: str, max_series: int = 16, points: int = 100) -> dict:
         """A study's results as structured data to visualize: derived verdict + key_metrics, graded tests, and the recorded run's numeric observable series (the host draws the charts)."""
         return mcp_study.tool_study_results(ws_root, slug, max_series=max_series, points=points)
+
+    @mcp.tool()
+    def study_audit(slug: str) -> dict:
+        """A study's assurance layer — the three reports behind the workbench Audit tab: `rigor` (the rigor scorecard: replication, negative_control, threshold_provenance, held_out_generalization, … each GAP/WARN/OK/NA + an overall score), `reproducibility` (the L0–L5 reproducibility contract, each check pass/warn/fail), and `test_sufficiency` (is the study's own test set discriminating — would a null/scrambled model also pass — plus the sufficiency gate). Each is best-effort; an `unavailable` block means that report could not be computed for this study."""
+        return mcp_study.tool_study_audit(ws_root, slug)
+
+    @mcp.tool()
+    def study_figures(slug: str) -> dict:
+        """A study's figures as structured metadata (the Visualizations tab): per figure its title, caption, interpretation, source, run_id, and whether an image/vector is attached. The heavy inline image bytes are omitted to keep the response small — view them in the dashboard/published bundle, or use render_movie for a spatial run's frames."""
+        return mcp_study.tool_study_figures(ws_root, slug)
 
     @mcp.tool()
     def list_investigations() -> dict:
