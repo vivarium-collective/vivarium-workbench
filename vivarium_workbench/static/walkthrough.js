@@ -35,6 +35,38 @@
     return fetch(_api(path), opts);
   }
 
+  // Acceptance-criteria authoring (#1618): declare/remove an investigation's
+  // acceptance_criteria[] from the Background brief. Inline onsubmit/onclick
+  // resolve against global scope, so these live on window. Each posts to the
+  // add/delete route and reloads so the server-rendered brief refreshes.
+  window._submitInvAcceptanceCriterionAdd = function (form, slug) {
+    var status = form.parentNode.querySelector('.inv-ac-add-status');
+    var statement = (form.statement && form.statement.value || '').trim();
+    if (!statement) { if (status) status.textContent = 'Statement required.'; return false; }
+    if (status) status.textContent = 'Declaring…';
+    apiFetch('POST', '/api/investigation-acceptance-criterion-add',
+             { investigation: slug, statement: statement })
+      .then(function (r) {
+        if (r.ok) { location.reload(); return; }
+        return r.json().then(function (b) {
+          if (status) status.textContent = 'Error: ' + ((b && b.error) || r.status);
+        }, function () { if (status) status.textContent = 'Error: ' + r.status; });
+      })
+      .catch(function (e) { if (status) status.textContent = 'Error: ' + (e && e.message || e); });
+    return false;
+  };
+  window._deleteInvAcceptanceCriterion = function (id, slug) {
+    if (!window.confirm('Delete this acceptance criterion?')) return false;
+    apiFetch('POST', '/api/investigation-acceptance-criterion-delete',
+             { investigation: slug, id: id })
+      .then(function (r) {
+        if (r.ok) { location.reload(); return; }
+        window.alert('Delete failed (' + r.status + ')');
+      })
+      .catch(function (e) { window.alert('Delete error: ' + (e && e.message || e)); });
+    return false;
+  };
+
   // Module-level so EVERY render function can call it. It was previously only
   // defined nested inside the investigation-report builder, but called from
   // sibling scopes (tick / study-card / v4 renderers) — which threw
@@ -12234,6 +12266,33 @@
       _ieAttrs('hypothesis', d.hypothesis, 'Hypothesis', true) + '>' +
       (hyp ? _invInline(hyp) : _addPrompt('hypothesis')) + '</span></span>');
     if (_bgMeta.length) bgParts.push('<div class="inv-brief-meta">' + _bgMeta.join('') + '</div>');
+    // Acceptance criteria authoring (#1618) — declare, up front, the criteria a
+    // result must meet. Declaration only: a statement + a server-stamped
+    // declared_at; the study/behavior-test wiring is added later via /tests.
+    // Writes investigation.yaml acceptance_criteria[] via the add/delete routes.
+    {
+      var _acSlug = d.slug || d.name || window._currentIset || '';
+      var _acs = (d.acceptance_criteria || []).filter(function (c) { return c && typeof c === 'object'; });
+      var _acHtml = ['<div class="inv-brief-ac" style="margin-top:14px">',
+        '<div class="inv-brief-frameworks-label">Acceptance criteria</div>'];
+      if (_acs.length) {
+        _acHtml.push('<ul class="inv-brief-ac-list" style="list-style:none;padding-left:0;margin:6px 0 10px">');
+        _acs.forEach(function (c) {
+          var _txt = c.statement || c.behavior || c.text || '';
+          var _when = c.declared_at ? ' <span class="muted" style="font-size:0.74em">declared ' + _esc(String(c.declared_at)) + '</span>' : '';
+          var _del = c.id ? '<button type="button" class="action-btn" title="Delete this criterion" style="font-size:0.72em;line-height:1;padding:2px 6px" onclick="return window._deleteInvAcceptanceCriterion(\'' + _esc(String(c.id)) + '\',\'' + _esc(_acSlug) + '\')">✕</button> ' : '';
+          _acHtml.push('<li style="display:flex;align-items:flex-start;gap:8px;margin:0 0 6px">' + _del + '<span>' + _esc(_txt) + _when + '</span></li>');
+        });
+        _acHtml.push('</ul>');
+      }
+      _acHtml.push('<form class="inv-ac-add-form" onsubmit="return window._submitInvAcceptanceCriterionAdd(this,\'' + _esc(_acSlug) + '\')" style="display:flex;gap:8px;align-items:flex-end;max-width:680px">' +
+        '<label style="flex:1;font-size:0.78em;color:var(--ink-2,#475569)">Declare an acceptance criterion<br>' +
+        '<input name="statement" required placeholder="e.g. daughter cells inherit a hydrated cytoplasm" style="width:100%;font-size:0.85em;padding:4px 6px"></label>' +
+        '<button type="submit" class="action-btn" style="font-size:0.82em">+ Declare</button></form>' +
+        '<div class="inv-ac-add-status muted" style="font-size:0.8em;margin-top:4px"></div>');
+      _acHtml.push('</div>');
+      bgParts.push(_acHtml.join(''));
+    }
     var _evBody = _evidenceBody();
     if (_evBody)
       bgParts.push('<div class="inv-brief-evidence">' +
