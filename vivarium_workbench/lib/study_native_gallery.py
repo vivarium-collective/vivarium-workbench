@@ -14,9 +14,12 @@ same live figure gallery. No re-rendering — the run already produced the HTML.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from vivarium_workbench.lib.study_spec import read_runs_db_for_study
+
+_RASTER_EXTS = (".png", ".gif", ".jpg", ".jpeg", ".webp")
 
 
 def _is_error_panel(html: str) -> bool:
@@ -46,6 +49,39 @@ def _panel_html(value) -> str | None:
     return None
 
 
+def _wrap_responsive(inner: str) -> str:
+    """Put panel content in a tiny document that forces figures to fit the card.
+
+    The gallery embeds each panel in a ``width:100%`` iframe. Raw SVG/image panels
+    carry their intrinsic ``width`` and so overflow and clip. This scales them to
+    the card width (shrink-only, aspect preserved) and zeroes the body margin."""
+    return (
+        '<!doctype html><meta charset="utf-8">'
+        "<style>html,body{margin:0;padding:0}"
+        "svg,img{max-width:100%;height:auto;display:block}</style>" + inner
+    )
+
+
+def _normalize_panel(html: str) -> str:
+    """Make a viz.json panel render correctly in its iframe.
+
+    Two real-world shapes need help (the rest — full HTML docs like Plotly — size
+    themselves and pass through untouched):
+
+    * A **bare data URI** (a raster figure recorded as just the ``data:image/...``
+      string, no tag) renders as literal *text*. Wrap it in a scaled ``<img>``.
+    * **Raw SVG / XML-SVG markup** carries an intrinsic ``width`` and overflows
+      the card. Wrap it so CSS can shrink it to fit.
+    """
+    s = html.strip()
+    low = s[:64].lstrip().lower()
+    if s.startswith("data:image/"):
+        return _wrap_responsive(f'<img src="{s}" alt="figure">')
+    if low.startswith("<?xml") or low.startswith("<svg"):
+        return _wrap_responsive(s)
+    return html
+
+
 def build_study_native_gallery(ws_root: Path, slug: str) -> dict:
     """``{run_id, panels: {name: html}}`` from the study's latest completed run.
 
@@ -68,9 +104,19 @@ def build_study_native_gallery(ws_root: Path, slug: str) -> dict:
         data = json.loads(viz.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001 — a corrupt viz.json must not 500 the page
         return {"run_id": run_id, "panels": {}}
+    # A vector (.svg) panel wins over a same-stem raster (.png/.gif/...): the run
+    # records both, and the raster is a redundant, worse-scaling duplicate (often
+    # a bare data-URI). Drop the raster so the gallery shows each figure once.
+    svg_stems = {
+        os.path.splitext(k)[0] for k in data if str(k).lower().endswith(".svg")
+    }
     panels = {}
     for k, v in data.items():
+        name = str(k)
+        ext = os.path.splitext(name)[1].lower()
+        if ext in _RASTER_EXTS and os.path.splitext(name)[0] in svg_stems:
+            continue
         html = _panel_html(v)
         if html is not None:
-            panels[k] = html
+            panels[k] = _normalize_panel(html)
     return {"run_id": run_id, "panels": panels}
