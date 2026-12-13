@@ -416,3 +416,42 @@ def test_help_reachable_through_call_tool(ws: Path):
     # the `vwb mcp call help tool=...` dispatch path
     h = mcp_server.call_tool(ws, "help", {"tool": "fetch_results"})
     assert h["tool"] == "fetch_results" and "parameters" in h
+
+
+# --- composite-tool projection: typed params + names aligned to run_simulation --- #
+def test_params_json_schema_projects_declared_parameters():
+    js = mcp_server._params_json_schema({
+        "hill_n": {"type": "number", "default": 3.0, "description": "Hill coefficient"},
+        "mode": {"type": "string", "choices": ["fast", "slow"]},
+        "n": {"type": "integer", "default": 5},
+    })
+    assert js["type"] == "object"
+    props = js["properties"]
+    assert props["hill_n"] == {"type": "number", "description": "Hill coefficient", "default": 3.0}
+    assert props["mode"] == {"type": "string", "enum": ["fast", "slow"]}
+    assert props["n"] == {"type": "integer", "default": 5}
+
+
+def test_params_json_schema_empty_is_an_empty_object():
+    assert mcp_server._params_json_schema(None) == {"type": "object", "properties": {}}
+    assert mcp_server._params_json_schema({}) == {"type": "object", "properties": {}}
+
+
+def test_list_composites_rows_project_run_simulation_names(ws: Path):
+    # Each row names composite_id/steps exactly as run_simulation consumes them
+    # (the param-alias table exists ONLY because these output/input names drifted),
+    # and carries params_schema. So a row copies into a run with no renaming.
+    rows = mcp_server.tool_list_composites(ws)["composites"]
+    assert rows
+    for r in rows:
+        assert r["composite_id"] == r["id"]            # projected to the input name
+        assert r["steps"] == r["default_n_steps"]
+        assert r["params_schema"]["type"] == "object"
+        assert "properties" in r["params_schema"]
+
+
+def test_list_composites_params_schema_matches_declared_parameters(ws: Path):
+    lv = next(c for c in mcp_server.tool_list_composites(ws)["composites"]
+              if c["short"] == "lotka-volterra")
+    # every declared parameter appears as a property in the projected schema
+    assert set(lv["params_schema"]["properties"]) == set(lv["parameters"])
