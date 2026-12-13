@@ -187,7 +187,7 @@
         ? '✎ Editing <span class="ie-mode-hint">— click any field</span>'
         : "✎ Edit fields";
       t.title = EDIT_ON
-        ? "Edit mode on — click any ✎ to change a field; turn off to lock"
+        ? "Edit mode on — click any field to change it; turn off to lock"
         : "Turn on edit mode to change study fields";
     }
   }
@@ -195,7 +195,7 @@
     EDIT_ON = !!on;
     try { localStorage.setItem(EDIT_KEY, EDIT_ON ? "1" : ""); } catch (e) {}
     applyEditMode();
-    if (EDIT_ON) toast("Edit on — click any ✎ to change a field; saves to the workspace YAML");
+    if (EDIT_ON) toast("Edit on — click any field to change it; saves to the workspace YAML");
   }
   function buildToggle() {
     if (document.getElementById("ie-mode-toggle")) return;
@@ -240,15 +240,15 @@
       ".ie-editable:hover>.ie-pencil,.ie-pencil:focus{opacity:.95;transform:none;}",
       ".ie-pencil:hover{opacity:1;box-shadow:0 2px 8px rgba(0,0,0,.28);}",
       ".ie-editing>.ie-pencil{display:none;}",
-      // Gate — STUDY PAGE ONLY: pencils hidden until edit mode is on (clean page
-      // by default). Scoped to main.study-page so other editable surfaces (e.g.
-      // the always-editable investigation brief, which has no edit toggle) keep
-      // their pencils. The reveal rule is more specific so it wins when on.
-      "main.study-page .ie-pencil{display:none;}",
-      "body.ie-edit-on main.study-page .ie-pencil{display:inline-block;}",
-      // In edit mode, every editable field reads as editable (subtle dashed ring).
-      "body.ie-edit-on main.study-page .ie-editable{outline:1px dashed rgba(45,108,223,.35);outline-offset:3px;border-radius:5px;}",
-      "body.ie-edit-on main.study-page .ie-editable:hover{outline-color:rgba(45,108,223,.75);}",
+      // STUDY PAGE: no per-field ✎ at all — editing is driven by the Edit toggle,
+      // and in edit mode the FIELD ITSELF is the click target (direct edit). The
+      // pencil is only kept for other surfaces (e.g. the always-editable
+      // investigation brief, which has no toggle) where it stays the trigger.
+      "main.study-page .ie-pencil{display:none !important;}",
+      // In edit mode every editable field reads as editable (dashed ring + text
+      // cursor) and clicking anywhere in it opens the editor (see the handler).
+      "body.ie-edit-on main.study-page .ie-editable{outline:1px dashed rgba(45,108,223,.35);outline-offset:3px;border-radius:5px;cursor:text;}",
+      "body.ie-edit-on main.study-page .ie-editable:hover{outline-color:rgba(45,108,223,.75);background:rgba(45,108,223,.05);}",
       // The capability toggle — mirrors #fb-review-toggle, stacked above it.
       "#ie-mode-toggle{position:fixed;right:18px;bottom:114px;z-index:99998;padding:10px 15px;border:1px solid var(--line,#d6d9e0);",
       "  border-radius:22px;background:var(--card,#fff);color:var(--ink,#111);box-shadow:0 2px 10px rgba(0,0,0,.12);cursor:pointer;",
@@ -287,14 +287,23 @@
     buildToggle();  // the study page may arrive later → schedule() retries it too
     var root = document.querySelector("main.study-page") || document.querySelector("#viv-content") || document.body;
     new MutationObserver(schedule).observe(root, { childList: true, subtree: true });
-    // Edit is triggered only by the ✎ button (so the field text stays selectable).
     document.addEventListener("click", function (ev) {
+      // 1) An explicit ✎ click always opens the editor (brief + other surfaces).
       var pen = ev.target.closest(".ie-pencil");
-      if (!pen) return;
-      var el = pen.closest(".ie-editable");
-      if (!el || el.classList.contains("ie-editing")) return;
+      if (pen) {
+        var pel = pen.closest(".ie-editable");
+        if (pel && !pel.classList.contains("ie-editing")) { ev.preventDefault(); ev.stopPropagation(); openEditor(pel); }
+        return;
+      }
+      // 2) On the study page in EDIT MODE the field itself is the target — click
+      // the text to edit it directly (no pencil). Off edit mode the field text
+      // stays plain + selectable. Real controls inside a field (links, the Q
+      // toggle, the open editor) are never hijacked.
+      if (!document.body.classList.contains("ie-edit-on")) return;
+      if (ev.target.closest("a,button,input,select,textarea,.ie-editor")) return;
+      var el = ev.target.closest(".ie-editable");
+      if (!el || el.classList.contains("ie-editing") || !el.closest("main.study-page")) return;
       ev.preventDefault();
-      ev.stopPropagation();
       openEditor(el);
     });
   }
