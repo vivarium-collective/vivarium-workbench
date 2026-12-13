@@ -302,6 +302,10 @@ from vivarium_workbench.lib.models import (
     StudyVariantDeleteBody,
     StudyFindingAddBody,
     StudyFindingDeleteBody,
+    StudyBehaviorTestAddBody,
+    StudyBehaviorTestDeleteBody,
+    InvestigationAcceptanceCriterionAddBody,
+    InvestigationAcceptanceCriterionDeleteBody,
     StudyVariantSetParamsBody,
     StudyBaselineAddBody,
     StudyBaselineSetBody,
@@ -5422,6 +5426,84 @@ def create_app() -> FastAPI:
         Body: ``{study|investigation, id}``
         """
         body, status = _study_crud_mut.study_finding_delete(ws, req.model_dump())
+        if status != 200:
+            return JSONResponse(status_code=status, content=body)
+        return body
+
+    @app.post(
+        "/api/study-behavior-test-add",
+        tags=["Studies"],
+        summary="Declare a behavior test on study.yaml behavior_tests[]",
+    )
+    def study_behavior_test_add(
+        req: StudyBehaviorTestAddBody,
+        ws: Path = Depends(get_workspace),
+    ) -> dict:
+        """Declare (pre-register) a behavior test; the server stamps declared_at
+        and leaves measure/pass_if empty for /tests to fill.
+
+        Body: ``{study|investigation, name, classification?, description?}``
+        """
+        body, status = _study_crud_mut.study_behavior_test_add(ws, req.model_dump())
+        if status != 200:
+            return JSONResponse(status_code=status, content=body)
+        return body
+
+    @app.post(
+        "/api/study-behavior-test-delete",
+        tags=["Studies"],
+        summary="Remove a behavior test from study.yaml behavior_tests[] by name",
+    )
+    def study_behavior_test_delete(
+        req: StudyBehaviorTestDeleteBody,
+        ws: Path = Depends(get_workspace),
+    ) -> dict:
+        """Delete a behavior test by name.
+
+        Body: ``{study|investigation, name}``
+        """
+        body, status = _study_crud_mut.study_behavior_test_delete(ws, req.model_dump())
+        if status != 200:
+            return JSONResponse(status_code=status, content=body)
+        return body
+
+    @app.post(
+        "/api/investigation-acceptance-criterion-add",
+        tags=["Investigations"],
+        summary="Declare an acceptance criterion on investigation.yaml acceptance_criteria[]",
+    )
+    def investigation_acceptance_criterion_add(
+        req: InvestigationAcceptanceCriterionAddBody,
+        ws: Path = Depends(get_workspace),
+    ) -> dict:
+        """Declare (pre-register) an acceptance criterion; the server stamps
+        declared_at. Writes investigation.yaml only (never a same-named study).
+
+        Body: ``{investigation, statement}``
+        """
+        body, status = _study_crud_mut.investigation_acceptance_criterion_add(
+            ws, req.model_dump()
+        )
+        if status != 200:
+            return JSONResponse(status_code=status, content=body)
+        return body
+
+    @app.post(
+        "/api/investigation-acceptance-criterion-delete",
+        tags=["Investigations"],
+        summary="Remove an acceptance criterion from investigation.yaml by id",
+    )
+    def investigation_acceptance_criterion_delete(
+        req: InvestigationAcceptanceCriterionDeleteBody,
+        ws: Path = Depends(get_workspace),
+    ) -> dict:
+        """Delete an acceptance criterion by id.
+
+        Body: ``{investigation, id}``
+        """
+        body, status = _study_crud_mut.investigation_acceptance_criterion_delete(
+            ws, req.model_dump()
+        )
         if status != 200:
             return JSONResponse(status_code=status, content=body)
         return body

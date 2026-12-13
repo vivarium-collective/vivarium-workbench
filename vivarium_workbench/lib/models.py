@@ -1472,6 +1472,50 @@ class StudyFindingDeleteBody(_Passthrough):
     id: Optional[str] = None
 
 
+class StudyBehaviorTestAddBody(_Passthrough):
+    """POST /api/study-behavior-test-add
+
+    {study|investigation, name, classification?, description?}. Declares a
+    behavior test (name/classification/description); the server stamps
+    ``declared_at`` and leaves ``measure``/``pass_if`` empty for ``/tests``.
+    """
+
+
+    study: Optional[str] = None
+    investigation: Optional[str] = None
+    name: Optional[str] = None
+    classification: Optional[str] = None
+    description: Optional[str] = None
+
+
+class StudyBehaviorTestDeleteBody(_Passthrough):
+    """POST /api/study-behavior-test-delete {study|investigation, name}"""
+
+
+    study: Optional[str] = None
+    investigation: Optional[str] = None
+    name: Optional[str] = None
+
+
+class InvestigationAcceptanceCriterionAddBody(_Passthrough):
+    """POST /api/investigation-acceptance-criterion-add
+
+    {investigation, statement}. The server stamps ``declared_at``.
+    """
+
+
+    investigation: Optional[str] = None
+    statement: Optional[str] = None
+
+
+class InvestigationAcceptanceCriterionDeleteBody(_Passthrough):
+    """POST /api/investigation-acceptance-criterion-delete {investigation, id}"""
+
+
+    investigation: Optional[str] = None
+    id: Optional[str] = None
+
+
 class StudyVariantSetParamsBody(_Passthrough):
     """POST /api/study-variant-set-params {name|study|investigation, variant, parameter_overrides}"""
 
