@@ -4478,6 +4478,92 @@
         ]
       }
     },
+    "/api/investigation-acceptance-criterion-add": {
+      "post": {
+        "operationId": "investigation_acceptance_criterion_add_api_investigation_acceptance_criterion_add_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestigationAcceptanceCriterionAddBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Investigation Acceptance Criterion Add Api Investigation Acceptance Criterion Add Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Declare an acceptance criterion on investigation.yaml acceptance_criteria[]",
+        "tags": [
+          "Investigations"
+        ]
+      }
+    },
+    "/api/investigation-acceptance-criterion-delete": {
+      "post": {
+        "operationId": "investigation_acceptance_criterion_delete_api_investigation_acceptance_criterion_delete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestigationAcceptanceCriterionDeleteBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Investigation Acceptance Criterion Delete Api Investigation Acceptance Criterion Delete Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove an acceptance criterion from investigation.yaml by id",
+        "tags": [
+          "Investigations"
+        ]
+      }
+    },
     "/api/investigation-add-viz": {
       "post": {
         "operationId": "investigation_add_viz_api_investigation_add_viz_post",
@@ -10162,6 +10248,92 @@
           }
         },
         "summary": "Behavior-tests report card (rendered on demand)",
+        "tags": [
+          "Studies"
+        ]
+      }
+    },
+    "/api/study-behavior-test-add": {
+      "post": {
+        "operationId": "study_behavior_test_add_api_study_behavior_test_add_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudyBehaviorTestAddBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Study Behavior Test Add Api Study Behavior Test Add Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Declare a behavior test on study.yaml behavior_tests[]",
+        "tags": [
+          "Studies"
+        ]
+      }
+    },
+    "/api/study-behavior-test-delete": {
+      "post": {
+        "operationId": "study_behavior_test_delete_api_study_behavior_test_delete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudyBehaviorTestDeleteBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Study Behavior Test Delete Api Study Behavior Test Delete Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove a behavior test from study.yaml behavior_tests[] by name",
         "tags": [
           "Studies"
         ]
@@ -16504,6 +16676,66 @@
       "title": "InputsPayload",
       "type": "object"
     },
+    "InvestigationAcceptanceCriterionAddBody": {
+      "additionalProperties": true,
+      "description": "POST /api/investigation-acceptance-criterion-add\n\n{investigation, statement}. The server stamps ``declared_at``.",
+      "properties": {
+        "investigation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Investigation"
+        },
+        "statement": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Statement"
+        }
+      },
+      "title": "InvestigationAcceptanceCriterionAddBody",
+      "type": "object"
+    },
+    "InvestigationAcceptanceCriterionDeleteBody": {
+      "additionalProperties": true,
+      "description": "POST /api/investigation-acceptance-criterion-delete {investigation, id}",
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Id"
+        },
+        "investigation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Investigation"
+        }
+      },
+      "title": "InvestigationAcceptanceCriterionDeleteBody",
+      "type": "object"
+    },
     "InvestigationAddViz": {
       "additionalProperties": true,
       "description": "POST /api/investigation-add-viz {investigation, name, address, config}\n\nAppend a visualization entry to a study's ``spec.yaml``. ``config`` is an\narbitrary mapping passed through to the viz entry.",
@@ -20093,6 +20325,110 @@
         }
       },
       "title": "StudyBaselineSetBody",
+      "type": "object"
+    },
+    "StudyBehaviorTestAddBody": {
+      "additionalProperties": true,
+      "description": "POST /api/study-behavior-test-add\n\n{study|investigation, name, classification?, description?}. Declares a\nbehavior test (name/classification/description); the server stamps\n``declared_at`` and leaves ``measure``/``pass_if`` empty for ``/tests``.",
+      "properties": {
+        "classification": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Classification"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "investigation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Investigation"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "study": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Study"
+        }
+      },
+      "title": "StudyBehaviorTestAddBody",
+      "type": "object"
+    },
+    "StudyBehaviorTestDeleteBody": {
+      "additionalProperties": true,
+      "description": "POST /api/study-behavior-test-delete {study|investigation, name}",
+      "properties": {
+        "investigation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Investigation"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "study": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Study"
+        }
+      },
+      "title": "StudyBehaviorTestDeleteBody",
       "type": "object"
     },
     "StudyChartsPayload": {

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import sqlite3
 import uuid
+from datetime import date
 from pathlib import Path
 
 import yaml
@@ -585,3 +586,170 @@ def study_comparison_add(ws_root: Path, body: dict) -> tuple[dict, int]:
     comparisons.append({"name": name, "run_ids": list(run_ids)})
     sf.write_text(yaml.safe_dump(spec, sort_keys=False), encoding="utf-8")
     return {"ok": True, "name": name}, 200
+
+
+# ---------------------------------------------------------------------------
+# Declaring acceptance tests up front (#1618): pre-registration, date-stamped
+# ---------------------------------------------------------------------------
+#
+# A new user driving a study from the GUI could declare variants, interventions
+# and findings but had no way to state the TESTS that would settle the question —
+# study behavior_tests[] and investigation acceptance_criteria[] were rendered but
+# never written (Rashmi, #1618 second pass). These builders write the DECLARATION
+# only: the behavior test's name/classification/description, and a server-stamped
+# declared_at. The grading machinery (measure/pass_if) is left empty for /tests to
+# fill, so a half-graded card is never written — and the date records WHEN the test
+# was pre-registered, so one declared before a run is distinguishable from one
+# added afterwards to fit the result.
+
+_BT_CLASSIFICATIONS = frozenset({"primary", "secondary"})
+
+
+def _today() -> str:
+    """The declaration date, stamped server-side so a client cannot backdate a
+    pre-registration."""
+    return date.today().isoformat()
+
+
+def _investigation_yaml(ws_root: Path, inv: str) -> Path:
+    """``investigations/<inv>/investigation.yaml`` — resolved under investigations/
+    ONLY, never studies-first (bug 11), so a same-named study is never touched."""
+    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+
+    inv = plain_name(inv)
+    return WorkspacePaths.load(ws_root).dir("investigations") / inv / "investigation.yaml"
+
+
+def study_behavior_test_add(ws_root: Path, body: dict) -> tuple[dict, int]:
+    """Declare a behavior test on study.yaml ``behavior_tests[]``. (response, code).
+
+    Body:
+      study or investigation: <study name>
+      name:                   <test name>  (required, unique within behavior_tests)
+      classification:         primary | secondary  (optional; default "primary")
+      description:            <what behavior we expect> (optional)
+
+    Writes the pre-registration — ``{name, classification, description?,
+    declared_at, measure: {}, pass_if: {}}``. The empty ``measure``/``pass_if`` are
+    the grading machinery, left for ``/tests`` to fill; until then the readiness
+    linter flags the test as ungradeable, which is the honest state.
+    """
+    # NB: read study/investigation explicitly, NOT _study_name_from_body — the
+    # test's own `name` field would otherwise be taken as the study identifier
+    # (study_intervention_add dodges the same clash the same way).
+    study = (body.get("study") or body.get("investigation") or "").strip()
+    name = (body.get("name") or "").strip()
+    classification = (body.get("classification") or "primary").strip() or "primary"
+    description = (body.get("description") or "").strip()
+    if not study:
+        return {"error": "missing study"}, 400
+    if not name:
+        return {"error": "name is required"}, 400
+    if classification not in _BT_CLASSIFICATIONS:
+        return {
+            "error": f"classification must be one of {sorted(_BT_CLASSIFICATIONS)}"
+        }, 400
+
+    study_dir = _study_spec_lib.study_dir(ws_root, study)
+    sf = _study_spec_lib.study_spec_file(study_dir)
+    if not sf.is_file():
+        return {"error": "study not found"}, 404
+
+    spec, dump = load_yaml_preserving(sf.read_text(encoding="utf-8"))
+    tests = spec.setdefault("behavior_tests", [])
+    if not isinstance(tests, list):
+        return {"error": "study.yaml behavior_tests is not a list"}, 422
+    if any(isinstance(t, dict) and t.get("name") == name for t in tests):
+        return {"error": f"behavior test {name!r} already exists"}, 409
+
+    entry: dict = {"name": name, "classification": classification}
+    if description:
+        entry["description"] = description
+    entry["declared_at"] = _today()
+    entry["measure"] = {}
+    entry["pass_if"] = {}
+    tests.append(entry)
+    sf.write_text(dump(spec), encoding="utf-8")
+    return {"ok": True, "name": name, "declared_at": entry["declared_at"]}, 200
+
+
+def study_behavior_test_delete(ws_root: Path, body: dict) -> tuple[dict, int]:
+    """Remove a behavior test from study.yaml ``behavior_tests[]`` by name.
+
+    Body: ``{study|investigation, name}``. 404 when no test has that name.
+    """
+    study = (body.get("study") or body.get("investigation") or "").strip()
+    name = (body.get("name") or "").strip()
+    if not study or not name:
+        return {"error": "missing study or test name"}, 400
+
+    study_dir = _study_spec_lib.study_dir(ws_root, study)
+    sf = _study_spec_lib.study_spec_file(study_dir)
+    if not sf.is_file():
+        return {"error": "study not found"}, 404
+
+    spec, dump = load_yaml_preserving(sf.read_text(encoding="utf-8"))
+    tests = spec.get("behavior_tests") or []
+    remaining = [t for t in tests
+                 if not (isinstance(t, dict) and t.get("name") == name)]
+    if len(remaining) == len(tests):
+        return {"error": f"behavior test {name!r} not found"}, 404
+    spec["behavior_tests"] = remaining
+    sf.write_text(dump(spec), encoding="utf-8")
+    return {"ok": True}, 200
+
+
+def investigation_acceptance_criterion_add(ws_root: Path, body: dict) -> tuple[dict, int]:
+    """Declare an acceptance criterion on investigation.yaml ``acceptance_criteria[]``.
+
+    Body:
+      investigation: <investigation name>
+      statement:     <the criterion text>  (required)
+
+    Writes ``{id, statement, declared_at}`` — a generated id lets the card target a
+    delete, and the server-stamped date pins when the criterion was pre-registered.
+    """
+    inv = (body.get("investigation") or body.get("study") or "").strip()
+    statement = (body.get("statement") or "").strip()
+    if not inv:
+        return {"error": "missing investigation"}, 400
+    if not statement:
+        return {"error": "statement is required"}, 400
+
+    if_ = _investigation_yaml(ws_root, inv)
+    if not if_.is_file():
+        return {"error": "investigation not found"}, 404
+
+    spec, dump = load_yaml_preserving(if_.read_text(encoding="utf-8"))
+    crits = spec.setdefault("acceptance_criteria", [])
+    if not isinstance(crits, list):
+        return {"error": "investigation.yaml acceptance_criteria is not a list"}, 422
+    cid = "ac" + uuid.uuid4().hex[:8]
+    crits.append({"id": cid, "statement": statement, "declared_at": _today()})
+    if_.write_text(dump(spec), encoding="utf-8")
+    return {"ok": True, "id": cid, "declared_at": _today()}, 200
+
+
+def investigation_acceptance_criterion_delete(ws_root: Path, body: dict) -> tuple[dict, int]:
+    """Remove an acceptance criterion from investigation.yaml by id.
+
+    Body: ``{investigation, id}``. 404 when no criterion has that id.
+    """
+    inv = (body.get("investigation") or body.get("study") or "").strip()
+    cid = (body.get("id") or "").strip()
+    if not inv or not cid:
+        return {"error": "missing investigation or criterion id"}, 400
+
+    if_ = _investigation_yaml(ws_root, inv)
+    if not if_.is_file():
+        return {"error": "investigation not found"}, 404
+
+    spec, dump = load_yaml_preserving(if_.read_text(encoding="utf-8"))
+    crits = spec.get("acceptance_criteria") or []
+    remaining = [c for c in crits
+                 if not (isinstance(c, dict) and c.get("id") == cid)]
+    if len(remaining) == len(crits):
+        return {"error": f"acceptance criterion {cid!r} not found"}, 404
+    spec["acceptance_criteria"] = remaining
+    if_.write_text(dump(spec), encoding="utf-8")
+    return {"ok": True}, 200
