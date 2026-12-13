@@ -238,6 +238,33 @@ def _tests_for_run(spec: Mapping, run: Mapping) -> list:
 # Default test runner — reuse the closed measure/pass_if evaluator
 # ---------------------------------------------------------------------------
 
+def _simulation_id_for(run: dict, store: str) -> "str | None":
+    """The ``simulation_id`` to scope this run's grading to, or ``None``.
+
+    A study's runs can share one ``runs.db``, where each run is written under
+    ``simulation_id == run_id == run["name"]`` (``lib/study_run_post``). Returns
+    that id when the SQLite store holds more than one simulation and this run is
+    among them; otherwise ``None`` — a single-simulation or non-SQLite store reads
+    correctly unscoped. Without it, every run grades on the *pooled* rows of all
+    runs in the shared store (E0.1). Mirrors the engine's
+    ``discovery_engine.study.evaluator.outcomes._run_simulation_id``.
+    """
+    name = run.get("name")
+    if not name:
+        return None
+    try:
+        from viva_emitters import list_simulations  # noqa: PLC0415
+    except ImportError:
+        return None
+    try:
+        sims = {s.get("simulation_id") for s in (list_simulations(store) or [])}
+    except Exception:  # noqa: BLE001 — not a readable SQLite store → no scoping needed
+        return None
+    if len(sims) <= 1:
+        return None
+    return name if name in sims else None
+
+
 def _evaluator_test_runner(
     study_dir: Path, spec: dict, run: dict, ws_root: Any
 ) -> dict[str, dict]:
@@ -276,7 +303,15 @@ def _evaluator_test_runner(
         raise StoreUnresolved(f"no openable store for run {run.get('name')!r}")
     from viva_emitters import RunReader  # noqa: PLC0415  (evaluator extra)
 
-    reader = RunReader.open(store)
+    # Scope the reader to THIS run's simulation when runs share one db, so each
+    # grades on its own rows rather than the pooled store (E0.1).
+    sim_id = _simulation_id_for(run, store)
+    if sim_id is None:
+        reader = RunReader.open(store)
+    else:
+        from viva_emitters import RunRef  # noqa: PLC0415
+        reader = RunReader.open(
+            RunRef(store=str(store), simulation_id=sim_id, kind="sqlite"))
     return evaluate_study(run_spec, reader, ws_root=ws_root)
 
 
