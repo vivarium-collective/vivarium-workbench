@@ -1562,23 +1562,27 @@ class StudyBaselineRemoveBody(_Passthrough):
 
 
 class StudyInterventionAddBody(_Passthrough):
-    """POST /api/study-intervention-add {study|investigation, name, description?}"""
+    """POST /api/study-intervention-add {study|investigation, name, description?, variant?, param_overrides?}"""
 
 
     study: Optional[str] = None
     investigation: Optional[str] = None
     name: Optional[str] = None
     description: Optional[str] = None
+    variant: Optional[str] = None
+    param_overrides: Optional[dict] = None
 
 
 class StudyInterventionUpdateBody(_Passthrough):
-    """POST /api/study-intervention-update {study|investigation, name, description}"""
+    """POST /api/study-intervention-update {study|investigation, name, description, variant?, param_overrides?}"""
 
 
     study: Optional[str] = None
     investigation: Optional[str] = None
     name: Optional[str] = None
     description: Optional[str] = None
+    variant: Optional[str] = None
+    param_overrides: Optional[dict] = None
 
 
 class StudyInterventionDeleteBody(_Passthrough):

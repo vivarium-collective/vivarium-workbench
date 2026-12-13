@@ -21003,7 +21003,7 @@
     },
     "StudyInterventionAddBody": {
       "additionalProperties": true,
-      "description": "POST /api/study-intervention-add {study|investigation, name, description?}",
+      "description": "POST /api/study-intervention-add {study|investigation, name, description?, variant?, param_overrides?}",
       "properties": {
         "description": {
           "anyOf": [
@@ -21038,6 +21038,18 @@
           ],
           "title": "Name"
         },
+        "param_overrides": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Param Overrides"
+        },
         "study": {
           "anyOf": [
             {
@@ -21048,6 +21060,17 @@
             }
           ],
           "title": "Study"
+        },
+        "variant": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Variant"
         }
       },
       "title": "StudyInterventionAddBody",
@@ -21096,7 +21119,7 @@
     },
     "StudyInterventionUpdateBody": {
       "additionalProperties": true,
-      "description": "POST /api/study-intervention-update {study|investigation, name, description}",
+      "description": "POST /api/study-intervention-update {study|investigation, name, description, variant?, param_overrides?}",
       "properties": {
         "description": {
           "anyOf": [
@@ -21131,6 +21154,18 @@
           ],
           "title": "Name"
         },
+        "param_overrides": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Param Overrides"
+        },
         "study": {
           "anyOf": [
             {
@@ -21141,6 +21176,17 @@
             }
           ],
           "title": "Study"
+        },
+        "variant": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Variant"
         }
       },
       "title": "StudyInterventionUpdateBody",

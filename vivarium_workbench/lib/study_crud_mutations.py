@@ -425,13 +425,36 @@ def study_baseline_set(ws_root: Path, body: dict) -> tuple[dict, int]:
 # Intervention builders
 # ---------------------------------------------------------------------------
 
+def _intervention_link(spec: dict, body: dict) -> tuple[str, dict | None, tuple[dict, int] | None]:
+    """Resolve an intervention's optional runnable link from a request body.
+
+    An intervention becomes runnable by linking it to a ``variant`` (the study's
+    runnable unit) and/or recording its ``param_overrides`` (the declarative
+    perturbation). Returns ``(variant, overrides, err)``; ``err`` is a non-None
+    ``(response, code)`` to return as-is when validation fails.
+    """
+    variant = (body.get("variant") or "").strip()
+    overrides = body.get("param_overrides")
+    if overrides is None:
+        overrides = body.get("parameter_overrides")  # accept either spelling
+    if overrides is not None and not isinstance(overrides, dict):
+        return "", None, ({"error": "param_overrides must be an object"}, 400)
+    if variant:
+        names = {v.get("name") for v in (spec.get("variants") or []) if isinstance(v, dict)}
+        if variant not in names:
+            return "", None, ({"error": f"variant {variant!r} not in study variants"}, 404)
+    return variant, (overrides or None), None
+
+
 def study_intervention_add(ws_root: Path, body: dict) -> tuple[dict, int]:
     """Append an intervention to study.yaml.interventions[]. Returns (response, code).
 
     Body:
-      study:       <name>
-      name:        <intervention name>  (unique within interventions)
-      description: <freeform text>  (optional; defaults to "")
+      study:           <name>
+      name:            <intervention name>  (unique within interventions)
+      description:     <freeform text>  (optional; defaults to "")
+      variant:         <variant name>   (optional; must exist → the runnable link)
+      param_overrides: <dict>           (optional; the declarative perturbation)
     """
     study = (body.get("study") or body.get("investigation") or "").strip()
     name = (body.get("name") or "").strip()
@@ -448,13 +471,26 @@ def study_intervention_add(ws_root: Path, body: dict) -> tuple[dict, int]:
     interventions = spec.setdefault("interventions", [])
     if any(i.get("name") == name for i in interventions if isinstance(i, dict)):
         return {"error": f"intervention {name!r} already exists"}, 409
-    interventions.append({"name": name, "description": description})
+    variant, overrides, err = _intervention_link(spec, body)
+    if err is not None:
+        return err
+    entry: dict = {"name": name, "description": description}
+    if variant:
+        entry["variant"] = variant
+    if overrides:
+        entry["param_overrides"] = overrides
+    interventions.append(entry)
     sf.write_text(yaml.safe_dump(spec, sort_keys=False), encoding="utf-8")
     return {"ok": True, "name": name}, 200
 
 
 def study_intervention_update(ws_root: Path, body: dict) -> tuple[dict, int]:
-    """Update an intervention's description. Returns (response, code)."""
+    """Update an intervention's description and/or its runnable link.
+
+    ``variant`` / ``param_overrides`` are set only when present in the body
+    (and validated the same way as on add); a variant link is cleared by
+    passing an empty string.
+    """
     study = (body.get("study") or body.get("investigation") or "").strip()
     name = (body.get("name") or "").strip()
     description = body.get("description") or ""
@@ -467,9 +503,22 @@ def study_intervention_update(ws_root: Path, body: dict) -> tuple[dict, int]:
         return {"error": "study not found"}, 404
 
     spec = yaml.safe_load(sf.read_text(encoding="utf-8")) or {}
+    variant, overrides, err = _intervention_link(spec, body)
+    if err is not None:
+        return err
     for i in spec.get("interventions") or []:
         if isinstance(i, dict) and i.get("name") == name:
             i["description"] = description
+            if "variant" in body:
+                if variant:
+                    i["variant"] = variant
+                else:
+                    i.pop("variant", None)
+            if "param_overrides" in body or "parameter_overrides" in body:
+                if overrides:
+                    i["param_overrides"] = overrides
+                else:
+                    i.pop("param_overrides", None)
             sf.write_text(yaml.safe_dump(spec, sort_keys=False), encoding="utf-8")
             return {"ok": True}, 200
     return {"error": f"intervention {name!r} not found"}, 404

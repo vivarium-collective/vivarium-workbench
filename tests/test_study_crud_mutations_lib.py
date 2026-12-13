@@ -423,6 +423,39 @@ class TestStudyInterventionAdd:
         resp, code = scm.study_intervention_add(ws, {"study": "s1", "name": "x"})
         assert code == 409
 
+    # #1618 Task 4: an intervention becomes RUNNABLE by linking it to a variant
+    # (the runnable unit) and/or recording its parameter overrides.
+    def test_links_variant_and_param_overrides(self, ws):
+        resp, code = scm.study_intervention_add(ws, {
+            "study": "s1", "name": "knock-dnaA", "description": "KO",
+            "variant": "fast", "param_overrides": {"dnaA": 0},
+        })
+        assert code == 200
+        iv = next(i for i in _read_spec(ws)["interventions"] if i["name"] == "knock-dnaA")
+        assert iv["variant"] == "fast"              # links to an EXISTING variant → runnable
+        assert iv["param_overrides"] == {"dnaA": 0}
+
+    def test_unknown_variant_404(self, ws):
+        resp, code = scm.study_intervention_add(ws, {
+            "study": "s1", "name": "x", "variant": "ghost",
+        })
+        assert code == 404
+
+    def test_param_overrides_must_be_object_400(self, ws):
+        resp, code = scm.study_intervention_add(ws, {
+            "study": "s1", "name": "x", "param_overrides": [1, 2],
+        })
+        assert code == 400
+
+    def test_plain_add_omits_link_keys(self, ws):
+        scm.study_intervention_add(ws, {"study": "s1", "name": "plain"})
+        iv = next(i for i in _read_spec(ws)["interventions"] if i["name"] == "plain")
+        assert "variant" not in iv and "param_overrides" not in iv
+
+    def test_response_shape_unchanged_without_link(self, ws):
+        resp, code = scm.study_intervention_add(ws, {"study": "s1", "name": "h", "description": "d"})
+        assert resp == {"ok": True, "name": "h"}
+
 
 class TestStudyInterventionUpdate:
     def test_happy(self, ws):
@@ -438,6 +471,23 @@ class TestStudyInterventionUpdate:
     def test_unknown_404(self, ws):
         resp, code = scm.study_intervention_update(ws, {
             "study": "s1", "name": "ghost", "description": "x",
+        })
+        assert code == 404
+
+    def test_update_sets_variant_link(self, ws):
+        scm.study_intervention_add(ws, {"study": "s1", "name": "x"})
+        resp, code = scm.study_intervention_update(ws, {
+            "study": "s1", "name": "x", "description": "d",
+            "variant": "fast", "param_overrides": {"k": 2},
+        })
+        assert code == 200
+        iv = next(i for i in _read_spec(ws)["interventions"] if i["name"] == "x")
+        assert iv["variant"] == "fast" and iv["param_overrides"] == {"k": 2}
+
+    def test_update_unknown_variant_404(self, ws):
+        scm.study_intervention_add(ws, {"study": "s1", "name": "x"})
+        resp, code = scm.study_intervention_update(ws, {
+            "study": "s1", "name": "x", "variant": "ghost",
         })
         assert code == 404
 
