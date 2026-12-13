@@ -3008,7 +3008,17 @@
       // suppress native dialogs silently cancel the run otherwise.
       return _confirmModal("Run this study's CURRENT baseline spec as a new run?").then(function (ok) {
         if (!ok) return _CANCELLED;
-        return api('POST', '/api/study-run-baseline', { study: studyName() });
+        // Run-length control (#1618): a positive integer in the steps field sets
+        // the run length; blank/invalid omits it so the backend resolves the
+        // study/workspace default (run_study_baseline honors body.steps).
+        var body = { study: studyName() };
+        var stepsEl = document.getElementById('study-run-steps');
+        var sv = stepsEl && (stepsEl.value || '').trim();
+        if (sv) {
+          var n = parseInt(sv, 10);
+          if (isFinite(n) && n > 0) body.steps = n;
+        }
+        return api('POST', '/api/study-run-baseline', body);
       });
     });
   }
