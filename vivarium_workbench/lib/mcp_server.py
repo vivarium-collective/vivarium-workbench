@@ -778,8 +778,78 @@ def tool_component_card(ws_root: Path, component: str) -> dict[str, Any]:
     return _cc.build_component_card(ws_root, component)
 
 
+# Curated worked examples — one concrete, copyable call per param-taking tool. The
+# parameter schema (and help's `parameters`) gives the shape; the example gives a
+# realistic invocation, the detail a bare tool listing omits (§F8 of the UX report).
+_TOOL_EXAMPLES: "dict[str, dict[str, Any]]" = {
+    "component_card": {"component": "TelluriumProcess"},
+    "install_module": {"name": "viva-cobra"},
+    "run_simulation": {"composite_id": "repressilator", "steps": 60, "params": {"hill_n": 3.0}},
+    "rerun": {"run_id": "<id from list_simulations>", "params": {"hill_n": 1.0}},
+    "simulation_status": {"run_id": "<id from run_simulation>"},
+    "fetch_results": {"run_id": "<a completed run id>"},
+    "fetch_frames": {"run_id": "<a spatial run id, e.g. a cell_sorting run>"},
+    "render_movie": {"run_id": "<a spatial run id>", "fmt": "html"},
+    "study_detail": {"slug": "<study-slug from list_studies>"},
+    "study_results": {"slug": "<study-slug>"},
+    "investigation_detail": {"slug": "<slug from list_investigations>"},
+    "run_study": {"study": "<study-slug>", "steps": 100},
+    "run_investigation": {"investigation": "<investigation-slug>"},
+    "discovery_apply": {"result": {"<kind>": "a host-filled generation result from discovery_next"}},
+}
+
+
+def _help_default(value: Any) -> Any:
+    """A JSON-friendly rendering of a parameter default for help output."""
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    return repr(value)
+
+
+def tool_help(ws_root: Path, tool: "str | None" = None) -> dict[str, Any]:
+    """Per-tool usage. With no ``tool``: every tool with its one-line purpose (the
+    index — same map as ``orient``). With ``tool=<name>``: that tool's parameters
+    (name, whether required, default, and any alias names it also accepts) plus a
+    worked example call — the concrete, copyable invocation a bare tool schema
+    leaves out. E.g. ``vwb mcp call help tool=run_simulation``."""
+    import inspect
+
+    if not tool:
+        return {
+            "tools": {name: desc for name, (_fn, desc) in TOOLS.items()},
+            "hint": "call help with tool=<name> for that tool's parameters and a worked example",
+        }
+    entry = TOOLS.get(tool)
+    if entry is None:
+        return {"error": f"unknown tool {tool!r}", "tools": list(TOOLS)}
+    fn, desc = entry
+    # canonical parameter name -> the alias names a caller may use instead
+    canon_aliases: dict[str, list[str]] = {}
+    for alias, canon in _TOOL_PARAM_ALIASES.get(tool, {}).items():
+        canon_aliases.setdefault(canon, []).append(alias)
+    parameters = []
+    for pname, p in inspect.signature(fn).parameters.items():
+        if pname in ("ws_root", "self") or p.kind in (
+                inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD):
+            continue
+        required = p.default is inspect.Parameter.empty
+        parameters.append({
+            "name": pname,
+            "required": required,
+            "default": None if required else _help_default(p.default),
+            "also_accepts": canon_aliases.get(pname, []),
+        })
+    return {
+        "tool": tool,
+        "purpose": desc,
+        "parameters": parameters,
+        "example": {"tool": tool, "params": _TOOL_EXAMPLES.get(tool, {})},
+    }
+
+
 TOOLS = {
     "orient": (tool_orient, "The playbook for this workspace: the three workflows, the discovery honesty rules, and every tool's purpose. Call first if unsure."),
+    "help": (tool_help, "Per-tool usage: a tool's parameters (+ accepted aliases) and a worked example call. With no tool, the tool index."),
     "whoami": (tool_whoami, "Who this server fronts (a local, anonymous workbench backend) plus suggested_next: state-derived next tool calls."),
     "catalog": (tool_catalog, "The workspace catalog: installed modules, their process classes, and the curated modules you can install."),
     "list_composites": (tool_list_composites, "The runnable composites, each with its full id, short name and declared parameters."),
@@ -872,6 +942,11 @@ def build_mcp(ws_root: Path):
     def orient() -> dict:
         """The playbook for driving this workspace: the three workflows (run a composite; studies/investigations; the discovery loop), the discovery honesty rules, and every tool's purpose. Call first if unsure — same text as the server's instructions."""
         return tool_orient(ws_root)
+
+    @mcp.tool()
+    def help(tool: str = "") -> dict:
+        """Per-tool usage. Pass tool=<name> for that tool's parameters (name, whether required, default, and any alias names it also accepts) plus a worked example call — the concrete, copyable invocation the bare schema omits. With no tool, lists every tool with its one-line purpose."""
+        return tool_help(ws_root, tool or None)
 
     @mcp.tool()
     def whoami() -> dict:
