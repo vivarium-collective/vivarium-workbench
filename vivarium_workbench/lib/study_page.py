@@ -781,6 +781,17 @@ def act_gate_states(gates: list[dict]) -> dict[str, str]:
 # Public API
 # ---------------------------------------------------------------------------
 
+def _study_section_labels() -> dict:
+    """The ``{spa_kind: label}`` map the pillar buttons render from (the Section
+    registry, ``lib/study_sections``). Defensive: any import failure degrades to an
+    empty map and the template's per-pillar fallback labels show."""
+    try:
+        from vivarium_workbench.lib.study_sections import section_labels
+        return section_labels()
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def render_study_detail_html(ws_root: Path, name: str, spec: dict, *, base_path: str = "") -> str:
     """Render study-detail.html via Jinja2.
 
@@ -971,6 +982,7 @@ def render_study_detail_html(ws_root: Path, name: str, spec: dict, *, base_path:
                       report_cards_html=report_cards_html,
                       references=references,
                       study_cites=study_cites,
+                      section_labels=_study_section_labels(),
                       base_path=base_path)
     from vivarium_workbench.lib.report import _apply_live_base_path, _normalize_asset_urls
     html = _normalize_asset_urls(html)
