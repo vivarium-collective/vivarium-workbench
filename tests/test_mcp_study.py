@@ -296,3 +296,22 @@ def test_audit_and_figures_reachable_through_call_tool(ws: Path):
     assert {"study_audit", "study_figures"} <= set(mcp_server.TOOLS)
     assert "slug" in mcp_server.call_tool(ws, "study_audit", {"slug": "demo-study"})
     assert "figures" in mcp_server.call_tool(ws, "study_figures", {"slug": "demo-study"})
+
+
+# --- I3.2: create_investigation (the connector's first authoring tool) -------- #
+def test_create_investigation_scaffolds_and_lists(ws: Path):
+    r = mcp_study.tool_create_investigation(ws, "glucose-limitation", overview="Does growth track glucose?")
+    assert r["created"] is True and r["slug"] == "glucose-limitation"
+    slugs = [i["slug"] for i in mcp_study.tool_list_investigations(ws)["investigations"]]
+    assert "glucose-limitation" in slugs
+
+
+def test_create_investigation_rejects_duplicate_and_bad_name(ws: Path):
+    mcp_study.tool_create_investigation(ws, "dup-inv")
+    assert mcp_study.tool_create_investigation(ws, "dup-inv")["status"] == 409
+    assert mcp_study.tool_create_investigation(ws, "Not Kebab!")["status"] == 400
+
+
+def test_create_investigation_on_the_surface_and_via_call_tool(ws: Path):
+    assert "create_investigation" in mcp_server.TOOLS
+    assert mcp_server.call_tool(ws, "create_investigation", {"name": "via-call"})["created"] is True
