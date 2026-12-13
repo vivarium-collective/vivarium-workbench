@@ -114,17 +114,40 @@ def build_study_native_gallery(ws_root: Path, slug: str) -> dict:
         data = json.loads(viz.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001 — a corrupt viz.json must not 500 the page
         return {"run_id": run_id, "panels": {}}
-    # A vector (.svg) panel wins over a same-stem raster (.png/.gif/...): the run
-    # records both, and the raster is a redundant, worse-scaling duplicate (often
-    # a bare data-URI). Drop the raster so the gallery shows each figure once.
-    svg_stems = {
-        os.path.splitext(k)[0] for k in data if str(k).lower().endswith(".svg")
+    # The run records a figure as BOTH a vector (.svg) and a raster (.png/...).
+    # Pick ONE per figure so the gallery shows it once, choosing the copy that
+    # SCALES correctly to the card/window:
+    #   * A pure-vector .svg scales cleanly, so it wins over its raster duplicate.
+    #   * A bigraph-loom .svg embeds its node cards as <foreignObject> HTML, which
+    #     WebKit RE-LAYS-OUT when the SVG is scaled (labels truncate, the figure
+    #     clips) — a bitmap scales uniformly, so here the RASTER wins instead.
+    # Classify each stem's .svg, then drop the loser.
+    svg_foreign: set = set()   # stems whose .svg uses <foreignObject>
+    svg_vector: set = set()    # stems whose .svg is pure vector
+    for k, v in data.items():
+        if not str(k).lower().endswith(".svg"):
+            continue
+        stem = os.path.splitext(str(k))[0]
+        body = _panel_html(v) or ""
+        if "foreignobject" in body.lower():
+            svg_foreign.add(stem)
+        else:
+            svg_vector.add(stem)
+    raster_stems = {
+        os.path.splitext(str(k))[0]
+        for k in data
+        if os.path.splitext(str(k))[1].lower() in _RASTER_EXTS
     }
     panels = {}
     for k, v in data.items():
         name = str(k)
-        ext = os.path.splitext(name)[1].lower()
-        if ext in _RASTER_EXTS and os.path.splitext(name)[0] in svg_stems:
+        stem, dot_ext = os.path.splitext(name)
+        ext = dot_ext.lower()
+        # foreignObject .svg with a raster sibling → the raster scales better.
+        if ext == ".svg" and stem in svg_foreign and stem in raster_stems:
+            continue
+        # raster with a pure-vector .svg sibling → the vector wins.
+        if ext in _RASTER_EXTS and stem in svg_vector:
             continue
         html = _panel_html(v)
         if html is not None:
