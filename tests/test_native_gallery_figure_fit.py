@@ -52,17 +52,25 @@ def test_bare_data_uri_is_wrapped_as_scaled_image() -> None:
     assert "max-width:100%" in out  # scaled, not shown as text
 
 
-def test_raw_svg_is_wrapped_to_fit() -> None:
+def test_raw_svg_is_rasterized_to_scaled_img() -> None:
+    # Loom SVGs embed <foreignObject> HTML that the browser lays out at intrinsic
+    # size (ignoring the viewBox scale), so an INLINE <svg max-width:100%> clips on
+    # the right. Rendered as an <img> data-URI the browser rasterizes + scales it.
     svg = '<svg xmlns="http://www.w3.org/2000/svg" width="857" height="1486" viewBox="0 0 857 1486"></svg>'
     out = _normalize_panel(svg)
     assert out.lstrip().lower().startswith("<!doctype")
-    assert "max-width:100%" in out and svg in out
+    assert "max-width:100%" in out
+    assert '<img src="data:image/svg+xml,' in out
+    assert "<svg" not in out  # NOT inlined — the whole point of the fix
+    # the raw SVG is carried percent-encoded inside the data URI
+    assert "%3Csvg" in out
 
 
-def test_xml_declared_svg_is_wrapped() -> None:
+def test_xml_declared_svg_is_rasterized() -> None:
     doc = '<?xml version="1.0"?>\n<svg width="500"></svg>'
     out = _normalize_panel(doc)
-    assert out.lstrip().lower().startswith("<!doctype") and "max-width:100%" in out
+    assert out.lstrip().lower().startswith("<!doctype")
+    assert '<img src="data:image/svg+xml,' in out and "<svg" not in out
 
 
 def test_full_html_panel_passes_through_untouched() -> None:
@@ -82,5 +90,6 @@ def test_svg_wins_over_same_stem_raster(tmp_path: Path) -> None:
     assert "fig01b.png" in panels              # standalone raster kept
     # ...and the kept raster is rendered as an image, not raw text.
     assert '<img src="data:image/png;base64,BBBB"' in panels["fig01b.png"]
-    # the surviving svg is wrapped so it fits the card.
+    # the surviving svg is rasterized to a scaled <img>, not inlined.
+    assert '<img src="data:image/svg+xml,' in panels["fig01a.svg"]
     assert "max-width:100%" in panels["fig01a.svg"]

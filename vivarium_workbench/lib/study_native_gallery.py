@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import urllib.parse
 from pathlib import Path
 
 from vivarium_workbench.lib.study_spec import read_runs_db_for_study
@@ -49,16 +50,17 @@ def _panel_html(value) -> str | None:
     return None
 
 
-def _wrap_responsive(inner: str) -> str:
-    """Put panel content in a tiny document that forces figures to fit the card.
+def _wrap_responsive(img_src: str) -> str:
+    """Put a figure IMAGE in a tiny document that scales it to the card.
 
-    The gallery embeds each panel in a ``width:100%`` iframe. Raw SVG/image panels
-    carry their intrinsic ``width`` and so overflow and clip. This scales them to
-    the card width (shrink-only, aspect preserved) and zeroes the body margin."""
+    The gallery embeds each panel in a ``width:100%`` iframe. The image is always
+    an ``<img>`` (never inline SVG — see ``_normalize_panel``), so ``max-width``
+    shrinks it to the card width, aspect preserved, body margin zeroed."""
     return (
         '<!doctype html><meta charset="utf-8">'
         "<style>html,body{margin:0;padding:0}"
-        "svg,img{max-width:100%;height:auto;display:block}</style>" + inner
+        "img{max-width:100%;height:auto;display:block}</style>"
+        f'<img src="{img_src}" alt="figure">'
     )
 
 
@@ -66,19 +68,27 @@ def _normalize_panel(html: str) -> str:
     """Make a viz.json panel render correctly in its iframe.
 
     Two real-world shapes need help (the rest — full HTML docs like Plotly — size
-    themselves and pass through untouched):
+    themselves and pass through untouched); BOTH are rendered as a scaled
+    ``<img>``:
 
     * A **bare data URI** (a raster figure recorded as just the ``data:image/...``
-      string, no tag) renders as literal *text*. Wrap it in a scaled ``<img>``.
-    * **Raw SVG / XML-SVG markup** carries an intrinsic ``width`` and overflows
-      the card. Wrap it so CSS can shrink it to fit.
+      string, no tag) renders as literal *text* — wrap it in an ``<img>``.
+    * **Raw SVG / XML-SVG markup** carries an intrinsic ``width`` and overflows.
+      It is *not* inlined: a loom SVG embeds its nodes as ``<foreignObject>`` HTML,
+      which the browser lays out at intrinsic size (ignoring the viewBox→viewport
+      scale), so an inline ``<svg max-width:100%>`` shrinks the frame but the
+      foreignObject content still paints past it and is clipped on the right.
+      Rendered as ``<img src="data:image/svg+xml,...">`` the browser rasterizes the
+      whole document (foreignObject included) and scales it with plain
+      ``max-width`` — correct in every engine. (Mirrors ``study-detail.js``
+      ``_svgImg`` for declared figures.)
     """
     s = html.strip()
     low = s[:64].lstrip().lower()
     if s.startswith("data:image/"):
-        return _wrap_responsive(f'<img src="{s}" alt="figure">')
-    if low.startswith("<?xml") or low.startswith("<svg"):
         return _wrap_responsive(s)
+    if low.startswith("<?xml") or low.startswith("<svg"):
+        return _wrap_responsive("data:image/svg+xml," + urllib.parse.quote(s, safe=""))
     return html
 
 
