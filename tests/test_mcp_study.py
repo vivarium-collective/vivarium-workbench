@@ -315,3 +315,45 @@ def test_create_investigation_rejects_duplicate_and_bad_name(ws: Path):
 def test_create_investigation_on_the_surface_and_via_call_tool(ws: Path):
     assert "create_investigation" in mcp_server.TOOLS
     assert mcp_server.call_tool(ws, "create_investigation", {"name": "via-call"})["created"] is True
+
+
+# --- I3.2: discovery_drive (chat-native loop, hermetic) ---------------------- #
+def test_discovery_drive_partitions_requests_by_gate(ws: Path, monkeypatch):
+    monkeypatch.setattr(mcp_study, "tool_discovery_status",
+                        lambda w, i: {"closure": {"closed": False}, "next_action": "author", "frontier": []})
+    monkeypatch.setattr(mcp_study, "tool_discovery_next", lambda w, i, **kw: {"requests": [
+        {"id": "r1", "gate": "auto", "produces": "test"},
+        {"id": "r2", "gate": "review", "produces": "study"},
+        {"id": "r3", "produces": "viz"},  # no gate -> ready
+    ], "result_contract": {"x": 1}})
+    out = mcp_study.tool_discovery_drive(ws, "demo-inv")
+    assert [r["id"] for r in out["ready_to_fill"]] == ["r1", "r3"]
+    assert [r["id"] for r in out["needs_human_sanction"]] == ["r2"]
+    assert out["done"] is False and "how_to" in out
+
+
+def test_discovery_drive_done_when_no_requests(ws: Path, monkeypatch):
+    monkeypatch.setattr(mcp_study, "tool_discovery_status", lambda w, i: {"closure": {"closed": True}})
+    monkeypatch.setattr(mcp_study, "tool_discovery_next", lambda w, i, **kw: {"requests": []})
+    out = mcp_study.tool_discovery_drive(ws, "demo-inv")
+    assert out["done"] is True and out["ready_to_fill"] == []
+
+
+def test_discovery_drive_budget_caps_the_batch(ws: Path, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(mcp_study, "tool_discovery_status", lambda w, i: {"closure": {}})
+    def fake_next(w, i, **kw):
+        seen["limit"] = kw.get("limit")
+        return {"requests": []}
+    monkeypatch.setattr(mcp_study, "tool_discovery_next", fake_next)
+    mcp_study.tool_discovery_drive(ws, "demo-inv", budget={"generation_calls": 2}, limit=10)
+    assert seen["limit"] == 2
+
+
+def test_discovery_drive_surfaces_status_errors(ws: Path, monkeypatch):
+    monkeypatch.setattr(mcp_study, "tool_discovery_status", lambda w, i: {"error": "cycle failed"})
+    assert mcp_study.tool_discovery_drive(ws, "nope")["error"] == "cycle failed"
+
+
+def test_discovery_drive_on_surface(ws: Path):
+    assert "discovery_drive" in mcp_server.TOOLS

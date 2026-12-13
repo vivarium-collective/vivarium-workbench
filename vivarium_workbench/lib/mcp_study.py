@@ -705,3 +705,58 @@ def tool_study_sections(ws_root: Path) -> dict[str, Any]:
         "sections": study_sections(),
         "note": "canonical section taxonomy shared by the workbench tabs, the published bundle, and the MCP study_* tools",
     }
+
+
+def tool_discovery_drive(
+    ws_root: Path, investigation: str, *, goal: "str | None" = None,
+    budget: "dict | None" = None, limit: int = 10,
+) -> dict[str, Any]:
+    """Drive the discovery loop for an investigation FROM CHAT in one call: read the
+    current closure, emit the next batch of typed generation requests, partition them
+    into what's ready to fill now vs what a human must sanction first, and summarize
+    progress + how to continue.
+
+    The loop (chat-native): the connected session fills each ``ready_to_fill`` request's
+    artifact honestly — produce its ``produces`` object; no fabricated numbers; only
+    mechanisms the request provides; interpretation is not evidence — and applies it with
+    ``discovery_apply``; then it calls ``discovery_drive`` again. Repeat until ``done`` is
+    true (the investigation is closed). ``goal`` steers generation; ``budget``
+    (``{generation_calls?, simulation_runs?, wall_s?}``) bounds the batch.
+
+    (Route-based internal dispatch — running *tool-routed* requests without a session
+    fill, and dispatching *subagent-routed* ones — arrives with the engine's route
+    envelope; today the ``gate`` field partitions auto-fillable vs human-review requests.)"""
+    status = tool_discovery_status(ws_root, investigation)
+    if status.get("error"):
+        return status
+
+    cap = limit
+    if isinstance(budget, dict) and isinstance(budget.get("generation_calls"), int):
+        cap = max(1, min(limit, budget["generation_calls"]))
+
+    nxt = tool_discovery_next(ws_root, investigation, goal=goal, limit=cap)
+    if nxt.get("error"):
+        return {"investigation": investigation, "closure": status.get("closure"), "error": nxt["error"]}
+
+    requests = nxt.get("requests") or []
+    ready = [r for r in requests if isinstance(r, dict) and r.get("gate") != "review"]
+    needs_human = [r for r in requests if isinstance(r, dict) and r.get("gate") == "review"]
+    return {
+        "investigation": investigation,
+        "closure": status.get("closure"),
+        "next_action": status.get("next_action"),
+        "frontier": status.get("frontier"),
+        "ready_to_fill": ready,
+        "needs_human_sanction": needs_human,
+        "result_contract": nxt.get("result_contract"),
+        "done": not requests,
+        "budget": budget,
+        "how_to": (
+            "For each request in ready_to_fill: produce its `produces` artifact honestly "
+            "(no fabricated numbers; only mechanisms in the request context; interpretation "
+            "is not evidence), then call discovery_apply(investigation, request=<it>, "
+            "result=<the filled result_contract object>). Leave needs_human_sanction for a "
+            "human to approve. Once ready_to_fill is applied, call discovery_drive again to "
+            "continue — repeat until done=true."
+        ),
+    }
