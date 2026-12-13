@@ -12217,10 +12217,22 @@
         _renderInvLeadMarkdown(leadProse) + '</div>');
     var _bgMeta = [];
     // Only the text (inner span) is editable, so the <em> label survives a save.
-    if (q) _bgMeta.push('<span class="inv-brief-meta-item"><em>Question</em> <span' +
-      _ieAttrs('question', d.question, 'Question', true) + '>' + _invInline(oneline(q)) + '</span></span>');
-    if (hyp) _bgMeta.push('<span class="inv-brief-meta-item"><em>Hypothesis</em> <span' +
-      _ieAttrs('hypothesis', d.hypothesis, 'Hypothesis', true) + '>' + _invInline(hyp) + '</span></span>');
+    // Question and Hypothesis are ALWAYS shown, even when empty, with a muted
+    // "Add…" prompt — a new user authoring from the GUI could not find where to
+    // state them otherwise, because the editors used to render only `if (q)` /
+    // `if (hyp)`, and a fresh investigation has neither (#1618, Rashmi's second
+    // pass). The span still carries the data-edit-* attrs, so clicking it opens
+    // the inline editor; saving a value creates the field via /api/prose-edit.
+    var _addPrompt = function (what) {
+      return '<span class="inv-brief-add" style="color:var(--text-muted,#94a3b8);' +
+        'font-style:italic">Add a ' + what + '…</span>';
+    };
+    _bgMeta.push('<span class="inv-brief-meta-item"><em>Question</em> <span' +
+      _ieAttrs('question', d.question, 'Question', true) + '>' +
+      (q ? _invInline(oneline(q)) : _addPrompt('question')) + '</span></span>');
+    _bgMeta.push('<span class="inv-brief-meta-item"><em>Hypothesis</em> <span' +
+      _ieAttrs('hypothesis', d.hypothesis, 'Hypothesis', true) + '>' +
+      (hyp ? _invInline(hyp) : _addPrompt('hypothesis')) + '</span></span>');
     if (_bgMeta.length) bgParts.push('<div class="inv-brief-meta">' + _bgMeta.join('') + '</div>');
     var _evBody = _evidenceBody();
     if (_evBody)
