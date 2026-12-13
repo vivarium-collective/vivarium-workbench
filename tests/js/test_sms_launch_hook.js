@@ -242,8 +242,10 @@ function lastModal(dom) {
     assert.ok(SMS.includes(term), 'sms-launch.js should own ' + term);
   }
   assert.ok(!TPL.includes('study-run-composite'), 'the button is created by sms-launch.js, not the template');
-  assert.ok(TPL.indexOf('src="/sms-launch.js"') !== -1
-    && TPL.indexOf('src="/sms-launch.js"') < TPL.indexOf('src="/study-detail.js"'),
+  // Match the src WITHOUT the closing quote so an asset_version cache-bust
+  // suffix (…/sms-launch.js{% if asset_version %}?v=…{% endif %}") still matches.
+  assert.ok(TPL.indexOf('src="/sms-launch.js') !== -1
+    && TPL.indexOf('src="/sms-launch.js') < TPL.indexOf('src="/study-detail.js'),
   'the study page loads sms-launch.js before study-detail.js');
 
   console.log('test_sms_launch_hook OK');
