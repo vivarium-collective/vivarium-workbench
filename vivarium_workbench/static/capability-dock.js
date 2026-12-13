@@ -35,9 +35,14 @@
       // the feedback FAB's own hide-at-zero (display:none) still wins.
       "#viva-cap-dock > .cap-seg{position:static!important;inset:auto!important;margin:0!important;",
       "  border:none!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;",
-      "  color:var(--ink,#111)!important;padding:10px 15px!important;font:inherit;font-size:13px!important;",
+      "  color:var(--ink,#111)!important;padding:8px 13px!important;font:inherit;font-size:12.5px!important;",
       "  font-weight:600!important;cursor:pointer;white-space:nowrap;align-items:center;}",
       "#viva-cap-dock > .cap-seg + .cap-seg{border-left:1px solid var(--line,#eceef3)!important;}",
+      // Keep the pill compact: the engines append an affordance hint to the
+      // active label (\"Editing — click any field\", \"Reviewing — click anything to
+      // comment\"); the toast already says that on toggle, so drop the hint inside
+      // the pill and show just the verb.
+      "#viva-cap-dock .ie-mode-hint,#viva-cap-dock .fb-rev-hint{display:none!important;}",
       "#viva-cap-dock > .cap-seg.on{background:#2d6cdf!important;color:#fff!important;}",
       "#viva-cap-dock > .cap-seg:not(.on):hover{background:rgba(45,108,223,.08)!important;}",
       // The feedback count badge, restyled for the light segment (it was tuned
