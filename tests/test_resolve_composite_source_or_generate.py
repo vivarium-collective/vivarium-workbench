@@ -79,6 +79,32 @@ def test_raises_when_neither_yaml_nor_generator_resolves(tmp_path, monkeypatch):
         )
 
 
+def test_accepts_generator_id_without_composites_segment(tmp_path, monkeypatch):
+    """W0.1 (workspace composites resolve on every path): study_create accepts a
+    registered composite id that has NO ``.composites.`` segment — e.g.
+    ``pbg_smoke.colony.colony-diffusion``. Previously ``_resolve_composite_source``
+    raised ``ValueError`` (no 'composites' segment) and the caller 404'd it; now
+    the ValueError is caught and the ref resolves against the generator registry.
+    """
+    import process_bigraph.composite_generator as cg
+    from conftest import register_generator
+
+    (tmp_path / "workspace.yaml").write_text(
+        yaml.safe_dump({"name": "smoke", "package_path": "pbg_smoke"}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(cg, "discover_generators", lambda: None)
+    register_generator("pbg_smoke.colony.colony-diffusion", name="colony-diffusion")
+
+    path, is_generator, name = _resolve_composite_source_or_generate(
+        "pbg_smoke.colony.colony-diffusion", tmp_path,
+    )
+
+    assert path is None
+    assert is_generator is True
+    assert name == "colony-diffusion"
+
+
 def test_materialize_generator_doc_runs_build_generator(tmp_path, monkeypatch):
     """materialize_generator_doc calls build_generator and normalizes the result."""
     fake_doc = {"state": {"x": 1}, "skip_initial_steps": []}

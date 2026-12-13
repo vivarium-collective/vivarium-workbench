@@ -71,48 +71,27 @@ def resolve_study_baseline_state(ws_root, pkg, spec_id, params):
     state on the fly by ``step_baseline.build_step_state`` — so a Step can be a
     study baseline directly without a hand-written single-Step composite.
     """
-    import importlib
-    import sys as _sys
-
     # baseline.step: a bare Step address, wrapped into a composite state here.
     from vivarium_workbench.lib.step_baseline import is_step_spec, build_step_state
     if is_step_spec(spec_id):
         return build_step_state(spec_id, pkg, params)
 
     try:
-        from process_bigraph.composite_generator import (
-            _REGISTRY, build_generator, discover_generators,
-        )
+        from process_bigraph.composite_generator import build_generator
     except ImportError:
         return None, {"error": "viva_superpowers not importable"}
-    if not _REGISTRY:
-        discover_generators()
-    entry = _REGISTRY.get(spec_id)
-    # Allow `local:<name>` shorthand: look up by entry.name when no exact id match.
-    if entry is None and spec_id.startswith("local:"):
-        short_name = spec_id[len("local:"):]
-        entry = next((e for e in _REGISTRY.values() if e.name == short_name), None)
-    if entry is None:
-        # The registry may be stale (cleared by test teardown or a registry
-        # reset). Force-reload the module that defines this composite so its
-        # @composite_generator decorators re-fire, then retry.
-        # spec_id is like "pkg.composites.name"; the defining module is
-        # typically "pkg.composites" or "pkg.composites.name".
-        candidate_mods = []
-        if ".composites." in spec_id:
-            # "pkg.composites.name" → try "pkg.composites.name", "pkg.composites", "pkg"
-            parts = spec_id.split(".")
-            for i in range(len(parts), 0, -1):
-                candidate_mods.append(".".join(parts[:i]))
-        for mod_name in candidate_mods:
-            if mod_name in _sys.modules:
-                try:
-                    importlib.reload(_sys.modules[mod_name])
-                except Exception:  # noqa: BLE001
-                    pass
-        if candidate_mods:
-            discover_generators()
-        entry = _REGISTRY.get(spec_id)
+    # W0.1 (workspace composites resolve on every path): resolve the generator
+    # through composite_lookup.resolve_generator_entry, which imports the
+    # workspace package (`pkg`) BEFORE generator discovery — so an editable-
+    # install workspace's @composite_generator composites register — and matches
+    # a SHORT `entry.name` as well as the full `_REGISTRY` id key. This is the
+    # same resolver the canonical runner (run_runner._resolve_state) already uses,
+    # so the variant/baseline run path accepts ANY registered composite id, not
+    # only a dotted `.composites.` one. `local:<name>` keeps its shorthand: strip
+    # the prefix and the resolver then matches by entry.name.
+    from vivarium_workbench.lib.composite_lookup import resolve_generator_entry
+    lookup_id = spec_id[len("local:"):] if spec_id.startswith("local:") else spec_id
+    entry = resolve_generator_entry(lookup_id, pkg)
     if entry is None and ws_root is not None:
         # #1271: resolve a workspace composite file the way the Composites tab
         # lists it (composite_lookup), so "listed" implies "runnable". The

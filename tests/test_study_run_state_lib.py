@@ -62,6 +62,24 @@ def test_resolve_happy_returns_state_none(tmp_path, monkeypatch):
     assert state == {"a": 1}
 
 
+def test_resolve_generator_by_short_name(tmp_path, monkeypatch):
+    """W0.1 (workspace composites resolve on every path): the variant/baseline
+    run path resolves a generator by its SHORT ``entry.name``, not only by the
+    full ``_REGISTRY`` id key — so ``vwb run study --variant`` accepts any
+    registered composite id (the registry is keyed by the fully-qualified module
+    path, but studies reference the short name)."""
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    _register(monkeypatch, "pbg_smoke.colony.colony-diffusion",
+              _entry(name="colony-diffusion"),
+              build=lambda entry, overrides=None: {"state": {"ok": True}})
+
+    state, err = srs.resolve_study_baseline_state(
+        ws, "pbg_smoke", "colony-diffusion", {})
+    assert err is None
+    assert state == {"ok": True}
+
+
 def test_resolve_unknown_generator_returns_none_error(tmp_path, monkeypatch):
     ws = tmp_path / "ws"
     ws.mkdir()
