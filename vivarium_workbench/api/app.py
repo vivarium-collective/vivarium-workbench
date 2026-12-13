@@ -5252,7 +5252,12 @@ def create_app() -> FastAPI:
         Library-backed via ``lib.study_page.build_study_detail_page``.
         """
         base_path = request.scope.get("root_path") or ""
-        html, status = _study_page.build_study_detail_page(ws, slug, base_path=base_path)
+        # Live serving stamps ?v=<mtime> on the page's own JS/CSS so a browser
+        # never runs stale study-detail JS after a server update (publish.py
+        # passes nothing → the static bundle keeps bare URLs).
+        html, status = _study_page.build_study_detail_page(
+            ws, slug, base_path=base_path,
+            asset_version=_study_page.static_asset_version())
         return Response(content=html, status_code=status, media_type="text/html")
 
     # -----------------------------------------------------------------------

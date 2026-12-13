@@ -781,7 +781,23 @@ def act_gate_states(gates: list[dict]) -> dict[str, str]:
 # Public API
 # ---------------------------------------------------------------------------
 
-def render_study_detail_html(ws_root: Path, name: str, spec: dict, *, base_path: str = "") -> str:
+def static_asset_version() -> str:
+    """Cache-bust token for this package's static assets: the newest ``static/``
+    JS mtime as an int string, or ``""`` if the dir can't be read. The live
+    server passes it into ``build_study_detail_page`` / ``render_study_detail_html``
+    so study-detail pages stamp ``?v=<token>`` on their own JS/CSS (as
+    index.html.j2 already does); publish.py and unit tests pass nothing, so the
+    static bundle keeps bare URLs."""
+    try:
+        _static_dir = Path(__file__).resolve().parent.parent / "static"
+        return str(int(max(
+            (p.stat().st_mtime for p in _static_dir.glob("*.js")), default=0)))
+    except Exception:
+        return ""
+
+
+def render_study_detail_html(ws_root: Path, name: str, spec: dict, *, base_path: str = "",
+                             asset_version: str = "") -> str:
     """Render study-detail.html via Jinja2.
 
     This is the implementation extracted from ``server._render_study_detail_html``.
@@ -959,17 +975,12 @@ def render_study_detail_html(ws_root: Path, name: str, spec: dict, *, base_path:
         study_investigation = _WP.load(ws_root).study_owner(name) or ""
     except Exception:
         study_investigation = ""
-    # Cache-bust this page's own JS/CSS: stamp the asset URLs with the newest
-    # static-file mtime so a browser never keeps running a stale inline-edit.js /
-    # capability-dock.js after the server is updated. index.html.j2 already does
-    # this; study-detail.html referenced its scripts bare, which stranded users
-    # on old edit-mode JS (e.g. the Edit toggle vanishing) until a hard reload.
-    try:
-        _static_dir = Path(__file__).resolve().parent.parent / "static"
-        asset_version = str(int(max(
-            (p.stat().st_mtime for p in _static_dir.glob("*.js")), default=0)))
-    except Exception:
-        asset_version = ""
+    # Cache-bust this page's own JS/CSS: the live server passes ``asset_version``
+    # (the newest static-file mtime, via ``static_asset_version``) so a browser
+    # never keeps running a stale inline-edit.js / capability-dock.js after the
+    # server is updated (e.g. the Edit toggle vanishing until a hard reload).
+    # Default "" — publish.py and unit tests render bare URLs, so the static
+    # bundle (served by a host that ignores query strings anyway) is unchanged.
     html = tpl.render(study=spec, name=name, result_figure=result_figure,
                       asset_version=asset_version,
                       study_investigation=study_investigation,
@@ -1016,7 +1027,8 @@ def _spec_error_card(slug: str, err: Exception) -> str:
     )
 
 
-def build_study_detail_page(ws_root: Path, slug: str, *, base_path: str = "") -> tuple[str, int]:
+def build_study_detail_page(ws_root: Path, slug: str, *, base_path: str = "",
+                            asset_version: str = "") -> tuple[str, int]:
     """Full study-detail page builder: validate → load spec → render.
 
     Returns ``(html, status_code)`` where status_code is 200 on success, 404
@@ -1043,5 +1055,6 @@ def build_study_detail_page(ws_root: Path, slug: str, *, base_path: str = "") ->
             f"<h1>Study not found</h1><p><code>{slug}</code> does not exist.</p>",
             404,
         )
-    html = render_study_detail_html(ws_root, slug, spec, base_path=base_path)
+    html = render_study_detail_html(ws_root, slug, spec, base_path=base_path,
+                                    asset_version=asset_version)
     return html, 200

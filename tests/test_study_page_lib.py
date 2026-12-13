@@ -176,7 +176,7 @@ class TestRenderStudyDetailHtml:
         import vivarium_workbench.lib.study_page as sp
         called = []
 
-        def fake_render(ws_root, name, spec, *, base_path=""):
+        def fake_render(ws_root, name, spec, *, base_path="", asset_version=""):
             called.append((ws_root, name, base_path))
             return "<html>STUB</html>"
 
@@ -191,7 +191,7 @@ class TestRenderStudyDetailHtml:
         import vivarium_workbench.lib.study_page as sp
         called = []
 
-        def fake_render(ws_root, name, spec, *, base_path=""):
+        def fake_render(ws_root, name, spec, *, base_path="", asset_version=""):
             called.append(base_path)
             return "<html>STUB</html>"
 
