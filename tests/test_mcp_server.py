@@ -388,3 +388,31 @@ def test_build_mcp_wires_the_tools_when_fastmcp_present(ws: Path):
         "whoami", "catalog", "list_composites", "run_simulation",
         "simulation_status", "fetch_results",
     } <= names
+
+
+def test_help_index_lists_every_tool(ws: Path):
+    idx = mcp_server.tool_help(ws)
+    assert set(idx["tools"]) == set(mcp_server.TOOLS)
+    assert "help" in idx["tools"] and "run_simulation" in idx["tools"]
+
+
+def test_help_for_a_tool_gives_params_aliases_and_an_example(ws: Path):
+    h = mcp_server.tool_help(ws, "run_simulation")
+    assert h["purpose"]
+    params = {p["name"]: p for p in h["parameters"]}
+    assert "ws_root" not in params  # the injected workspace arg is hidden
+    assert params["composite_id"]["required"] is True
+    assert set(params["composite_id"]["also_accepts"]) == {"composite", "id"}
+    assert params["steps"]["default"] == 5
+    assert h["example"]["params"]  # a worked, copyable call
+
+
+def test_help_unknown_tool_reports_the_valid_set(ws: Path):
+    h = mcp_server.tool_help(ws, "nope")
+    assert "error" in h and "run_simulation" in h["tools"]
+
+
+def test_help_reachable_through_call_tool(ws: Path):
+    # the `vwb mcp call help tool=...` dispatch path
+    h = mcp_server.call_tool(ws, "help", {"tool": "fetch_results"})
+    assert h["tool"] == "fetch_results" and "parameters" in h
