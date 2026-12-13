@@ -167,6 +167,10 @@ img{max-width:100%}
 .figure-card svg{ display:block; max-width:100%; height:auto }
 .figure-media-frame{ display:block; width:100%; max-width:100%; border:0 }
 .figure-card img, .chart-img, .figure-media{ max-width:100%; height:auto }
+/* Cap tall figures (loom SVG/raster rendered as <img>) to the window height so
+   the whole figure fits instead of forcing a long scroll — scaled down, aspect
+   preserved. Native iframe panels are capped in study-detail.js _fitFigureFrame. */
+.figure-card img, .chart-img, .figure-svg-img, .ctr-figure-img{ max-height:82vh; width:auto }
 
 .stage-label{
   display:inline-block;

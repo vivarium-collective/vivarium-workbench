@@ -680,7 +680,35 @@
       // measure can precede the final plot height. Forcing height:auto removes the
       // elasticity, so these re-measures CONVERGE instead of running away (the
       // reason the earlier one-shot version couldn't use a resizer).
+      // An IMAGE-ONLY panel (a native loom SVG / raster, rendered by
+      // study_native_gallery._normalize_panel as a single <img>) can be far
+      // taller than the window. Cap the image to a fraction of the viewport
+      // height — scaled DOWN, aspect preserved — so the whole figure fits in the
+      // window instead of forcing a long scroll. Scoped to single-<img> docs so
+      // Plotly/Vega panels keep their content-height fit (the branch below).
+      var ow = f.ownerDocument && f.ownerDocument.defaultView;
+      var onlyImg = null;
+      try {
+        if (d.querySelectorAll('img').length === 1
+            && !d.querySelector('svg,canvas,iframe,table,.plotly,.js-plotly-plot')) {
+          onlyImg = d.querySelector('img');
+        }
+      } catch (ei) { onlyImg = null; }
       var apply = function () {
+        if (onlyImg) {
+          var capPx = Math.round((ow && ow.innerHeight ? ow.innerHeight : 900) * 0.82);
+          onlyImg.style.maxWidth = '100%';
+          onlyImg.style.maxHeight = capPx + 'px';
+          onlyImg.style.height = 'auto';
+          onlyImg.style.width = 'auto';
+          onlyImg.style.display = 'block';
+          onlyImg.style.margin = '0 auto';
+          if (b) b.style.margin = '0';
+          if (e) e.style.overflow = 'hidden';
+          var ih = Math.ceil(onlyImg.getBoundingClientRect().height || 0);
+          if (ih > 0) f.style.height = ih + 'px';
+          return;
+        }
         var h = _measureFigureHeight(d, b, e);
         if (h > 0) f.style.height = h + 'px';
       };
