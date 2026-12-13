@@ -842,6 +842,7 @@ _TOOL_EXAMPLES: "dict[str, dict[str, Any]]" = {
     "create_investigation": {"name": "glucose-limitation", "overview": "Does growth rate track glucose availability?"},
     "run_study": {"study": "<study-slug>", "steps": 100},
     "run_investigation": {"investigation": "<investigation-slug>"},
+    "discovery_drive": {"investigation": "<slug from list_investigations>", "budget": {"generation_calls": 3}},
     "discovery_apply": {"result": {"<kind>": "a host-filled generation result from discovery_next"}},
 }
 
@@ -924,6 +925,7 @@ TOOLS = {
     "run_study": (mcp_study.tool_run_study, "Run a study's baseline or a variant (params/steps overrides); results land in the study's runs.db."),
     "run_investigation": (mcp_study.tool_run_investigation, "Run every member study of an investigation (synchronous)."),
     "discovery_status": (mcp_study.tool_discovery_status, "Read-only discovery readout: closure, next action, open frontier, suggestions."),
+    "discovery_drive": (mcp_study.tool_discovery_drive, "Drive the discovery loop from chat: closure + the next requests to fill (ready vs human-sanction) + how to continue."),
     "discovery_next": (mcp_study.tool_discovery_next, "Emit the next typed generation requests for the host to fill honestly."),
     "discovery_apply": (mcp_study.tool_discovery_apply, "Apply a host-filled generation result through the engine's honesty gates."),
 }
@@ -1125,6 +1127,11 @@ def build_mcp(ws_root: Path):
     def discovery_status(investigation: str) -> dict:
         """Read-only discovery readout for an investigation: machine-checked closure, recommended next action, the open frontier, and suggestions."""
         return mcp_study.tool_discovery_status(ws_root, investigation)
+
+    @mcp.tool()
+    def discovery_drive(investigation: str, goal: str = "", budget: dict | None = None, limit: int = 10) -> dict:
+        """Drive the discovery loop for an investigation FROM CHAT in one call: the current closure, the next batch of generation requests split into ready_to_fill vs needs_human_sanction, and how to continue. Fill each ready request honestly and apply it with discovery_apply, then call discovery_drive again until done=true. budget={generation_calls?,simulation_runs?,wall_s?} bounds the batch."""
+        return mcp_study.tool_discovery_drive(ws_root, investigation, goal=(goal or None), budget=budget, limit=limit)
 
     @mcp.tool()
     def discovery_next(investigation: str, goal: str | None = None, include_review: bool = True, limit: int = 10) -> dict:

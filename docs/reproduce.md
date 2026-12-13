@@ -10,6 +10,14 @@ own tests, and compares the **fresh** verdict to the **recorded** one — stampi
 the library versions and date the rerun ran under, so "passing" always means
 "reproduced today, under these versions," not "passed once, long ago."
 
+It also compares the **baseline run's environment fingerprint** (the `env_id`
+committed in each `study.yaml` run entry) against the rerun's. When they differ it
+flags **`env_drift`** on that study (and lists the slug under `summary.env_drifted`):
+the verdict reproduced, but under a *different* simulator environment — weaker
+evidence. Drift is a **warning only** — it never fails the gate; the verdict
+reconcile does. (`env_drift` is detection, not reconstruction: `reproduce` runs
+against the current environment, it does not rebuild the recorded one.)
+
 It is thin glue over machinery the workbench already has — the canonical-run
 runner, the grading kernel, the run-derived verdict with provenance, and the
 environment fingerprint — surfaced as one command so every workspace's

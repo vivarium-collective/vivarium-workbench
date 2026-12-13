@@ -1119,12 +1119,18 @@ def test_act_clusters_group_label_with_own_tabs(tmp_path, inproc_client):
 
     # Each pillar = one <button> with an inline <svg class="pillar-icon"> and a
     # <span class="pillar-label">LABEL</span>, in order.
+    # Labels derive from the Section registry (lib/study_sections) — so a canonical
+    # rename there (e.g. Audit->Tests, Visualizations->Figures) updates this test too,
+    # rather than silently breaking it. The conclusions pillar is the one exception:
+    # a v3 study shows "Decide" instead of the registry label.
+    from vivarium_workbench.lib.study_sections import section_labels
+    _lbl = section_labels()
     expected = [
-        ("overview", "Overview"),
-        ("visualize", "Visualizations"),
-        ("compose", "Model"),
-        ("simulate", "Simulations"),
-        ("audit", "Audit"),
+        ("overview", _lbl["overview"]),
+        ("visualize", _lbl["visualize"]),
+        ("compose", _lbl["compose"]),
+        ("simulate", _lbl["simulate"]),
+        ("audit", _lbl["audit"]),
         ("conclusions", "Decide"),
     ]
     btns = re.findall(
