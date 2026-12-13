@@ -141,7 +141,13 @@ def invoke_v2ecoli_workflow(cfg_path, out_dir, ws_root, timeout_s):
     cmd = [str(exe), "--config", str(cfg_path), "--out", str(out_dir)]
     try:
         result = subprocess.run(
-            cmd, cwd=str(ws), capture_output=True, text=True, timeout=timeout_s
+            cmd,
+            cwd=str(ws),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout_s,
         )
     except subprocess.TimeoutExpired:
         return ({"simulation_id": run_id, "error": "ensemble run timed out"}, 504)
@@ -849,6 +855,15 @@ def run_composite_subprocess(
                     cwd=ws_root,
                     capture_output=True,
                     text=True,
+                    # Decode the child's stdout/stderr as UTF-8, not the locale
+                    # default (ascii in a container, and under some mac locales).
+                    # A v2ecoli composite prints non-ASCII (→, —, µ); without this
+                    # the decode raised UnicodeDecodeError AFTER the run row was
+                    # written, escaping the timeout guard below as a 500 and
+                    # leaving the run stuck on "running" (#1618). errors="replace"
+                    # means a stray byte can never fail a run that otherwise ran.
+                    encoding="utf-8",
+                    errors="replace",
                     timeout=timeout,
                 )
             except subprocess.TimeoutExpired as exc:
@@ -862,6 +877,20 @@ def run_composite_subprocess(
                     conn, run_id=run_id, n_steps=0, status="failed", workspace=ws_root
                 )
                 return ({"simulation_id": run_id, "error": "run timed out"}, 504)
+            except Exception as exc:  # noqa: BLE001
+                # Fail closed. The caller wrote this run's row before launch, and
+                # the only handler here used to be TimeoutExpired — so any other
+                # launch/decode error escaped uncaught, surfaced as a 500, and
+                # left the run row stuck on "running" (three such stuck rows in
+                # Rashmi's #1618 pass). Complete it as failed so the UI shows a
+                # failed run, not a phantom running one.
+                cr.complete_metadata(
+                    conn, run_id=run_id, n_steps=0, status="failed", workspace=ws_root
+                )
+                return (
+                    {"simulation_id": run_id, "error": f"run failed to launch: {exc}"},
+                    500,
+                )
         finally:
             if _state_path is not None:
                 try:
