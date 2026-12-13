@@ -97,6 +97,7 @@ from vivarium_workbench.lib import study_verify_views as _study_verify_views
 from vivarium_workbench.lib import study_narrative_command_views as _study_narrative_command_views
 from vivarium_workbench.lib import study_findings_views as _study_findings_views
 from vivarium_workbench.lib import readout_migration_status_views as _readout_migration_status_views
+from vivarium_workbench.lib import feedback_agent_views as _feedback_agent_views
 from vivarium_workbench.lib import feedback_record_views as _feedback_record_views
 from vivarium_workbench.lib import feedback_save_views as _feedback_save_views
 from vivarium_workbench.lib import prose_edit_views as _prose_edit_views
@@ -350,6 +351,9 @@ from vivarium_workbench.lib.models import (
     FeedbackRecordActionBody,
     FeedbackSaveBody,
     FeedbackSaveResult,
+    FeedbackToAgentBody,
+    FeedbackToAgentResult,
+    FeedbackToIssueResult,
     ProseEditBody,
     ProseEditResult,
     ISetCloseBody,
@@ -6994,6 +6998,52 @@ def create_app() -> FastAPI:
         if status != 200:
             return JSONResponse(status_code=status, content=body)
         return FeedbackSaveResult.model_validate(body)
+
+    @app.post(
+        "/api/feedback-to-agent",
+        response_model=FeedbackToAgentResult,
+        tags=["Studies"],
+        summary="Hand collected inline feedback to a local coding agent's inbox",
+    )
+    def feedback_to_agent(
+        req: FeedbackToAgentBody,
+        ws: Path = Depends(get_workspace),
+    ) -> Union[FeedbackToAgentResult, JSONResponse]:
+        """Drop the collected ``{meta, annotations}`` feedback payload into the
+        workspace **agent inbox** (``<ws>/.pbg/agent-inbox/<ts>-<slug>.md``) as a
+        Markdown briefing a running agent session watches and acts on — the
+        "Send to agent" button. Local-only, no network egress. Returns
+        ``{sent, path, count}``; 400 empty annotations, 500 on write failure.
+        """
+        body, status = _feedback_agent_views.feedback_to_agent(
+            ws, req.model_dump(exclude_unset=True)
+        )
+        if status != 200:
+            return JSONResponse(status_code=status, content=body)
+        return FeedbackToAgentResult.model_validate(body)
+
+    @app.post(
+        "/api/feedback-to-issue",
+        response_model=FeedbackToIssueResult,
+        tags=["Studies"],
+        summary="Open a GitHub issue from collected inline feedback",
+    )
+    def feedback_to_issue(
+        req: FeedbackToAgentBody,
+        ws: Path = Depends(get_workspace),
+    ) -> Union[FeedbackToIssueResult, JSONResponse]:
+        """Open a GitHub issue from the collected ``{meta, annotations}`` feedback,
+        using the workspace's GitHub remote and the signed-in GitHub session (the
+        "Post issue" button). The issue body is the same Markdown briefing as
+        "Send to agent". Returns ``{posted, url, number, count}``; 400 no comments
+        or no remote, 401 not signed in, 502 on GitHub API failure.
+        """
+        body, status = _feedback_agent_views.feedback_to_issue(
+            ws, req.model_dump(exclude_unset=True)
+        )
+        if status != 200:
+            return JSONResponse(status_code=status, content=body)
+        return FeedbackToIssueResult.model_validate(body)
 
     @app.post(
         "/api/prose-edit",

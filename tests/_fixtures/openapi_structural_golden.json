@@ -4114,6 +4114,88 @@
         ]
       }
     },
+    "/api/feedback-to-agent": {
+      "post": {
+        "operationId": "feedback_to_agent_api_feedback_to_agent_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackToAgentBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackToAgentResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Hand collected inline feedback to a local coding agent's inbox",
+        "tags": [
+          "Studies"
+        ]
+      }
+    },
+    "/api/feedback-to-issue": {
+      "post": {
+        "operationId": "feedback_to_issue_api_feedback_to_issue_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackToAgentBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackToIssueResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open a GitHub issue from collected inline feedback",
+        "tags": [
+          "Studies"
+        ]
+      }
+    },
     "/api/finding": {
       "post": {
         "operationId": "create_finding_api_finding_post",
@@ -16199,6 +16281,95 @@
         }
       },
       "title": "FeedbackSaveResult",
+      "type": "object"
+    },
+    "FeedbackToAgentBody": {
+      "additionalProperties": true,
+      "description": "POST /api/feedback-to-agent \u2014 the SAME collected ``{meta, annotations}``\npayload as /api/feedback-save, handed to a local coding agent instead of (or\nbesides) the YAML. The server renders it as a Markdown briefing under\n``<ws>/.pbg/agent-inbox/`` for a watching agent session to act on.",
+      "properties": {
+        "annotations": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Annotations",
+          "type": "object"
+        },
+        "meta": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Meta",
+          "type": "object"
+        }
+      },
+      "title": "FeedbackToAgentBody",
+      "type": "object"
+    },
+    "FeedbackToAgentResult": {
+      "additionalProperties": true,
+      "description": "``POST /api/feedback-to-agent`` response: ``{sent, path, count}`` on\nsuccess; failures carry ``error`` via ``extra=\"allow\"``.\n\nSource: ``lib.feedback_agent_views.feedback_to_agent``.",
+      "properties": {
+        "count": {
+          "default": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Path"
+        },
+        "sent": {
+          "default": false,
+          "title": "Sent",
+          "type": "boolean"
+        }
+      },
+      "title": "FeedbackToAgentResult",
+      "type": "object"
+    },
+    "FeedbackToIssueResult": {
+      "additionalProperties": true,
+      "description": "``POST /api/feedback-to-issue`` response: ``{posted, url, number, count}``\non success; failures carry ``error`` via ``extra=\"allow\"``.\n\nSource: ``lib.feedback_agent_views.feedback_to_issue``.",
+      "properties": {
+        "count": {
+          "default": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "number": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Number"
+        },
+        "posted": {
+          "default": false,
+          "title": "Posted",
+          "type": "boolean"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Url"
+        }
+      },
+      "title": "FeedbackToIssueResult",
       "type": "object"
     },
     "FindingCreateBody": {

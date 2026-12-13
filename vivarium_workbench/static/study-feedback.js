@@ -374,18 +374,21 @@
   function closePop() {
     if (curPop) { curPop.remove(); curPop = null; }
   }
-  function openEditor(sid, label, group, anchorBtn) {
+  function openEditor(sid, label, group, anchorBtn, quote, ctx) {
     closePop();
     var f = FB[sid] || {};
+    var q = quote || f.quote || "";
+    ctx = ctx || {};
+    var section = ctx.section || f.section || undefined;
+    var figure = ctx.figure || f.figure || undefined;
+    var spot = ctx.spot || f.spot || undefined;  // ctx wins so a new click updates it
     var pop = document.createElement("div");
     pop.className = "fb-pop";
     pop.innerHTML =
       '<div class="fb-pop-h">' + esc(label) + "</div>" +
-      '<div class="fb-disp">' +
-      '<button type="button" data-disp="ok" class="' + (f.disposition === "ok" ? "on-ok" : "") + '">👍 Looks right</button>' +
-      '<button type="button" data-disp="revise" class="' + (f.disposition === "revise" ? "on-rev" : "") + '">✏️ Needs revision</button>' +
-      "</div>" +
-      '<textarea class="fb-note" rows="4" placeholder="Note for the team / AI agent…">' + esc(f.note || "") + "</textarea>" +
+      (spot ? '<div class="fb-spot">📍 ' + esc(spot) + "</div>" : "") +
+      (q ? '<div class="fb-quote">“' + esc(q.length > 180 ? q.slice(0, 180) + "…" : q) + '”</div>' : "") +
+      '<textarea class="fb-note" rows="6" placeholder="Type your feedback for the team / AI agent — as much as you like…">' + esc(f.note || "") + "</textarea>" +
       '<div class="fb-pop-foot">' +
       '<button type="button" class="fb-clear">Clear</button>' +
       '<span class="fb-spacer"></span>' +
@@ -400,20 +403,8 @@
     ta.focus();
     ta.setSelectionRange(ta.value.length, ta.value.length);
     ta.addEventListener("input", function () {
-      setFB(sid, { note: ta.value, label: label, group: group, ts: f.ts || nowIso() });
+      setFB(sid, { note: ta.value, label: label, group: group, quote: q || undefined, section: section, figure: figure, spot: spot, ts: f.ts || nowIso() });
       markCorner(sid);
-    });
-    pop.querySelectorAll(".fb-disp button").forEach(function (b) {
-      b.addEventListener("click", function () {
-        var d = b.getAttribute("data-disp");
-        var cur = (FB[sid] || {}).disposition;
-        var nd = cur === d ? null : d;
-        setFB(sid, { disposition: nd, label: label, group: group, ts: (FB[sid] || {}).ts || nowIso() });
-        pop.querySelectorAll(".fb-disp button").forEach(function (x) { x.classList.remove("on-ok", "on-rev"); });
-        if (nd === "ok") pop.querySelector('[data-disp="ok"]').classList.add("on-ok");
-        if (nd === "revise") pop.querySelector('[data-disp="revise"]').classList.add("on-rev");
-        markCorner(sid);
-      });
     });
     pop.querySelector(".fb-clear").addEventListener("click", function () {
       delete FB[sid]; saveStore(); markCorner(sid); closePop();
@@ -431,10 +422,238 @@
     pop.style.top = top + window.scrollY + "px";
   }
 
+  // ── free-click annotation (review mode): comment on ANY element or selection ───
+  // The blocks worth anchoring a note to, widest-first. We climb from the clicked
+  // node to the nearest of these so a note attaches to a figure / card / section
+  // rather than a stray <span>, then fall back to a sensible text block.
+  var BLOCK_SEL = [
+    ".figure-card", ".finding-card", ".ctr-block", ".cond-block",
+    ".report-card-block", ".expected-behavior-item", ".di-card", ".followup-card",
+    ".expert-question-card", "figure", "table", ".js-plotly-plot",
+    "section", "article", "li", "blockquote", "pre", "h1", "h2", "h3", "h4", "p",
+  ].join(",");
+  function blockFor(el) {
+    if (!el || el === document.body) return null;
+    var hit = el.closest && el.closest(BLOCK_SEL);
+    return hit || el;
+  }
+  function labelForEl(el, quote) {
+    try {
+      var fig = el.querySelector && el.querySelector(".figure-title, figcaption");
+      if (fig && fig.textContent.trim()) return "Figure: " + fig.textContent.trim().slice(0, 60);
+    } catch (e) {}
+    var h = headingText(el);
+    if (h) return h.slice(0, 70);
+    if (quote) return quote.slice(0, 60);
+    var t = (el.textContent || "").trim().replace(/\s+/g, " ");
+    return t ? t.slice(0, 60) : (el.tagName || "element").toLowerCase();
+  }
+  function currentSelectionText() {
+    try {
+      var s = window.getSelection ? String(window.getSelection()) : "";
+      return s && s.trim().length > 1 ? s.trim() : "";
+    } catch (e) { return ""; }
+  }
+  // Context so a note is SELF-LOCATING — the agent shouldn't have to ask "which
+  // tab / which figure?". We capture the study tab (panel) and, for a figure, its
+  // title + key (the figure-svg-img/chart-img `alt` carries the figure filename),
+  // and ship them in the payload.
+  var PANEL_NAMES = {
+    "panel-overview": "Overview", "panel-visualize": "Visualizations",
+    "panel-compose": "Model", "panel-simulate": "Simulations",
+    "panel-audit": "Audit", "panel-conclusions": "Decide",
+  };
+  function sectionForEl(el) {
+    var p = el.closest && el.closest('[id^="panel-"]');
+    if (!p) return "";
+    return PANEL_NAMES[p.id] || p.id.replace(/^panel-/, "");
+  }
+  function figureForEl(el) {
+    var card = el.closest && el.closest(".figure-card, figure");
+    if (!card) return "";
+    var t = card.querySelector(".figure-title, figcaption");
+    var img = card.querySelector(".figure-svg-img,.chart-img,.figure-media,img");
+    // img is null for iframe-embedded (native) figures — guard, or .trim() on
+    // the null short-circuit throws and aborts the whole annotation.
+    var key = img ? (img.getAttribute("alt") || "").trim() : "";
+    var title = (t && t.textContent.trim()) || "";
+    if (title && key && title !== key) return title + " (" + key + ")";
+    return title || key || "";
+  }
+  function freeAnnotate(targetEl, spot) {
+    var quote = currentSelectionText();
+    var block = blockFor(targetEl);
+    if (!block) return;
+    var section = sectionForEl(block);
+    var figure = figureForEl(block);
+    var spotText = spot ? spotPhrase(spot.xp, spot.yp) : "";
+    var ctx = { section: section || undefined, figure: figure || undefined, spot: spotText || undefined };
+    // Reuse an existing region (predefined or a prior free note) if this block
+    // already carries one, so re-clicking edits rather than duplicates.
+    var sid = block.getAttribute && block.getAttribute("data-fb-sid");
+    var label, group = "";
+    if (sid) {
+      label = block.getAttribute("data-fb-label") || sid;
+      group = block.getAttribute("data-fb-group") || "";
+    } else {
+      // A human-readable, located label: "Visualizations › Figure: fig01a…".
+      var base = figure ? ("Figure: " + figure) : labelForEl(block, quote);
+      label = (section ? section + " › " : "") + base;
+      sid = uniqueSid("note-" + slugify((figure || label || "x")).slice(0, 40) || "note");
+      if (block.classList) block.classList.add("fb-region");
+      if (block.setAttribute) {
+        block.setAttribute("data-fb-sid", sid);
+        block.setAttribute("data-fb-label", label);
+        block.setAttribute("data-fb-group", group);
+      }
+    }
+    // A corner marker anchors the popover; reuse this block's own if it has one
+    // (re-clicking a commented block edits it instead of stacking markers).
+    var anchor = block.querySelector
+      ? block.querySelector('.fb-corner[data-fb-sid="' + cssEscape(sid) + '"]')
+      : null;
+    if (!anchor) {
+      anchor = document.createElement("button");
+      anchor.type = "button";
+      anchor.className = "fb-corner";
+      anchor.setAttribute("data-fb-sid", sid);
+      anchor.textContent = "💬";
+      if (block.appendChild) block.appendChild(anchor);
+    }
+    // For a figure-spot click, anchor the popover to the pin (in view) rather
+    // than the card's far-away corner marker.
+    var popAnchor = (spot && spot.anchorEl) || anchor;
+    openEditor(sid, label, group, popAnchor, quote, ctx);
+    markCorner(sid);
+  }
+
+  // ── review mode: a single activation toggle gates all annotation ──────────────
+  // Rashmi's "more direct" ask: a button turns feedback ON for the page, and then
+  // you click ANYTHING (a figure, a paragraph, a heading) — or select text — to
+  // leave a note, instead of hunting for a hover corner. Off = the page is clean.
+  var REVIEW = false;
+  var REVIEW_KEY = "viva.fb.review";
+  function reviewDocs() {
+    var docs = [document];
+    if (topDoc() !== document) docs.push(topDoc());
+    return docs;
+  }
+  // Reflect REVIEW into the DOM (body class + toggle label). The study detail is
+  // embedded in an iframe, so the engine runs in BOTH the iframe (regions +
+  // free-click) and the top window (the toggle/FAB). We keep the flag in
+  // localStorage and sync via the `storage` event so toggling in one window
+  // enables clicking in the other.
+  function applyReview() {
+    reviewDocs().forEach(function (d) {
+      if (d && d.body) d.body.classList.toggle("fb-review-on", REVIEW);
+    });
+    var tog = topDoc().getElementById("fb-review-toggle");
+    if (tog) {
+      tog.classList.toggle("on", REVIEW);
+      tog.innerHTML = REVIEW
+        ? '✓ Reviewing <span class="fb-rev-hint">— click anything to comment</span>'
+        : '💬 Give feedback';
+    }
+    ensureFigureOverlays();
+    ensureFigObserver();
+  }
+
+  // Figures on the Visualizations tab (and native plotly) render inside NESTED
+  // IFRAMES — a click there is trapped in the inner document and never bubbles
+  // out, so "click anything to comment" silently does nothing on them
+  // (Overview/Model are inline DOM and work). We lay a thin click-catching
+  // overlay over every embedded figure. The overlays are mounted ALWAYS (so the
+  // fix never depends on review-state timing across the nested iframes) but are
+  // INERT by default: CSS `pointer-events:none` lets clicks pass through to the
+  // live figure, and only `body.fb-review-on` (the already-synced review class)
+  // turns them clickable. So nothing is sprayed on the page until you review.
+  var figObserver = null;
+  var figTimer = null;
+  function figureHosts() {
+    var out = [];
+    var frames = document.querySelectorAll(
+      "iframe.figure-media-frame, .figure-card iframe, figure iframe, .figure-media-frame"
+    );
+    Array.prototype.forEach.call(frames, function (fr) {
+      var host = (fr.closest && (fr.closest(".figure-card") || fr.closest("figure"))) || fr.parentElement;
+      if (host && out.indexOf(host) < 0) out.push(host);
+    });
+    return out;
+  }
+  function ensureFigureOverlays() {
+    figureHosts().forEach(function (host) {
+      if (host.querySelector && host.querySelector(".fb-fig-overlay")) return;
+      try {
+        if (getComputedStyle(host).position === "static") host.style.position = "relative";
+      } catch (e) {}
+      var ov = document.createElement("div");
+      ov.className = "fb-fig-overlay";
+      ov.innerHTML = '<span class="fb-fig-hint">💬 click a spot to comment</span>';
+      // No own click listener — the single document handler (init) owns overlay
+      // clicks too, so there is no listener race that double-fires freeAnnotate.
+      host.appendChild(ov);
+    });
+  }
+  function dropPin(overlay, xp, yp) {
+    if (xp == null || yp == null) return null;
+    var pin = overlay.querySelector(".fb-fig-pin");
+    if (!pin) {
+      pin = document.createElement("div");
+      pin.className = "fb-fig-pin";
+      overlay.appendChild(pin);
+    }
+    pin.style.left = xp + "%";
+    pin.style.top = yp + "%";
+    return pin;
+  }
+  // Human phrase for a click position, so the briefing reads "upper-left (~22%
+  // across, ~15% down)" rather than raw numbers.
+  function spotPhrase(xp, yp) {
+    if (xp == null || yp == null) return "";
+    var col = xp < 33 ? "left" : xp > 66 ? "right" : "center";
+    var row = yp < 33 ? "top" : yp > 66 ? "bottom" : "middle";
+    var quad = (row === "middle" && col === "center") ? "center" : (row + "-" + col).replace("middle-", "").replace("-center", "");
+    return quad + " (~" + xp + "% across, ~" + yp + "% down)";
+  }
+  function ensureFigObserver() {
+    if (figObserver || !window.MutationObserver) return;
+    // Figures mount async and on tab switches; a debounced observer re-covers
+    // them. It ONLY adds (inert) figure overlays — never per-region corners.
+    figObserver = new MutationObserver(function () {
+      if (figTimer) return;
+      figTimer = setTimeout(function () { figTimer = null; ensureFigureOverlays(); }, 120);
+    });
+    var root = document.querySelector("main.study-page") || document.body;
+    if (root) figObserver.observe(root, { childList: true, subtree: true });
+  }
+  function setReview(on) {
+    REVIEW = !!on;
+    try { localStorage.setItem(REVIEW_KEY, REVIEW ? "1" : ""); } catch (e) {}
+    applyReview();
+    if (REVIEW) toast("Review on — click any figure, section or text to comment");
+    else closePop();
+  }
+  function syncReviewFromStorage() {
+    var on = false;
+    try { on = !!localStorage.getItem(REVIEW_KEY); } catch (e) {}
+    if (on === REVIEW) return;
+    REVIEW = on;
+    applyReview();
+    if (!REVIEW) closePop();
+  }
+  function toggleReview() { setReview(!REVIEW); }
+
   // ── floating button + tray (singleton in the TOP window; aggregates stores) ───
   function buildChrome() {
     var TD = topDoc();
     if (TD.getElementById("fb-fab")) { refreshChrome(); return; } // one shared button
+    var toggle = TD.createElement("button");
+    toggle.id = "fb-review-toggle";
+    toggle.type = "button";
+    toggle.title = "Turn feedback on, then click anything on the page to comment";
+    toggle.innerHTML = "💬 Give feedback";
+    toggle.addEventListener("click", toggleReview);
+    TD.body.appendChild(toggle);
     var fab = TD.createElement("button");
     fab.id = "fb-fab";
     fab.type = "button";
@@ -480,7 +699,7 @@
       esc(reviewerName()) + '" placeholder="your name"></label></div>';
 
     if (!stores.length) {
-      html += '<div class="fb-tray-empty">No notes yet. Hover any region (a figure, a finding, a tab section…) and click the 💬 in its corner.</div>';
+      html += '<div class="fb-tray-empty">No notes yet. Click <b>💬 Give feedback</b> (bottom-right), then click any figure, section or selected text to comment.</div>';
     } else {
       html += '<div class="fb-tray-list">';
       stores.forEach(function (s) {
@@ -502,7 +721,9 @@
     html += '<div class="fb-tray-actions">' +
       '<button type="button" id="fb-export">⬇ Export .yaml</button>' +
       '<button type="button" id="fb-copy">⧉ Copy</button>' +
-      (!isSnapshot() && anySaveable() ? '<button type="button" id="fb-save" class="primary">⤴ Save to workspace</button>' : "") +
+      (!isSnapshot() ? '<button type="button" id="fb-agent">→ Send to agent</button>' : "") +
+      (!isSnapshot() ? '<button type="button" id="fb-issue">⊕ Post issue</button>' : "") +
+      (!isSnapshot() && anySaveable() ? '<button type="button" id="fb-save">⤴ Save to workspace</button>' : "") +
       "</div>";
     tray.innerHTML = html;
 
@@ -521,6 +742,10 @@
     tray.querySelector("#fb-copy").addEventListener("click", copyYaml);
     var saveBtn = tray.querySelector("#fb-save");
     if (saveBtn) saveBtn.addEventListener("click", saveToWorkspace);
+    var agentBtn = tray.querySelector("#fb-agent");
+    if (agentBtn) agentBtn.addEventListener("click", sendToAgent);
+    var issueBtn = tray.querySelector("#fb-issue");
+    if (issueBtn) issueBtn.addEventListener("click", postIssue);
   }
   function deleteItem(store, sid) {
     var key = STORE_PREFIX + WS() + "." + store;
@@ -566,6 +791,10 @@
         var entry = { author: author, text: e.note != null ? e.note : e.text || "", ts: e.ts || nowIso() };
         if (e.disposition) entry.disposition = e.disposition;
         if (e.region || e.label) entry.region = e.region || e.label;
+        if (e.section) entry.section = e.section;
+        if (e.figure) entry.figure = e.figure;
+        if (e.spot) entry.spot = e.spot;
+        if (e.quote) entry.quote = e.quote;
         if (e.group) entry.group = e.group;
         annotations[sid] = [entry];
       });
@@ -677,6 +906,49 @@
       })
       .catch(function (err) { toast("Save failed: " + err, false); });
   }
+  function sendToAgent() {
+    if (!totalCount()) { toast("No notes to send", false); return; }
+    var payload = payloadObj();
+    var url = "/api/feedback-to-agent";
+    try {
+      if (window.DataSource && typeof window.DataSource.apiUrl === "function") url = window.DataSource.apiUrl("/api/feedback-to-agent");
+    } catch (e) {}
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (res.ok && res.j && res.j.sent) toast("Sent to agent (" + (res.j.count || "?") + " note" + (res.j.count === 1 ? "" : "s") + ")");
+        else toast((res.j && res.j.error) || "Send failed", false);
+      })
+      .catch(function (err) { toast("Send failed: " + err, false); });
+  }
+  function postIssue() {
+    if (!totalCount()) { toast("No notes to post", false); return; }
+    var payload = payloadObj();
+    var url = "/api/feedback-to-issue";
+    try {
+      if (window.DataSource && typeof window.DataSource.apiUrl === "function") url = window.DataSource.apiUrl("/api/feedback-to-issue");
+    } catch (e) {}
+    toast("Opening a GitHub issue…");
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (res.ok && res.j && res.j.posted) {
+          toast("Opened issue #" + (res.j.number || "?"));
+          if (res.j.url) { try { window.open(res.j.url, "_blank", "noopener"); } catch (e) {} }
+        } else {
+          toast((res.j && res.j.error) || "Post failed", false);
+        }
+      })
+      .catch(function (err) { toast("Post failed: " + err, false); });
+  }
   // <<< FB_LIVE_SAVE
 
   // ── styles ─────────────────────────────────────────────────────────────────────
@@ -695,19 +967,16 @@
       ".fb-pop{position:absolute;z-index:99999;width:320px;max-width:calc(100vw - 24px);background:var(--card,#fff);color:var(--ink,#111);",
       "  border:1px solid var(--line,#ddd);border-radius:12px;box-shadow:0 10px 34px rgba(0,0,0,.28);padding:12px;font-size:13px;}",
       ".fb-pop-h{font-weight:600;margin-bottom:8px;font-size:13px;line-height:1.3;}",
-      ".fb-disp{display:flex;gap:6px;margin-bottom:8px;}",
-      ".fb-disp button{flex:1;padding:6px 4px;border:1px solid var(--line,#ddd);border-radius:7px;background:var(--bg,#f7f7f8);cursor:pointer;font-size:12px;color:var(--ink,#111);}",
-      ".fb-disp button.on-ok{background:#1f9d55;border-color:#1f9d55;color:#fff;}",
-      ".fb-disp button.on-rev{background:#e0a106;border-color:#e0a106;color:#1a1a1a;}",
       ".fb-note{width:100%;box-sizing:border-box;border:1px solid var(--line,#ddd);border-radius:8px;padding:7px 9px;font:inherit;resize:vertical;background:var(--bg,#fff);color:var(--ink,#111);}",
       ".fb-pop-foot{display:flex;align-items:center;gap:8px;margin-top:9px;}",
       ".fb-pop-foot .fb-spacer{flex:1;}",
       ".fb-pop-foot button{padding:6px 12px;border:1px solid var(--line,#ddd);border-radius:7px;background:var(--bg,#f2f2f4);cursor:pointer;font-size:12px;color:var(--ink,#111);}",
       ".fb-pop-foot .fb-done{background:#2d6cdf;border-color:#2d6cdf;color:#fff;}",
-      "#fb-fab{position:fixed;right:18px;bottom:18px;z-index:99998;padding:10px 15px;border:none;border-radius:22px;",
+      // FAB stacks just above the always-on review toggle (both bottom-right).
+      "#fb-fab{position:fixed;right:18px;bottom:66px;z-index:99998;padding:10px 15px;border:none;border-radius:22px;",
       "  background:#2d6cdf;color:#fff;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(45,108,223,.4);display:none;gap:7px;align-items:center;}",
       "#fb-fab #fb-count{background:rgba(255,255,255,.26);border-radius:10px;padding:0 7px;min-width:14px;text-align:center;font-size:12px;}",
-      "#fb-tray{position:fixed;right:18px;bottom:66px;z-index:99998;width:360px;max-width:calc(100vw - 24px);max-height:72vh;overflow:auto;",
+      "#fb-tray{position:fixed;right:18px;bottom:114px;z-index:99998;width:360px;max-width:calc(100vw - 24px);max-height:72vh;overflow:auto;",
       "  background:var(--card,#fff);color:var(--ink,#111);border:1px solid var(--line,#ddd);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.3);}",
       ".fb-tray-h{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--line,#eee);position:sticky;top:0;background:var(--card,#fff);}",
       ".fb-tray-x{border:none;background:none;cursor:pointer;font-size:15px;color:var(--ink-2,#666);}",
@@ -730,7 +999,35 @@
       "  padding:9px 16px;border-radius:9px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.3);opacity:0;transition:opacity .25s,transform .25s;}",
       ".fb-toast.in{opacity:1;transform:translateX(-50%) translateY(0);}",
       ".fb-toast.err{background:#d23f3f;}",
-      "@media print{.fb-corner,#fb-fab,#fb-tray,.fb-pop{display:none !important;}}",
+      // review-mode activation toggle: bottom-right corner, integrated as the
+      // base of the feedback stack (the FAB sits directly above it).
+      "#fb-review-toggle{position:fixed;right:18px;bottom:18px;z-index:99998;padding:10px 15px;border:1px solid var(--line,#d6d9e0);",
+      "  border-radius:22px;background:var(--card,#fff);color:var(--ink,#1a1a1a);font-size:13px;font-weight:600;cursor:pointer;",
+      "  box-shadow:0 4px 16px rgba(0,0,0,.18);display:flex;gap:7px;align-items:center;}",
+      "#fb-review-toggle.on{background:#2d6cdf;border-color:#2d6cdf;color:#fff;box-shadow:0 4px 18px rgba(45,108,223,.45);}",
+      "#fb-review-toggle .fb-rev-hint{font-weight:400;opacity:.9;font-size:12px;}",
+      // review ON: show the clickable affordance across the page
+      "body.fb-review-on{cursor:crosshair;}",
+      "body.fb-review-on .fb-region{cursor:pointer;}",
+      "body.fb-review-on .figure-card:hover,body.fb-review-on .finding-card:hover,body.fb-review-on .cond-block:hover,",
+      "body.fb-review-on figure:hover,body.fb-review-on .js-plotly-plot:hover,body.fb-review-on section:hover,",
+      "body.fb-review-on p:hover,body.fb-review-on li:hover,body.fb-review-on table:hover{outline:2px dashed rgba(45,108,223,.5);outline-offset:3px;border-radius:4px;}",
+      // click-catching overlay over embedded (iframe) figures. Mounted always,
+      // but INERT (pointer-events:none → clicks pass through to the live figure)
+      // until review mode turns it clickable via the synced body class.
+      ".fb-fig-overlay{position:absolute;inset:0;z-index:6;cursor:crosshair;background:transparent;transition:background .12s;border-radius:4px;pointer-events:none;}",
+      "body.fb-review-on .fb-fig-overlay{pointer-events:auto;}",
+      "body.fb-review-on .fb-fig-overlay:hover{background:rgba(45,108,223,.09);outline:2px dashed rgba(45,108,223,.55);outline-offset:-2px;}",
+      ".fb-fig-hint{position:absolute;top:8px;right:8px;background:#2d6cdf;color:#fff;font-size:11px;font-weight:600;",
+      "  padding:3px 9px;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.2);opacity:0;transition:opacity .12s;pointer-events:none;}",
+      "body.fb-review-on .fb-fig-overlay:hover .fb-fig-hint{opacity:1;}",
+      // pin marking exactly where the reviewer clicked inside a figure
+      ".fb-fig-pin{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#2d6cdf;",
+      "  border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.4);z-index:7;pointer-events:none;}",
+      ".fb-spot{font-size:12px;font-weight:600;color:#2d6cdf;margin:0 0 8px;}",
+      ".fb-quote{font-size:12px;font-style:italic;color:var(--ink-2,#555);background:var(--bg,#f5f6f8);border-left:3px solid #2d6cdf;",
+      "  padding:5px 9px;margin:0 0 8px;border-radius:0 6px 6px 0;max-height:72px;overflow:auto;}",
+      "@media print{.fb-corner,#fb-fab,#fb-tray,.fb-pop,#fb-review-toggle,.fb-fig-overlay{display:none !important;}}",
     ].join("\n");
     // Inject into this document (regions/corners/popover live here) AND the top
     // document (where the FAB/tray/toast are mounted when embedded in an iframe).
@@ -744,11 +1041,6 @@
   }
 
   // ── wiring ───────────────────────────────────────────────────────────────────
-  var decorateTimer = null;
-  function scheduleDecorate() {
-    if (decorateTimer) return;
-    decorateTimer = setTimeout(function () { decorateTimer = null; decorateAll(); }, 150);
-  }
   function init() {
     if (!CONFIG || !CONFIG.regions || !CONFIG.regions.length) return;
     // study page gate: only run on an actual study page for the default config
@@ -756,12 +1048,17 @@
     injectStyle();
     loadStore();
     buildChrome();
-    decorateAll();
-    var root =
-      document.querySelector(CONFIG.observeRoot || "main.study-page") ||
-      document.querySelector("#app") ||
-      document.body;
-    new MutationObserver(scheduleDecorate).observe(root, { childList: true, subtree: true });
+    // No always-on per-region corners: review mode (the "Give feedback" toggle)
+    // lets you click ANY element to comment, so nothing is sprayed across the page.
+    // Embedded figures get inert click-catchers up front (CSS-gated by review).
+    ensureFigureOverlays();
+    ensureFigObserver();
+    [300, 1200].forEach(function (ms) { setTimeout(ensureFigureOverlays, ms); });
+    // Share review state across the study iframe and the top window.
+    syncReviewFromStorage();
+    window.addEventListener("storage", function (ev) {
+      if (!ev || ev.key === REVIEW_KEY) syncReviewFromStorage();
+    });
 
     document.addEventListener("click", function (ev) {
       var btn = ev.target.closest(".fb-corner");
@@ -775,7 +1072,32 @@
         openEditor(sid, label, group, btn);
         return;
       }
-      if (curPop && !ev.target.closest(".fb-pop") && !ev.target.closest(".fb-corner")) closePop();
+      // Clicks on the feedback chrome itself never annotate.
+      if (ev.target.closest(".fb-pop,#fb-tray,#fb-fab,#fb-review-toggle")) return;
+      // A click on an embedded figure's overlay (review mode): capture WHERE in
+      // the figure, drop a pin, and anchor the editor to that pin (in view).
+      var ov = REVIEW && ev.target.closest(".fb-fig-overlay");
+      if (ov) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        var host = ov.closest(".figure-card") || ov.closest("figure") || ov.parentElement;
+        var orr = ov.getBoundingClientRect();
+        var oxp = orr.width ? Math.max(0, Math.min(100, Math.round(((ev.clientX - orr.left) / orr.width) * 100))) : null;
+        var oyp = orr.height ? Math.max(0, Math.min(100, Math.round(((ev.clientY - orr.top) / orr.height) * 100))) : null;
+        var pin = dropPin(ov, oxp, oyp);
+        freeAnnotate(host, { xp: oxp, yp: oyp, anchorEl: pin });
+        return;
+      }
+      // Review mode: a click on page CONTENT drops a comment there. Real controls
+      // (links, buttons, inputs, tabs, the Plotly modebar) still work normally so
+      // you can keep navigating the study while reviewing.
+      if (REVIEW && !ev.target.closest('a[href],button,input,select,textarea,[contenteditable],[role="tab"],[role="button"],.modebar,.modebar-btn')) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        freeAnnotate(ev.target);
+        return;
+      }
+      if (curPop && !ev.target.closest(".fb-pop,.fb-corner")) closePop();
     });
     document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") closePop(); });
     // On resize, REPOSITION the open popover — never close it. The study page

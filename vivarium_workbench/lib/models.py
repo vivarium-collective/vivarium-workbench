@@ -1905,6 +1905,45 @@ class FeedbackSaveResult(_Passthrough):
     path: Optional[str] = None
 
 
+class FeedbackToAgentBody(_Passthrough):
+    """POST /api/feedback-to-agent — the SAME collected ``{meta, annotations}``
+    payload as /api/feedback-save, handed to a local coding agent instead of (or
+    besides) the YAML. The server renders it as a Markdown briefing under
+    ``<ws>/.pbg/agent-inbox/`` for a watching agent session to act on.
+    """
+
+
+    meta: dict[str, Any] = {}
+    annotations: dict[str, Any] = {}
+
+
+class FeedbackToAgentResult(_Passthrough):
+    """``POST /api/feedback-to-agent`` response: ``{sent, path, count}`` on
+    success; failures carry ``error`` via ``extra="allow"``.
+
+    Source: ``lib.feedback_agent_views.feedback_to_agent``.
+    """
+
+
+    sent: bool = False
+    path: Optional[str] = None
+    count: int = 0
+
+
+class FeedbackToIssueResult(_Passthrough):
+    """``POST /api/feedback-to-issue`` response: ``{posted, url, number, count}``
+    on success; failures carry ``error`` via ``extra="allow"``.
+
+    Source: ``lib.feedback_agent_views.feedback_to_issue``.
+    """
+
+
+    posted: bool = False
+    url: Optional[str] = None
+    number: Optional[int] = None
+    count: int = 0
+
+
 class ProseEditBody(_Passthrough):
     """POST /api/prose-edit — write one whitelisted prose field back into a
     study.yaml / investigation.yaml (comment-preserving).
