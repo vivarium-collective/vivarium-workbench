@@ -226,17 +226,59 @@ def _short_name(composite_id: str) -> str:
     return composite_id
 
 
+# JSON-Schema type names a composite parameter's ``type`` field uses, mapped to
+# JSON Schema. A @composite_generator declares parameters as ``{name: {type,
+# default, choices?, description?}}``; projecting them gives ``run_simulation``'s
+# ``params`` a real schema instead of an opaque dict.
+_PARAM_JSON_TYPE = {
+    "number": "number", "float": "number", "double": "number",
+    "integer": "integer", "int": "integer",
+    "string": "string", "str": "string",
+    "boolean": "boolean", "bool": "boolean",
+}
+
+
+def _params_json_schema(parameters: "dict[str, Any] | None") -> dict[str, Any]:
+    """Project a composite's declared parameters into a JSON Schema object, so
+    ``run_simulation``'s ``params`` is self-describing (valid keys + types + defaults
+    + choices) instead of an opaque dict. A projection of the generator's own
+    declaration — no re-derivation."""
+    props: dict[str, Any] = {}
+    for name, decl in (parameters or {}).items():
+        if not isinstance(decl, dict):
+            continue
+        prop: dict[str, Any] = {}
+        json_type = _PARAM_JSON_TYPE.get(str(decl.get("type") or "").lower())
+        if json_type:
+            prop["type"] = json_type
+        choices = decl.get("choices") or decl.get("enum")
+        if isinstance(choices, (list, tuple)) and choices:
+            prop["enum"] = list(choices)
+        if decl.get("description"):
+            prop["description"] = decl["description"]
+        if decl.get("default") is not None:
+            prop["default"] = decl["default"]
+        props[name] = prop
+    return {"type": "object", "properties": props}
+
+
 def _list_composites(ws_root: Path) -> tuple[list[dict[str, Any]], str | None]:
-    """Every runnable composite visible to the workspace, as ``{id, short, name,
-    module, workspace_local, parameters, default_n_steps}`` rows. Returns
-    ``(rows, error)``. ``parameters`` is the composite's declared parameters with
-    their types and defaults, so a caller can propose valid ``run_simulation``
-    overrides (feedback item 6)."""
+    """Every runnable composite visible to the workspace. Each row projects the
+    composite's own declaration: ``composite_id`` and ``steps`` are named exactly as
+    ``run_simulation`` consumes them (so copying a row into a run needs no renaming —
+    the reason the param-alias table exists is this name drift), and ``params_schema``
+    is the JSON Schema of its declared ``parameters``. ``id`` and ``default_n_steps``
+    remain for back-compat. Returns ``(rows, error)``."""
     from vivarium_workbench.lib.composite_lookup import composites_data
 
     data = composites_data(ws_root)
     rows = [
         {
+            # Names projected to match run_simulation's inputs (no re-derivation):
+            "composite_id": c.get("id"),
+            "steps": c.get("default_n_steps"),
+            "params_schema": _params_json_schema(c.get("parameters")),
+            # Back-compat duplicates + context:
             "id": c.get("id"),
             "short": _short_name(c.get("id") or ""),
             "name": c.get("name"),
@@ -252,9 +294,11 @@ def _list_composites(ws_root: Path) -> tuple[list[dict[str, Any]], str | None]:
 
 
 def tool_list_composites(ws_root: Path) -> dict[str, Any]:
-    """The runnable composites in this workspace, each with its full dotted
-    ``id``, its ``short`` name (both accepted by ``run_simulation``), and its
-    declared ``parameters`` (types + defaults) for ``run_simulation(params=...)``."""
+    """The runnable composites in this workspace. Each row gives ``composite_id``
+    and ``steps`` named exactly as ``run_simulation`` consumes them (and ``id`` /
+    ``short`` are also accepted), plus ``params_schema`` — the JSON Schema of the
+    composite's ``parameters`` — so ``run_simulation(params=...)`` can be filled
+    from the row with no re-derivation."""
     rows, error = _list_composites(ws_root)
     out: dict[str, Any] = {"workspace": _workspace_name(ws_root), "composites": rows}
     if error:
@@ -964,7 +1008,7 @@ def build_mcp(ws_root: Path):
 
     @mcp.tool()
     def list_composites() -> dict:
-        """The runnable composites in this workspace, each with its full dotted id, short name and declared parameters (types + defaults)."""
+        """The runnable composites in this workspace. Each row gives `composite_id` and `steps` named exactly as run_simulation consumes them (copy them straight in — no renaming), and `params_schema`, the JSON Schema of the composite's parameters (valid keys, types, defaults, choices) so you can fill run_simulation's `params` correctly."""
         return tool_list_composites(ws_root)
 
     @mcp.tool()
