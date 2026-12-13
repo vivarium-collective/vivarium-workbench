@@ -66,3 +66,17 @@ def test_mcp_tool_component_card(ws: Path):
     assert card["name"] == "LotkaVolterraProcess"
     # registered in the TOOLS table
     assert "component_card" in mcp_server.TOOLS
+
+
+def test_component_card_projects_ports_and_config_as_json_schema(ws: Path):
+    # ports/config are projected to JSON Schema via bigraph-schema to_json_schema
+    # (the type system's own description) — not a hand re-extraction.
+    card = cc.build_component_card(ws, "LotkaVolterraProcess")
+    ps = card["ports_schema"]
+    assert ps["inputs"]["prey"] == {"type": "number"}
+    assert ps["inputs"]["predator"] == {"type": "number"}
+    cjs = card["config_json_schema"]
+    assert cjs["type"] == "object"
+    assert cjs["properties"]["alpha"] == {"type": "number", "default": 1.1}
+    # the raw bigraph ports/config stay for back-compat
+    assert card["ports"]["inputs"] == {"prey": "float", "predator": "float"}
