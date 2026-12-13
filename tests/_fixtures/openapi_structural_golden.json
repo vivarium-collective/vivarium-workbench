@@ -10339,6 +10339,49 @@
         ]
       }
     },
+    "/api/study-behavior-test-update": {
+      "post": {
+        "operationId": "study_behavior_test_update_api_study_behavior_test_update_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudyBehaviorTestUpdateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Study Behavior Test Update Api Study Behavior Test Update Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fill in a declared behavior test's grading (measure/pass_if)",
+        "tags": [
+          "Studies"
+        ]
+      }
+    },
     "/api/study-bigraph-paths": {
       "get": {
         "operationId": "study_bigraph_paths_route_api_study_bigraph_paths_get",
@@ -20429,6 +20472,90 @@
         }
       },
       "title": "StudyBehaviorTestDeleteBody",
+      "type": "object"
+    },
+    "StudyBehaviorTestUpdateBody": {
+      "additionalProperties": true,
+      "description": "POST /api/study-behavior-test-update\n\n{study|investigation, name, measure?, pass_if?, classification?, description?}.\nFills in or edits the grading machinery (``measure``/``pass_if``) of a declared\nbehavior test. Only the keys present are written (the route passes\n``model_dump(exclude_unset=True)``); ``measure`` accepts a bare observable name\n(string) or a dict.",
+      "properties": {
+        "classification": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Classification"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "investigation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Investigation"
+        },
+        "measure": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Measure"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "pass_if": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Pass If"
+        },
+        "study": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Study"
+        }
+      },
+      "title": "StudyBehaviorTestUpdateBody",
       "type": "object"
     },
     "StudyChartsPayload": {

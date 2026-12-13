@@ -304,6 +304,7 @@ from vivarium_workbench.lib.models import (
     StudyFindingDeleteBody,
     StudyBehaviorTestAddBody,
     StudyBehaviorTestDeleteBody,
+    StudyBehaviorTestUpdateBody,
     InvestigationAcceptanceCriterionAddBody,
     InvestigationAcceptanceCriterionDeleteBody,
     StudyVariantSetParamsBody,
@@ -5445,6 +5446,28 @@ def create_app() -> FastAPI:
         Body: ``{study|investigation, name, classification?, description?}``
         """
         body, status = _study_crud_mut.study_behavior_test_add(ws, req.model_dump())
+        if status != 200:
+            return JSONResponse(status_code=status, content=body)
+        return body
+
+    @app.post(
+        "/api/study-behavior-test-update",
+        tags=["Studies"],
+        summary="Fill in a declared behavior test's grading (measure/pass_if)",
+    )
+    def study_behavior_test_update(
+        req: StudyBehaviorTestUpdateBody,
+        ws: Path = Depends(get_workspace),
+    ) -> dict:
+        """Fill in or edit a declared behavior test's grading machinery.
+
+        Only the keys present in the body are written (a measure-only edit keeps
+        the existing pass_if), so the body is dumped with ``exclude_unset=True``.
+
+        Body: ``{study|investigation, name, measure?, pass_if?, classification?, description?}``
+        """
+        body, status = _study_crud_mut.study_behavior_test_update(
+            ws, req.model_dump(exclude_unset=True))
         if status != 200:
             return JSONResponse(status_code=status, content=body)
         return body
