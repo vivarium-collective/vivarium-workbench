@@ -888,6 +888,32 @@ def test_stage_embed_visualizations_copies_and_prefixes(tmp_path):
     assert spec["embed_visualizations"][3]["url"] == "https://example.com/x.html"
 
 
+def test_stage_embed_visualizations_normalizes_workspace_relative(tmp_path):
+    """A workspace-RELATIVE embed url (no leading slash) must be normalized to
+    root-absolute so the file is staged AND base-path-prefixed — otherwise it
+    falls through the root-absolute guard unstaged and 404s in the bundle."""
+    from vivarium_workbench.publish import _stage_embed_visualizations
+
+    ws = tmp_path / "ws"
+    fig = ws / "workspace" / "reports" / "figures" / "s"
+    fig.mkdir(parents=True)
+    (fig / "rel.html").write_text("<html>rel</html>")
+
+    out = tmp_path / "bundle"
+    out.mkdir()
+
+    spec = {"embed_visualizations": [
+        {"name": "rel", "url": "workspace/reports/figures/s/rel.html"},  # no leading slash
+    ]}
+    _stage_embed_visualizations(spec, ws, out, "/viva-tb-multiscale/workbench")
+
+    staged = out / "workspace" / "reports" / "figures" / "s" / "rel.html"
+    assert staged.is_file()
+    assert staged.read_text() == "<html>rel</html>"
+    assert spec["embed_visualizations"][0]["url"] == \
+        "/viva-tb-multiscale/workbench/workspace/reports/figures/s/rel.html"
+
+
 def test_stage_embed_visualizations_no_base_path(tmp_path):
     """With no base path (root hosting), files still copy but URLs stay root-absolute."""
     from vivarium_workbench.publish import _stage_embed_visualizations

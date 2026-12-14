@@ -335,11 +335,18 @@ def _stage_embed_visualizations(spec, ws_root: Path, out_dir: Path,
     embeds = spec.get("embed_visualizations")
     if not isinstance(embeds, list):
         return
+    from vivarium_workbench.lib.study_spec import normalize_embed_url  # noqa: PLC0415
     for embed in embeds:
-        url = (embed or {}).get("url")
+        # Normalize a workspace-relative URL (no leading slash) to root-absolute
+        # first — otherwise it falls through the root-absolute guard below
+        # unstaged and 404s in the bundle. (load_study_detail_spec normalizes too,
+        # but staging must not depend on that having run.)
+        url = normalize_embed_url((embed or {}).get("url"))
         # Only stage local, root-absolute workspace files (skip api/, externals).
         if not url or not url.startswith("/") or url.startswith(("/api/", "//")):
             continue
+        if isinstance(embed, dict):
+            embed["url"] = url
         rel = url.lstrip("/")
         src = ws_root / rel
         if not src.is_file():
