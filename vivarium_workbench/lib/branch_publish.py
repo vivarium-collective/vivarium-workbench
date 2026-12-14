@@ -49,10 +49,13 @@ def branch_slug(name: str) -> str:
     return s
 
 
-def _bundle_hub_url(pages_base: str, subdir: str) -> str:
-    """The vivaworkbench.org hub-shell URL that opens a bundle published at
-    ``<pages_base>/<subdir>`` (e.g. ``workbench`` or ``workbench/branch/<slug>``)."""
-    return HUB_APP + quote(f"{pages_base}/{subdir}", safe="")
+def _bundle_hub_url(serving_base: str, subdir: str = "") -> str:
+    """The vivaworkbench.org hub-shell URL that opens a bundle served at
+    ``<serving_base>[/<subdir>]`` — e.g. a subpath repo's ``…github.io/<repo>`` +
+    ``workbench/branch/<slug>``, or a hub/domain repo's ``https://<domain>`` root
+    (empty subdir) and ``…/workbench/branch/<slug>``."""
+    url = serving_base + ("/" + subdir if subdir else "")
+    return HUB_APP + quote(url, safe="")
 
 
 def branch_hub_url(pages_base: str, slug: str) -> str:
@@ -74,34 +77,66 @@ def _bundle_source(root: Path, subdir: str) -> dict:
         return {}
 
 
-def build_manifest_from_tree(ghp_root: Path | str, pages_base: str) -> list[dict]:
+def build_manifest_from_tree(ghp_root: Path | str, serving: dict) -> list[dict]:
     """The list of published branch bundles under a gh-pages tree, built by SCANNING
     it (self-healing: the manifest always matches what is actually deployed). The
-    default bundle at ``workbench/`` comes first (``default: true``), then each
+    default bundle comes first (``default: true``), then each
     ``workbench/branch/<slug>/`` by slug. Each entry's real branch name + commit +
     timestamp come from that bundle's own ``snapshot.json`` (falling back to the
-    slug when absent). Pure; no network."""
-    ghp_root = Path(ghp_root)
+    slug when absent). Pure; no network.
 
-    def _entry(subdir: str, *, slug: str, default: bool) -> dict:
-        src = _bundle_source(ghp_root, subdir)
+    ``serving`` describes how gh-pages maps to served URLs, which differs by publish
+    shape: ``serving_base`` is the URL the site serves from, and ``main_subdir`` is
+    where the DEFAULT bundle lives — ``"workbench"`` for a subpath repo
+    (``…github.io/<repo>/workbench``), or ``""`` for a hub/domain repo whose default
+    bundle is the domain ROOT. Branch bundles are always at ``workbench/branch/<slug>``
+    on gh-pages, under both shapes."""
+    ghp_root = Path(ghp_root)
+    serving_base = serving["serving_base"]
+    main_subdir = serving.get("main_subdir", "workbench")
+
+    def _entry(ghp_subdir: str, url_subdir: str, *, slug: str, default: bool) -> dict:
+        src = _bundle_source(ghp_root, ghp_subdir or ".")
         return {
             "branch": src.get("branch") or (slug if slug else "main"),
             "slug": slug,
-            "url": _bundle_hub_url(pages_base, subdir),
+            "url": _bundle_hub_url(serving_base, url_subdir),
             "default": default,
             "commit": src.get("commit", ""),
             "published_at": src.get("generated_at", ""),
         }
 
     out: list[dict] = []
-    if (ghp_root / "workbench" / "index.html").is_file():
-        out.append(_entry("workbench", slug="", default=True))
+    main_dir = ghp_root / (main_subdir or ".")
+    if (main_dir / "index.html").is_file():
+        out.append(_entry(main_subdir, main_subdir, slug="", default=True))
     branch_root = ghp_root / "workbench" / "branch"
     if branch_root.is_dir():
         for d in sorted(p for p in branch_root.iterdir() if (p / "index.html").is_file()):
-            out.append(_entry(f"workbench/branch/{d.name}", slug=d.name, default=False))
+            sub = f"workbench/branch/{d.name}"
+            out.append(_entry(sub, sub, slug=d.name, default=False))
     return out
+
+
+def _publish_domain(ws_root: Path) -> str:
+    """The custom domain this workspace publishes at, or ``""`` for the github.io
+    subpath default. Read from the generated ``publish-dashboard.yml`` caller's
+    ``domain`` input to the reusable publish workflow. A hub/domain repo serves its
+    DEFAULT bundle at the domain ROOT (``https://<domain>/``); a subpath repo serves
+    at ``<org>.github.io/<repo>/workbench/``. Branch bundles land at
+    ``workbench/branch/<slug>/`` on gh-pages under both shapes."""
+    import yaml
+    wf = Path(ws_root) / ".github" / "workflows" / "publish-dashboard.yml"
+    try:
+        doc = yaml.safe_load(wf.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return ""
+    for job in (doc.get("jobs") or {}).values():
+        if isinstance(job, dict):
+            dom = str((job.get("with") or {}).get("domain") or "").strip().rstrip("/")
+            if dom:
+                return dom
+    return ""
 
 
 def plan_publish(ws_root: Path | str) -> dict:
@@ -129,14 +164,30 @@ def plan_publish(ws_root: Path | str) -> dict:
     repo = repo_slug.split("/", 1)[1]
     slug = branch_slug(branch)
     gh_pages_subdir = f"workbench/branch/{slug}"
+    domain = _publish_domain(Path(ws_root))
+    if domain:
+        # hub/domain: the site serves at the custom-domain ROOT, so the branch
+        # bundle's asset base-path is domain-root-relative (no /<repo> prefix) and
+        # its URL uses the domain. The DEFAULT bundle lives at the gh-pages root.
+        serving_base = f"https://{domain}"
+        base_path = f"/{gh_pages_subdir}"
+        main_subdir = ""
+    else:
+        # subpath: served at <org>.github.io/<repo>/, default bundle under workbench/.
+        serving_base = pages_base
+        base_path = f"/{repo}/{gh_pages_subdir}"
+        main_subdir = "workbench"
+    serving = {"serving_base": serving_base, "main_subdir": main_subdir}
     return {
         "branch": branch,
         "slug": slug,
         "repo_slug": repo_slug,
         "pages_base": pages_base,
-        "base_path": f"/{repo}/{gh_pages_subdir}",
+        "domain": domain,
+        "serving": serving,
+        "base_path": base_path,
         "gh_pages_subdir": gh_pages_subdir,
-        "hub_url": branch_hub_url(pages_base, slug),
+        "hub_url": _bundle_hub_url(serving_base, gh_pages_subdir),
     }
 
 
@@ -195,7 +246,8 @@ def _push_to_gh_pages(ws_root, plan: dict, bundle_dir, *, token=None,
         # Branch-page switcher can discover every published branch, incl. the one
         # just pushed. Written at workbench/branches.json, beside the default bundle.
         import json
-        manifest = build_manifest_from_tree(work, plan.get("pages_base", ""))
+        serving = plan.get("serving") or {"serving_base": plan.get("pages_base", ""), "main_subdir": "workbench"}
+        manifest = build_manifest_from_tree(work, serving)
         # The branch we just pushed is named authoritatively from the plan — the
         # bundle's snapshot.json may lag, but plan['branch'] is the real ref.
         cur_slug, cur_branch = Path(subdir).name, plan.get("branch")
