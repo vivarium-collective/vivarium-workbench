@@ -10,3 +10,9 @@ try:
     __version__ = _metadata.version("vivarium-workbench")
 except _metadata.PackageNotFoundError:  # a bare, uninstalled source tree
     __version__ = "0.0.0+unknown"
+
+# Register the workbench's run-execution layer as viva-core's process-wide default executor,
+# so viva_core domain modules reach it via viva_core.executor.current() on every path. The
+# import is light (LocalExecutor forwards lazily; no pool is created here).
+from vivarium_workbench.lib.local_executor import register_default as _register_default
+_register_default()

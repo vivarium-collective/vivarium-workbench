@@ -262,12 +262,11 @@ def _discover_generators_via_worker(ws_root: Path) -> dict:
     if IN_WORKER_DISCOVER is not None:
         r = IN_WORKER_DISCOVER()
         return r.get("generators", {}) if isinstance(r, dict) else {}
-    from vivarium_workbench.lib.env_worker_client import EnvWorkerUnavailable
-    from vivarium_workbench.lib.env_worker_pool import get_pool
+    from viva_core.executor import ExecutorUnavailable, current
     try:
-        r = get_pool().call(ws_root, "discover_composites")
+        r = current().call(ws_root, "discover_composites")
         return r.get("generators", {}) if isinstance(r, dict) else {}
-    except EnvWorkerUnavailable:
+    except ExecutorUnavailable:
         return {}
 
 

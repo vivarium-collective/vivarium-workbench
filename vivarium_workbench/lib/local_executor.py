@@ -2,7 +2,7 @@
 
 viva-core's domain modules reach the host's run-execution layer through
 ``viva_core.executor.current()``; the workbench binds THIS executor at startup
-(:func:`bind_local_executor`, next to ``set_workspace_root``). It only forwards to the existing
+(:func:`register_default`, called once when the package is imported). It only forwards to the existing
 ``env_worker_pool`` (workspace-env introspection) and ``cli_runs`` (run execution), so the local
 behaviour is byte-for-byte what calling them directly does today. All the pool / detached-subprocess
 / warm-run machinery stays in the workbench as this class's private implementation. See the
@@ -43,8 +43,9 @@ class LocalExecutor:
         return cli_runs.rerun(workspace, run_id, **kwargs)
 
 
-def bind_local_executor() -> None:
-    """Bind a :class:`LocalExecutor` as the current viva-core executor (idempotent). The workbench
-    calls this at every startup entry point, alongside ``set_workspace_root``."""
-    if not _ex.has_executor():
-        _ex.set_executor(LocalExecutor())
+def register_default() -> None:
+    """Register a :class:`LocalExecutor` as viva-core's process-wide default executor. Called
+    once from ``vivarium_workbench/__init__.py`` so every path in this process — server, CLI,
+    connector, tests, a direct library call — reaches it through ``viva_core.executor.current()``
+    without needing an explicit bind. A test may still ``set_executor(...)`` a fake per context."""
+    _ex.set_default_executor(LocalExecutor())

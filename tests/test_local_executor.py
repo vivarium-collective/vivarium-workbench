@@ -1,20 +1,19 @@
-"""The workbench's LocalExecutor + its binding at the connector entry (viva-core executor seam)."""
+"""The workbench's LocalExecutor + its registration as viva-core's process default."""
 from __future__ import annotations
-
-import pathlib
-import tempfile
 
 import pytest
 
 import viva_core.executor as ex
-from vivarium_workbench.lib.local_executor import LocalExecutor, bind_local_executor
+from vivarium_workbench.lib.local_executor import LocalExecutor, register_default
 
 
 @pytest.fixture(autouse=True)
 def _restore():
     prev = ex.set_executor(None)
+    prevd = ex.set_default_executor(None)
     yield
     ex.set_executor(prev)
+    ex.set_default_executor(prevd)
 
 
 def test_forwards_call_to_pool(monkeypatch):
@@ -42,14 +41,14 @@ def test_run_forwards_to_cli_runs(monkeypatch):
     assert LocalExecutor().run_study("ws", "s1", steps=20) == ({"study": "s1", "kw": {"steps": 20}}, 200)
 
 
-def test_connector_entry_binds_local_executor():
-    from vivarium_workbench.lib import mcp_server, smoke
-    with tempfile.TemporaryDirectory() as d:
-        ws = smoke.scaffold_workspace(pathlib.Path(d), name="t")
-        mcp_server.call_tool(ws, "whoami", {})
+def test_register_default_makes_current_a_local_executor():
+    assert not ex.has_executor()            # fixture cleared context + default
+    register_default()
     assert isinstance(ex.current(), LocalExecutor)
 
 
-def test_bind_is_idempotent():
-    bind_local_executor(); first = ex.current()
-    bind_local_executor(); assert ex.current() is first
+def test_context_override_beats_default():
+    register_default()
+    fake = object()
+    ex.set_executor(fake)                   # type: ignore[arg-type]
+    assert ex.current() is fake
