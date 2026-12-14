@@ -38,6 +38,7 @@ from typing import Optional
 
 
 from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.spec_projection import baseline_head  # noqa: F401  (moved to viva-core; re-export)
 from viva_core.study_spec_io import (  # noqa: F401  (moved to viva-core; re-export)
     _SPEC_YAML_CACHE as _SPEC_YAML_CACHE,
     read_spec_yaml_cached as read_spec_yaml_cached,
@@ -175,26 +176,6 @@ def collect_study_observables(spec: dict) -> list[str]:
 # ---------------------------------------------------------------------------
 # Normalized interface (composite/config/inputs/outputs/emitter)
 # ---------------------------------------------------------------------------
-
-def baseline_head(baseline) -> dict:
-    """The representative (headline) baseline model dict.
-
-    ``conditions.baseline`` is normally a single mapping, but a **multi-arm
-    study** (several baseline arms, each a distinct composite) declares it as a
-    *list* of arm mappings. Callers that want the primary baseline model — for
-    the study shell's headline composite/config — use this to treat both shapes
-    uniformly: it returns the mapping as-is, the first arm mapping of a list, or
-    ``{}`` for anything else. Call sites that must cover *every* arm (composite
-    collection, catalog impact) iterate the list directly instead.
-    """
-    if isinstance(baseline, dict):
-        return baseline
-    if isinstance(baseline, list):
-        for arm in baseline:
-            if isinstance(arm, dict):
-                return arm
-    return {}
-
 
 def study_interface(spec: dict) -> dict:
     """Normalize a study spec's execution interface.
