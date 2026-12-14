@@ -706,6 +706,32 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return 1 if dep_doctor.problems(findings) else 0
 
 
+def cmd_test_contracts(args: argparse.Namespace) -> int:
+    """Run the Process contract test across every process in a workspace and exit
+    non-zero if any fails — the workspace CI gate. A process passes when its typed
+    interface is type-conformant (every declared port carries a projectable type)
+    and its typed-port fraction is at least ``--min-completeness``."""
+    from vivarium_workbench.lib import mcp_process
+
+    ws = Path(args.workspace).resolve()
+    if not (ws / "workspace.yaml").is_file():
+        print(f"error: not a workspace (no workspace.yaml): {ws}", file=sys.stderr)
+        return 2
+    rep = mcp_process.contract_report(ws, min_completeness=args.min_completeness)
+    for p in rep["processes"]:
+        mark = "PASS" if p["ok"] else "FAIL"
+        print(f"  [{mark}] {p['name']}  (completeness {p['completeness']})")
+        for issue in p["issues"]:
+            print(f"         - {issue}")
+    passed = rep["n_total"] - rep["n_failing"]
+    print(f"\n{passed}/{rep['n_total']} process(es) honor their typed contract "
+          f"(min completeness {rep['min_completeness']}).")
+    if args.json:
+        Path(args.json).write_text(json.dumps(rep, indent=2), encoding="utf-8")
+        print(f"report -> {args.json}")
+    return 0 if rep["ok"] else 1
+
+
 def cmd_update(args: argparse.Namespace) -> int:
     """Advance the editable framework clones (``vwb local init --dev``) to the
     newest ``@main`` — a git pull per clone, a loom rebuild if it changed, and an
@@ -1845,7 +1871,7 @@ NO_BACKEND_COMMANDS = frozenset({
     "local", "mcp", "migrate-fields", "migrate-investigations", "migrate-studies", "new-plugin", "plugins",
     "prepare-investigation", "preview", "publish-runner", "render-loom", "render-viz", "report", "reproduce", "runs",
     "scaffold-investigation", "scaffold-module", "scaffold-workspace", "server-open", "server-status", "server-stop", "smoke",
-    "status", "sync", "update", "warm-catalog", "workspace-trust",
+    "status", "sync", "test-contracts", "update", "warm-catalog", "workspace-trust",
 })
 
 
@@ -1996,6 +2022,18 @@ def _build_parser(commands: "Sequence[Command] | None" = None) -> argparse.Argum
         "--workspace", default=None,
         help="also check the workspace's composite packages import (catches a stale venv after a sim-split)")
     p_doctor.set_defaults(func=cmd_doctor)
+
+    p_test_contracts = sub.add_parser(
+        "test-contracts",
+        help="Contract-test every process in a workspace (CI gate); exit 1 if any fails")
+    p_test_contracts.add_argument(
+        "--workspace", default=".", help="workspace dir (default: .)")
+    p_test_contracts.add_argument(
+        "--min-completeness", type=float, default=0.0,
+        help="floor on each process's typed-port fraction (default 0.0 — pass on type-conformance)")
+    p_test_contracts.add_argument(
+        "--json", default=None, help="also write the full report to this JSON path")
+    p_test_contracts.set_defaults(func=cmd_test_contracts)
 
     p_update = sub.add_parser(
         "update",
