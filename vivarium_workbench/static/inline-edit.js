@@ -174,10 +174,10 @@
   // The ✎ pencils used to be always-on, cluttering every field. Now they live
   // behind an "Edit" toggle (a study capability that sits beside Feedback's
   // "Give feedback"): OFF by default → a clean read-only page; ON → every
-  // [data-edit-field] shows its ✎ and the fields read as editable. The toggle
-  // state is a body class (ie-edit-on) the CSS keys off, persisted per browser.
+  // [data-edit-field] shows its ✎ and the fields read as editable. The state is
+  // a body class (ie-edit-on) the CSS keys off; it always starts OFF on load
+  // (no persistence) so a study page never silently opens in edit mode.
   var EDIT_ON = false;
-  var EDIT_KEY = "viva.inline.edit";
   function applyEditMode() {
     try { document.body.classList.toggle("ie-edit-on", EDIT_ON); } catch (e) {}
     var t = document.getElementById("ie-mode-toggle");
@@ -193,7 +193,6 @@
   }
   function setEditMode(on) {
     EDIT_ON = !!on;
-    try { localStorage.setItem(EDIT_KEY, EDIT_ON ? "1" : ""); } catch (e) {}
     applyEditMode();
     if (EDIT_ON) toast("Edit on — click any field to change it; saves to the workspace YAML");
   }
@@ -201,12 +200,20 @@
     if (document.getElementById("ie-mode-toggle")) return;
     // Only the study detail page carries the toggle — not stray iframes/other docs.
     if (!document.querySelector("main.study-page")) return;
-    try { EDIT_ON = !!localStorage.getItem(EDIT_KEY); } catch (e) {}
+    EDIT_ON = false; // always start OFF on load (no persistence) — a clean read-only page
     var b = document.createElement("button");
     b.id = "ie-mode-toggle";
     b.type = "button";
     b.addEventListener("click", function () { setEditMode(!EDIT_ON); });
     document.body.appendChild(b);
+    // Pin the floating position inline with !important so the pill reliably floats
+    // above the "Give feedback" control. The stylesheet rule (#ie-mode-toggle) was
+    // being overridden at runtime, dropping the button into normal document flow at
+    // the page bottom where it was easy to miss next to Feedback.
+    b.style.setProperty("position", "fixed", "important");
+    b.style.setProperty("right", "18px", "important");
+    b.style.setProperty("bottom", "118px", "important");
+    b.style.setProperty("z-index", "99999", "important");
     applyEditMode();
   }
 
