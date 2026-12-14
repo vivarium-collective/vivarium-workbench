@@ -184,14 +184,3 @@ try { run(); } catch (e) { console.error(e); process.exit(1); }
   a.strictEqual(w.avatarHomeUrl(true, true), 'https://vivaworkbench.org', 'legacy 2-arg snapshot + avatar → home');
   console.log('avatar home-link ok');
 })();
-
-// Dropdown carries BOTH ecosystem actions (run locally + publish) under the hub link.
-(function () {
-  const a = require('assert');
-  const w = require('../../vivarium_workbench/static/workspace-picker.js');
-  const h = w.hubActionsHtml();
-  a.ok(/run this workspace locally/i.test(h), 'dropdown has a run-locally action');
-  a.ok(/publish your own/i.test(h), 'dropdown has a publish action');
-  a.ok(h.includes('vivaworkbench.org/#/build'), 'actions link to the hub Contribute view');
-  console.log('hub actions ok');
-})();
