@@ -1,13 +1,11 @@
-"""Signal a child's whole process group by its exact pid.
-
-A child started with ``start_new_session=True`` leads its own group (pgid == pid), so signalling that group
-reaches the child and anything it spawned, and nothing else. Shared by every place the workbench runs a child
-it must be able to stop (the Claude Code provider, the chat's approved commands); never signal by name or pattern.
-"""
-import contextlib
-import os
-
-
-def signal_group(pid: int, sig: int) -> None:
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(pid, sig)        # start_new_session made pgid == pid: this is our child's group only
+"""Back-compat shim: ``vivarium_workbench.lib.proc_group`` is now ``viva_core.proc_group``
+(viva-core extraction, phase E1c). New code should import ``viva_core.proc_group`` directly.
+Aliased via sys.modules (runtime-identical); TYPE_CHECKING re-export for type checkers."""
+import sys as _sys
+from viva_core import proc_group as _mod
+_sys.modules[__name__] = _mod
+from typing import TYPE_CHECKING as _TYPE_CHECKING
+if _TYPE_CHECKING:
+    from viva_core.proc_group import (  # noqa: F401
+        signal_group as signal_group,
+    )

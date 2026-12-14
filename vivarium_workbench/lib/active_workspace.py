@@ -1,66 +1,20 @@
-"""Single source of truth for the active workspace + cache-invalidation registry.
-
-This is a thin facade over :mod:`vivarium_workbench.lib._root` (the live
-``_WS_ROOT`` global). It does NOT fork the root state — there remains exactly
-one ``_WS_ROOT``; the getters/setters here simply delegate to ``_root``.
-
-It also owns a callback registry so each workspace-keyed cache module can
-register its ``clear_cache`` at import time. On a workspace switch the FastAPI
-app (via :func:`switch_workspace`) calls :func:`invalidate` to fire every
-registered callback in one place.
-
-Import direction is one-way: this module imports only ``_root``; the cache
-modules import ``active_workspace`` (never the reverse), so there is no cycle.
-"""
-
-from __future__ import annotations
-
-from pathlib import Path
-from typing import Callable
-
-from . import _root
-
-
-def get_workspace_root() -> Path | None:
-    """Return the explicitly-registered workspace root, or None (delegates)."""
-    return _root.get_workspace_root()
-
-
-def set_workspace_root(path: Path | str) -> None:
-    """Register the active workspace root (delegates to ``_root``)."""
-    _root.set_workspace_root(path)
-
-
-def switch_workspace(new_root: Path | str) -> None:
-    """Re-point the active workspace (lib side): set the root + invalidate caches.
-
-    This is the lib-shareable half of a workspace switch — the part the FastAPI
-    app needs: it sets the active root and fires the registered cache-clear
-    callbacks.
-    """
-    set_workspace_root(Path(new_root).resolve())
-    invalidate()
-
-
-# ---------------------------------------------------------------------------
-# Cache-invalidation callback registry
-# ---------------------------------------------------------------------------
-_CLEAR_CBS: list[Callable[[], None]] = []
-
-
-def register_clear_cb(fn: Callable[[], None]) -> None:
-    """Register a cache-clear callback. Idempotent: registering the same
-    callable twice (e.g. on module re-import) keeps a single entry."""
-    if fn not in _CLEAR_CBS:
-        _CLEAR_CBS.append(fn)
-
-
-def invalidate() -> None:
-    """Fire every registered cache-clear callback (workspace switch)."""
-    for fn in list(_CLEAR_CBS):
-        fn()
-
-
-def _registered_cbs() -> list[Callable[[], None]]:
-    """Test helper: snapshot of the registered callbacks."""
-    return list(_CLEAR_CBS)
+"""Back-compat shim: ``vivarium_workbench.lib.active_workspace`` is now ``viva_core.active_workspace``
+(viva-core extraction, phase E1c). New code should import ``viva_core.active_workspace`` directly.
+Aliased via sys.modules (runtime-identical); TYPE_CHECKING re-export for type checkers."""
+import sys as _sys
+from viva_core import active_workspace as _mod
+_sys.modules[__name__] = _mod
+from typing import TYPE_CHECKING as _TYPE_CHECKING
+if _TYPE_CHECKING:
+    from viva_core.active_workspace import (  # noqa: F401
+        Callable as Callable,
+        Path as Path,
+        _CLEAR_CBS as _CLEAR_CBS,
+        _registered_cbs as _registered_cbs,
+        annotations as annotations,
+        get_workspace_root as get_workspace_root,
+        invalidate as invalidate,
+        register_clear_cb as register_clear_cb,
+        set_workspace_root as set_workspace_root,
+        switch_workspace as switch_workspace,
+    )

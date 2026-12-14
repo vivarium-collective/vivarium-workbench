@@ -1,34 +1,16 @@
-"""Load a study's typed AIG node files (RFC-0002 Phase B), keyed by node id."""
-from __future__ import annotations
-
-from pathlib import Path
-
-import yaml
-
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
-
-_NODE_DIRS = ("findings", "evidence", "decisions", "conclusions")
-
-
-def study_dir(ws_root: Path, slug: str) -> Path | None:
-    d = WorkspacePaths.load(ws_root).study_dir(slug)
-    return d if d.is_dir() else None
-
-
-def load_study_nodes(ws_root: Path, slug: str) -> dict[str, dict]:
-    sdir = study_dir(ws_root, slug)
-    if sdir is None:
-        return {}
-    nodes: dict[str, dict] = {}
-    for sub in _NODE_DIRS:
-        d = sdir / sub
-        if not d.is_dir():
-            continue
-        for f in sorted(d.glob("*.yaml")):
-            try:
-                node = yaml.safe_load(f.read_text(encoding="utf-8"))
-            except Exception:  # noqa: BLE001 — skip malformed, never fatal
-                continue
-            if isinstance(node, dict) and node.get("id"):
-                nodes[node["id"]] = node
-    return nodes
+"""Back-compat shim: ``vivarium_workbench.lib.node_store`` is now ``viva_core.node_store``
+(viva-core extraction, phase E1c). New code should import ``viva_core.node_store`` directly.
+Aliased via sys.modules (runtime-identical); TYPE_CHECKING re-export for type checkers."""
+import sys as _sys
+from viva_core import node_store as _mod
+_sys.modules[__name__] = _mod
+from typing import TYPE_CHECKING as _TYPE_CHECKING
+if _TYPE_CHECKING:
+    from viva_core.node_store import (  # noqa: F401
+        Path as Path,
+        WorkspacePaths as WorkspacePaths,
+        _NODE_DIRS as _NODE_DIRS,
+        annotations as annotations,
+        load_study_nodes as load_study_nodes,
+        study_dir as study_dir,
+    )
