@@ -21,7 +21,7 @@
 
   var ctl = null, popoutWin = null, initDone = false, built = false;
   // panel state (persists while the panel is mounted)
-  var S = { slug: "", title: "", steps: [], byId: {}, open: {}, busy: false, current: "", summary: null, applyReport: null, delta: null, gatesOpen: true, decideFor: null, detailsOpen: false, genOpen: {}, statusOpen: false, bucketOpen: { you: true, engine: true }, cyclic: true };
+  var S = { slug: "", title: "", steps: [], byId: {}, open: {}, busy: false, current: "", summary: null, applyReport: null, delta: null, gatesOpen: true, decideFor: null, detailsOpen: false, genOpen: {}, statusOpen: false, bucketOpen: { you: true, engine: true }, cyclic: lsGet("dcyc-cyclic", "1") !== "0" };
   // generation kind -> discovery-cycle stage, so the frontier (NEXT moves) lights up its
   // stage in the ring — incl. Hypothesize, which has no projection step (it is the emit/fill/
   // apply generation seam). Mirrors discovery-engine's cycle-spec.json stage grouping.
@@ -109,7 +109,7 @@
       ".dcyc-nt{flex:1;min-width:0}",
       // cyclic (ring) view of the 6 stages — the clockwise cycle, replacing the linear strip.
       ".dcyc-ring{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin:2px 0 7px}",
-      ".dcyc-rc{position:relative;border:1px solid var(--viv-border,#e1e3ea);border-radius:9px;padding:7px 8px 8px;background:var(--viv-bg,#fff);cursor:pointer;min-width:0}",
+      ".dcyc-rc{position:relative;border:1px solid var(--viv-border,#e1e3ea);border-radius:9px;padding:7px 22px 8px 8px;background:var(--viv-bg,#fff);cursor:pointer;min-width:0;overflow:hidden}",
       ".dcyc-rc:hover{border-color:#2563eb}",
       ".dcyc-rc.sel{border-color:#2563eb;box-shadow:0 0 0 1px #2563eb}",
       ".dcyc-rc .rci{font-size:9px;color:var(--viv-fg-muted,#9aa3af);font-weight:700}",
@@ -1303,7 +1303,7 @@
         '<div class="dcyc-strip">' + segs + "</div>" + popover;
     }
     var tg = el("dcyc-viewtoggle");
-    if (tg) tg.addEventListener("click", function () { S.cyclic = !S.cyclic; renderStrip(); });
+    if (tg) tg.addEventListener("click", function () { S.cyclic = !S.cyclic; lsSet("dcyc-cyclic", S.cyclic ? "1" : "0"); renderStrip(); });
     Array.prototype.forEach.call(box.querySelectorAll("[data-stage]"), function (b) {
       b.addEventListener("click", function () {
         var n = b.getAttribute("data-stage");
