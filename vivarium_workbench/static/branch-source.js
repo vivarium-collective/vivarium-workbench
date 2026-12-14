@@ -1069,6 +1069,42 @@
       "No backend is needed to read this snapshot — syncing is only for running or editing it yourself."));
   }
 
+  // The URL of this repo's branch manifest (workbench/branches.json), derived from
+  // the bundle's own data base: strip a trailing /branch/<slug> so both the default
+  // (…/workbench) and a branch bundle (…/workbench/branch/<slug>) resolve to the
+  // same …/workbench/branches.json. Empty when there is no basePath to anchor on.
+  function _branchManifestUrl() {
+    var bp = (window.__DASH_CONFIG__ || {}).basePath || "";
+    if (!bp) return "";
+    var dataBase = /^https?:\/\//.test(bp) ? bp : (window.location.origin + bp);
+    dataBase = dataBase.replace(/\/+$/, "").replace(/\/branch\/[^/]+$/, "");
+    return dataBase + "/branches.json";
+  }
+
+  // The Branch switcher (snapshot): when the repo has ≥2 published branch bundles,
+  // offer a dropdown to jump between them (current branch selected). Fail-soft —
+  // no basePath, a missing/offline manifest, or <2 branches renders nothing.
+  function _renderBranchSwitcher(host) {
+    var url = _branchManifestUrl();
+    if (!url) return;
+    window.fetch(url).then(function (r) { return (r && r.ok) ? r.json() : null; }).then(function (m) {
+      var branches = (m && m.branches) || [];
+      if (branches.length < 2) return;
+      var cur = (_provenance() || {}).branch || "";
+      var byUrl = {};
+      branches.forEach(function (b) { byUrl[b.url] = b; });
+      var options = branches.map(function (b) { return b.url; }).filter(Boolean);
+      var curUrl = (branches.filter(function (b) { return b.branch === cur; })[0] || {}).url || "";
+      host.appendChild(_el("div", "viv-bs-grouplabel", "Branch"));
+      host.appendChild(_el("div", "viv-bs-grouplead",
+        "This workspace has several published branches — switch between them."));
+      var row = _selectRow("Published branch", "viv-bs-branch-switch", options, curUrl,
+        function (v) { if (v) window.location.assign(v); },
+        function (u) { var b = byUrl[u] || {}; return (b.branch || b.slug || "?") + (b.default ? " (default)" : ""); });
+      host.appendChild(row);
+    }).catch(function () { /* no manifest / offline → no switcher */ });
+  }
+
   function _renderSnapshot() {
     var host = document.getElementById("viv-branch-source");
     if (!host) return;
@@ -1076,6 +1112,7 @@
     host.appendChild(_el("h3", "viv-bs-title", "Working on"));
 
     _renderProvenance(host);
+    _renderBranchSwitcher(host);
     _renderRunLocal(host);
     // The "Other published workspaces" navigator + sibling list were removed:
     // the top-left workspace switcher already lists every published workspace, so
