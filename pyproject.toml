@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vivarium-workbench"
-version = "0.6.21"
+version = "0.6.22"
 description = "Web workbench and local MCP for process-bigraph multiscale biology simulation — run SBML/FBA/cell/spatial composites into reproducible studies and reports."
 keywords = ["process-bigraph", "systems-biology", "sbml", "biomodels", "fba", "cellular-potts", "simulation", "multiscale", "dashboard", "mcp", "computational-biology"]
 authors = [{name = "Vivarium Collective", email = "team@vivarium-collective.org"}]
@@ -174,7 +174,7 @@ dependencies = [
 # NOT published to PyPI (Jim, 2026-11-24; only the core is), so from PyPI this extra does not resolve: it serves the
 # image (`uv sync --extra vivaapi`), the dev setup, and uv installs from git, where uv takes the plugin from the same
 # commit (README "Install").
-vivaapi = ["vivarium-workbench-vivaapi==0.6.21"]
+vivaapi = ["vivarium-workbench-vivaapi==0.6.22"]
 # Call compose-api as the person signed in with its CLI (`compose-api auth login`), not only with COMPOSE_API_TOKEN
 # (lib/remote_run_compose.py; docs/backend-compose-api.md, "Signing in"). The client's [auth] extra reads the CLI's
 # profiles and its stored login from the OS credential store; 0.7.100 is the first release with
