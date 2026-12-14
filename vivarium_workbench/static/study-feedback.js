@@ -30,6 +30,77 @@
  * investigation-level sections use other prefixes and stay as report-level
  * notes.
  */
+
+/* ──────────────────────────────────────────────────────────────────────────
+ * VivaShellBridge — a tiny, reusable postMessage protocol between the workbench
+ * SHELL (the top window, e.g. vivaworkbench.org/app) and an EMBEDDED workspace
+ * (a study page shown in a cross-origin iframe). Feature-agnostic: a feature
+ * publishes/subscribes typed messages; the bridge owns the envelope, the origin
+ * handling, and the host↔embedded roles.
+ *
+ *   VivaShellBridge.role             "host" (top window) | "embedded" (in a frame)
+ *   VivaShellBridge.on(type, fn)     subscribe; fn(payload, event); returns off()
+ *   VivaShellBridge.toParent(t, p)   embedded → shell
+ *   VivaShellBridge.toChildren(t, p) shell → every embedded frame that has spoken
+ *
+ * Envelope: {__vivaBridge: "<tag>", type, payload}. The shell targets each child
+ * on the child's OWN origin (learned, browser-set, from that child's first
+ * message); an embedded page targets the shell origin (from document.referrer).
+ * Messages without the tag are ignored; a handler acting on sensitive data should
+ * still check event.origin itself.
+ *
+ * It lives in study-feedback.js only because that file is already loaded on both
+ * the shell and every study page (and is shell-hosted, so it updates fleet-wide
+ * with no per-workspace republish). It depends on nothing in the feedback engine
+ * and can be lifted into its own asset later.
+ * ────────────────────────────────────────────────────────────────────────── */
+(function () {
+  "use strict";
+  if (window.VivaShellBridge) return;
+  var TAG = "viva-bridge-1";
+  var handlers = {};     // type -> [fn]
+  var children = [];     // host side: [{win, origin}] — origins that have spoken
+
+  function shellOrigin() {   // embedded side: the shell origin, from the referrer
+    try { return document.referrer ? new URL(document.referrer).origin : "*"; } catch (e) { return "*"; }
+  }
+  function post(win, origin, type, payload) {
+    if (!win) return;
+    try {
+      win.postMessage({ __vivaBridge: TAG, type: String(type), payload: payload == null ? null : payload }, origin || "*");
+    } catch (e) {}
+  }
+  function on(type, fn) {
+    (handlers[type] = handlers[type] || []).push(fn);
+    return function off() { var a = handlers[type] || []; var i = a.indexOf(fn); if (i >= 0) a.splice(i, 1); };
+  }
+  function emit(type, payload, ev) {
+    (handlers[type] || []).forEach(function (fn) { try { fn(payload, ev); } catch (e) {} });
+  }
+  window.addEventListener("message", function (ev) {
+    var d = ev && ev.data;
+    if (!d || d.__vivaBridge !== TAG || !d.type) return;
+    // Host side: remember each child window + its (browser-set) origin the first
+    // time it speaks, so toChildren can target it back on its own origin.
+    if (window.self === window.top && ev.source && ev.source !== window &&
+        !children.some(function (c) { return c.win === ev.source; })) {
+      children.push({ win: ev.source, origin: ev.origin });
+    }
+    emit(d.type, d.payload, ev);
+  });
+
+  window.VivaShellBridge = {
+    role: (window.self === window.top) ? "host" : "embedded",
+    on: on,
+    toParent: function (type, payload) {
+      if (window.self !== window.top) post(window.parent, shellOrigin(), type, payload);
+    },
+    toChildren: function (type, payload) {
+      children.forEach(function (c) { post(c.win, c.origin, type, payload); });
+    },
+  };
+})();
+
 (function () {
   "use strict";
 
@@ -656,6 +727,20 @@
   }
   function toggleReview() { setReview(!REVIEW); }
 
+  // Shell side of the VivaShellBridge handshake: a cross-origin embedded study
+  // owns feedback for its own content, so hide the shell's now-duplicate chrome
+  // and leave the shell out of review mode. Idempotent.
+  function hideHostFeedbackChrome() {
+    var TD = topDoc();
+    ["fb-review-toggle", "fb-fab", "fb-tray"].forEach(function (id) {
+      var el = TD.getElementById(id);
+      if (el) el.style.display = "none";
+    });
+    REVIEW = false;
+    try { localStorage.setItem(REVIEW_KEY, ""); } catch (e) {}
+    applyReview();
+  }
+
   // ── floating button + tray (singleton in the TOP window; aggregates stores) ───
   function buildChrome() {
     var TD = topDoc();
@@ -735,7 +820,10 @@
       '<button type="button" id="fb-export">⬇ Export .yaml</button>' +
       '<button type="button" id="fb-copy">⧉ Copy</button>' +
       (!isSnapshot() ? '<button type="button" id="fb-agent">→ Send to agent</button>' : "") +
-      (!isSnapshot() ? '<button type="button" id="fb-issue">⊕ Post issue</button>' : "") +
+      // "Post issue" works in both modes: live goes through the backend (which can
+      // resolve the repo + auth); a read-only bundle builds a client-side GitHub
+      // "new issue" compose URL from the published repo slug (no backend).
+      '<button type="button" id="fb-issue">⊕ Post issue</button>' +
       (!isSnapshot() && anySaveable() ? '<button type="button" id="fb-save">⤴ Save to workspace</button>' : "") +
       "</div>";
     tray.innerHTML = html;
@@ -966,8 +1054,68 @@
       })
       .catch(function (err) { toast("Send failed: " + err, false); });
   }
+  // The published repo slug ("owner/repo"), for the client-side GitHub issue
+  // compose URL in a read-only bundle (no backend). Resolved once, up front.
+  var REPO_SLUG = "";
+  function parseRepoSlug(s) {
+    if (!s || typeof s !== "string") return "";
+    s = s.trim();
+    if (/^[\w.-]+\/[\w.-]+$/.test(s)) return s.replace(/\.git$/, "");
+    var m = s.match(/github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i);
+    return m ? m[1] : "";
+  }
+  function prefetchRepoSlug() {
+    if (REPO_SLUG) return;
+    var bp = "";
+    try {
+      var c = window.__DASH_CONFIG__;
+      if (c && c.repo) REPO_SLUG = parseRepoSlug(c.repo);
+      bp = (c && c.basePath) || "";
+    } catch (e) {}
+    if (REPO_SLUG) return;
+    // config.json is ALWAYS written by publish ({repo, commit}); snapshot.json's
+    // source.repo_slug only when a publish.yaml provides it. Try both; first wins.
+    try {
+      fetch(bp + "/config.json").then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+        if (!REPO_SLUG && j && j.repo) REPO_SLUG = parseRepoSlug(j.repo);
+      }).catch(function () {});
+    } catch (e) {}
+    try {
+      if (window.DataSource && typeof window.DataSource.snapshot === "function") {
+        window.DataSource.snapshot().then(function (s) {
+          if (REPO_SLUG) return;
+          var src = (s && s.source) || {};
+          REPO_SLUG = parseRepoSlug(src.repo_slug || src.repo_url || "");
+        }).catch(function () {});
+      }
+    } catch (e) {}
+  }
+  // Read-only bundle: open a prefilled GitHub "new issue" page (no backend). The
+  // reviewer approves + submits it on GitHub. GitHub caps the compose URL (~8 KB);
+  // when the body is too large we download the YAML and prefill a short note that
+  // asks them to attach/paste it.
+  function postIssueCompose() {
+    if (!REPO_SLUG) prefetchRepoSlug();
+    if (!REPO_SLUG) { toast("No repo in this bundle — export .yaml and attach it instead", false); exportYaml(); return; }
+    var title = "Feedback: " + (pickInvestigation() || studySlug() || "study");
+    var body = genYaml();
+    var base = "https://github.com/" + REPO_SLUG + "/issues/new";
+    var url = base + "?title=" + encodeURIComponent(title) + "&body=" + encodeURIComponent(body);
+    if (url.length > 7500) {
+      download(exportName(), body);
+      var note = "Feedback was downloaded as `" + exportName() + "` (too large to prefill) — paste its contents below.\n\n```yaml\n\n```";
+      url = base + "?title=" + encodeURIComponent(title) + "&body=" + encodeURIComponent(note);
+      toast("Feedback downloaded — paste it into the issue draft");
+    } else {
+      toast("Opening a GitHub issue draft — review and submit it there");
+    }
+    try { window.open(url, "_blank", "noopener"); } catch (e) {}
+  }
   function postIssue() {
     if (!totalCount()) { toast("No notes to post", false); return; }
+    // Read-only bundle (hub / published): no backend, so build the compose URL
+    // client-side from the published repo slug.
+    if (isSnapshot()) { postIssueCompose(); return; }
     var payload = payloadObj();
     var url = "/api/feedback-to-issue";
     try {
@@ -1095,11 +1243,14 @@
     if (!CONFIG || !CONFIG.regions || !CONFIG.regions.length) return;
     // study page gate: only run on an actual study page for the default config
     if (CONFIG.context === "study" && !document.querySelector("#panel-overview")) return;
-    // Cross-origin embed (central shell showing a workspace's study page in its
-    // iframe): the HOST window owns the feedback chrome + review state. Building
-    // our own here duplicates the host's "Give feedback" button and runs an
-    // isolated, unsyncable review mode. Stay dormant — let the host drive feedback.
-    if (isCrossOriginEmbed()) return;
+    // Cross-origin embed (the hub shell showing a workspace's study page in its
+    // iframe): the shell can't reach INTO us (different origin), and review state
+    // lives in per-origin localStorage, so the shell's toggle could never drive
+    // our content (that was the "Reviewing does nothing on the hub" bug). Instead
+    // we run feedback SELF-CONTAINED here — our own chrome, local save + a
+    // client-side "Post issue" — and tell the shell, over VivaShellBridge, to drop
+    // its own now-duplicate toggle so exactly one owner remains.
+    var xOriginEmbed = isCrossOriginEmbed();
     injectStyle();
     loadStore();
     buildChrome();
@@ -1111,11 +1262,11 @@
     [300, 1200].forEach(function (ms) { setTimeout(ensureFigureOverlays, ms); });
     // Default to NOT in feedback mode on workbench entry. Review is opt-in per
     // session: the TOP window (the workbench SPA, or a standalone report / study
-    // page) clears any stale flag on load, so re-entering a workbench never lands
-    // you in Reviewing mode with clicks hijacked for comments. The study iframe
-    // (self !== top) instead INHERITS the live session state, so toggling the
-    // "Give feedback" button still syncs into the embedded study content.
-    if (window.self === window.top) {
+    // page) and a CROSS-ORIGIN embed (its own origin, unsynced from the shell)
+    // both clear any stale flag on load, so re-entering never lands you in
+    // Reviewing mode with clicks hijacked. A SAME-ORIGIN study iframe instead
+    // INHERITS the live top-window state, so the shared toggle still drives it.
+    if (window.self === window.top || xOriginEmbed) {
       try { localStorage.setItem(REVIEW_KEY, ""); } catch (e) {}
     }
     // Share review state across the study iframe and the top window.
@@ -1123,6 +1274,20 @@
     window.addEventListener("storage", function (ev) {
       if (!ev || ev.key === REVIEW_KEY) syncReviewFromStorage();
     });
+    // In a read-only bundle, "Post issue" opens a client-side GitHub compose URL
+    // (no backend) — resolve the repo slug up front so the click handler can open
+    // the tab synchronously (popup-blocker safe).
+    if (isSnapshot()) prefetchRepoSlug();
+    // VivaShellBridge handshake: a cross-origin embed announces it OWNS feedback
+    // for its content; the shell, hearing that, drops its duplicate toggle so the
+    // self-contained one inside the study iframe is the only owner.
+    if (window.VivaShellBridge) {
+      if (xOriginEmbed) {
+        window.VivaShellBridge.toParent("feedback:owned", {});
+      } else if (window.self === window.top) {
+        window.VivaShellBridge.on("feedback:owned", hideHostFeedbackChrome);
+      }
+    }
 
     document.addEventListener("click", function (ev) {
       var btn = ev.target.closest(".fb-corner");
