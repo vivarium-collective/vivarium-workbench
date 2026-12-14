@@ -253,6 +253,12 @@ test('snapshot: this-workspace only — provenance + GitHub links + Run-on-your-
   assert.ok(/Run on your computer/.test(host.textContent) && texts.includes('Copy command'), 'run-local row');
   find(host, (e) => e.id === 'viv-bs-sync-local')[0].listeners.click[0]();
   assert.strictEqual(getPrompted(), 'vivarium-workbench sync http://localhost/branch/demo');
+  // Read-only state is now more helpful about syncing: a first-time install hint
+  // and the actual sync command shown in full (not just behind the copy prompt).
+  assert.ok(/First time\?/.test(host.textContent), 'first-time install hint present');
+  assert.ok(/uv tool install vivarium-workbench/.test(host.textContent), 'install command shown');
+  assert.ok(/vivarium-workbench sync http:\/\/localhost\/branch\/demo/.test(host.textContent),
+    'the sync command is visible, not only in the prompt');
 });
 
 // Hub shell (vivaworkbench.org/app?ws=…): no __DASH_CONFIG__.provenance injected,

@@ -679,6 +679,23 @@ body.snapshot.viv-ro-dismissed .viv-ro-pill { display: inline-flex; }
 /* Descriptive action rows (shared by "Open & run" and "Share"): a plain name,
    a one-line description of what it does, and the button on the right. */
 .viv-bs-grouplead, .gh-grouplead { font-size: 12.5px; color: #6b7280; margin: 1px 0 8px; }
+/* Read-only "run on your computer" helper: first-time install hint, the visible
+   sync command, and a closing note. */
+.viv-bs-runhint { font-size: 12.5px; color: #6b7280; margin: 2px 0 8px; line-height: 1.5; }
+.viv-bs-runhint-label { font-weight: 700; color: #475569; }
+.viv-bs-runhint-code, .viv-bs-runcmd-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+  background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 6px; padding: 1px 7px; color: #0f172a;
+}
+.viv-bs-runhint-code { margin-left: 6px; }
+.viv-bs-runhint-alt { display: block; margin-top: 3px; color: #94a3b8; font-size: 11.5px; }
+.viv-bs-runcmd { margin: 2px 0 6px; }
+.viv-bs-runcmd-code { display: block; padding: 8px 11px; white-space: pre-wrap; word-break: break-all; }
+.viv-bs-runnote { font-size: 11.5px; color: #94a3b8; margin: 8px 0 2px; }
+:root[data-theme="dark"] .viv-bs-runhint, :root[data-theme="dark"] .viv-bs-runnote { color: var(--text-muted); }
+:root[data-theme="dark"] .viv-bs-runhint-code, :root[data-theme="dark"] .viv-bs-runcmd-code {
+  background: var(--surface-2); border-color: var(--border-2); color: var(--text);
+}
 .viv-act-list { display: flex; flex-direction: column; margin: 2px 0 2px; }
 .viv-act { display: flex; align-items: center; gap: 16px; padding: 11px 2px; border-top: 1px solid #f1f3f5; }
 .viv-act:first-child { border-top: none; }
@@ -1320,7 +1337,8 @@ a.viv-bs-commit:hover { text-decoration: underline; }
     <div id="viv-ro-ribbon" class="viv-ro-ribbon" role="note">
       <span class="viv-ro-ribbon-icon" aria-hidden="true">&#128247;</span>
       <span class="viv-ro-ribbon-text"><strong>Read-only snapshot</strong>{% if workspace_name %} of {{ workspace_name }}{% endif %} &mdash;
-        <a class="viv-ro-ribbon-link" href="https://vivaworkbench.org/#/build" target="_top" rel="noopener">run it locally</a>
+        <a class="viv-ro-ribbon-link" href="#github"
+           onclick="window.location.hash='#github'; if(window._switchPage)_switchPage('github'); return false;">run it locally</a>
         or <a class="viv-ro-ribbon-link" href="https://vivaworkbench.org/#/build" target="_top" rel="noopener">publish your own &rarr;</a></span>
       <button type="button" id="viv-ro-dismiss" class="viv-ro-ribbon-x" title="Dismiss" aria-label="Dismiss the read-only notice">&times;</button>
     </div>
