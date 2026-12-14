@@ -4217,7 +4217,7 @@ requires-dist = [
     { name = "viva-discovery-engine", specifier = ">=0.9.8,<0.10" },
     { name = "viva-emitters", extras = ["sqlite", "xarray", "parquet"], specifier = ">=0.4.8" },
     { name = "viva-superpowers", extras = ["evaluator"], git = "https://github.com/vivarium-collective/viva-superpowers.git?branch=main" },
-    { name = "viva-workspace", git = "https://github.com/vivarium-collective/viva-workspace.git?branch=main" },
+    { name = "viva-workspace", specifier = ">=0.2.0" },
     { name = "vivarium-workbench", extras = ["compose-api-signin"], marker = "extra == 'dev'" },
     { name = "vivarium-workbench-vivaapi", marker = "extra == 'vivaapi'", editable = "packages/vivarium-workbench-vivaapi" },
     { name = "xarray", specifier = ">=2026.4" },

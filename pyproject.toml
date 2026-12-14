@@ -284,7 +284,6 @@ viva-basic-processes = { git = "https://github.com/vivarium-collective/viva-basi
 # test_catalog_install_source). (The newest HEAD a0bb822 is post-rename too, but a
 # bot `refresh registry` commit dropped v2ecoli from its index.) Bump deliberately.
 viva-catalog = { git = "https://github.com/vivarium-collective/viva-marketplace.git", rev = "4e72e3b7f6c88d9683ae113a58e59bcafc5efb65" }
-viva-workspace = { git = "https://github.com/vivarium-collective/viva-workspace.git", branch = "main" }
 # investigation-contracts is declared bare in [project.dependencies] (kept out
 # of published metadata) and is not on PyPI; supply its git URL here so `uv
 # sync`/`uv lock` can resolve it (the editable-install gap that was failing CI).

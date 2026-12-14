@@ -83,6 +83,19 @@
     } catch (e) {}
     return document;
   }
+  // True when this copy runs inside a CROSS-ORIGIN iframe — e.g. the central
+  // shell at vivaworkbench.org embedding a study page (studies/<slug>) served
+  // from a workspace's OWN origin: its github.io bundle (opened via /app/?data=)
+  // or its subdomain. The study page loads its own baked copy of this script;
+  // topDoc() can't reach the top document across origins, so it returns OURS,
+  // and the viewport chrome would be built HERE — a second "Give feedback"
+  // button the host can't see, plus an isolated review mode the host can't sync
+  // or clear (the stray-badges bug). Same-origin embeds are fine: topDoc() is
+  // the top, so chrome is built once there. The host owns feedback; stay dormant.
+  function isCrossOriginEmbed() {
+    if (window.self === window.top) return false;
+    try { return !(window.top && window.top.document); } catch (e) { return true; }
+  }
   function headingText(el) {
     var h = el.querySelector(
       "h1,h2,h3,h4,.card-h,.card-title,.figure-title,.finding-statement,.expert-question-title,.di-card-title,.followup-title,.sec-h,summary"
@@ -1082,6 +1095,11 @@
     if (!CONFIG || !CONFIG.regions || !CONFIG.regions.length) return;
     // study page gate: only run on an actual study page for the default config
     if (CONFIG.context === "study" && !document.querySelector("#panel-overview")) return;
+    // Cross-origin embed (central shell showing a workspace's study page in its
+    // iframe): the HOST window owns the feedback chrome + review state. Building
+    // our own here duplicates the host's "Give feedback" button and runs an
+    // isolated, unsyncable review mode. Stay dormant — let the host drive feedback.
+    if (isCrossOriginEmbed()) return;
     injectStyle();
     loadStore();
     buildChrome();
@@ -1091,6 +1109,15 @@
     ensureFigureOverlays();
     ensureFigObserver();
     [300, 1200].forEach(function (ms) { setTimeout(ensureFigureOverlays, ms); });
+    // Default to NOT in feedback mode on workbench entry. Review is opt-in per
+    // session: the TOP window (the workbench SPA, or a standalone report / study
+    // page) clears any stale flag on load, so re-entering a workbench never lands
+    // you in Reviewing mode with clicks hijacked for comments. The study iframe
+    // (self !== top) instead INHERITS the live session state, so toggling the
+    // "Give feedback" button still syncs into the embedded study content.
+    if (window.self === window.top) {
+      try { localStorage.setItem(REVIEW_KEY, ""); } catch (e) {}
+    }
     // Share review state across the study iframe and the top window.
     syncReviewFromStorage();
     window.addEventListener("storage", function (ev) {
