@@ -4014,7 +4014,7 @@ wheels = [
 
 [[package]]
 name = "viva-discovery-engine"
-version = "0.9.8"
+version = "0.9.9"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "bigraph-schema" },
@@ -4034,9 +4034,9 @@ dependencies = [
     { name = "viva-emitters", extra = ["parquet"] },
     { name = "viva-workspace" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/aa/f5/5a9066be8f031a061733d096a5a4727d4a22a24741d3a22bf45e2a77ffcc/viva_discovery_engine-0.9.8.tar.gz", hash = "sha256:921ad8dd9e2187c86f0eef2c1da8f85ff04e49d965c324868450b0349e2fff5f", size = 4830452, upload-time = "2026-12-08T23:05:40.712Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/27/19/908cd5d6b5d097993785f2b10d0529bc457872b401c21e4c479d010b0003/viva_discovery_engine-0.9.9.tar.gz", hash = "sha256:a8bf4cfc65efbfd05467a0035f3f873d54fe5bbed51ca33b7c9cd27ff2092da5", size = 4916984, upload-time = "2026-12-14T17:32:33.124Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ba/57/049515c03feb6b945d5c91f90dd2f6b594d8173f9d51fd300832fe33dc91/viva_discovery_engine-0.9.8-py3-none-any.whl", hash = "sha256:3726435f5e0adbacb736dc3150557934b5772e481f5bb5b48b59a92d830ab0c7", size = 872030, upload-time = "2026-12-08T23:05:39Z" },
+    { url = "https://files.pythonhosted.org/packages/55/98/8bedcaae9e8692354b85d3098b3126095a358bd0609e6294aa766a871606/viva_discovery_engine-0.9.9-py3-none-any.whl", hash = "sha256:3a4cada9cacc8586f74416b9e54ac83232c210b320ead12349864eb82d909849", size = 924909, upload-time = "2026-12-14T17:32:31.501Z" },
 ]
 
 [[package]]
