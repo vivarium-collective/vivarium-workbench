@@ -1156,11 +1156,17 @@
       ".fb-region{position:relative;}",
       ".fb-corner{position:absolute;top:4px;right:4px;z-index:6;width:26px;height:26px;padding:0;border:none;border-radius:7px;",
       "  background:var(--card,#fff);box-shadow:0 1px 4px rgba(0,0,0,.18);cursor:pointer;font-size:14px;line-height:26px;text-align:center;",
-      "  opacity:0;transform:translateY(-2px);transition:opacity .12s,transform .12s;}",
-      ".fb-region:hover>.fb-corner,.fb-corner:focus{opacity:.92;transform:none;}",
-      ".fb-corner:hover{opacity:1;box-shadow:0 2px 8px rgba(0,0,0,.28);}",
-      ".fb-corner.has{opacity:1;background:#2d6cdf;}",
-      ".fb-region.fb-has{box-shadow:inset 0 0 0 1.5px rgba(45,108,223,.45);border-radius:8px;}",
+      "  opacity:0;pointer-events:none;transform:translateY(-2px);transition:opacity .12s,transform .12s;}",
+      // Per-region corner markers belong to the review flow ONLY: they are hidden
+      // and inert during normal browsing (so a block you once commented on doesn't
+      // keep a lingering hover-💬), and appear only once the bottom-right "Give
+      // feedback" toggle turns review on. The bottom-right tray/FAB stays the one
+      // feedback entry point outside review.
+      "body.fb-review-on .fb-corner{pointer-events:auto;}",
+      "body.fb-review-on .fb-region:hover>.fb-corner,body.fb-review-on .fb-corner:focus{opacity:.92;transform:none;}",
+      "body.fb-review-on .fb-corner:hover{opacity:1;box-shadow:0 2px 8px rgba(0,0,0,.28);}",
+      "body.fb-review-on .fb-corner.has{opacity:1;background:#2d6cdf;}",
+      "body.fb-review-on .fb-region.fb-has{box-shadow:inset 0 0 0 1.5px rgba(45,108,223,.45);border-radius:8px;}",
       ".fb-region.fb-flash{outline:2px solid #2d6cdf;outline-offset:2px;transition:outline .2s;}",
       ".fb-pop{position:absolute;z-index:99999;width:320px;max-width:calc(100vw - 24px);background:var(--card,#fff);color:var(--ink,#111);",
       "  border:1px solid var(--line,#ddd);border-radius:12px;box-shadow:0 10px 34px rgba(0,0,0,.28);padding:12px;font-size:13px;}",
