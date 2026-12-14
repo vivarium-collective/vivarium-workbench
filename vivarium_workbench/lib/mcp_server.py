@@ -830,6 +830,7 @@ _TOOL_EXAMPLES: "dict[str, dict[str, Any]]" = {
     "describe_process": {"process": "TelluriumProcess"},
     "test_process": {"process": "TelluriumProcess"},
     "run_process": {"process": "LotkaVolterraProcess", "inputs": {"prey": 10.0, "predator": 5.0}},
+    "check_wiring": {"process": "LotkaVolterraProcess", "provided": {"inputs": {"prey": "float", "predator": "float"}, "outputs": {"prey": "float", "predator": "float"}}},
     "install_module": {"name": "viva-cobra"},
     "run_simulation": {"composite_id": "repressilator", "steps": 60, "params": {"hill_n": 3.0}},
     "rerun": {"run_id": "<id from list_simulations>", "params": {"hill_n": 1.0}},
@@ -910,6 +911,7 @@ TOOLS = {
     "test_process": (mcp_process.tool_test_process, "The contract test for one process/step: static type-conformance of its declared interface (declares ports, every port typed, config projects). Returns ok + checks + issues."),
     "run_process": (mcp_process.tool_run_process, "Call one process/step once (seed inputs, run a single update) and validate its I/O against the typed face. Returns outputs + a type-conformance report. Runs in the isolated env-worker."),
     "contract_report": (mcp_process.tool_contract_report, "Run the contract test across EVERY process/step in the workspace and roll up to one pass/fail — the same check a workspace's CI gate (vwb test-contracts) runs."),
+    "check_wiring": (mcp_process.tool_check_wiring, "Validate a proposed wiring of one process against its typed face (the composition law): every required port must be provided at a resolvable type. Returns a per-port report + overall ok."),
     "install_module": (tool_install_module, "Install a curated simulator module (PyPI-only) into the workspace environment."),
     "run_simulation": (tool_run_composite, "Run a composite by full id or short name, with optional params overrides (wait=True to block)."),
     "rerun": (tool_rerun, "Rerun a previous run, optionally changing parameters."),
@@ -1052,6 +1054,11 @@ def build_mcp(ws_root: Path):
     def contract_report(min_completeness: float = 0.0) -> dict:
         """Run the contract test across EVERY process/step in this workspace and roll up to one pass/fail. Each process passes when its interface is type-conformant and its typed-port fraction is at least `min_completeness` (default 0.0 — pass on type-conformance alone). Returns `{ok, n_total, n_failing, processes[...]}`. This is the same check the `vwb test-contracts` CI gate runs — call it to see, in one shot, whether every process in the workspace honors its typed contract."""
         return mcp_process.tool_contract_report(ws_root, min_completeness)
+
+    @mcp.tool()
+    def check_wiring(process: str, provided: dict | None = None) -> dict:
+        """Validate a proposed wiring of one process/step against its typed face — the composition law. `provided` describes the types available at each port in the target composite: `{"inputs": {port: type}, "outputs": {port: type}}`. Every port the process requires must be provided at a type the core resolves against the declared port type (over-providing is fine; a missing or non-resolving port is a failure). Returns a per-port report (`required_type`, `provided_type`, `conforms`, `reason`) + overall `ok`. Call it before committing a process to a composite to catch a bad wiring early. `process` is a name or address."""
+        return mcp_process.tool_check_wiring(ws_root, process, provided)
 
     @mcp.tool()
     def install_module(name: str = "", key: str = "", module: str = "") -> dict:

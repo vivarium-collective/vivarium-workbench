@@ -238,6 +238,61 @@ def tool_test_process(ws_root: Path, process: str) -> dict[str, Any]:
 
 
 CONTRACT_REPORT_SCHEMA = "contract_report/v1"
+CHECK_WIRING_SCHEMA = "check_wiring/v1"
+
+
+def tool_check_wiring(ws_root: Path, process: str, provided: "dict | None" = None) -> dict[str, Any]:
+    """Validate a proposed **wiring** of one Process/Step against its typed face —
+    the composition law (``bigraph_schema.assembly.face_conforms``), the kept
+    predicate/subtyping machinery. ``provided`` describes the types available at each
+    of the process's ports in the target composite:
+    ``{"inputs": {port: type}, "outputs": {port: type}}``. Each required port must be
+    provided at a type the core **resolves** against the port's declared type — the
+    rule ``face_conforms`` enforces (``core.resolve(required, provided)``): over-
+    providing is fine; under-providing or a non-resolving type is not. Returns a
+    per-port report plus an overall ``ok`` — so an agent can check "can I wire process
+    X here?" before committing it to a composite. ``process`` is a name or address."""
+    from bigraph_schema import allocate_core
+
+    from vivarium_workbench.lib import component_card as _cc
+
+    card = _cc.build_component_card(Path(ws_root), process)
+    if card.get("error"):
+        return {"schema": CHECK_WIRING_SCHEMA, "ok": False, "error": card["error"]}
+
+    face = card.get("ports") or {}
+    provided = provided if isinstance(provided, dict) else {}
+    core = allocate_core()
+
+    rows: list[dict] = []
+    for direction in ("inputs", "outputs"):
+        required = face.get(direction) if isinstance(face.get(direction), dict) else {}
+        prov = provided.get(direction) if isinstance(provided.get(direction), dict) else {}
+        for port, port_type in required.items():
+            if port not in prov:
+                rows.append({"port": port, "direction": direction,
+                             "required_type": port_type, "provided_type": None,
+                             "conforms": False, "reason": "not provided by the wiring"})
+                continue
+            # The composition-law check, per port: the provided type must resolve
+            # against the declared port type (exactly what face_conforms does
+            # internally). Degrade to a reason, never raise from a tool.
+            try:
+                core.resolve(port_type, prov[port])
+                ok_p, reason_p = True, None
+            except Exception as e:  # noqa: BLE001
+                ok_p, reason_p = False, f"{prov[port]!r} does not resolve against {port_type!r}: {e}"
+            rows.append({"port": port, "direction": direction,
+                         "required_type": port_type, "provided_type": prov[port],
+                         "conforms": ok_p, "reason": reason_p})
+
+    return {
+        "schema": CHECK_WIRING_SCHEMA,
+        "id": card.get("id"),
+        "name": card.get("name"),
+        "ok": all(r["conforms"] for r in rows),
+        "ports": rows,
+    }
 
 
 def _workspace_processes(ws_root: Path) -> list[dict]:

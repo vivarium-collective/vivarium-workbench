@@ -123,6 +123,33 @@ def test_run_process_calls_and_validates(ws: Path):
         assert "error" in out
 
 
+def test_check_wiring_passes_a_complete_wiring(ws: Path):
+    out = mcp_process.tool_check_wiring(
+        ws, "LotkaVolterraProcess",
+        {"inputs": {"prey": "float", "predator": "float"},
+         "outputs": {"prey": "float", "predator": "float"}},
+    )
+    assert out["schema"] == "check_wiring/v1"
+    assert out["ok"] is True
+    assert all(r["conforms"] for r in out["ports"])
+
+
+def test_check_wiring_flags_a_missing_port(ws: Path):
+    out = mcp_process.tool_check_wiring(
+        ws, "LotkaVolterraProcess",
+        {"inputs": {"prey": "float"}, "outputs": {"prey": "float", "predator": "float"}},
+    )
+    assert out["ok"] is False
+    missing = [r for r in out["ports"] if not r["conforms"]]
+    assert any(r["port"] == "predator" and r["direction"] == "inputs" for r in missing)
+
+
+def test_check_wiring_unknown_process_is_an_error(ws: Path):
+    out = mcp_process.tool_check_wiring(ws, "NoSuchProcess", {})
+    assert out["ok"] is False
+    assert "not found" in out["error"]
+
+
 def test_contract_report_gates_the_whole_workspace(ws: Path):
     rep = mcp_process.contract_report(ws)
     assert rep["schema"] == "contract_report/v1"

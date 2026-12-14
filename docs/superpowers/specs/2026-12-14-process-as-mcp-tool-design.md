@@ -59,7 +59,28 @@ adds the **type-conformance** check of the seeded inputs and produced outputs ag
 face. Single `update()` (the atomic "call"); N-step runs stay at the composite level
 (`run_simulation`). No in-process import of workspace code — execution stays isolated.
 
-**3 — predicate conformance (B).** Deferred; only if type-conformance proves insufficient.
+**3 (shipped, bounded) — wiring validation (`check_wiring`).** Validate a proposed
+wiring of a process against its typed face — the **composition law**
+(`face_conforms`'s rule: every required port must be provided at a type
+`core.resolve` accepts). `check_wiring(process, provided)` returns a per-port report
+(required/provided type, conforms, reason) + overall `ok`. This is the "wire it into
+a composite, validated" leg, using **kept** machinery.
+
+Grounding changed what's responsible here: `ProcessContract` **predicates** are
+`predicate(core, filler)` — wiring/face-level, which this covers. Declarative
+**conditions** (`{kind, expr}` pre/post/invariant) have **no kept runtime evaluator**
+(`contract_expr.evaluate` + `contract_strict` were deleted Nov-15). So the check is
+**presence + resolvability** (the composition-law core); strict named-type subsumption
+(the retired `subsumption` layer) and runtime condition-expr evaluation are **out of
+scope** — reviving `contract_expr`/`contract_strict` is a separate, deliberate project,
+not this increment.
+
+**4 (shipped) — workspace CI gate.** `contract_report(ws, min_completeness)` runs
+`test_process` across every registered process → one pass/fail; the `vwb test-contracts`
+CLI exits non-zero so a workspace's CI fails on a broken contract. Sole hard gate =
+config-projection; `declares_ports`/`all_ports_typed` are non-gating observations
+feeding `completeness` (an `any` wildcard port or a port-less base type must not red a
+normal workspace); requiring typed ports is opt-in via `--min-completeness`.
 
 ## Wiring
 
