@@ -200,14 +200,21 @@ def test_no_rail_hub_home_mark():
     assert "_revealHubHome" not in src
 
 
-def test_repo_avatar_links_to_hub():
-    # The repo avatar is a link to the vivaworkbench.org directory; stopPropagation
-    # keeps a click from also opening the switcher dropdown.
+def test_repo_avatar_opens_switcher_not_a_hard_hub_link():
+    # The repo avatar is part of the switcher trigger: clicking it opens the
+    # workspace dropdown (which carries the ↗ vivaworkbench.org directory link at
+    # its top), the same as the name/caret. It must NOT be a hard <a href> to the
+    # hub — in the collapsed rail the avatar is the only visible target, so a hard
+    # link there (plus its stopPropagation) left the dropdown unreachable.
     html = TEMPLATE.read_text(encoding="utf-8")
-    # The anchor element (not the CSS rule of the same class) carries the hub href.
-    assert 'viv-ws-avatar-home" href="https://vivaworkbench.org"' in html
-    anchor = html.split('viv-ws-avatar-home" href="https://vivaworkbench.org"')[1][:300]
-    assert "event.stopPropagation()" in anchor
+    # No navigating anchor on the avatar, and no stopPropagation swallowing the
+    # click before it reaches the trigger's open handler.
+    assert 'viv-ws-avatar-home" href="https://vivaworkbench.org"' not in html
+    # The avatar still lives inside the switcher trigger, as a non-navigating span.
+    assert 'class="viv-ws-avatar-home"' in html
+    avatar_block = html.split('class="viv-ws-avatar-home"')[1][:260]
+    assert "href=" not in avatar_block.split(">")[0], "avatar wrapper must not be a link"
+    assert "stopPropagation" not in avatar_block.split(">")[0]
 
 
 def test_switcher_dropdown_has_hub_link():

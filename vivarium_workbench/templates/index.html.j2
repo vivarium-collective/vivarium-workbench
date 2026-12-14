@@ -895,12 +895,15 @@ a.viv-bs-commit:hover { text-decoration: underline; }
            dropdown and the standalone Branch rail item. -->
       <div class="viv-wsp-trigger" id="viv-workspace-picker-trigger" role="button" tabindex="0"
            title="{{ workspace_name }} — click to switch workspace">
-        <!-- The repo avatar links to the vivaworkbench.org directory of all workspaces;
-             stopPropagation so it navigates rather than opening the switcher dropdown
-             (the chip/caret still opens that). target=_top escapes any embedding iframe. -->
-        <a class="viv-ws-avatar-home" href="https://vivaworkbench.org" target="_top" rel="noopener"
-           title="Vivarium Workbench — all workspaces" aria-label="Vivarium Workbench — all workspaces"
-           onclick="event.stopPropagation()">
+        <!-- The repo avatar is part of the switcher trigger: a click on it opens the
+             workspace dropdown (which carries the ↗ vivaworkbench.org directory link
+             at its top), same as the name/caret. It is deliberately NOT a hard <a> to
+             the hub: in the collapsed rail the avatar is the only visible target, so a
+             navigating link there (with its stopPropagation) made the dropdown
+             unreachable. The JS trigger handler decides navigate-vs-open — it only
+             navigates home for a standalone bundle with no directory (see
+             workspace-picker.js avatarHomeUrl). -->
+        <span class="viv-ws-avatar-home">
           <span class="viv-ws-avatar{% if not workspace_avatar %} viv-ws-avatar-mono{% endif %}"
                 data-ws-name="{{ workspace_name }}" aria-hidden="true">
             {% if workspace_avatar %}<img class="viv-ws-avatar-img" src="{{ workspace_avatar }}" alt="" loading="lazy"
@@ -908,7 +911,7 @@ a.viv-bs-commit:hover { text-decoration: underline; }
             <span class="viv-ws-mono"></span>
             <span class="viv-wsp-dot viv-wsp-ready{% if workspace_is_remote %} viv-wsp-remote{% endif %}" title="workspace loaded">●</span>
           </span>
-        </a>
+        </span>
         <span class="viv-wsp-trigger-current">
           <span class="viv-wsp-trigger-names">
             <strong>{% if workspace_home %}<a class="viv-ws-home-link" href="{{ workspace_home }}" target="_blank" rel="noopener"
