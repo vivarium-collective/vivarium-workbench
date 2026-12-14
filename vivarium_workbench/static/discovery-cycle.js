@@ -1265,7 +1265,7 @@
         (m.frontier_size != null ? '<span class="dcyc-strip-sep">·</span>' + m.frontier_size + " on the frontier" : "") +
         (attName ? '<span class="dcyc-strip-sep">·</span><span style="color:#dc2626">attention at ' + esc(attName) + "</span>" : "");
     }
-    var toggle = '<button class="dcyc-viewtoggle" id="dcyc-viewtoggle" title="Switch view">' + (S.cyclic ? "≡ list" : "⟳ cycle") + "</button>";
+    var toggle = '<button class="dcyc-viewtoggle" id="dcyc-viewtoggle" title="Switch view">' + (S.cyclic ? "list" : "cycle") + "</button>";
     // the stage drill-in ("what runs here") is reused in BOTH views; Hypothesize has no
     // projection step, so note it runs as the generation seam (the NEXT moves below).
     var popover = S.stageSel ? (stagePopHtml(S.stageSel, phases) ||
