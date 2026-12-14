@@ -153,3 +153,31 @@ def test_generators_listed_after_the_fix_include_installed_siblings() -> None:
     ew._DISCOVERED = False
     after = set(ew._list_generators()["generators"])
     assert after >= before
+
+
+def test_prime_registry_silences_only_skipping_subpackage_warnings(monkeypatch) -> None:
+    """`local init`'s discovery walk emitted a UserWarning for every OPTIONAL module it
+    could not import (the `[chat]` modules' pydantic_ai) — dozens of repeated lines that
+    make the setup look broken to a newcomer. `_prime_registry` suppresses exactly that
+    message, and nothing else (a real discovery problem still surfaces)."""
+    import warnings
+
+    import process_bigraph.composite_generator as cg
+
+    from vivarium_workbench.lib import composite_resolve as crz
+
+    def fake_discover() -> None:
+        warnings.warn(
+            "discover_generators: skipping subpackage 'x.ai_tools': "
+            "ModuleNotFoundError: No module named 'pydantic_ai'",
+            UserWarning,
+        )
+        warnings.warn("an unrelated discovery problem", UserWarning)
+
+    monkeypatch.setattr(cg, "discover_generators", fake_discover)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        crz._prime_registry(force=True)
+    msgs = [str(w.message) for w in caught]
+    assert not any("skipping subpackage" in m for m in msgs)      # the noise is gone
+    assert any("unrelated discovery problem" in m for m in msgs)  # real signal still shown
