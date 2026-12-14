@@ -169,9 +169,18 @@ try { run(); } catch (e) { console.error(e); process.exit(1); }
   const a = require('assert');
   const w = require('../../vivarium_workbench/static/workspace-picker.js');
   a.strictEqual(w.HUB_HOME_URL, 'https://vivaworkbench.org');
-  a.strictEqual(w.avatarHomeUrl(true, true), 'https://vivaworkbench.org', 'snapshot + avatar click → home');
-  a.strictEqual(w.avatarHomeUrl(true, false), null, 'snapshot + name/caret click → picker (no nav)');
-  a.strictEqual(w.avatarHomeUrl(false, true), null, 'live workbench avatar unchanged');
-  a.strictEqual(w.avatarHomeUrl(false, false), null, 'live workbench name unchanged');
+  // Standalone published bundle (no directory to switch across, hubMode=false):
+  // the avatar is a home link to the hub; the name/caret have nothing to open.
+  a.strictEqual(w.avatarHomeUrl(true, true, false), 'https://vivaworkbench.org', 'standalone snapshot + avatar → home');
+  a.strictEqual(w.avatarHomeUrl(true, false, false), null, 'standalone snapshot + name/caret → no nav');
+  // Hub shell (directory present, hubMode=true): the avatar opens the dropdown
+  // (which lists the workspaces + the vivaworkbench.org link), it does NOT navigate.
+  a.strictEqual(w.avatarHomeUrl(true, true, true), null, 'hub-mode snapshot + avatar → picker (no nav)');
+  a.strictEqual(w.avatarHomeUrl(true, false, true), null, 'hub-mode snapshot + name/caret → picker (no nav)');
+  // Live local workbench: never navigates home.
+  a.strictEqual(w.avatarHomeUrl(false, true, false), null, 'live workbench avatar unchanged');
+  a.strictEqual(w.avatarHomeUrl(false, false, false), null, 'live workbench name unchanged');
+  // Legacy 2-arg call (hubMode undefined → falsy → standalone behavior) still works.
+  a.strictEqual(w.avatarHomeUrl(true, true), 'https://vivaworkbench.org', 'legacy 2-arg snapshot + avatar → home');
   console.log('avatar home-link ok');
 })();

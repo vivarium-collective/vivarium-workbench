@@ -241,10 +241,16 @@
     });
   }
 
-  // Published/hub bundles: the workspace AVATAR links home to the hub. Only the
-  // avatar navigates; the name/caret keep opening the picker. Live workbench: null.
+  // Standalone published bundle (no /workspaces.json directory to switch across):
+  // the workspace AVATAR links home to the hub, since there is nothing to pick.
+  // But the HUB SHELL (hubMode) DOES have a directory, so there the avatar opens
+  // the dropdown like the name/caret — navigating home would make the switcher
+  // (workspaces + the vivaworkbench.org link) unreachable when the rail is
+  // collapsed to just the avatar. Live local workbench: null (never navigates).
   var HUB_HOME_URL = "https://vivaworkbench.org";
-  function avatarHomeUrl(isSnap, onAvatar) { return (isSnap && onAvatar) ? HUB_HOME_URL : null; }
+  function avatarHomeUrl(isSnap, onAvatar, hubMode) {
+    return (isSnap && !hubMode && onAvatar) ? HUB_HOME_URL : null;
+  }
 
   var api = { HUB_HOME_URL: HUB_HOME_URL, avatarHomeUrl: avatarHomeUrl, filterWorkspaces: filterWorkspaces, statusMeta: statusMeta,
               normalizeRemoteBuilds: normalizeRemoteBuilds,
@@ -632,11 +638,13 @@
       });
     }
 
-    // Registered before the open handler so it can pre-empt it: in hub/snapshot
-    // mode a click on the avatar goes home instead of opening the dropdown.
+    // Registered before the open handler so it can pre-empt it: in a STANDALONE
+    // published bundle (no directory, hubMode=false) a click on the avatar goes
+    // home. In the hub shell (hubMode=true, set once /workspaces.json loads) the
+    // avatar falls through to the open handler and shows the directory dropdown.
     trigger.addEventListener("click", function (e) {
       var onAvatar = !!(e.target && e.target.closest && e.target.closest(".viv-ws-avatar"));
-      var home = avatarHomeUrl(isSnap, onAvatar);
+      var home = avatarHomeUrl(isSnap, onAvatar, hubMode);
       if (!home) return;
       e.preventDefault();
       e.stopImmediatePropagation();
