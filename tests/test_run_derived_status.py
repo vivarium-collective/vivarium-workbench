@@ -15,7 +15,7 @@ from vivarium_workbench.lib.investigations_index import (
     _condition_satisfied, build_investigations,
 )
 from vivarium_workbench.lib.report_views import build_iset_detail
-from vivarium_workbench.lib.study_ontology import derive_execution_status
+from viva_core.study_ontology import derive_execution_status
 
 
 def _study(ws: Path, name: str, **fields) -> None:

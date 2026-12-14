@@ -20,7 +20,7 @@ import yaml
 from vivarium_workbench.lib.composite_study_stats import (
     _iter_study_yamls, tally_outcomes,
 )
-from vivarium_workbench.lib.workspace_walk import iter_workspace_files
+from viva_core.workspace_walk import iter_workspace_files
 
 _SKIP = ("/.venv/", "/node_modules/", "/.git/", "/out/", "/build-cache/",
          "/__pycache__/", "/.pbg/")

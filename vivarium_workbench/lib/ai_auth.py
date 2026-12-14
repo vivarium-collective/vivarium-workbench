@@ -43,9 +43,9 @@ os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
 
 from vivarium_workbench.lib import claude_cli as _claude  # noqa: E402
 from vivarium_workbench.lib import csrf as _csrf  # noqa: E402
-from vivarium_workbench.lib.atomic_io import atomic_write_text  # noqa: E402
+from viva_core.atomic_io import atomic_write_text  # noqa: E402
 from vivarium_workbench.lib.env_compat import get_env
-from vivarium_workbench.lib.errors import APIError
+from viva_core.errors import APIError
 
 log = logging.getLogger(__name__)
 

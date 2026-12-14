@@ -45,7 +45,7 @@ from ruamel.yaml import YAML
 from discovery_engine.study import io as study_io
 from viva_superpowers.feedback_import import _feedback_files
 from discovery_engine.workspace_paths import WorkspacePaths
-from vivarium_workbench.lib.workspace_paths import study_yaml_path
+from viva_core.workspace_paths import study_yaml_path
 
 # Action status sets ──────────────────────────────────────────────────────────
 

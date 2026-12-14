@@ -1,6 +1,5 @@
 """HTTP endpoint test for POST /api/study-tests-run."""
 import yaml
-from pathlib import Path
 
 
 def test_post_study_tests_run_returns_summary(tmp_path, inproc_client):

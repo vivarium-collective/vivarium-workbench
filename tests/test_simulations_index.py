@@ -376,7 +376,6 @@ def test_runs_meta_derives_study_slug_from_nested_db_path(tmp_path):
     assert row["study_slug"] == "nested-study", f"expected 'nested-study', got {row['study_slug']!r}"
 
 
-import os
 
 from vivarium_workbench.lib.simulations_index import (
     delete_simulation, RunNotFound,
@@ -768,7 +767,6 @@ def test_discover_parquet_hives_finds_nested_and_flat(tmp_path):
 
 def _seed_remote_run(db_file, *, run_id, spec_id, simulation_id, source, started_at=1.0):
     """Seed a runs_meta row with remote-provenance params_json."""
-    import json as _json
     conn = connect(db_file)
     provenance = {
         "simulation_id": simulation_id,
@@ -1104,7 +1102,7 @@ def test_study_with_atlas_pack_advertises_capability(tmp_path):
     """A study that materialized viz/atlas/atlas.json advertises the ``atlas_pack``
     capability on its (store-less) run, so an atlas viewer requiring atlas_pack
     matches the run in the Tools column — output(pack) == input(viewer)."""
-    from vivarium_workbench.lib import _root
+    from viva_core import _root
     ws = tmp_path / "ws"
     sdir = ws / "studies" / "atlas-study"
     (sdir / "viz" / "atlas").mkdir(parents=True)

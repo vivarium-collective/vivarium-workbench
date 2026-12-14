@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 from vivarium_workbench.lib import composite_flush
 
 

@@ -7,7 +7,7 @@ import json
 
 import yaml
 
-from vivarium_workbench.lib import _root
+from viva_core import _root
 from vivarium_workbench.lib.investigations import load_spec
 
 

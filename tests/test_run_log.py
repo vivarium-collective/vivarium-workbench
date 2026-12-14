@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-from vivarium_workbench.lib import run_log
+from viva_core import run_log
 
 
 def test_append_then_fold_merges_events(tmp_path: Path):

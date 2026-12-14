@@ -52,7 +52,7 @@ _PRUNE_DIRS = {".git", ".venv", "node_modules", "__pycache__", ".pbg",
 
 
 def _db_file(ws_root: "Path | str") -> Path:
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     return WorkspacePaths.load(Path(ws_root)).pbg / "composite-runs.db"
 
@@ -103,8 +103,8 @@ def _resolve_run_db(ws_root: "Path | str", run_id: str) -> "Path | None":
 
 def _frames_dir(ws_root: "Path | str", run_id: str) -> Path:
     """``.pbg/frames/<run_id>/`` — where frame artifacts for a run land."""
-    from vivarium_workbench.lib.path_safety import plain_name
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.path_safety import plain_name
+    from viva_core.workspace_paths import WorkspacePaths
 
     rid = plain_name(run_id, what="run_id")
     return WorkspacePaths.load(Path(ws_root)).pbg / "frames" / rid

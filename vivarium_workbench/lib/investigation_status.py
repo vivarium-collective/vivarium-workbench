@@ -20,8 +20,8 @@ from typing import Callable, Iterator
 
 import yaml
 
-from vivarium_workbench.lib.investigation_members import investigation_member_slugs
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.investigation_members import investigation_member_slugs
+from viva_core.workspace_paths import WorkspacePaths
 
 # Sets used by compute_investigation_status. Module scope so the derivation
 # rules are inspectable / overridable from tests.
@@ -137,7 +137,7 @@ def _study_display_status(ws_root: Path, slug: str, spec: dict, runs=None) -> st
         runs = study_run_rows(ws_root, slug, spec)
     run_ran = False
     if runs:
-        from vivarium_workbench.lib.study_ontology import with_run_derived_axes
+        from viva_core.study_ontology import with_run_derived_axes
         merged = with_run_derived_axes(spec, runs)
         run_ran = merged.get("simulation_status") == "ran"
         spec = merged
@@ -377,7 +377,7 @@ def build_iset_summary(
 ) -> list[dict]:
     """Build the ``/api/investigation-summaries`` payload: one summary dict per investigation,
     each carrying an ``effective_status`` derived from its member studies."""
-    from vivarium_workbench.lib.run_commands import investigation_run_command
+    from viva_core.run_commands import investigation_run_command
     out: list[dict] = []
     current_slug = current_branch_slug(ws_root)
     for d in iter_iset_dirs(ws_root):
@@ -453,7 +453,7 @@ def build_iset_summary(
             "read_only":        False,
         })
 
-    from vivarium_workbench.lib import federation as _fed
+    from viva_core import federation as _fed
 
     for fi in _fed.federated_investigation_sets(ws_root):
         fspec = fi.get("spec") or {}

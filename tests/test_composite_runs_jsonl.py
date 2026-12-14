@@ -1,5 +1,6 @@
 from pathlib import Path
-from vivarium_workbench.lib import composite_runs, run_log
+from vivarium_workbench.lib import composite_runs
+from viva_core import run_log
 
 
 def test_save_and_complete_append_jsonl(tmp_path: Path):

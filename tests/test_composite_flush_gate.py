@@ -5,7 +5,6 @@ directional axes never gate (via discovery_engine.study.verdict.severity_gate).
 Best-effort: any failure returns None and leaves no partial report.json.
 """
 import json
-from pathlib import Path
 
 from vivarium_workbench.lib.composite_flush import _write_report_gate
 

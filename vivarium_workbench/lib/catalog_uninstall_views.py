@@ -42,13 +42,13 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from vivarium_workbench.lib import active_workspace as _active_workspace
+from viva_core import active_workspace as _active_workspace
 from vivarium_workbench.lib import catalog as _catalog
 from vivarium_workbench.lib import pyproject_edit as _pyproject_edit
 from vivarium_workbench.lib import registry as _registry
 from vivarium_workbench.lib import workspace_deps_views as _workspace_deps
 from vivarium_workbench.lib import workspace_heal as _workspace_heal
-from vivarium_workbench.lib import workspace_yaml as _workspace_yaml
+from viva_core import workspace_yaml as _workspace_yaml
 
 
 def _invalidate_catalog_caches(ws_root: Path) -> None:
@@ -62,7 +62,7 @@ def _invalidate_catalog_caches(ws_root: Path) -> None:
     _active_workspace.invalidate()
 
 
-from vivarium_workbench.lib.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
+from viva_core.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
 
 
 def uninstall_unmanaged_or_404(ws_root: Path, name: str) -> tuple[dict, int]:

@@ -395,9 +395,6 @@ def test_epistemic_debts_panel_rendered(_ws):
 # ---------------------------------------------------------------------------
 
 from vivarium_workbench.lib.single_study_report import (  # noqa: E402
-    _render_composition_commitment,
-    _render_invariant_checks,
-    _render_causal_necessity,
     _render_model_card,
     _render_representation,
 )
@@ -632,7 +629,6 @@ def test_preregistration_chip_renders_from_status(monkeypatch):
 from vivarium_workbench.lib.single_study_report import (  # noqa: E402
     _claim_scope_chip,
     _generality_chip,
-    _lifecycle_chip,
 )
 from vivarium_workbench.lib.single_study_report_rigor import (  # noqa: E402
     _threshold_provenance_chip,

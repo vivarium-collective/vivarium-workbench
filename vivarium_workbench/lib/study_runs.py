@@ -38,9 +38,9 @@ from vivarium_workbench.lib import run_core
 from vivarium_workbench.lib import study_run_post
 from vivarium_workbench.lib import study_run_state
 from vivarium_workbench.lib import study_spec
-from vivarium_workbench.lib.errors import APIError
+from viva_core.errors import APIError
 from vivarium_workbench.lib.study_crud_mutations import _study_name_from_body
-from vivarium_workbench.lib.workspace_paths import add_ws_to_sys_path
+from viva_core.workspace_paths import add_ws_to_sys_path
 
 
 def _named_backend_runs_documents(ws_root) -> bool:
@@ -80,7 +80,7 @@ def _study_runtime_emitter(runtime_cfg):
 def _migrated_study_spec(spec_file) -> dict:
     """``study.yaml`` as a run reads it: the raw file, legacy v2 shapes (``baseline: <str>``, ``variants: [...]``)
     migrated to the v3 lists. In memory only; the file is not rewritten."""
-    from vivarium_workbench.lib.spec_migration import migrate_v2_to_v3
+    from viva_core.spec_migration import migrate_v2_to_v3
 
     return migrate_v2_to_v3(yaml.safe_load(Path(spec_file).read_text(encoding="utf-8")) or {})
 
@@ -171,11 +171,11 @@ def _materialize_federated_study(ws_root, name):
     the caller to 404 as before.
     """
     from pathlib import Path
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
     if study_spec.study_spec_file(_resolve_study_dir(ws_root, name)).is_file():
         return  # already a host study
     try:
-        from vivarium_workbench.lib import federation as _fed
+        from viva_core import federation as _fed
         found = _fed.find_federated_study(ws_root, name)
     except Exception:  # noqa: BLE001
         found = None
@@ -207,7 +207,7 @@ def _load_study_spec_for_flush(study_dir):
         spec = yaml.safe_load(sf.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError):
         return {}
-    from vivarium_workbench.lib.spec_migration import migrate_v2_to_v3
+    from viva_core.spec_migration import migrate_v2_to_v3
     spec = migrate_v2_to_v3(spec)
     if spec.get("schema_version") == 4 and isinstance(spec.get("conditions"), dict):
         from vivarium_workbench.lib.investigations import _project_v4_redesign_to_legacy_view
@@ -749,9 +749,9 @@ def run_study_canonical(ws_root, body):
     """
     import subprocess
 
-    from vivarium_workbench.lib import path_safety, run_log, run_store
+    from viva_core import path_safety, run_log, run_store
     from vivarium_workbench.lib import env_resolver as _env_resolver
-    from vivarium_workbench.lib.errors import APIError
+    from viva_core.errors import APIError
 
     add_ws_to_sys_path(Path(ws_root))
     name = _study_name_from_body(body)
@@ -873,7 +873,7 @@ def _run_index_slugs_for_study(ws_root, study_dir) -> "tuple[str | None, str | N
 
 def _record_canonical_completion(ws_root, run_id, *, status, store_path):
     """Append the terminal run-registry event for a canonical run (best-effort)."""
-    from vivarium_workbench.lib import run_log
+    from viva_core import run_log
     ev = {"run_id": run_id, "event": "completed" if status == "completed" else "failed",
           "completed_at": time.time(), "status": status}
     if store_path:
@@ -1102,7 +1102,7 @@ def run_study_variant(ws_root, body):
     parquet hive store), not executed as N independent dashboard subprocesses.
     """
     from vivarium_workbench.lib import composite_runs as cr
-    from vivarium_workbench.lib.ensemble_config import (
+    from viva_core.ensemble_config import (
         build_workflow_config, delegation_available, is_delegatable_sweep,
     )
 
@@ -1124,7 +1124,7 @@ def run_study_variant(ws_root, body):
 
     spec = yaml.safe_load(sf.read_text(encoding="utf-8")) or {}
     # Auto-migrate legacy v2-shape specs to v3 list shape (see run-baseline).
-    from vivarium_workbench.lib.spec_migration import migrate_v2_to_v3
+    from viva_core.spec_migration import migrate_v2_to_v3
     spec = migrate_v2_to_v3(spec)
     # v4-redesign projection: synthesises legacy fields (baseline list,
     # variants list, behavior_tests, simulation_set) from a v4 conditions

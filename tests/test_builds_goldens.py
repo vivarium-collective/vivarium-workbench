@@ -206,7 +206,8 @@ def _tc(client):
 
 @pytest.fixture
 def prepares(monkeypatch):
-    from vivarium_workbench.lib import session_env, session_registry
+    from vivarium_workbench.lib import session_env
+    from viva_core import session_registry
 
     session_registry.clear()
     seen: list = []
@@ -221,7 +222,7 @@ def prepares(monkeypatch):
 
 @pytest.mark.plugin
 def test_switch_build(ws, tmp_path, monkeypatch, prepares, inproc_client):
-    from vivarium_workbench.lib import session_registry
+    from viva_core import session_registry
     from vivarium_workbench_sms import remote_build_source
 
     clone = tmp_path / "clone"

@@ -33,7 +33,7 @@ from pathlib import Path
 
 from vivarium_workbench.lib import git_status
 from vivarium_workbench.lib import work_state
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 
 def work_start(ws_root: Path, body: dict | None) -> tuple[dict, int]:

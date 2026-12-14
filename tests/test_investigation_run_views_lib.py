@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from vivarium_workbench.lib import composite_lookup
+from viva_core import composite_lookup
 from vivarium_workbench.lib import investigations
 from vivarium_workbench.lib import investigation_run_views as views
 from vivarium_workbench.lib import viz_render

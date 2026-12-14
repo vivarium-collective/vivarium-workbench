@@ -47,7 +47,7 @@ def test_real_app_serves_enabled_plugin(_example_on_path, monkeypatch, tmp_path)
     monkeypatch.setenv("VIVARIUM_WORKBENCH_PLUGIN_MODULES", "exampleplugin:ExamplePlugin")
     monkeypatch.setenv("VIVARIUM_WORKBENCH_PLUGINS", "example")
     from vivarium_workbench.api import app as app_mod
-    from vivarium_workbench.lib import _root
+    from viva_core import _root
 
     saved = _root.get_workspace_root()
     _root.set_workspace_root(tmp_path)
@@ -69,7 +69,7 @@ def test_plugin_routes_bypass_core_identifier_guard(_example_on_path, monkeypatc
     monkeypatch.setenv("VIVARIUM_WORKBENCH_PLUGIN_MODULES", "exampleplugin:ExamplePlugin")
     monkeypatch.setenv("VIVARIUM_WORKBENCH_PLUGINS", "example")
     from vivarium_workbench.api import app as app_mod
-    from vivarium_workbench.lib import _root
+    from viva_core import _root
 
     saved = _root.get_workspace_root()
     _root.set_workspace_root(tmp_path)

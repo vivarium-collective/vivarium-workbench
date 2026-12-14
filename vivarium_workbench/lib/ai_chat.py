@@ -55,7 +55,7 @@ from pydantic_core import to_jsonable_python
 
 from vivarium_workbench.lib import ai_auth, ai_claude_code, ai_skills, ai_tools, chat_limits, claude_cli
 from vivarium_workbench.lib.ai_auth import StorageMode
-from vivarium_workbench.lib.errors import APIError
+from viva_core.errors import APIError
 from vivarium_workbench.lib.models import ChatTurnRequest
 
 MAX_MANIFEST_CHARS = 12_000

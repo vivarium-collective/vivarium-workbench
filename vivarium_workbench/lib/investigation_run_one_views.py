@@ -42,7 +42,7 @@ import yaml
 from vivarium_workbench.lib import study_crud_mutations
 from vivarium_workbench.lib import study_spec
 from vivarium_workbench.lib.json_serialize import _json_default
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 
 def _generator_entry(ref: str):
@@ -66,7 +66,7 @@ def _generator_entry(ref: str):
     return entry
 
 
-from vivarium_workbench.lib.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
+from viva_core.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
 
 
 def investigation_run_one(ws_root: Path, body: dict) -> tuple[dict, int]:
@@ -94,7 +94,7 @@ def investigation_run_one(ws_root: Path, body: dict) -> tuple[dict, int]:
     """
     _ws_add_to_sys_path(ws_root)
     from vivarium_workbench.lib.investigations import load_spec, InvestigationSpecError
-    from vivarium_workbench.lib.composite_lookup import substitute_parameters, find_composite_path
+    from viva_core.composite_lookup import substitute_parameters, find_composite_path
     from vivarium_workbench.lib import composite_runs as cr
 
     inv = study_crud_mutations._study_name_from_body(body)

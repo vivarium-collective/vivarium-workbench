@@ -1,7 +1,7 @@
 """Phase 2d: evidence chain sourced from computed report-card verdicts."""
 import json
 
-from vivarium_workbench.lib.chain_derivation import lift_report_card_findings
+from viva_core.chain_derivation import lift_report_card_findings
 
 
 # --- unit: the pure lifter ---------------------------------------------------

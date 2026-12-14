@@ -1,7 +1,7 @@
 import pytest
 import yaml
-from vivarium_workbench.lib import _root
-from vivarium_workbench.lib import active_workspace
+from viva_core import _root
+from viva_core import active_workspace
 from vivarium_workbench.lib import registry as _registry
 from vivarium_workbench.lib import observables_views as _obs_views
 from vivarium_workbench.lib import report_views as _report_views

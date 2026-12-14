@@ -173,7 +173,7 @@ def _inputs_download_base(ws_root: Path) -> str:
     # to ws_root (e.g. "workspace/investigations" -> "workspace"; flat -> "").
     layout_prefix = ""
     try:
-        from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+        from viva_core.workspace_paths import WorkspacePaths
         inv_rel = (
             WorkspacePaths.load(ws_root).dir("investigations").resolve()
             .relative_to(Path(ws_root).resolve())
@@ -712,7 +712,7 @@ def _export_simularium_trajectories(ws_root: Path, out_dir: Path) -> None:
         workspace-relative path (the same path baked into analysis-tools.json).
     """
     from vivarium_workbench.lib.static_serving import STATIC_DIR
-    from vivarium_workbench.lib.analysis_tools_simularium import (
+    from viva_core.analysis_tools_simularium import (
         studies_with_simularium)
 
     viewer_src = STATIC_DIR / "simularium-viewer.html"
@@ -1154,7 +1154,7 @@ def _read_frozen(ws_root, name):
     # FrozenModeViolation is a BaseException: it escapes the per-builder
     # ``except Exception`` fallbacks below, so a missing/corrupt snapshot
     # refuses the publish instead of silently emitting a blank bundle.
-    from vivarium_workbench.lib.frozen import read_frozen
+    from viva_core.frozen import read_frozen
     return read_frozen(ws_root, name)
 
 
@@ -1209,7 +1209,7 @@ def build_bundle(
             artifact that has that ``db``, and is a hidden no-op otherwise.
             Default ``False`` leaves a plain publish byte-for-byte unchanged.
     """
-    from vivarium_workbench.lib._root import set_workspace_root
+    from viva_core._root import set_workspace_root
 
     ws_root = Path(ws_root)
     out_dir = Path(out_dir)
@@ -1282,16 +1282,16 @@ def _do_build(
     )
     from vivarium_workbench.lib.report_views import build_inputs, build_iset_detail
     from vivarium_workbench.lib.catalog import build_catalog
-    from vivarium_workbench.lib.structured_resources import load_structured_resources
+    from viva_core.structured_resources import load_structured_resources
     from vivarium_workbench.lib.audit_views import build_audit as _build_audit
-    from vivarium_workbench.lib.composite_lookup import composites_data
+    from viva_core.composite_lookup import composites_data
     from vivarium_workbench.lib.composite_resolve import resolve_composite
     from vivarium_workbench.lib.registry import build_registry
     from vivarium_workbench.lib.data_sources import enumerate_data_sources
     from vivarium_workbench.lib.investigations_index import build_investigations
     from vivarium_workbench.lib.simulations_index import build_simulations_data
     from vivarium_workbench.lib.visualization_classes import list_visualization_classes
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     # runs-presence check for the investigation-summaries builder (mirrors the
     # retired server._build_iset_summary_for_test shim).
@@ -1762,7 +1762,7 @@ def _do_build(
     # static bundle leaves the flag None, so the read-only Runs DB renders every
     # run as "not a registered composite" even when its spec_id resolves fine.
     try:
-        from vivarium_workbench.lib.composite_lookup import (
+        from viva_core.composite_lookup import (
             annotate_composite_registered, known_composite_ids)
         if frozen:
             _known = {c.get("id") for c in (_read_frozen(ws_root, "composites").get("composites") or [])
@@ -1839,7 +1839,7 @@ def _do_build(
         from vivarium_workbench.lib.report import _parse_bib_entries
         references_entries = _parse_bib_entries(ws_root)
         try:
-            from vivarium_workbench.lib.references_fetch import (
+            from viva_core.references_fetch import (
                 load_cache, enrich_entries,
             )
             references_entries = enrich_entries(
@@ -2537,7 +2537,7 @@ def main(argv=None):
     except BackendConfigError as e:  # as every entry that reads the named backend: say so, never a traceback
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
-    from vivarium_workbench.lib import frozen as _frozen
+    from viva_core import frozen as _frozen
 
     use_frozen = args.frozen or _frozen.frozen_available(Path(args.workspace))
     # The package-discovery walk is expensive and otherwise re-runs once per

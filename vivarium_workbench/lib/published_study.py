@@ -28,9 +28,9 @@ import yaml
 from jsonschema import Draft202012Validator
 from jsonschema.protocols import Validator
 
-from vivarium_workbench.lib.errors import APIError
-from vivarium_workbench.lib.path_safety import resolve_inside
-from vivarium_workbench.lib.yaml_io import load_yaml
+from viva_core.errors import APIError
+from viva_core.path_safety import resolve_inside
+from viva_core.yaml_io import load_yaml
 
 SNAPSHOT_SCHEMA = "viva-published-study/1"
 SNAPSHOT_FILE = "snapshot.json"

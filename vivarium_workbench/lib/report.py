@@ -19,8 +19,8 @@ from pathlib import Path
 import yaml
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from ._root import workspace_root
-from .workspace_paths import WorkspacePaths
+from viva_core._root import workspace_root
+from viva_core.workspace_paths import WorkspacePaths
 
 
 def _ws_root() -> Path:
@@ -631,7 +631,7 @@ def render_workspace_report(ws_root: Path | None = None, *, today: str | None = 
     # Merge cached enrichment data (DOI / publisher URL / OA PDF URL) into
     # each entry so the rendered cards can surface "Open ↗" + "OA PDF ↗" links.
     try:
-        from vivarium_workbench.lib.references_fetch import (
+        from viva_core.references_fetch import (
             load_cache as _load_refs_cache, enrich_entries as _enrich_refs,
         )
         bib_entries = _enrich_refs(bib_entries, _load_refs_cache(ws_root))

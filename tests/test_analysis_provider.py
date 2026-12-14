@@ -4,7 +4,7 @@ The core serves any workspace, so the post-run output contract is a provider's t
 override; with no provider (the default) the landing helpers behave exactly as
 before. These tests pin that default and the override/merge semantics.
 """
-from vivarium_workbench.lib import analysis_provider as ap
+from viva_core import analysis_provider as ap
 
 
 def _reset():

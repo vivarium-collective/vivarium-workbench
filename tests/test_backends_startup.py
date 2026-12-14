@@ -187,7 +187,8 @@ class _Stop(BaseException):
 def test_serve_starts_the_breaker_probe_on_the_configured_url(monkeypatch, tmp_path, env, expected):
     """Step P2: the startup probe is core config (``backend_config.start_probe(backends.config.configured_base_url())``), the URL
     ``remote_link.start_probe()`` used; only when a backend is configured."""
-    from vivarium_workbench.lib import _root, backend_config, startup, workspace_deps_views
+    from vivarium_workbench.lib import backend_config, startup, workspace_deps_views
+    from viva_core import _root
 
     for k, v in env.items():
         monkeypatch.setenv(k, v)

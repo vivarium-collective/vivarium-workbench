@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from vivarium_workbench.lib.atomic_io import atomic_write_text
+from viva_core.atomic_io import atomic_write_text
 
 
 def test_writes_utf8_under_ascii_locale(tmp_path):
@@ -29,7 +29,7 @@ def test_writes_utf8_under_ascii_locale(tmp_path):
     # failed on Linux/CI.)
     code = (
         "from pathlib import Path;"
-        "from vivarium_workbench.lib.atomic_io import atomic_write_text;"
+        "from viva_core.atomic_io import atomic_write_text;"
         f"atomic_write_text(Path(r'{target}'), 'title: Colony \\u2014 HPC readiness\\n')"
     )
     env = {

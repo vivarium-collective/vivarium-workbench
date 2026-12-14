@@ -15,7 +15,7 @@ from discovery_engine.integration.post_sim import build_report
 from discovery_engine.study.verdict import severity_gate
 from discovery_engine.reporting.test_diff import diff_reports
 from vivarium_workbench.lib.conclusion_card import _CANON_SEVERITY
-from vivarium_workbench.lib.ephemeral_study import merge_declarations
+from viva_core.ephemeral_study import merge_declarations
 
 _RUN_VERDICT_SCHEMA = "run_verdict/v1"
 
@@ -166,7 +166,7 @@ def _composite_analyses(spec_id: str, core) -> list:
     declarations (each a dict with at least ``name``, optionally ``params``).
     [] when the generator is unregistered or declares none."""
     try:
-        from vivarium_workbench.lib.composite_lookup import resolve_generator_entry
+        from viva_core.composite_lookup import resolve_generator_entry
     except ImportError:
         return []
     entry = resolve_generator_entry(spec_id)

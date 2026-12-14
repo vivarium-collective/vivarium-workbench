@@ -33,10 +33,10 @@ from typing import Any, Callable
 
 from discovery_engine.workspace_paths import WorkspacePaths
 from vivarium_workbench.lib import linkage_index
-from vivarium_workbench.lib.investigation_members import investigation_member_slugs
+from viva_core.investigation_members import investigation_member_slugs
 from discovery_engine.reporting import rigor
 from discovery_engine.viz import freshness as viz_freshness
-from vivarium_workbench.lib.cycle_cache import cached_run_cycle
+from viva_core.cycle_cache import cached_run_cycle
 # ---------------------------------------------------------------------------
 # Item shape + ranking
 # ---------------------------------------------------------------------------
@@ -173,7 +173,7 @@ def _run_applied_params(run: dict) -> dict | None:
 
 
 def _param_drift_items(slug: str, spec: dict) -> list[dict]:
-    from vivarium_workbench.lib.param_enforcement import check_enforced_params, load_enforced_params
+    from viva_core.param_enforcement import check_enforced_params, load_enforced_params
 
     declared = load_enforced_params(spec)
     if not declared:
@@ -439,7 +439,7 @@ def _invariant_regression_items(slug: str, spec: dict) -> list[dict]:
 def _phantom_observable_items(
     slug: str, spec: dict, observables_for_ref: Callable[[str], Any],
 ) -> list[dict]:
-    from vivarium_workbench.lib.readout_validation import validate_readouts
+    from viva_core.readout_validation import validate_readouts
 
     items: list[dict] = []
     for ref in linkage_index._composites_of_study(spec):
@@ -550,7 +550,7 @@ def _unresolved_composite_items(slug: str, spec: dict, known_ids: set) -> list[d
     concrete ref (e.g. ``viva_lumenoid.growth_runs.run_sheet_growth_2d``) is put
     in ``detail`` so the needs-attention surface shows what is wrong, not just a
     link to the study."""
-    from vivarium_workbench.lib import composite_lookup
+    from viva_core import composite_lookup
     out: list[dict] = []
     try:
         unresolved = composite_lookup.unresolved_study_composite_refs(spec, known_ids)
@@ -700,7 +700,7 @@ def scan_investigation(
     # Composite-resolution readiness: the set of registered composite ids, computed
     # once (cached/tolerant). A study whose composite ref is not in it cannot run.
     try:
-        from vivarium_workbench.lib import composite_lookup
+        from viva_core import composite_lookup
         _known_ids = composite_lookup.known_composite_ids(ws_root)
     except Exception:  # noqa: BLE001
         _known_ids = set()

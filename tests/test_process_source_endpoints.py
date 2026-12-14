@@ -8,7 +8,6 @@ exercises the two endpoints the code rail calls:
 """
 from __future__ import annotations
 
-import json
 import shutil
 from pathlib import Path
 

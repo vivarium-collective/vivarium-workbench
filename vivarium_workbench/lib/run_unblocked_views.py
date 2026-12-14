@@ -39,8 +39,8 @@ from vivarium_workbench.lib import study_runs
 from vivarium_workbench.lib.run_jobs import (
     WAITING, enumerate_unblocked, manager, order_items_by_prereqs, study_upstreams,
 )
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
-from vivarium_workbench.lib.investigation_members import investigation_member_slugs
+from viva_core.workspace_paths import WorkspacePaths
+from viva_core.investigation_members import investigation_member_slugs
 
 
 def investigation_run_unblocked(ws_root: Path, body: dict) -> tuple[dict, int]:

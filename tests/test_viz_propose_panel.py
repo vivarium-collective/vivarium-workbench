@@ -60,7 +60,7 @@ def test_accept_writes_entry_and_next_cycle_is_viz_missing(tmp_path, inproc_clie
     ws, sd = _ws(tmp_path)
     c = inproc_client(ws)
     vp = _vp(c)["proposal_id"]
-    base = f"/api/discovery-cycle/inv/accept-viz-proposal"
+    base = "/api/discovery-cycle/inv/accept-viz-proposal"
     for bad in ({"proposal": vp, "address": "local:X", "rationale": "  "},
                 {"proposal": vp, "rationale": "needs an address"}):
         r = c.post(base, json=bad)

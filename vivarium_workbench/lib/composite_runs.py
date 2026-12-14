@@ -15,9 +15,9 @@ import time
 from collections.abc import Mapping
 from pathlib import Path
 
-from vivarium_workbench.lib import run_log
-from vivarium_workbench.lib import env_fingerprint
-from vivarium_workbench.lib.agents0 import resolve_agents0_fallback
+from viva_core import run_log
+from viva_core import env_fingerprint
+from viva_core.agents0 import resolve_agents0_fallback
 
 
 _SCHEMA_RUNS_META = """
@@ -269,7 +269,7 @@ def _declared_simulator_packages(ws_root, study) -> list[str]:
         return []
     try:
         import yaml
-        from vivarium_workbench.lib.workspace_paths import study_yaml_path
+        from viva_core.workspace_paths import study_yaml_path
         p = study_yaml_path(ws_root, str(study))
         if not p.is_file():
             return []
@@ -370,7 +370,7 @@ def build_run_manifest(*, spec_id, params, n_steps, emitter, emit_paths,
     declared_env = None
     env_resolve_error = None
     try:
-        from vivarium_workbench.lib.environments import (
+        from viva_core.environments import (
             resolve_environment, _declared_pins,
         )
         declared_env = resolve_environment(ws_root, environment_ref=environment_ref)
@@ -392,7 +392,7 @@ def build_run_manifest(*, spec_id, params, n_steps, emitter, emit_paths,
         env = None
 
     try:
-        from vivarium_workbench.lib.environments import verify as _verify_env
+        from viva_core.environments import verify as _verify_env
         environment_verification = _verify_env(declared_env, env)
     except Exception:  # noqa: BLE001 — verification must never block a run
         environment_verification = {"matches": True, "environment": None, "drift": []}
@@ -1085,7 +1085,7 @@ def inject_declared_emitter(state: dict, *, spec_id: str, run_id: str,
     """
     try:
         from process_bigraph.composite_generator import install_default_emitters
-        from vivarium_workbench.lib.composite_lookup import resolve_generator_entry
+        from viva_core.composite_lookup import resolve_generator_entry
     except Exception:
         return state, None
     entry = resolve_generator_entry(spec_id)
@@ -1379,7 +1379,7 @@ def collect_emit_paths_from_spec(spec: dict) -> list[str]:
     _ws = None
     if _req_obs is not None:
         try:
-            from vivarium_workbench.lib._root import workspace_root as _wsr
+            from viva_core._root import workspace_root as _wsr
             _ws = _wsr()
         except Exception:  # noqa: BLE001 — resolution is best-effort
             _ws = None

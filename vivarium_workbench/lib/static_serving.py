@@ -35,7 +35,7 @@ from typing import Optional
 
 import vivarium_workbench as _vd_pkg
 from vivarium_workbench.lib.saved_visualizations import contributed_viewer_bundle_dir
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 # Package-bundled static dir (style.css, walkthrough.js, vivarium-logo.png,
 # render-helpers.js, client.js, ...).  Derived from the package, NOT from

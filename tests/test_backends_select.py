@@ -23,7 +23,7 @@ import pytest
 
 from vivarium_workbench.lib import backends
 from vivarium_workbench.lib import server_capabilities as sc
-from vivarium_workbench.lib.errors import APIError
+from viva_core.errors import APIError
 from vivarium_workbench.lib.backend_config import BACKEND_BASE_ENV_VARS
 
 PROFILES = {

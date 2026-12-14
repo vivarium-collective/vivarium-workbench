@@ -8,7 +8,7 @@ declare how its remote runs' ``experiment_id``s map to its studies. These tests 
 """
 import textwrap
 
-from vivarium_workbench.lib.remote_study_map import infer_study_slug, load_rules
+from viva_core.remote_study_map import infer_study_slug, load_rules
 
 
 def _write_ws(tmp_path, body: str):

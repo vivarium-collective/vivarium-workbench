@@ -176,7 +176,7 @@ def _declared_slugs(ws_root: Path) -> list[str]:
     nested layouts, top-level winning a slug collision — so the migration
     sees exactly the studies the pipeline would.
     """
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     return [d.name for d in WorkspacePaths.load(ws_root).iter_study_dirs()]
 

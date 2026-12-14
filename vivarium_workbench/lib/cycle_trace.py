@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from vivarium_workbench.lib import cycle_runner
-from vivarium_workbench.lib.cycle_proposals_compat import hydrate_proposals as _hydrate_proposals
+from viva_core.cycle_proposals_compat import hydrate_proposals as _hydrate_proposals
 
 
 # ---------------------------------------------------------------------------
@@ -420,7 +420,7 @@ def list_cycle_investigations(ws_root) -> list[dict]:
     ``investigation.yaml`` on disk (not study-granularity rows). ``[{slug, title}]``,
     sorted by title. Degrades to ``[]`` when the engine/layout can't be resolved."""
     try:
-        from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+        from viva_core.workspace_paths import WorkspacePaths
         import yaml
         inv_dir = WorkspacePaths.load(Path(ws_root)).investigations
     except Exception:
@@ -747,7 +747,7 @@ def rerun_step(ws_root, inv_slug: str, step_id: str) -> dict:
 def _copy_sandbox(ws_root: Path, inv_slug: str, M: _Modules) -> Path:
     """Copy just this investigation + its member studies into a throwaway workspace
     so a mutating advance never touches the real files."""
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
     ws_root = Path(ws_root)
     wp = WorkspacePaths.load(ws_root)
     sandbox = Path(tempfile.mkdtemp(prefix=f"cycle-sandbox-{inv_slug}-"))
@@ -880,7 +880,7 @@ def apply_cycle(ws_root, inv_slug: str, *, scope: str = "all") -> dict:
     if not engine_available():
         return {"available": False}
     import yaml
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
     M = _Modules()
     ws_root = Path(ws_root)
     wp = WorkspacePaths.load(ws_root)
@@ -976,7 +976,7 @@ def apply_cycle(ws_root, inv_slug: str, *, scope: str = "all") -> dict:
 
 def _inv_commit_dirs(ws_root: Path) -> list:
     """The investigations dir, workspace-relative when possible, for a git commit."""
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
     inv = WorkspacePaths.load(ws_root).investigations
     try:
         return [inv.relative_to(ws_root)]
@@ -994,7 +994,7 @@ def resolve_frontier_item(ws_root, inv_slug: str, kind: str, target: str,
     a bad kind / missing rationale / write error comes back as ``ok: False``."""
     if not engine_available():
         return {"available": False}
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
     M = _Modules()
     ws_root = Path(ws_root)
     if kind not in _RESOLVABLE_KINDS:
@@ -1071,7 +1071,7 @@ def set_viz_untied(ws_root, inv_slug: str, enabled: bool) -> dict:
     gates ``viz_untied`` items on it) and commit. Round-trip YAML edit. Never raises."""
     if not engine_available():
         return {"available": False}
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
     ws_root = Path(ws_root)
     inv_path = WorkspacePaths.load(ws_root).investigations / inv_slug / "investigation.yaml"
     if not inv_path.is_file():
@@ -1134,7 +1134,7 @@ def _decide_viz_proposal(ws_root, inv_slug: str, proposal: str, rationale: str,
 
 def _viz_commit_dirs(ws_root: Path) -> list:
     """Accepting edits a study.yaml as well as investigation.yaml."""
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
     dirs = list(_inv_commit_dirs(ws_root))
     try:
         st = WorkspacePaths.load(ws_root).studies

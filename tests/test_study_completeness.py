@@ -31,7 +31,7 @@ def _ws(tmp_path: Path, studies: dict) -> Path:
         sd = ws / "studies" / slug
         sd.mkdir(parents=True)
         (sd / "study.yaml").write_text(yaml.safe_dump(spec))
-    from vivarium_workbench.lib import _root
+    from viva_core import _root
     _root.set_workspace_root(ws)
     return ws
 

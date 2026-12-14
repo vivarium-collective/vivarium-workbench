@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from vivarium_workbench.lib.study_migrate import StudyMigrationError, migrate_studies
+from viva_core.study_migrate import StudyMigrationError, migrate_studies
 
 
 def _write_yaml(path: Path, data: dict) -> None:

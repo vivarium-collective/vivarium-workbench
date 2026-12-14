@@ -13,14 +13,9 @@ FastAPI route tests:
 """
 from __future__ import annotations
 
-import threading
-import urllib.request
-import urllib.error
-import json
 from pathlib import Path
 
 import pytest
-import yaml
 from fastapi.testclient import TestClient
 
 from vivarium_workbench.lib import viz_write_mutations as vwm

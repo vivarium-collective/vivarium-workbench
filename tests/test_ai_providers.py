@@ -17,7 +17,7 @@ from keyring.backend import KeyringBackend  # noqa: E402
 
 from vivarium_workbench.api import app as appmod  # noqa: E402
 from vivarium_workbench.lib import ai_auth  # noqa: E402
-from vivarium_workbench.lib.errors import APIError  # noqa: E402
+from viva_core.errors import APIError  # noqa: E402
 
 OC_KEY = "sk-oc-OPENCODEKEY-0123456789abcdefghij"
 

@@ -1,8 +1,5 @@
 """Tests for the four Study-specific handlers added in Phase 1."""
-import json
 import yaml
-import shutil
-from pathlib import Path
 
 import pytest
 

@@ -28,9 +28,9 @@ from pathlib import Path
 
 import yaml
 
-from vivarium_workbench.lib.atomic_io import atomic_write_text
+from viva_core.atomic_io import atomic_write_text
 from vivarium_workbench.lib.conclusion_card import _TRACK_COLORS
-from vivarium_workbench.lib import gate_rigor as _gate_rigor
+from viva_core import gate_rigor as _gate_rigor
 
 SCHEMA = "behavior_test_card/v1"
 
@@ -391,7 +391,7 @@ def render_behavior_card_response(ws_root, slug) -> tuple[str, int]:
         spec = yaml.safe_load(sf.read_text(encoding="utf-8")) or {}
         if not isinstance(spec, dict):
             return "<h1>Study spec invalid</h1>", 404
-        from vivarium_workbench.lib.spec_migration import migrate_v2_to_v3
+        from viva_core.spec_migration import migrate_v2_to_v3
         spec = migrate_v2_to_v3(spec)
         verdict = build_behavior_tests_verdict(spec)
         return render_behavior_tests_html(verdict, spec), 200
@@ -421,7 +421,7 @@ def write_behavior_test_card(study_dir) -> bool:
         if not isinstance(spec, dict):
             return False
 
-        from vivarium_workbench.lib.spec_migration import migrate_v2_to_v3
+        from viva_core.spec_migration import migrate_v2_to_v3
         spec = migrate_v2_to_v3(spec)
 
         verdict = build_behavior_tests_verdict(spec)

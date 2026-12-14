@@ -46,7 +46,7 @@ from vivarium_workbench.lib import study_crud_mutations
 from vivarium_workbench.lib.json_serialize import _json_default
 
 
-from vivarium_workbench.lib.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
+from viva_core.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
 
 
 def investigation_run(ws_root: Path, body: dict) -> "tuple[dict, int]":
@@ -61,7 +61,7 @@ def investigation_run(ws_root: Path, body: dict) -> "tuple[dict, int]":
     from vivarium_workbench.lib.investigations import (
         run_investigation, InvestigationSpecError,
     )
-    from vivarium_workbench.lib.composite_lookup import (
+    from viva_core.composite_lookup import (
         substitute_parameters, find_composite_path,
     )
     from vivarium_workbench.lib import composite_runs as cr
@@ -115,7 +115,7 @@ def investigation_run(ws_root: Path, body: dict) -> "tuple[dict, int]":
     # A v2 spec keeps today's synchronous behaviour, including the deployment
     # refusal below. Nothing translates a v2 spec into studies, and inventing
     # that translation here would be a migration wearing a run button.
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
     inv_dir = WorkspacePaths.load(Path(ws_root)).investigations / name
     if ((inv_dir / "investigation.yaml").is_file()
             and not (inv_dir / "spec.yaml").is_file()

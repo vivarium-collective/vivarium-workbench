@@ -14,7 +14,7 @@ from pathlib import Path
 
 import yaml
 
-from vivarium_workbench.lib.workspace_walk import iter_workspace_files
+from viva_core.workspace_walk import iter_workspace_files
 
 # Directories never scanned for studies (vendored/worktree/venv copies would
 # double-count and are not the live workspace). ``.venv``/``.pbg``/``.claude``/
@@ -75,7 +75,7 @@ def composite_study_stats(ws_root: Path, known_ids: "list[str]") -> "dict[str, d
     every known id that at least one study uses (absent ⇒ unused)."""
     ws_root = Path(ws_root)
     from vivarium_workbench.lib.simulations_index import _study_declared_composite
-    from vivarium_workbench.lib.composite_lookup import _ref_resolves
+    from viva_core.composite_lookup import _ref_resolves
 
     known = list(known_ids or [])
     known_set = set(known)

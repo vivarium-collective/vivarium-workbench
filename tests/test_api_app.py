@@ -10,8 +10,8 @@ from vivarium_workbench.lib.json_serialize import _json_default
 
 from vivarium_workbench.api import app as api_app
 from vivarium_workbench.api.app import create_app, get_workspace
-from vivarium_workbench.lib import active_workspace
-from vivarium_workbench.lib import _root
+from viva_core import active_workspace
+from viva_core import _root
 
 
 @pytest.fixture(autouse=True)
@@ -185,7 +185,7 @@ def test_switching_tabs_does_not_steal_a_different_tabs_cookie(
     navigation — which can only resolve via the cookie — silently rendered
     tab A's workspace instead of its own."""
     from discovery_engine.integration import workspace_catalog
-    from vivarium_workbench.lib import session_registry
+    from viva_core import session_registry
     session_registry.clear()
 
     ws_a = tmp_path / "ws_a"; ws_a.mkdir()
@@ -233,7 +233,7 @@ def test_switch_build_aligns_cookie_on_its_own_response(client, monkeypatch):
     real browser's window.location.reload() (a plain navigation, no header)
     depends on right after materializing a remote build. Bypasses the real
     sms-api client via the same monkeypatch pattern other route tests use."""
-    from vivarium_workbench.lib import session_registry
+    from viva_core import session_registry
     session_registry.clear()
 
     import vivarium_workbench.api.app as api_app
@@ -260,7 +260,7 @@ def test_session_header_takes_precedence_for_binding(client, tmp_path, monkeypat
     """The X-VW-Session id is the session key used for per-session binding: a
     switch carrying the header binds THAT id (preferred over cookie/minted)."""
     from discovery_engine.integration import workspace_catalog
-    from vivarium_workbench.lib import session_registry
+    from viva_core import session_registry
     session_registry.clear()
     ws = tmp_path / "ws_hdr"
     ws.mkdir()
@@ -441,7 +441,7 @@ def test_data_sources_typed(client, monkeypatch):
 def test_references_bib_preserves_extra_fields(client, monkeypatch):
     """BibEntry uses extra='allow', so arbitrary bibtex fields survive the typed
     response (FastAPI does not strip them) — only `key` is required."""
-    import vivarium_workbench.lib.references_fetch as rf
+    import viva_core.references_fetch as rf
     import vivarium_workbench.lib.report as report_mod
 
     entries = [{"key": "smith2020", "title": "T", "author": "Smith",
@@ -998,7 +998,6 @@ def test_investigations_typed_passthrough(client, monkeypatch):
     - An invalid row {name, status, error} (the parse-failure shape).
     Both must validate through the model without 422.
     """
-    import vivarium_workbench.api.app as _app
 
     rich_row = {
         "name": "dnaa-1",
@@ -3826,7 +3825,7 @@ class TestBatch26ReferenceRoutes:
             encoding="utf-8",
         )
         # Register the root so load_workspace/save_workspace resolve the schema.
-        import vivarium_workbench.lib._root as _root
+        import viva_core._root as _root
         monkeypatch.setattr(_root, "_WS_ROOT", w.resolve())
         monkeypatch.setattr(_root, "_WS_PATHS", None)
         return w
@@ -4112,7 +4111,7 @@ class TestBatch28InvVizRoutes:
     def test_create_happy(self, rc: TestClient, ws: Path, monkeypatch) -> None:
         import types
         import yaml as _yaml
-        from vivarium_workbench.lib import composite_lookup as _clookup
+        from viva_core import composite_lookup as _clookup
         from vivarium_workbench.lib import investigation_migrate as _imig
         from vivarium_workbench.lib import composite_mutations as _cm
 
@@ -4138,7 +4137,7 @@ class TestBatch28InvVizRoutes:
         assert r.json()["error"] == "composite_name required"
 
     def test_create_404_not_in_catalog(self, rc: TestClient, monkeypatch) -> None:
-        from vivarium_workbench.lib import composite_lookup as _clookup
+        from viva_core import composite_lookup as _clookup
         monkeypatch.setattr(_clookup, "discover_all_composites", lambda root, pkg: {})
         r = rc.post("/api/study-create-from-composite", json={"composite_name": "ghost"})
         assert r.status_code == 404
@@ -4443,7 +4442,7 @@ class TestSourceSwitchRoute:
         """Slice 4: a switch is PER SESSION — it binds the caller's session and
         leaves the process-global root (and other sessions) untouched."""
         from discovery_engine.integration import workspace_catalog
-        from vivarium_workbench.lib import _root, session_registry
+        from viva_core import _root, session_registry
         session_registry.clear()
         ws = tmp_path / "ws2"
         ws.mkdir()
@@ -4626,7 +4625,7 @@ class TestSourceSwitchBuildRoute:
 
     def test_happy_path_repoints(self, client, tmp_path, monkeypatch):
         from vivarium_workbench_sms import source_build_views as sbv
-        from vivarium_workbench.lib import _root
+        from viva_core import _root
         cache = tmp_path / "session-clone"
         cache.mkdir()
         monkeypatch.setattr(sbv, "SmsApiClient", lambda base=None: object())
@@ -4663,7 +4662,7 @@ class TestSourceSwitchBuildRoute:
 
         monkeypatch.setattr(session_env, "prepare", _fake_prepare)
 
-        from vivarium_workbench.lib import session_registry
+        from viva_core import session_registry
         session_registry.clear()
         before = _root.get_workspace_root()
         r = client.post("/api/source/switch-build", json={"simulator_id": 5})
@@ -6510,7 +6509,6 @@ def test_installs_routes_in_openapi(client):
 # study-refresh-viz (4 stdlib routes that were never ported -> 404'd)
 # ---------------------------------------------------------------------------
 
-import yaml as _yaml
 
 
 
@@ -6538,7 +6536,7 @@ def test_suggest_poll_missing_id(client):
 
 
 def test_suggest_poll_not_ready(client, monkeypatch):
-    import vivarium_workbench.lib.suggest_requests as sr
+    import viva_core.suggest_requests as sr
     monkeypatch.setattr(sr, "read_response", lambda ws, rid: None)
     r = client.get("/api/suggest-poll", params={"id": "req-1"})
     assert r.status_code == 200
@@ -6546,7 +6544,7 @@ def test_suggest_poll_not_ready(client, monkeypatch):
 
 
 def test_suggest_poll_ready(client, monkeypatch):
-    import vivarium_workbench.lib.suggest_requests as sr
+    import viva_core.suggest_requests as sr
     monkeypatch.setattr(
         sr, "read_response",
         lambda ws, rid: {"suggestion": "pbg-foo", "rationale": "because"},

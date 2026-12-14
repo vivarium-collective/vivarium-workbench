@@ -82,7 +82,7 @@ class ComposeApiRuns:
         ones compose-api's runner would refuse are refused now (400)."""
         from compose_api_client.ext import CliError
 
-        from vivarium_workbench.lib import run_environment
+        from viva_core import run_environment
         from vivarium_workbench.lib.backends.provider import Detached
 
         try:

@@ -170,7 +170,7 @@ def tool_catalog(ws_root: Path) -> dict[str, Any]:
                 "classes": classes,
             }
         )
-    from vivarium_workbench.lib import curated_modules
+    from viva_core import curated_modules
 
     out: dict[str, Any] = {
         "workspace": _workspace_name(ws_root),
@@ -269,7 +269,7 @@ def _list_composites(ws_root: Path) -> tuple[list[dict[str, Any]], str | None]:
     the reason the param-alias table exists is this name drift), and ``params_schema``
     is the JSON Schema of its declared ``parameters``. ``id`` and ``default_n_steps``
     remain for back-compat. Returns ``(rows, error)``."""
-    from vivarium_workbench.lib.composite_lookup import composites_data
+    from viva_core.composite_lookup import composites_data
 
     data = composites_data(ws_root)
     rows = [
@@ -596,7 +596,7 @@ def tool_fetch_results(
     artifact, never inlined here.
     """
     from vivarium_workbench.lib import explorer_data
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     if not run_id:
         return {"error": "missing run_id"}
@@ -703,7 +703,7 @@ def tool_install_module(ws_root: Path, name: str, *, timeout: float = 600.0) -> 
     import subprocess
     import sys
 
-    from vivarium_workbench.lib import curated_modules
+    from viva_core import curated_modules
 
     mods, _unknown = curated_modules.resolve([name])
     if not mods:

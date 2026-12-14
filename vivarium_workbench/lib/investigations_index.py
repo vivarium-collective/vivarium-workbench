@@ -25,14 +25,14 @@ import sqlite3
 from pathlib import Path
 from typing import Optional
 
-from vivarium_workbench.lib import remote_study_map
+from viva_core import remote_study_map
 
 
 # ---------------------------------------------------------------------------
 # sys.path helper (mirrors visualization_classes.py / composite_resolve.py)
 # ---------------------------------------------------------------------------
 
-from vivarium_workbench.lib.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
+from viva_core.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
 
 
 # ---------------------------------------------------------------------------
@@ -49,7 +49,7 @@ def _iter_study_dirs(ws_root: Path):
     also picks up legacy ``investigations/<name>/spec.yaml`` studies that
     pre-date the nested layout.
     """
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     try:
         wp = WorkspacePaths.load(ws_root)
@@ -143,7 +143,7 @@ def _study_runs_db(ws_root: Path, name: str, wp=None):
     ``workspace.yaml`` per study — the index resolves 80+ studies per request and
     re-loading WorkspacePaths each time is a measurable cost.
     """
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
     try:
         wp = wp or WorkspacePaths.load(ws_root)
         # Prefer the WorkspacePaths resolver (handles nested layout).
@@ -329,7 +329,7 @@ def _condition_satisfied(parent: Optional[dict], condition: str, runs=None) -> b
     # falls back through runs, so a `ran`/`complete` gate still resolves after the
     # six progress fields collapsed to one.
     try:
-        from vivarium_workbench.lib.study_ontology import derive_execution_status
+        from viva_core.study_ontology import derive_execution_status
         exec_status = derive_execution_status(parent, runs=runs)
     except Exception:  # noqa: BLE001
         exec_status = str(parent.get("execution_status") or parent.get("status") or "planned").lower()
@@ -390,10 +390,10 @@ def build_investigations(ws_root: Path) -> dict:
         InvestigationSpecError,
         load_spec,
     )
-    from vivarium_workbench.lib.spec_norm import normalize_requirements
+    from viva_core.spec_norm import normalize_requirements
     from vivarium_workbench.lib.investigation_status import _study_display_status
-    from vivarium_workbench.lib.run_commands import study_run_commands
-    from vivarium_workbench.lib.composite_lookup import (
+    from viva_core.run_commands import study_run_commands
+    from viva_core.composite_lookup import (
         composite_steps_index, baseline_steps_for_study,
     )
 
@@ -431,7 +431,7 @@ def build_investigations(ws_root: Path) -> dict:
     # loop resolves 80+ studies, and re-parsing workspace.yaml per study was a
     # measurable slice of the (local) index cost.
     try:
-        from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+        from viva_core.workspace_paths import WorkspacePaths
         _wp = WorkspacePaths.load(ws_root)
     except Exception:
         _wp = None
@@ -440,7 +440,7 @@ def build_investigations(ws_root: Path) -> dict:
     # display status, execution status and parent-condition checks below (a
     # parent is consulted once per child edge).
     from vivarium_workbench.lib.investigation_status import study_run_rows
-    from vivarium_workbench.lib.study_ontology import derive_execution_status
+    from viva_core.study_ontology import derive_execution_status
     _run_rows: dict[str, list] = {}
 
     def _rows_for(name: str) -> list:
@@ -522,7 +522,7 @@ def build_investigations(ws_root: Path) -> dict:
         # pure duplicated work across 80+ studies.
         _disp_status = _study_display_status(
             ws_root, spec["name"], spec, runs=_rows_for(spec["name"]))
-        from vivarium_workbench.lib.study_ontology import resolve_verdict
+        from viva_core.study_ontology import resolve_verdict
         _vpair = resolve_verdict(spec)
         from vivarium_workbench.lib.run_aware_investigation import resolve_gate_status
         _gpair = resolve_gate_status(spec)
@@ -602,7 +602,7 @@ def build_investigations(ws_root: Path) -> dict:
         }
         out.append(row)
 
-    from vivarium_workbench.lib import federation as _fed
+    from viva_core import federation as _fed
 
     # --- membership, scoped by origin so a local/federated name collision
     # (e.g. both a local and a donor study named "baseline") never lets a

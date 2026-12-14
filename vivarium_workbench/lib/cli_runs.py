@@ -12,7 +12,7 @@ from pathlib import Path
 
 from vivarium_workbench.lib import composite_runs as cr
 from vivarium_workbench.lib import study_runs
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 
 def _post_server(base_url: str, route: str, payload: dict) -> tuple[dict, int]:

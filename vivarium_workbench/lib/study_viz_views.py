@@ -18,7 +18,7 @@ from pathlib import Path
 import yaml
 
 from vivarium_workbench.lib.study_spec import study_dir as _study_dir_fn
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 # ---------------------------------------------------------------------------
 # study_refresh_viz — re-render a study's declared visualizations
@@ -136,7 +136,7 @@ def build_study_bigraph_paths(
     cache_key = (str(source_file), mtime, max_depth)
     nodes = _BIGRAPH_PATH_CACHE.get(cache_key)
     if nodes is None:
-        from vivarium_workbench.lib.composite_recipes import walk_state_snapshot
+        from viva_core.composite_recipes import walk_state_snapshot
         try:
             doc = json.loads(source_file.read_text(encoding="utf-8"))
         except Exception as e:

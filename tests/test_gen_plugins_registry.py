@@ -10,7 +10,6 @@ the doc, it fails with the regenerate command.
 """
 from __future__ import annotations
 
-import pytest
 
 from vivarium_workbench import gen_plugins_registry as gpr
 

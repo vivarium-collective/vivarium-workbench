@@ -58,7 +58,7 @@ def test_golden_study_detail_carries_computed_gate_verdict(v2e_workspace):
     before = _dirty_count()
     # Discover real study slugs via the workspace layout (studies may live under
     # a relocated dir, e.g. workspace/studies, per workspace.yaml's `layout:`).
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
     studies_dir = WorkspacePaths.load(_V2E).studies
     studies = sorted(p.name for p in studies_dir.iterdir()
                      if (p / "study.yaml").is_file())

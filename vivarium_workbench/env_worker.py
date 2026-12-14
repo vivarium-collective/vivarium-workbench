@@ -1268,7 +1268,7 @@ def _composite_contract_audit(params: dict) -> dict:
 
     Builds the composite's core + a live ``Composite`` (so ``process_paths``
     carries resolved port-type schemas and wiring), then delegates to
-    :func:`vivarium_workbench.lib.composite_audit.audit_composite`. Runs here in
+    :func:`viva_core.composite_audit.audit_composite`. Runs here in
     the warm worker because it needs ``build_core`` / ``apply_core_extensions``.
 
     Returns the audit dict (``{status, grade, processes, wiring, ...}``) with the
@@ -1288,7 +1288,7 @@ def _composite_contract_audit(params: dict) -> dict:
     try:
         from bigraph_schema import allocate_core
         from process_bigraph import Composite
-        from vivarium_workbench.lib.composite_audit import audit_composite
+        from viva_core.composite_audit import audit_composite
     except Exception as e:  # noqa: BLE001 — bigraph-schema too old / import error
         return _done({"status": "unavailable",
                       "notice": f"contract-audit machinery unavailable: {e}"})
@@ -1477,7 +1477,7 @@ def _obs_available(params: dict) -> dict:
         sys.path.insert(0, _workspace)
     _import_workspace_package(_workspace)
     try:
-        from vivarium_workbench.lib.readout_validation import available_observables
+        from viva_core.readout_validation import available_observables
     except Exception as e:  # noqa: BLE001
         return {"__no_validator__": str(e)}
 
@@ -1576,7 +1576,7 @@ def _study_readout_check(params: dict) -> dict:
     if any(k.startswith("__") for k in avail):
         return avail  # not_registered / build_error / no_validator / introspect_error
     try:
-        from vivarium_workbench.lib.readout_validation import validate_readouts
+        from viva_core.readout_validation import validate_readouts
     except Exception as e:  # noqa: BLE001
         return {"__no_validator__": str(e)}
     try:
@@ -1598,7 +1598,7 @@ def _composites_full() -> dict:
     _import_workspace_package(_workspace)
     try:
         from pathlib import Path as _Path
-        from vivarium_workbench.lib.composite_lookup import composites_data
+        from viva_core.composite_lookup import composites_data
         return composites_data(_Path(_workspace))
     except Exception as e:  # noqa: BLE001
         return {"composites": [], "error": f"composites_data failed: {e}"}
@@ -2045,7 +2045,7 @@ def _declared_variant_names(ws_root, study_slug: str) -> list:
     try:
         from vivarium_workbench.lib import study_runs as _study_runs
         from vivarium_workbench.lib import study_spec as _study_spec
-        from vivarium_workbench.lib.spec_migration import migrate_v2_to_v3
+        from viva_core.spec_migration import migrate_v2_to_v3
         import yaml as _yaml
 
         study_dir = _study_runs._resolve_study_dir(ws_root, study_slug)
@@ -2460,7 +2460,7 @@ def _run_study(params: dict) -> dict:
     if study_dir is not None:
         try:
             from vivarium_workbench.lib import study_spec as _study_spec
-            from vivarium_workbench.lib.spec_migration import migrate_v2_to_v3
+            from viva_core.spec_migration import migrate_v2_to_v3
             import yaml as _yaml
 
             sf = _study_spec.study_spec_file(study_dir)
@@ -3469,7 +3469,7 @@ def _process_template(params: dict) -> dict:
 
 _SOURCE_DEP_DIR_PARTS = {".venv", "venv", "site-packages", "dist-packages", "__pypackages__"}
 # The workspace's own control directories (git metadata, dashboard state) and the file types the source editor
-# handles. Twin of ``vivarium_workbench.lib.path_safety.PROTECTED_DIRS``: this file must not import workbench
+# handles. Twin of ``viva_core.path_safety.PROTECTED_DIRS``: this file must not import workbench
 # code, so ``tests/test_path_safety.py`` pins the two together.
 _PROTECTED_DIR_PARTS = {".git", ".pbg"}
 _SOURCE_SUFFIXES = (".py", ".yaml", ".yml", ".json")
@@ -3663,7 +3663,7 @@ def _is_discovered_spec(source: str) -> bool:
         return False
     try:
         from pathlib import Path as _Path
-        from vivarium_workbench.lib.composite_lookup import composites_data
+        from viva_core.composite_lookup import composites_data
         return any(c.get("source") == source for c in composites_data(_Path(_workspace)).get("composites", []))
     except Exception:  # noqa: BLE001
         return False
@@ -4760,7 +4760,7 @@ def main(argv=None) -> int:
     # Guarded like every other workbench import here: the worker must still start in an interpreter that cannot
     # import vivarium_workbench.lib (or PyYAML); only composites_full needs the hook.
     try:
-        from vivarium_workbench.lib import composite_lookup
+        from viva_core import composite_lookup
         composite_lookup.IN_WORKER_DISCOVER = _discover_composites
     except ImportError:
         pass

@@ -305,7 +305,7 @@ def test_the_moved_study_map_names_are_gone_from_the_plugin():
 
 @pytest.mark.plugin
 def test_the_plugin_reads_the_study_map_through_its_module():
-    """No ``from vivarium_workbench.lib.remote_study_map import ...`` in the plugin: a patch on the core module stays
+    """No ``from viva_core.remote_study_map import ...`` in the plugin: a patch on the core module stays
     live. (The plugin's sources are found through its import, so without the plugin this fails instead of passing over
     no files.)"""
     import vivarium_workbench_sms
@@ -313,7 +313,7 @@ def test_the_plugin_reads_the_study_map_through_its_module():
     offenders = []
     for path in sorted(Path(vivarium_workbench_sms.__file__).parent.rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.ImportFrom) and node.module == "vivarium_workbench.lib.remote_study_map":
+            if isinstance(node, ast.ImportFrom) and node.module == "viva_core.remote_study_map":
                 offenders.append(f"{path.name}:{node.lineno}")
     assert offenders == []
 

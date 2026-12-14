@@ -9,7 +9,7 @@ the ``git_rev`` field to ``"unknown"``, never raises.
 from __future__ import annotations
 
 
-from vivarium_workbench.lib.git_io import git_text
+from viva_core.git_io import git_text
 import uuid
 from pathlib import Path
 

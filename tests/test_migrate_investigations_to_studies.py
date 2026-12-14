@@ -1,6 +1,5 @@
 """Tests for the investigations → studies migration CLI."""
 import yaml
-from pathlib import Path
 
 import pytest
 

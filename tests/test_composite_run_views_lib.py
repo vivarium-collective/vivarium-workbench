@@ -16,7 +16,6 @@ import json
 import sqlite3
 from pathlib import Path
 
-import pytest
 
 from vivarium_workbench.lib import composite_runs as cr
 from vivarium_workbench.lib.composite_run_views import (

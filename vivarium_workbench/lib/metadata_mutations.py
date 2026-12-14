@@ -20,7 +20,7 @@ import yaml
 
 from vivarium_workbench.lib import investigation_status as _invstatus
 from vivarium_workbench.lib import study_spec as _study_spec_lib
-from vivarium_workbench.lib.atomic_io import atomic_write_text
+from viva_core.atomic_io import atomic_write_text
 from vivarium_workbench.lib.yaml_roundtrip import load_yaml_preserving
 
 

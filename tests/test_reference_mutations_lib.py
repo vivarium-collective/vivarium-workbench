@@ -73,7 +73,7 @@ def ws(tmp_path: Path, monkeypatch: Any) -> Path:
     """Workspace fixture; registers the workspace root so schema validation
     (load_workspace / save_workspace) resolves the bundled schema."""
     w = _make_ws(tmp_path)
-    import vivarium_workbench.lib._root as _root
+    import viva_core._root as _root
     monkeypatch.setattr(_root, "_WS_ROOT", w.resolve())
     monkeypatch.setattr(_root, "_WS_PATHS", None)
     return w

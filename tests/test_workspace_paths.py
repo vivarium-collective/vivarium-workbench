@@ -2,9 +2,8 @@
 import os
 import subprocess
 import sys
-from pathlib import Path
 
-from vivarium_workbench.lib.workspace_paths import (
+from viva_core.workspace_paths import (
     WorkspacePaths, LAYOUT_DEFAULTS, package_slug,
 )
 
@@ -32,7 +31,7 @@ def test_load_handles_non_ascii_yaml_under_ascii_locale(tmp_path):
     }
     code = (
         "from pathlib import Path;"
-        "from vivarium_workbench.lib.workspace_paths import WorkspacePaths;"
+        "from viva_core.workspace_paths import WorkspacePaths;"
         f"print(WorkspacePaths.load(Path(r'{tmp_path}')).studies)"
     )
     proc = subprocess.run(
@@ -165,7 +164,7 @@ def test_study_owner_unowned_is_none(tmp_path):
 def test_load_caches_across_calls_with_unchanged_mtime(tmp_path):
     """A second ``load`` of the same root with an unchanged ``workspace.yaml``
     must NOT re-parse the file — it returns the memoized result."""
-    import vivarium_workbench.lib.workspace_paths as wp_mod
+    import viva_core.workspace_paths as wp_mod
     (tmp_path / "workspace.yaml").write_text("name: demo\n", encoding="utf-8")
     wp_mod._clear_load_cache()
 
@@ -183,7 +182,7 @@ def test_load_caches_across_calls_with_unchanged_mtime(tmp_path):
 def test_load_reparses_when_mtime_changes(tmp_path):
     """Editing ``workspace.yaml`` (changing its mtime) must invalidate the memo
     so the new layout is picked up."""
-    import vivarium_workbench.lib.workspace_paths as wp_mod
+    import viva_core.workspace_paths as wp_mod
     wf = tmp_path / "workspace.yaml"
     wf.write_text("name: demo\n", encoding="utf-8")
     wp_mod._clear_load_cache()

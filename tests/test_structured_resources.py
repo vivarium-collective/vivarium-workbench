@@ -12,7 +12,7 @@ from pathlib import Path
 
 import yaml
 
-from vivarium_workbench.lib.structured_resources import (
+from viva_core.structured_resources import (
     TYPE_ORDER,
     load_structured_resources,
     manifest_path,

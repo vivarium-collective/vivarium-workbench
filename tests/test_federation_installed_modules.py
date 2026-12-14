@@ -14,10 +14,9 @@ import importlib.util
 import types
 from pathlib import Path
 
-import pytest
 import yaml
 
-from vivarium_workbench.lib import federation as _fed
+from viva_core import federation as _fed
 
 
 def _write(p: Path, data: dict) -> None:

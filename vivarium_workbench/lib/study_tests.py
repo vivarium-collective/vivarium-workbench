@@ -10,9 +10,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 import yaml
 
-from vivarium_workbench.lib.atomic_io import atomic_write_text
+from viva_core.atomic_io import atomic_write_text
 
-from .workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 # Phase 2b: resolve a computed-grade's freshness SERVER-SIDE so the Tests/Audit view (and the
 # published bundle) render a baked fresh|stale flag instead of recomputing. Imported defensively —

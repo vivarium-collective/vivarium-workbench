@@ -7,8 +7,8 @@ from pathlib import Path
 
 import yaml
 
-from vivarium_workbench.lib.atomic_io import atomic_write_text
-from vivarium_workbench.lib.node_store import study_dir as _study_dir
+from viva_core.atomic_io import atomic_write_text
+from viva_core.node_store import study_dir as _study_dir
 from vivarium_workbench.lib.event_log import emit_event
 from investigation_contracts.lifecycle import initial_state
 

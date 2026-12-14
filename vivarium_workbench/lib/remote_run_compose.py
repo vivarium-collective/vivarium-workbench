@@ -762,7 +762,7 @@ def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, param
         # ``{"state": ...}`` first, as compose-api's ``load_document`` would wrap it, or the mapping would be read as
         # a node of the state and none applied. Added after workspace_files, so the workbench uploads no file for a
         # value and rewrites none (compose-api replaces a whole name of a file the archive carries, anywhere).
-        from vivarium_workbench.lib import run_environment
+        from viva_core import run_environment
 
         base = document if "state" in document else {"state": document}
         document = {**base, "environment": run_environment.checked(settings)}

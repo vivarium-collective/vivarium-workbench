@@ -35,7 +35,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, AsyncGenerator
 
-from vivarium_workbench.lib.proc_group import signal_group
+from viva_core.proc_group import signal_group
 
 PROVIDER = "claude-code"
 WAKE = "_wake"        # a synthetic event type: the caller's wake queue had a signal (not something the CLI emits)

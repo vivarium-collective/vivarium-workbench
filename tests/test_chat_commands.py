@@ -12,7 +12,8 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("pydantic_ai")
-from vivarium_workbench.lib import ai_tools, chat_commands, claude_cli, claude_mcp, run_command, user_state  # noqa: E402
+from vivarium_workbench.lib import ai_tools, chat_commands, claude_cli, claude_mcp, run_command  # noqa: E402
+from viva_core import user_state  # noqa: E402
 from vivarium_workbench.lib.claude_mcp import Binding, Decision  # noqa: E402
 
 
@@ -411,7 +412,7 @@ def test_a_remembered_command_is_still_revalidated_and_recorded(env, tmp_path):
 
 def test_the_decision_shape_with_remember_is_accepted_and_only_the_claude_path_reads_it():
     from vivarium_workbench.lib import ai_chat, ai_claude_code
-    from vivarium_workbench.lib.errors import APIError
+    from viva_core.errors import APIError
     raw = {"approvals": {"a": {"approved": True, "remember": True}, "b": True, "c": {"denied": "no"},
                          "d": {"approved": True}}}
     res = ai_chat._deferred_results(raw)

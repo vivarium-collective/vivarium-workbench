@@ -11,7 +11,6 @@ global), and that the server shims are behavior-identical to the lib functions.
 
 import sqlite3
 import types
-from pathlib import Path
 
 import yaml
 
@@ -160,7 +159,7 @@ def test_resolve_workspace_yaml_without_state_errors(tmp_path, monkeypatch):
 
 def test_every_listed_workspace_composite_resolves_for_a_run(tmp_path, monkeypatch):
     """Listed implies runnable: each id the Composites tab lists resolves."""
-    from vivarium_workbench.lib.composite_lookup import discover_workspace_composites
+    from viva_core.composite_lookup import discover_workspace_composites
     ws, _ = _workspace_spec(tmp_path)
     second = dict(_SPEC, name="other")
     (ws / "wspkg" / "composites" / "other.composite.yaml").write_text(

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from vivarium_workbench.lib import active_workspace
+from viva_core import active_workspace
 
 
 def source_switch(body: dict, *, switch_active: bool = True) -> tuple[dict, int]:

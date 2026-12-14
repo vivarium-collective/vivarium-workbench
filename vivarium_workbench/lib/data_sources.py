@@ -97,5 +97,5 @@ def clear_cache() -> None:
 
 # Register this module's cache-clear with the active-workspace registry so a
 # workspace switch invalidates it via active_workspace.invalidate().
-from . import active_workspace as _aw  # noqa: E402
+from viva_core import active_workspace as _aw  # noqa: E402
 _aw.register_clear_cb(clear_cache)

@@ -10,7 +10,6 @@ directly) finds only the real workspace files, never the decoys.
 """
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
@@ -24,7 +23,7 @@ from vivarium_workbench.lib.process_study_stats import (
     _composite_files,
     process_study_stats,
 )
-from vivarium_workbench.lib.workspace_walk import iter_workspace_files
+from viva_core.workspace_walk import iter_workspace_files
 
 
 def _build_workspace(tmp_path: Path) -> Path:

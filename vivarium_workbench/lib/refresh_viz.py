@@ -18,7 +18,7 @@ from pathlib import Path
 
 from discovery_engine.viz.freshness import stamp_meta          # A.3: plugin-canonical
 
-from vivarium_workbench.lib.refusal import Refusal, present_leaves_from_runs_db
+from viva_core.refusal import Refusal, present_leaves_from_runs_db
 
 # TEMPORARY (Phase 2.1a → retired in 2.1c when chart_store moves into lib/).
 # chart_store is still plugin-owned; guarded so a plugin without tag_chart

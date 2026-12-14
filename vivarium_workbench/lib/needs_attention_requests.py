@@ -207,7 +207,7 @@ def _load_inv_spec(ws_root, inv_slug: str) -> dict:
     """The investigation.yaml mapping (for ``discovery.gates`` / ``skill_map``).
     Dependency-light ``yaml.safe_load``; ``{}`` when absent/unreadable."""
     import yaml
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
     from pathlib import Path
     try:
         p = WorkspacePaths.load(Path(ws_root)).investigations / inv_slug / "investigation.yaml"

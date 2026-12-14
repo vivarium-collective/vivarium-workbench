@@ -165,7 +165,7 @@ def resolve_gate_status(spec: dict) -> tuple[Optional[str], Optional[str]]:
 
 def _members(inv_spec: dict, studies_by_slug: dict) -> list[str]:
     try:
-        from vivarium_workbench.lib.investigation_members import investigation_member_slugs
+        from viva_core.investigation_members import investigation_member_slugs
         slugs = [s for s in investigation_member_slugs(inv_spec) if s in studies_by_slug]
     except Exception:  # noqa: BLE001
         slugs = []
@@ -194,7 +194,7 @@ def engine_view(inv_spec: dict, studies_by_slug: dict) -> Optional[dict]:
 
 
 def _rollup_verdict_status(studies_by_slug: dict, slugs: list[str]) -> Optional[str]:
-    from vivarium_workbench.lib.study_ontology import resolve_verdict  # noqa: PLC0415
+    from viva_core.study_ontology import resolve_verdict  # noqa: PLC0415
     verdicts = [resolve_verdict(studies_by_slug[s])[0] for s in slugs]
     if not verdicts:
         return None

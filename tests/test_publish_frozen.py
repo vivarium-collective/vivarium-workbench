@@ -3,7 +3,7 @@ import shutil
 
 import pytest
 
-from vivarium_workbench.lib.frozen import FrozenModeViolation
+from viva_core.frozen import FrozenModeViolation
 
 
 def _freeze(ws):

@@ -24,7 +24,8 @@ import re
 from pathlib import Path
 from typing import Any
 
-from vivarium_workbench.lib import composite_lookup, env_fingerprint, registry
+from vivarium_workbench.lib import registry
+from viva_core import composite_lookup, env_fingerprint
 
 CARD_SCHEMA = "component_card/v1"
 

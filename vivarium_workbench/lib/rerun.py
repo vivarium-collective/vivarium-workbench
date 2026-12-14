@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from vivarium_workbench.lib import cli_runs, study_runs, env_fingerprint, study_spec
+from vivarium_workbench.lib import cli_runs, study_runs, study_spec
+from viva_core import env_fingerprint
 from vivarium_workbench.lib import run_index
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
-from vivarium_workbench.lib.investigation_members import investigation_member_slugs
+from viva_core.workspace_paths import WorkspacePaths
+from viva_core.investigation_members import investigation_member_slugs
 
 
 def resolve_rerun_target(ws_root, run_id):

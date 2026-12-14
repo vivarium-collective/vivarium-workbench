@@ -10,7 +10,7 @@ See ``composite_lookup._ref_resolves`` / ``suggest_composite_ref``.
 """
 from __future__ import annotations
 
-from vivarium_workbench.lib import composite_lookup as cl
+from viva_core import composite_lookup as cl
 
 
 # ---------------------------------------------------------------------------

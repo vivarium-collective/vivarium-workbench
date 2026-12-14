@@ -7,7 +7,7 @@ and a real core, so no heavy composite build is needed.
 from bigraph_schema.core import allocate_core
 from bigraph_schema.contract import ProcessContract
 from bigraph_schema.edge import Edge
-from vivarium_workbench.lib.composite_audit import audit_composite
+from viva_core.composite_audit import audit_composite
 
 _STATUSES = ('pass', 'fail', 'warn', 'unavailable')
 

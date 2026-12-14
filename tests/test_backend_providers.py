@@ -308,7 +308,7 @@ def test_with_providers_off_the_run_target_ignores_sms(providers_off, tmp_path, 
     cannot be reached is still refused. The preflight answers the same target."""
     from vivarium_workbench.lib import remote_run_compose as _rc
     from vivarium_workbench.lib import server_capabilities as sc
-    from vivarium_workbench.lib.errors import APIError
+    from viva_core.errors import APIError
 
     ws = tmp_path
     (ws / "workspace.yaml").write_text("name: ws\n", encoding="utf-8")
@@ -970,7 +970,8 @@ def test_bind_session_does_nothing_without_a_key_or_a_path(monkeypatch):
     from fastapi import Response
 
     from vivarium_workbench.api import deps
-    from vivarium_workbench.lib import session_env, session_registry
+    from vivarium_workbench.lib import session_env
+    from viva_core import session_registry
 
     monkeypatch.setattr(session_registry, "rebind", lambda *a: pytest.fail("rebound"))
     monkeypatch.setattr(session_env, "prepare", lambda *a, **k: pytest.fail("prepared"))

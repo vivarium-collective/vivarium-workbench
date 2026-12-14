@@ -1,6 +1,6 @@
 import json
 import pytest
-from vivarium_workbench.lib import workspace_yaml
+from viva_core import workspace_yaml
 
 
 @pytest.fixture

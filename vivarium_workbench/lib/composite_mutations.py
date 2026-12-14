@@ -46,7 +46,7 @@ import yaml
 from vivarium_workbench.lib import study_spec as _study_spec
 from vivarium_workbench.lib.json_serialize import _json_body
 from vivarium_workbench.lib.upload_mutations import _ws_add_to_sys_path
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 
 def _yaml_dump_doc(doc: object) -> str:
@@ -220,7 +220,7 @@ def perturb_investigation_composite(ws_root: Path, body: dict[str, Any]) -> "tup
     # NB: do NOT 409 on existing — perturb of an existing variant means
     # "edit this intervention", which overwrites the sidecar in-place.
 
-    from vivarium_workbench.lib.composite_recipes import (
+    from viva_core.composite_recipes import (
         apply_parameter_overrides, apply_process_overrides,
     )
     parent_doc = yaml.safe_load(parent.read_text(encoding="utf-8")) or {}
@@ -421,7 +421,7 @@ def rebuild_investigation_composite(ws_root: Path, body: dict[str, Any]) -> "tup
     if not parent_path.is_file():
         return {"error": f"parent {extends!r} document missing"}, 404
 
-    from vivarium_workbench.lib.composite_recipes import (
+    from viva_core.composite_recipes import (
         apply_parameter_overrides, apply_process_overrides,
     )
     parent_doc = yaml.safe_load(parent_path.read_text(encoding="utf-8")) or {}
@@ -494,7 +494,7 @@ def create_from_composite(ws_root: Path, body: dict[str, Any]) -> "tuple[dict, i
 
     _ws_add_to_sys_path(ws_root)
     try:
-        from vivarium_workbench.lib.composite_lookup import discover_all_composites
+        from viva_core.composite_lookup import discover_all_composites
         from vivarium_workbench.lib.investigation_migrate import _resolve_composite_source
     except ImportError as e:
         return {"error": f"composite lookup unavailable: {e}"}, 500

@@ -29,7 +29,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from vivarium_workbench.lib.atomic_io import atomic_write_text
+from viva_core.atomic_io import atomic_write_text
 
 # The page + its DB rules + schema doc ship as package template files so a wheel
 # install carries them (see pyproject `[tool.hatch.build]` packages = [...]).

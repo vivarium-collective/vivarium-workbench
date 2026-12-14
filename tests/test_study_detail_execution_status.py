@@ -11,7 +11,7 @@ from pathlib import Path
 import yaml
 
 from vivarium_workbench.lib.study_spec import load_study_detail_spec
-from vivarium_workbench.lib.study_ontology import derive_execution_status
+from viva_core.study_ontology import derive_execution_status
 
 
 def _make_runs_db(path: Path, slug: str) -> None:

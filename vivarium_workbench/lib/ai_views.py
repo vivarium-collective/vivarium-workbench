@@ -11,7 +11,7 @@ from typing import Any
 
 from vivarium_workbench.lib import ai_auth
 from vivarium_workbench.lib.ai_auth import StorageMode
-from vivarium_workbench.lib.errors import APIError
+from viva_core.errors import APIError
 from vivarium_workbench.lib.models import AiCredentialsRequest, AiSelectRequest
 
 

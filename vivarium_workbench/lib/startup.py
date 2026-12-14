@@ -195,11 +195,11 @@ def serve_fastapi(workspace: Path, port: int, host: str = "127.0.0.1", base_path
     #     do not depend on a boot-time global — a follow-on can move them to the
     #     worker too for full sys.modules isolation.
 
-    from vivarium_workbench.lib._root import set_workspace_root
+    from viva_core._root import set_workspace_root
     set_workspace_root(workspace)
     os.environ["VIVARIUM_WORKBENCH_WORKSPACE"] = str(workspace)
 
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
     pbg = WorkspacePaths.load(workspace).pbg
 
     # Populate the workspace's import-time registries (analyses, composite
@@ -210,7 +210,7 @@ def serve_fastapi(workspace: Path, port: int, host: str = "127.0.0.1", base_path
     # "not in registry" in the Analyses tab even though the run writes its output.
     # Best-effort — never blocks boot.
     try:
-        from vivarium_workbench.lib.workspace_paths import add_ws_to_sys_path as _add_ws
+        from viva_core.workspace_paths import add_ws_to_sys_path as _add_ws
         _add_ws(workspace)
         _pkg = WorkspacePaths.load(workspace).package
         _pkg_name = _pkg.name if _pkg else ""

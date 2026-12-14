@@ -26,9 +26,9 @@ from typing import Optional
 
 import yaml
 
-from vivarium_workbench.lib.path_safety import is_plain_name
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
-from vivarium_workbench.lib.investigation_members import investigation_member_slugs
+from viva_core.path_safety import is_plain_name
+from viva_core.workspace_paths import WorkspacePaths
+from viva_core.investigation_members import investigation_member_slugs
 from vivarium_workbench.lib.study_spec import study_dir as _study_dir
 
 
@@ -193,7 +193,7 @@ def build_investigation_state_tree(
 
     Mirrors ``server.Handler._get_investigation_state_tree``.
     """
-    from vivarium_workbench.lib.composite_recipes import walk_state_tree
+    from viva_core.composite_recipes import walk_state_tree
 
     if not investigation or not composite:
         raise InvViewError({"error": "investigation + composite required"}, 400)

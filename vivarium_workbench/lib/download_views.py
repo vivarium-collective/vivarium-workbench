@@ -33,7 +33,7 @@ from vivarium_workbench.lib.notebook_export import (
     export_investigation_notebook,
     export_study_notebook,
 )
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 
 # ---------------------------------------------------------------------------
@@ -126,7 +126,7 @@ def build_study_export(ws_root: Path, name: str) -> tuple[bytes, str, str]:
         # content dir from the linked workspace instead (read-only -- this
         # only reads bytes into memory, never writes). Mirrors
         # report_views.build_iset_detail (#1164).
-        from vivarium_workbench.lib import federation as _fed  # noqa: PLC0415
+        from viva_core import federation as _fed  # noqa: PLC0415
         _hit = _fed.find_federated_study(ws_root, name)
         if _hit is not None:
             src, _lw, _spec_path = _hit

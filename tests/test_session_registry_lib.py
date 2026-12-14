@@ -9,9 +9,11 @@ from pathlib import Path
 import pytest
 
 from vivarium_workbench.lib import (
+    workspace_context,
+)
+from viva_core import (
     active_workspace,
     session_registry,
-    workspace_context,
 )
 
 
@@ -89,7 +91,7 @@ def test_switch_is_isolated_across_sessions(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     from discovery_engine.integration import workspace_catalog
     from vivarium_workbench.api.app import create_app
-    from vivarium_workbench.lib import _root
+    from viva_core import _root
 
     session_registry.clear()
     default = tmp_path / "default"; default.mkdir(); (default / "workspace.yaml").write_text("name: d\n")

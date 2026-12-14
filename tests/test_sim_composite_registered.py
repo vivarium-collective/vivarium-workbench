@@ -2,7 +2,7 @@
 recorded with a short alias (``baseline``) or the doubled id resolves to the
 registered dotted composite, not falsely flagged as unregistered.
 """
-from vivarium_workbench.lib.composite_lookup import annotate_composite_registered
+from viva_core.composite_lookup import annotate_composite_registered
 
 
 # Mirrors the real v2ecoli registry: __init__.py registers BOTH the clean alias

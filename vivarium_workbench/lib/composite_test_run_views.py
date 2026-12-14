@@ -39,12 +39,13 @@ from pathlib import Path
 import yaml
 
 from vivarium_workbench.lib import composite_runs as cr
-from vivarium_workbench.lib import run_environment, run_registry
-from vivarium_workbench.lib.path_safety import plain_name
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from vivarium_workbench.lib import run_registry
+from viva_core import run_environment
+from viva_core.path_safety import plain_name
+from viva_core.workspace_paths import WorkspacePaths
 
 
-from vivarium_workbench.lib.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
+from viva_core.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
 
 
 # Step count above which a run gets a non-blocking "this may be heavy" warning

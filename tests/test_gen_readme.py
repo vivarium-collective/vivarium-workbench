@@ -75,7 +75,7 @@ def test_collect_composites_does_not_trigger_env_wide_discovery(ws: Path, monkey
     ``discover_generators``, which imports every installed bigraph-schema package —
     the dozens-of-modules import that times out ``readme-check`` in CI). If that
     path is invoked, fail loudly."""
-    import vivarium_workbench.lib.composite_lookup as cl
+    import viva_core.composite_lookup as cl
 
     def _must_not_run(*_a, **_k):
         raise AssertionError("gen-readme invoked env-wide generator discovery")
@@ -88,7 +88,7 @@ def test_collect_composites_does_not_trigger_env_wide_discovery(ws: Path, monkey
 def test_collect_composites_lists_workspace_generators_in_process(tmp_path: Path, monkeypatch):
     """A workspace-package ``@composite_generator`` is discovered IN-PROCESS and
     listed — without importing the whole installed environment."""
-    import vivarium_workbench.lib.composite_lookup as cl
+    import viva_core.composite_lookup as cl
 
     root = tmp_path / "gen-ws"
     _write(root / "workspace.yaml", """\

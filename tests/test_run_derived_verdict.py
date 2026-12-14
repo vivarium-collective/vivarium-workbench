@@ -13,7 +13,7 @@ pytest.importorskip("discovery_engine")
 from vivarium_workbench.lib.investigation_graph_views import build_investigation_graph  # noqa: E402
 from vivarium_workbench.lib.investigations_index import build_investigations  # noqa: E402
 from vivarium_workbench.lib.report_views import build_iset_detail  # noqa: E402
-from vivarium_workbench.lib.study_ontology import derive_verdict, resolve_verdict  # noqa: E402
+from viva_core.study_ontology import derive_verdict, resolve_verdict  # noqa: E402
 
 _TESTS = [{"name": "t1"}, {"name": "t2"}]
 

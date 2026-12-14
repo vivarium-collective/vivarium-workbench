@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from vivarium_workbench.lib.study_seed import seed_followup_study
+from viva_core.study_seed import seed_followup_study
 
 
 @pytest.fixture

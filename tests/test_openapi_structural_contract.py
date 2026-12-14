@@ -46,7 +46,8 @@ def _build_openapi() -> dict[str, Any]:
     import tempfile
     from unittest import mock
 
-    from vivarium_workbench.lib import _root, backends
+    from vivarium_workbench.lib import backends
+    from viva_core import _root
     from vivarium_workbench.lib.backends import provider
 
     # Providers ON (default); no reachable backend needed just to enumerate routes. The environment is put back and

@@ -31,10 +31,10 @@ from typing import Any
 import yaml
 
 from vivarium_workbench.lib import investigation_status as _invstatus
-from vivarium_workbench.lib.path_safety import plain_name, resolve_inside
-from vivarium_workbench.lib.imports import register_import
+from viva_core.path_safety import plain_name, resolve_inside
+from viva_core.imports import register_import
 from vivarium_workbench.lib.study_spec import SLUG_RE as _SLUG_RE
-from vivarium_workbench.lib.workspace_yaml import (
+from viva_core.workspace_yaml import (
     WorkspaceValidationError,
     load_workspace,
     save_workspace,
@@ -46,7 +46,7 @@ from vivarium_workbench.lib.workspace_yaml import (
 # ---------------------------------------------------------------------------
 
 
-from vivarium_workbench.lib.workspace_paths import (
+from viva_core.workspace_paths import (
     add_ws_to_sys_path as _ws_add_to_sys_path,
     WorkspacePaths as _WorkspacePaths,
 )

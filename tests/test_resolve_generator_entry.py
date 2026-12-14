@@ -6,7 +6,7 @@ short spec_id and missed.
 """
 from process_bigraph.composite_generator import composite_generator, _REGISTRY
 
-from vivarium_workbench.lib.composite_lookup import resolve_generator_entry
+from viva_core.composite_lookup import resolve_generator_entry
 
 
 @composite_generator(name="_test_resolve_me")
