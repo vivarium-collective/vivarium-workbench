@@ -11,7 +11,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from viva_superpowers.catalog import load_plugins
+try:
+    from viva_superpowers.catalog import load_plugins
+except ImportError:  # older viva-superpowers without the plugin ledger: degrade to an
+    def load_plugins(workspace_root=None):  # empty ledger, never a crash at import/startup
+        return []
 
 from vivarium_workbench.plugins.discovery import plugin_status
 
