@@ -251,7 +251,7 @@ default-groups = ["plugins"]
 [tool.uv.sources]
 # The backend plugin, from this workspace (see [tool.uv.workspace] above).
 vivarium-workbench-vivaapi = { workspace = true }
-# viva-discovery-engine: resolves from PyPI (>=0.9.8,<0.10 -> 0.9.8). Ceiling raised
+# viva-discovery-engine: resolves from PyPI (>=0.9.8,<0.10 -> 0.9.9). Ceiling raised
 # 0.7->0.9 together with viva-superpowers (which now floors DE at >=0.9.8), to pick
 # up the kind-less-measures evaluator fix (DE #293 -- an unset measure.kind with a
 # run-data shape now grades natively instead of being bounced to the agent). The
