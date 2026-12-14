@@ -9,6 +9,14 @@ The short version: Claude installs a local Vivarium in its workspace, connects t
 **viva-local** MCP connector, and calls **`orient`** to learn the workflow. Everything
 is tracked in the workspace's own files — no internet, no dashboard, no auth.
 
+**Which path is yours — shell vs. plain chat.** The `local init` / `claude mcp add`
+steps below need a **shell**: they work in Claude Code, Claude Science compute, or any
+machine you connect. A plain **claude.ai chat** has no shell and no `claude mcp add`, so
+you don't run these — you add the hosted **viva-mcp** connector instead (the zero-install
+online path, [below](#online-vs-offline)), and the same `orient` → run → study/discovery
+flow applies with little change. The rest of this guide is written for the shell path;
+where a tool name differs in chat, viva-mcp's `orient` points it out.
+
 ---
 
 ## 1. From nothing to a working local run
