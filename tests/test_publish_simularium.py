@@ -42,4 +42,6 @@ def test_export_no_trajectories_is_noop(tmp_path):
     out = tmp_path / "bundle"
     out.mkdir()
     publish._export_simularium_trajectories(tmp_path, out)  # must not raise
+    # the viewer is NOT bundled when no study ships a trajectory (no orphan player)
+    assert not (out / "simularium-viewer.html").exists()
     assert not list((out / "workspace").glob("**/*.simularium")) if (out / "workspace").exists() else True

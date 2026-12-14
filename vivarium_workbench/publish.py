@@ -710,16 +710,25 @@ def _export_simularium_trajectories(ws_root: Path, out_dir: Path) -> None:
         under any hosting sub-path).
       - each study's ``*.simularium`` trajectory copied verbatim, preserving its
         workspace-relative path (the same path baked into analysis-tools.json).
+
+    The viewer is bundled **only when at least one study ships a ``*.simularium``
+    trajectory**. A workspace that never produces spatial trajectories gets no
+    player (it would be an orphan: nothing links to it, and it misleads a reader
+    into expecting 3D data that isn't there).
     """
     from vivarium_workbench.lib.static_serving import STATIC_DIR
     from viva_core.analysis_tools_simularium import (
         studies_with_simularium)
 
+    studies = list(studies_with_simularium(ws_root))
+    if not studies:
+        return
+
     viewer_src = STATIC_DIR / "simularium-viewer.html"
     if viewer_src.is_file():
         shutil.copy2(viewer_src, out_dir / "simularium-viewer.html")
 
-    for s in studies_with_simularium(ws_root):
+    for s in studies:
         for t in s.get("trajectories") or []:
             rel = str(t.get("url") or "").lstrip("/")
             if not rel:
