@@ -218,10 +218,11 @@
     b.addEventListener("click", function () { setEditMode(!EDIT_ON); });
     document.body.appendChild(b);
     // Float + full pill look set inline (robust against the runtime isolation that
-    // drops the #ie-mode-toggle stylesheet rule) so it's a proper, distinct button
-    // sitting clearly above the "Give feedback" control — not bare text.
+    // drops the #ie-mode-toggle stylesheet rule) so it's a proper, distinct button.
+    // Sits on the SAME bottom row as "Give feedback", immediately to its left
+    // (feedback is right:19 + ~131px wide → clear it at right:160).
     imp(b, {
-      position: "fixed", right: "18px", bottom: "118px", "z-index": "99999",
+      position: "fixed", right: "160px", bottom: "19px", "z-index": "99999",
       padding: "10px 15px", "border-radius": "22px", cursor: "pointer",
       "font-family": "inherit", "font-size": "13px", "font-weight": "600",
       "line-height": "1", "white-space": "nowrap",
@@ -269,7 +270,7 @@
       "body.ie-edit-on main.study-page .ie-editable{outline:1px dashed rgba(45,108,223,.35);outline-offset:3px;border-radius:5px;cursor:text;}",
       "body.ie-edit-on main.study-page .ie-editable:hover{outline-color:rgba(45,108,223,.75);background:rgba(45,108,223,.05);}",
       // The capability toggle — mirrors #fb-review-toggle, stacked above it.
-      "#ie-mode-toggle{position:fixed;right:18px;bottom:114px;z-index:99998;padding:10px 15px;border:1px solid var(--line,#d6d9e0);",
+      "#ie-mode-toggle{position:fixed;right:160px;bottom:19px;z-index:99998;padding:10px 15px;border:1px solid var(--line,#d6d9e0);",
       "  border-radius:22px;background:var(--card,#fff);color:var(--ink,#111);box-shadow:0 2px 10px rgba(0,0,0,.12);cursor:pointer;",
       "  font-size:13px;font-weight:600;font-family:inherit;}",
       "#ie-mode-toggle.on{background:#2d6cdf;border-color:#2d6cdf;color:#fff;box-shadow:0 4px 18px rgba(45,108,223,.45);}",
