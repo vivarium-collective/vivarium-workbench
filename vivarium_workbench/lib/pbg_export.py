@@ -246,7 +246,7 @@ def export_composite_pbg(
         discover_generators([pkg])
         spec = _get_spec(composite_id)
     if spec is None:
-        from vivarium_workbench.lib.composite_lookup import find_composite_path
+        from viva_core.composite_lookup import find_composite_path
 
         path = find_composite_path(ws_root, pkg, composite_id)
         if path is None:

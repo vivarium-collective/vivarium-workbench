@@ -21,8 +21,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from vivarium_workbench.lib.atomic_io import atomic_write_text
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.atomic_io import atomic_write_text
+from viva_core.workspace_paths import WorkspacePaths
 
 
 def _root(ws_root: Path) -> Path:

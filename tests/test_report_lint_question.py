@@ -1,4 +1,3 @@
-from pathlib import Path
 from vivarium_workbench.lib.report_views import _question_approach_findings
 
 def test_flags_study_without_question(tmp_path):

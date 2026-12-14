@@ -25,7 +25,7 @@ from pathlib import Path
 from vivarium_workbench.lib import composite_runs as cr
 from vivarium_workbench.lib.backends.ids import REMOTE_RUN_PREFIX
 from vivarium_workbench.lib.remote_run import STOPPED_LOG_MARK
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 _TERMINAL_STATUSES = {"completed", "failed", "orphaned", "cancelled"}
 

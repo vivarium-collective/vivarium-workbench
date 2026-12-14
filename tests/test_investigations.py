@@ -1,5 +1,4 @@
 """Unit tests for vivarium_workbench.lib.investigations."""
-from pathlib import Path
 
 import pytest
 

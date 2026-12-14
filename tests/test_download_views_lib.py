@@ -8,7 +8,6 @@ stdlib server.py handler shims still resolve through the same lib functions.
 
 from __future__ import annotations
 
-import json
 import zipfile
 import io
 from pathlib import Path

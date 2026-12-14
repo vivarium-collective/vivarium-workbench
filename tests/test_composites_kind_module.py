@@ -169,7 +169,7 @@ def test_discover_all_composites_propagates_default_n_steps(tmp_path, monkeypatc
     from process_bigraph.composite_generator import (
         composite_generator, _REGISTRY,
     )
-    from vivarium_workbench.lib.composite_lookup import discover_all_composites
+    from viva_core.composite_lookup import discover_all_composites
 
     _REGISTRY.clear()
     try:
@@ -180,7 +180,7 @@ def test_discover_all_composites_propagates_default_n_steps(tmp_path, monkeypatc
 
         # The @composite_generator half is now discovered in the env worker; stub
         # that seam (returns the raw {gid: entry} generator dict the worker sends).
-        from vivarium_workbench.lib import composite_lookup as _cl
+        from viva_core import composite_lookup as _cl
         entry_id = f"{builder.__module__}.hint"
         monkeypatch.setattr(_cl, "_discover_generators_via_worker", lambda ws_root: {
             entry_id: {"name": "hint", "description": "", "module": builder.__module__,
@@ -199,7 +199,7 @@ def test_discover_all_composites_propagates_none_default_n_steps(tmp_path, monke
     from process_bigraph.composite_generator import (
         composite_generator, _REGISTRY,
     )
-    from vivarium_workbench.lib.composite_lookup import discover_all_composites
+    from viva_core.composite_lookup import discover_all_composites
 
     _REGISTRY.clear()
     try:
@@ -207,7 +207,7 @@ def test_discover_all_composites_propagates_none_default_n_steps(tmp_path, monke
         def builder(core=None):
             return {}
 
-        from vivarium_workbench.lib import composite_lookup as _cl
+        from viva_core import composite_lookup as _cl
         entry_id = f"{builder.__module__}.no_hint"
         monkeypatch.setattr(_cl, "_discover_generators_via_worker", lambda ws_root: {
             entry_id: {"name": "no_hint", "description": "", "module": builder.__module__,

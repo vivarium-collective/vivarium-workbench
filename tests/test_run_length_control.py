@@ -30,7 +30,7 @@ def test_js_sends_steps_when_positive():
 
 def test_run_actions_render_with_steps_field():
     ws = Path(tempfile.mkdtemp())
-    from vivarium_workbench.lib import _root
+    from viva_core import _root
     _root.set_workspace_root(ws)
     (ws / "workspace.yaml").write_text("name: t\n")
     (ws / "studies" / "s1").mkdir(parents=True)

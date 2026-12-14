@@ -28,7 +28,8 @@ from pathlib import Path
 
 from fastapi import Request, Response
 
-from vivarium_workbench.lib import session_env, session_registry
+from vivarium_workbench.lib import session_env
+from viva_core import session_registry
 from vivarium_workbench.lib.workspace_context import WorkspaceContext
 
 

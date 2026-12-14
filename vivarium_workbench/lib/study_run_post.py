@@ -125,7 +125,7 @@ def run_post_run_scripts(spec: dict, ws_root: Path) -> tuple[list[str], list[dic
     return written, errors
 
 
-from vivarium_workbench.lib.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
+from viva_core.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
 
 
 def _evict_v2ecoli_modules() -> None:
@@ -331,7 +331,7 @@ def render_study_visualizations(ws_root, study_dir, spec, spec_id):
 
     # The composite generator's default visualizations come from the env worker's
     # generator discovery (composite_lookup), not an in-process _REGISTRY import.
-    from vivarium_workbench.lib.composite_lookup import _discover_generators_via_worker
+    from viva_core.composite_lookup import _discover_generators_via_worker
     gen_entry = _discover_generators_via_worker(ws_root).get(spec_id)
     default_viz = list((gen_entry or {}).get("visualizations") or [])
     study_viz = list(spec.get("visualizations") or [])

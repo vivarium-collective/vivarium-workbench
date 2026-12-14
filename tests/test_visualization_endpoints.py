@@ -1550,7 +1550,7 @@ def test_post_dirty_commit_all_commits_and_returns_message(workspace_server, mon
         json.dumps({"active_branch": "feat/test-branch", "base": "main"}) + "\n"
     )
     # Point work_state.workspace_root at our temp dir so load_state reads our state file.
-    import vivarium_workbench.lib._root as root_mod
+    import viva_core._root as root_mod
     import vivarium_workbench.lib.work_state as work_state_mod
     monkeypatch.setattr(root_mod, "workspace_root", lambda: ws_root)
     monkeypatch.setattr(work_state_mod, "_state_path", lambda: ws_root / ".pbg" / "state.json")
@@ -1584,7 +1584,7 @@ def test_post_dirty_commit_all_409_when_clean(workspace_server, monkeypatch):
     (ws_root / ".pbg" / "state.json").write_text(
         json.dumps({"active_branch": "feat/clean-branch", "base": "main"}) + "\n"
     )
-    import vivarium_workbench.lib._root as root_mod
+    import viva_core._root as root_mod
     import vivarium_workbench.lib.work_state as work_state_mod
     monkeypatch.setattr(root_mod, "workspace_root", lambda: ws_root)
     monkeypatch.setattr(work_state_mod, "_state_path", lambda: ws_root / ".pbg" / "state.json")

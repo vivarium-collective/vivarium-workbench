@@ -1,6 +1,5 @@
 """active_branch_action must never stage large untracked artifact dirs."""
 import subprocess
-from pathlib import Path
 
 import pytest
 
@@ -26,7 +25,7 @@ def repo(tmp_path, monkeypatch):
     _git(["add", "-A"], ws)
     _git(["commit", "-m", "init"], ws)
     _git(["checkout", "-b", "stage/test"], ws)
-    from vivarium_workbench.lib._root import set_workspace_root
+    from viva_core._root import set_workspace_root
     set_workspace_root(ws)
     # Point work_state at this repo's active branch.
     monkeypatch.setattr(work_state, "load_state",

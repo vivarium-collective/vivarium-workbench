@@ -7,7 +7,7 @@ failure or empty store yields ``[]`` (such a run matches no tool).
 from __future__ import annotations
 
 from vivarium_workbench.lib import explorer_data
-from vivarium_workbench.lib.capabilities import CATEGORY_TO_TAG
+from viva_core.capabilities import CATEGORY_TO_TAG
 
 
 def derive_capabilities(db_path, run_id=None, workspace=None) -> list[str]:

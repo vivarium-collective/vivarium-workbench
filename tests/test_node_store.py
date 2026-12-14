@@ -1,6 +1,6 @@
 import yaml
 from pathlib import Path
-from vivarium_workbench.lib.node_store import load_study_nodes, study_dir
+from viva_core.node_store import load_study_nodes
 
 
 def _seed(ws: Path):

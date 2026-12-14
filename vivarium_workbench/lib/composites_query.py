@@ -135,7 +135,7 @@ def composites_via_subprocess(ws_root: Path, *, bypass_cache: bool = False) -> d
     script = (
         "import json, sys\n"
         "from pathlib import Path\n"
-        "from vivarium_workbench.lib.composite_lookup import composites_data\n"
+        "from viva_core.composite_lookup import composites_data\n"
         f"_ws = Path({ws_root_str!r})\n"
         "try:\n"
         "    _result = composites_data(_ws)\n"
@@ -181,5 +181,5 @@ def composites_via_subprocess(ws_root: Path, *, bypass_cache: bool = False) -> d
 
 
 # Invalidate the composite-discovery cache on workspace switch.
-from . import active_workspace as _aw  # noqa: E402
+from viva_core import active_workspace as _aw  # noqa: E402
 _aw.register_clear_cb(clear_composites_cache)

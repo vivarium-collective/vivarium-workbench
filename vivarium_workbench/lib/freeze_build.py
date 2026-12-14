@@ -30,7 +30,7 @@ def _build_catalog_full(ws):
 
 
 def _build_composites(ws):
-    from vivarium_workbench.lib import composite_lookup
+    from viva_core import composite_lookup
     return composite_lookup.composites_data(ws)
 
 
@@ -77,7 +77,7 @@ def _write_json(path: Path, data) -> None:
 
 
 def _composite_spec_dirs(ws_root: Path) -> list[Path]:
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
     dirs = [Path(WorkspacePaths.load(ws_root).composites)]
     # Package-local composites (``<package_path>/composites``) are discovered by
     # composites_data too; read workspace.yaml as plain data (no import).

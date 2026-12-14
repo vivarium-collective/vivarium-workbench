@@ -14,7 +14,7 @@ import shutil
 import zipfile
 from pathlib import Path
 
-from vivarium_workbench.lib import analysis_provider
+from viva_core import analysis_provider
 from vivarium_workbench.lib import composite_runs as cr
 
 
@@ -153,7 +153,7 @@ def fold_analyses(extract_root: Path, ws_root: Path, run_id: str) -> None:
     results = sorted(extract_root.glob(analysis_provider.output_layout().analysis_json_glob))
     if not results:
         return
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     entries: list[dict] = []
     for result_path in results:
@@ -191,7 +191,7 @@ def land_ptools_tsvs(
     tsvs = sorted(extract_root.glob(analysis_provider.output_layout().ptools_glob))
     if not tsvs:
         return 0
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     dests = [WorkspacePaths.load(ws_root).pbg / "runs" / run_id / "ptools"]
     if study_dest is not None:

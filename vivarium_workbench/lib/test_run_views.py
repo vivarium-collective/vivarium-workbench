@@ -23,7 +23,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 
 def study_tests_run(ws_root: Path, body: dict) -> tuple[dict, int]:

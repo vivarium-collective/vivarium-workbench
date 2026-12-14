@@ -1,4 +1,4 @@
-"""Tests for vivarium_workbench.lib.references_fetch.
+"""Tests for viva_core.references_fetch.
 
 Outbound HTTP is mocked at the urlopen layer so the test suite doesn't
 depend on crossref.org / unpaywall.org being reachable.
@@ -6,12 +6,11 @@ depend on crossref.org / unpaywall.org being reachable.
 import io
 import json
 from contextlib import contextmanager
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
-from vivarium_workbench.lib import references_fetch as rf
+from viva_core import references_fetch as rf
 
 
 # ---------------------------------------------------------------------------

@@ -35,8 +35,8 @@ from typing import Any
 import yaml
 
 from vivarium_workbench.lib import process_docs
-from vivarium_workbench.lib.errors import APIError
-from vivarium_workbench.lib.path_safety import is_plain_name, resolve_inside
+from viva_core.errors import APIError
+from viva_core.path_safety import is_plain_name, resolve_inside
 
 # Cache of built composite-state payloads, keyed by ``(ws_root, ref)``:
 # {ref: (built_at_epoch, payload_dict)}. Building a whole-cell composite is
@@ -80,7 +80,7 @@ def clear_cache() -> None:
 def _last_good_path(ws_root: Path, ref: str) -> "Path | None":
     """Persisted last-good file for ``ref`` under this workspace's ``.pbg``."""
     try:
-        from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+        from viva_core.workspace_paths import WorkspacePaths
         safe = ref.replace("/", "_").replace(":", "_")
         return WorkspacePaths.load(ws_root).pbg / "composite-state-cache" / (safe + ".json")
     except Exception:
@@ -97,7 +97,7 @@ def _record_last_good(ws_root: Path, ref: str, payload: dict) -> None:
     if p is None:
         return
     try:
-        from vivarium_workbench.lib import atomic_io
+        from viva_core import atomic_io
         p.parent.mkdir(parents=True, exist_ok=True)
         atomic_io.atomic_write_text(p, json.dumps(payload, default=str))
     except Exception:
@@ -415,7 +415,7 @@ def build_composite_state(
     path = None
     # Try to resolve as a dotted spec ID via composite_lookup.
     try:
-        from vivarium_workbench.lib.composite_lookup import find_composite_path
+        from viva_core.composite_lookup import find_composite_path
         ws_data = yaml.safe_load((ws_root / "workspace.yaml").read_text(encoding="utf-8"))
         pkg = ws_data.get("package_path") or ("pbg_" + ws_data.get("name", "").replace("-", "_"))
         found = find_composite_path(ws_root, pkg, ref)
@@ -497,5 +497,5 @@ def _embed_declared_emit_paths(state_doc: Any, decls: "list | None") -> None:
 
 # Register this module's cache-clear with the active-workspace registry so a
 # workspace switch invalidates it via active_workspace.invalidate().
-from . import active_workspace as _aw  # noqa: E402
+from viva_core import active_workspace as _aw  # noqa: E402
 _aw.register_clear_cb(clear_cache)

@@ -9,7 +9,7 @@ runs DB, so no real git repo or subprocess discovery runs.
 import yaml
 
 from vivarium_workbench.lib import workspace_manifest_views as wmv
-from vivarium_workbench.lib import composite_lookup
+from viva_core import composite_lookup
 
 
 def _write_workspace(root, **extra):

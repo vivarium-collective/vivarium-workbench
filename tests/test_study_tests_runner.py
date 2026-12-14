@@ -3,7 +3,7 @@ import sys
 import yaml
 from pathlib import Path
 from vivarium_workbench.lib.study_tests import (
-    run_study_tests, StudyTestsResult, StudyTestsConcurrentError,
+    run_study_tests, StudyTestsConcurrentError,
 )
 from vivarium_workbench.lib import study_tests as study_tests_mod
 

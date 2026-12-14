@@ -24,7 +24,7 @@ from conftest import register_generator
 from vivarium_workbench.lib import composite_subprocess as cs
 from vivarium_workbench.lib import composite_runs as cr
 from vivarium_workbench.lib import rerun as rerun_mod
-from vivarium_workbench.lib import _root
+from viva_core import _root
 import process_bigraph.composite_generator as cg
 
 

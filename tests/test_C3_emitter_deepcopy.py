@@ -11,7 +11,6 @@ ever written. The fix strips realized-edge fields BEFORE the rewrite's deepcopy.
 """
 from __future__ import annotations
 
-import copy
 import json
 import sys
 from pathlib import Path

@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from vivarium_workbench.lib.errors import APIError
+from viva_core.errors import APIError
 from vivarium_workbench.lib.investigation_composite import (
     STUDY_META,
     InvestigationCompositeError,

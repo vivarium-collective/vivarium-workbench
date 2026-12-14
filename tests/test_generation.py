@@ -1,7 +1,6 @@
 """Tests for vivarium_workbench.lib.generation (coordinated-generation model)."""
 from datetime import datetime, timezone
 
-import pytest
 
 from vivarium_workbench.lib import generation as gen
 

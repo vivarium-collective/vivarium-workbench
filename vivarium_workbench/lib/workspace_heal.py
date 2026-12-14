@@ -31,7 +31,7 @@ from pathlib import Path
 
 import yaml
 
-from vivarium_workbench.lib import workspace_yaml as _workspace_yaml
+from viva_core import workspace_yaml as _workspace_yaml
 
 # Fields the schema requires on every imports entry; the ones we can safely
 # restore from the catalog when they're missing or blank.

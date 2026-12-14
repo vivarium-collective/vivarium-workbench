@@ -305,7 +305,6 @@ def _post_json(url, payload, timeout=10):
 
 def test_post_workspaces_add(server, tmp_path):
     """POST /api/workspaces/add registers a valid workspace and returns its catalog entry."""
-    import urllib.error
 
     new_ws = tmp_path / "added-ws"
     new_ws.mkdir()
@@ -500,7 +499,6 @@ def test_post_workspaces_cleanup_stale_refuses_alive(server, tmp_path):
 def test_post_workspaces_start_spawns_dashboard(server, tmp_path):
     """Posting start for a stopped workspace should spawn `vivarium-dashboard
     serve` and return its URL once it has registered itself."""
-    import urllib.error
 
     # Create a minimal workspace that cmd_serve can handle.
     other_ws = tmp_path / "start-target"

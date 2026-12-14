@@ -1,6 +1,5 @@
 import pytest
 import yaml
-import pathlib
 from vivarium_workbench.lib.investigations import load_spec, InvestigationSpecError
 
 

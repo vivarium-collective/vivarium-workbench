@@ -26,13 +26,13 @@ from pathlib import Path
 import pytest
 
 from vivarium_workbench.lib import composite_runs as cr
-from vivarium_workbench.lib import composite_lookup
+from viva_core import composite_lookup
 from vivarium_workbench.lib import backends
 from vivarium_workbench.lib import investigations
 from vivarium_workbench.lib import study_run_state
 from vivarium_workbench.lib import study_spec
 from vivarium_workbench.lib import investigation_run_one_views as views
-from vivarium_workbench.lib.errors import APIError
+from viva_core.errors import APIError
 
 RID = "demo__1700000000__abcdef"
 
@@ -200,7 +200,7 @@ def test_v2_happy_200_and_viz_persisted(tmp_path, monkeypatch, fixed_run_id):
         conn.close()
     assert row == ("baseline", "completed", 7, "my run")
     # the Runs list reads the run log, not sqlite: the terminal event must be there too
-    from vivarium_workbench.lib import run_log
+    from viva_core import run_log
     assert run_log.fold_runs_jsonl(ws)[RID]["status"] == "completed"
 
 
@@ -296,7 +296,7 @@ def test_run_failure_returns_200_ok_false(tmp_path, monkeypatch, fixed_run_id):
     finally:
         conn.close()
     assert row == ("failed", 0)
-    from vivarium_workbench.lib import run_log
+    from viva_core import run_log
     assert run_log.fold_runs_jsonl(ws)[RID]["status"] == "failed"
 
 

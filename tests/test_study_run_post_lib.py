@@ -514,7 +514,7 @@ def test_render_study_visualizations_happy_writes_and_passes_effective_spec(tmp_
 
     # The default-viz discovery + the core/render hooks now come from the env
     # worker — stub both seams (no worker spawned, no in-process build_core).
-    import vivarium_workbench.lib.composite_lookup as cl
+    import viva_core.composite_lookup as cl
     import vivarium_workbench.lib.viz_render as vr
     monkeypatch.setattr(cl, "_discover_generators_via_worker", lambda ws_root: {})
     monkeypatch.setattr(vr, "viz_render_hooks",

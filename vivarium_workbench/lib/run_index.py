@@ -64,8 +64,8 @@ import json
 from pathlib import Path
 
 from vivarium_workbench.lib import composite_runs as cr
-from vivarium_workbench.lib import result_fingerprint as rfp
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core import result_fingerprint as rfp
+from viva_core.workspace_paths import WorkspacePaths
 
 
 def _canonical(value) -> str:

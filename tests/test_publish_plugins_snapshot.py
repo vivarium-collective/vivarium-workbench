@@ -17,7 +17,7 @@ def tmp_workspace(tmp_path):
         "name": "alpha", "schema_version": 3, "status": "draft",
         "baseline": [{"name": "core", "composite": "pkg.alpha.Core"}], "variants": [],
     }))
-    from vivarium_workbench.lib import _root
+    from viva_core import _root
     _root.set_workspace_root(ws)
     return ws
 

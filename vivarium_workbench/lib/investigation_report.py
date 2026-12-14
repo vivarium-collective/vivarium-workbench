@@ -21,18 +21,18 @@ import json
 import re
 import threading
 from pathlib import Path
-from vivarium_workbench.lib.html_render import esc as _h
+from viva_core.html_render import esc as _h
 
 import yaml
 
-from vivarium_workbench.lib.path_safety import is_plain_name, resolve_inside
-from vivarium_workbench.lib.investigation_members import (
+from viva_core.path_safety import is_plain_name, resolve_inside
+from viva_core.investigation_members import (
     investigation_member_slugs,
     member_slug,
 )
-from vivarium_workbench.lib.cycle_cache import cached_run_cycle
+from viva_core.cycle_cache import cached_run_cycle
 from vivarium_workbench.lib.single_study_report import _load_study_spec
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 _TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "investigation-report.html"
 _TRAJ_SCHEMAS = ("agent_build_trajectory", "model_build_trajectory")
@@ -1049,7 +1049,7 @@ def _syn_run_status(s):
     es = str(s.get("execution_status") or "").lower()
     if not es:
         try:
-            from vivarium_workbench.lib.study_ontology import derive_execution_status
+            from viva_core.study_ontology import derive_execution_status
             es = str(derive_execution_status(s, str(s.get("status") or "")) or "").lower()
         except Exception:  # noqa: BLE001
             es = str(s.get("status") or "").lower()
@@ -1066,7 +1066,7 @@ def _syn_grade(s):
     sv = str(s.get("sci_verdict") or "").lower()
     if not sv:
         try:
-            from vivarium_workbench.lib.study_ontology import derive_verdict
+            from viva_core.study_ontology import derive_verdict
             sv = str(derive_verdict(s) or "").lower()
         except Exception:  # noqa: BLE001
             sv = ""
@@ -1438,8 +1438,8 @@ def set_generation_gates(ws_root, inv_slug: str, *, preset: "str | None" = None,
     import ruamel.yaml
     from io import StringIO
     from discovery_engine.phases.generation import GATES, KINDS, GateConfig
-    from vivarium_workbench.lib.atomic_io import atomic_write_text
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.atomic_io import atomic_write_text
+    from viva_core.workspace_paths import WorkspacePaths
 
     if preset:
         gc = GateConfig.preset(str(preset))          # raises ValueError on unknown
@@ -1527,7 +1527,7 @@ def build_report_data(ws_root, inv_slug: str, *, loom_embed: "dict | None" = Non
         # _build_spine sets the gate-state `verdict` for the DAG, so the synthesis
         # grade reuses the canonical scientific verdict instead of re-mapping.
         try:
-            from vivarium_workbench.lib import study_ontology as _onto
+            from viva_core import study_ontology as _onto
             s["execution_status"] = _onto.derive_execution_status(spec, str(spec.get("status") or ""))
             _sv = _onto.derive_verdict(spec)
             if _sv:

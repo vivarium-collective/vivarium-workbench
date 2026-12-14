@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from vivarium_workbench.lib.field_migrate import (
+from viva_core.field_migrate import (
     migrate_fields,
     rename_top_level_keys,
     safe_renames_from_schema,

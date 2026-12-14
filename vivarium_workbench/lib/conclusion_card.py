@@ -23,8 +23,8 @@ from pathlib import Path
 
 import yaml
 
-from vivarium_workbench.lib import study_derivations
-from vivarium_workbench.lib.atomic_io import atomic_write_text
+from viva_core import study_derivations
+from viva_core.atomic_io import atomic_write_text
 
 SCHEMA = "conclusion_card/v1"
 
@@ -176,7 +176,7 @@ def write_conclusion_card(study_dir) -> bool:
         if not isinstance(spec, dict):
             return False
 
-        from vivarium_workbench.lib.spec_migration import migrate_v2_to_v3
+        from viva_core.spec_migration import migrate_v2_to_v3
         spec = migrate_v2_to_v3(spec)
         if spec.get("schema_version") == 4 and isinstance(spec.get("conditions"), dict):
             from vivarium_workbench.lib.investigations import (

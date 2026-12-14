@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from vivarium_workbench.lib.readout_validation import (
+from viva_core.readout_validation import (
     available_observables,
     validate_readouts,
 )

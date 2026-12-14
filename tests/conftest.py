@@ -682,7 +682,7 @@ def inproc_client():
     from fastapi.testclient import TestClient
 
     from vivarium_workbench.api.app import create_app, get_workspace
-    from vivarium_workbench.lib import _root
+    from viva_core import _root
 
     saved_root = _root.get_workspace_root()
     clients: list = []

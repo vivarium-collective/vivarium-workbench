@@ -1,4 +1,4 @@
-from vivarium_workbench.lib.run_commands import (
+from viva_core.run_commands import (
     composite_run_command,
     investigation_run_command,
     process_run_command,

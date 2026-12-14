@@ -16,10 +16,12 @@ import pytest
 
 from vivarium_workbench.lib import (
     composite_subprocess,
-    ensemble_config,
     study_run_post,
     study_run_state,
     study_runs,
+)
+from viva_core import (
+    ensemble_config,
 )
 
 

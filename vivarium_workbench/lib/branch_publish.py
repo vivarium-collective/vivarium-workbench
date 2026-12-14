@@ -19,7 +19,7 @@ from urllib.parse import quote
 
 from vivarium_workbench import gen_readme
 from vivarium_workbench.lib import github_auth, provenance_manifest
-from vivarium_workbench.lib.git_io import git_text
+from viva_core.git_io import git_text
 
 HUB_APP = "https://vivaworkbench.org/app/?data="
 

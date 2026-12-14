@@ -1,6 +1,6 @@
 import pytest
-from pathlib import Path
-from vivarium_workbench.lib import frozen, env_worker_pool as ewp
+from vivarium_workbench.lib import env_worker_pool as ewp
+from viva_core import frozen
 
 def test_violation_is_not_exception():
     assert issubclass(frozen.FrozenModeViolation, BaseException)

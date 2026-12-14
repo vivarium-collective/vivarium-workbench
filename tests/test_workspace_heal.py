@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from vivarium_workbench.lib import _root
+from viva_core import _root
 from vivarium_workbench.lib import workspace_deps_views
 from vivarium_workbench.lib import workspace_heal
 

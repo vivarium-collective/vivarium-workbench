@@ -483,7 +483,8 @@ def test_a_finished_run_lands_the_real_runners_results_once(ws, stub, backend_en
 def test_a_landed_compose_run_reads_completed_and_remote_in_the_runs_list(ws, stub, backend_env, dashboard_client):
     """Landing a finished run wrote its terminal state to sqlite only, so the Runs list (the run log) kept it at
     'running' after it had landed."""
-    from vivarium_workbench.lib import run_log, simulations_index
+    from vivarium_workbench.lib import simulations_index
+    from viva_core import run_log
 
     stub.respond("GET", "/results/simulation/status", 200, _hpcrun("completed"))
     detail = {"simulation_id": SIM_ID, "experiment_id": "exp-1", "simulator_id": 282, "container_def_hash": "h",
@@ -910,7 +911,8 @@ def test_a_finished_compose_run_reads_completed_and_remote_in_the_runs_list(ws, 
     completed. Through the real server and its real detached runner."""
     import time
 
-    from vivarium_workbench.lib import run_log, simulations_index
+    from vivarium_workbench.lib import simulations_index
+    from viva_core import run_log
 
     _register_fixture_workspace(stub)
     _completed(stub)
@@ -1844,7 +1846,8 @@ def signin_client(ws, backend_env):
     from fastapi.testclient import TestClient
 
     from vivarium_workbench.api.app import create_app, get_workspace
-    from vivarium_workbench.lib import _root, compose_signin
+    from vivarium_workbench.lib import compose_signin
+    from viva_core import _root
 
     saved_root = _root.get_workspace_root()
     compose_signin._FLOW = None

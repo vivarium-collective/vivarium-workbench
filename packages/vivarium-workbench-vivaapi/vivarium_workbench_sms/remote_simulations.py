@@ -21,7 +21,7 @@ Design (see Simulations-DB remote-runs decision):
 The core reaches this module only through the ``sms-legacy`` backend's listing
 facet (:class:`SmsListing`, docs/backend-adapters.md §2.1, step P2 Remote tab R1).
 The workspace's ``remote_run_study_map`` is core configuration
-(``vivarium_workbench.lib.remote_study_map``), read through that module.
+(``viva_core.remote_study_map``), read through that module.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ import threading
 import time
 from pathlib import Path
 
-from vivarium_workbench.lib import remote_study_map
+from viva_core import remote_study_map
 
 
 # TTL cache for the remote fetch. The sms-api list round-trip (+ per-record

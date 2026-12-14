@@ -30,8 +30,8 @@ from vivarium_workbench.lib import registry as _registry
 # Pure helpers (moved verbatim from server.py — no other lib copy existed)
 # ---------------------------------------------------------------------------
 
-from vivarium_workbench.lib.workspace_paths import add_ws_to_sys_path as _add_ws_to_sys_path
-from vivarium_workbench.lib.composite_lookup import (  # noqa: F401  (moved there; re-export)
+from viva_core.workspace_paths import add_ws_to_sys_path as _add_ws_to_sys_path
+from viva_core.composite_lookup import (  # noqa: F401  (moved there; re-export)
     _composite_top_pkg as _composite_top_pkg,
     filter_composites as filter_composites,
 )
@@ -75,7 +75,7 @@ def manifest_workspace_section(ws_root: Path) -> dict:
     ws = {}
     ws_path = ws_root / "workspace.yaml"
     try:
-        from vivarium_workbench.lib.workspace_yaml import load_workspace
+        from viva_core.workspace_yaml import load_workspace
         ws = load_workspace(ws_path)
     except Exception:
         # Fall back to raw yaml.safe_load when validation fails so the
@@ -110,9 +110,9 @@ def manifest_composites_section(ws_root: Path) -> list:
     _add_ws_to_sys_path(ws_root)
     all_comps = {}
     try:
-        from vivarium_workbench.lib.composite_lookup import discover_all_composites
+        from viva_core.composite_lookup import discover_all_composites
         try:
-            from vivarium_workbench.lib.workspace_yaml import load_workspace
+            from viva_core.workspace_yaml import load_workspace
             ws = load_workspace(ws_root / "workspace.yaml")
         except Exception:
             ws = yaml.safe_load((ws_root / "workspace.yaml").read_text(encoding="utf-8")) or {}

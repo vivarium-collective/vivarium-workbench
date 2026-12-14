@@ -28,17 +28,17 @@ from pathlib import Path
 
 import yaml
 
-from vivarium_workbench.lib.federation import (
+from viva_core.federation import (
     federated_composites,
     federated_investigation_sets,
     federated_studies,
 )
-from vivarium_workbench.lib.investigation_members import investigation_member_slugs
+from viva_core.investigation_members import investigation_member_slugs
 from vivarium_workbench.lib.module_stats import (
     _installed_composites_by_norm,
     _norm,
 )
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 
 def _own_references_detail(ws_root: Path) -> tuple[dict[str, set[str]], dict[str, set[str]]]:

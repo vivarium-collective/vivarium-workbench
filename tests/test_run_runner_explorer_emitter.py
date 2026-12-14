@@ -32,9 +32,11 @@ from process_bigraph.composite import Process
 from vivarium_workbench.lib import (
     composite_runs as cr,
     emitters,
-    run_log,
     run_runner,
     simulations_index,
+)
+from viva_core import (
+    run_log,
 )
 
 

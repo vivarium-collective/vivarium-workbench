@@ -83,7 +83,7 @@ def test_with_modules_adds_a_pypi_install_step(tmp_path: Path):
 
 
 def test_with_modules_all_expands_to_every_curated_module(tmp_path: Path):
-    from vivarium_workbench.lib import curated_modules
+    from viva_core import curated_modules
 
     plan = local_init.build_plan(tmp_path / "viva", with_modules=["all"])
     assert plan.with_modules == [m.dist for m in curated_modules.CURATED_MODULES]

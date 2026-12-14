@@ -3,7 +3,7 @@
 Intended for BOTH the study flush (Task 4) and the composite completion seam
 (Task 5) so studies and composite runs emit an identical results contract.
 ``spec`` is any study-shaped dict -- a real ``study.yaml`` or the ephemeral
-single-composite spec (``vivarium_workbench.lib.ephemeral_study``) -- read
+single-composite spec (``viva_core.ephemeral_study``) -- read
 only for its ``analyses``/``visualizations`` entries.
 
 Status: this module's ``run_declared_results`` is not yet called from any

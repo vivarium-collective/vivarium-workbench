@@ -30,12 +30,12 @@ from pydantic import ValidationError
 from vivarium_workbench.lib import composite_runs as cr
 from vivarium_workbench.lib import emitters
 from vivarium_workbench.lib import run_capabilities
-from vivarium_workbench.lib import _root
-from vivarium_workbench.lib import run_log
-from vivarium_workbench.lib import run_store
-from vivarium_workbench.lib import yaml_io
+from viva_core import _root
+from viva_core import run_log
+from viva_core import run_store
+from viva_core import yaml_io
 from vivarium_workbench.lib.models import SimRow
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 
 class RunNotFound(Exception):
@@ -194,7 +194,7 @@ def _study_pack_capabilities(study_slug) -> list[str]:
     # the run in the Runs table + a study's Simulation table. Nested-aware via
     # the same scanner the tool uses.
     try:
-        from vivarium_workbench.lib.analysis_tools_simularium import (
+        from viva_core.analysis_tools_simularium import (
             studies_with_simularium)
         if any(s["study"] == str(study_slug) for s in studies_with_simularium(ws)):
             caps.append("simularium")
@@ -1458,7 +1458,7 @@ def _rewrite_study_yaml_without(yaml_path: Path, run_id: str) -> bool:
     if not changed:
         return False
     data["runs"] = new_runs
-    from .atomic_io import atomic_write_text
+    from viva_core.atomic_io import atomic_write_text
     atomic_write_text(yaml_path, yaml.safe_dump(data, sort_keys=False))
     return True
 
@@ -1785,7 +1785,7 @@ def _rec_to_simrow(run_id: str, rec: dict) -> dict:
     runs.db -> SQLite) so every emitter is labelled correctly; an
     emitter-less/store-less row shows ``—``.
     """
-    from vivarium_workbench.lib.runs_index import emitter_type_of
+    from viva_core.runs_index import emitter_type_of
 
     row: dict = {"run_id": run_id}
     for k in ("spec_id", "sim_name", "label", "status", "n_steps",

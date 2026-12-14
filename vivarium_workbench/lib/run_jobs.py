@@ -369,7 +369,7 @@ def study_prereqs(ws, slug: str) -> list[str]:
     """
     import yaml
 
-    from vivarium_workbench.lib.path_safety import is_plain_name
+    from viva_core.path_safety import is_plain_name
 
     if not is_plain_name(slug):  # the resolver 400s on a non-plain name
         return []
@@ -399,7 +399,7 @@ def study_inputs_from(ws, slug: str) -> list[str]:
     """
     import yaml
 
-    from vivarium_workbench.lib.path_safety import is_plain_name
+    from viva_core.path_safety import is_plain_name
 
     if not is_plain_name(slug):
         return []

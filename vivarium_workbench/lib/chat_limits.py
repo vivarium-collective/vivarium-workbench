@@ -20,7 +20,7 @@ from collections import OrderedDict
 from typing import Any, AsyncIterator, Callable
 
 from vivarium_workbench.lib.env_compat import get_env
-from vivarium_workbench.lib.errors import APIError
+from viva_core.errors import APIError
 
 DEFAULT_TURNS = 4
 DEFAULT_SESSION_TOKENS = 500_000

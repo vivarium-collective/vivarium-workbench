@@ -30,7 +30,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from vivarium_workbench.api import app as appmod
-from vivarium_workbench.lib import _root
+from viva_core import _root
 
 # --- what counts as a path-like input -------------------------------------------------------------------
 

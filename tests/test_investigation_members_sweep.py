@@ -19,10 +19,9 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-import pytest
 import yaml
 
-from vivarium_workbench.lib.investigation_members import investigation_member_slugs
+from viva_core.investigation_members import investigation_member_slugs
 from vivarium_workbench.lib import rerun, report_views, rigor_views
 
 

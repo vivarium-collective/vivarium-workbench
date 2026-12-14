@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 from vivarium_workbench.lib import mcp_server, mcp_study
-from vivarium_workbench.lib.study_sections import STUDY_SECTIONS, spa_kinds, study_sections
+from viva_core.study_sections import STUDY_SECTIONS, spa_kinds, study_sections
 
 _REPO = Path(__file__).resolve().parents[1]
 _SPA_HTML = _REPO / "vivarium_workbench" / "templates" / "study-detail.html"

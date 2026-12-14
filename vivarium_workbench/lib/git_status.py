@@ -336,7 +336,7 @@ def _load_work_state(ws_root: Path) -> dict:
     ``lib.work_state.load_state`` (which reads
     ``WorkspacePaths.load(workspace_root()).pbg / "state.json"``).
     """
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     state_path = WorkspacePaths.load(ws_root).pbg / "state.json"
     if not state_path.exists():

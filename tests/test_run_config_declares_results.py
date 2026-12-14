@@ -94,7 +94,7 @@ def test_declared_analyses_scale_grouped_dict_round_trips(
     req = RunRequest.from_file(req_path)
     assert req.declared_results["analyses"] == analyses
 
-    from vivarium_workbench.lib.ephemeral_study import merge_declarations
+    from viva_core.ephemeral_study import merge_declarations
     merged = merge_declarations({}, req.declared_results)
     assert merged["analyses"] == [{"name": "ptools_rxns_multigeneration"}]
 

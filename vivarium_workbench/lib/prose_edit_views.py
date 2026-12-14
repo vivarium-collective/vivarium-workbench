@@ -125,13 +125,13 @@ def _yaml():
 
 
 def _target_path(ws_root: Path, kind: str, slug: str) -> Path:
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
-    from vivarium_workbench.lib.path_safety import plain_name
+    from viva_core.workspace_paths import WorkspacePaths
+    from viva_core.path_safety import plain_name
     slug = plain_name(slug)  # reject traversal / odd names
     paths = WorkspacePaths.load(ws_root)
     if kind == "investigation":
         return paths.dir("investigations") / slug / "investigation.yaml"
-    from vivarium_workbench.lib.workspace_paths import study_yaml_path
+    from viva_core.workspace_paths import study_yaml_path
     return study_yaml_path(ws_root, slug, must_exist=True)
 
 
@@ -192,7 +192,7 @@ def prose_edit(ws_root: Path, body: dict) -> "tuple[dict, int]":
         study_io.atomic_write(target, buf.getvalue())
     except Exception:  # noqa: BLE001 — fall back to a plain atomic write
         try:
-            from vivarium_workbench.lib.atomic_io import atomic_write_text
+            from viva_core.atomic_io import atomic_write_text
             atomic_write_text(target, buf.getvalue())
         except Exception as e:  # noqa: BLE001
             return {"saved": False, "error": f"write failed: {e}"}, 500

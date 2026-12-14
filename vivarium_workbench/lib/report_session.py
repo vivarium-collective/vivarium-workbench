@@ -33,8 +33,8 @@ from pathlib import Path
 from typing import Any, Optional
 
 from vivarium_workbench.lib import cli_runs
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
-from vivarium_workbench.lib.yaml_io import load_yaml
+from viva_core.workspace_paths import WorkspacePaths
+from viva_core.yaml_io import load_yaml
 
 # Status tokens that count as a finished run (mirrors
 # ``discovery_engine.study.outcomes._COMPLETE_STATES``).

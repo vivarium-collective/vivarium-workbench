@@ -11,7 +11,7 @@ The client is the SMS plugin's, so its tests are marked ``plugin``; the stub's o
 import jsonschema
 import pytest
 
-from _viva_v1_stub import VivaV1Stub, example, load_spec
+from _viva_v1_stub import VivaV1Stub, example
 from vivarium_workbench.lib import server_capabilities as sc
 
 CAPS = "/viva/v1/capabilities"

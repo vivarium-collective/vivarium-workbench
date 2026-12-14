@@ -458,7 +458,7 @@ def test_discover_composites_does_not_execute_generator_bodies(tmp_path, monkeyp
 @pytest.mark.skipif(not _FIXTURE.is_dir(), reason="fixture workspace not present")
 def test_discover_all_composites_merges_specs_and_worker_generators():
     pytest.importorskip("viva_superpowers")
-    from vivarium_workbench.lib import composite_lookup as cl
+    from viva_core import composite_lookup as cl
     from vivarium_workbench.lib.env_worker_pool import get_pool
     try:
         allc = cl.discover_all_composites(_FIXTURE.resolve(), "pbg_ws_increase_demo")
@@ -472,7 +472,8 @@ def test_discover_all_composites_merges_specs_and_worker_generators():
 
 
 def test_discover_generators_via_worker_soft_degrades(monkeypatch):
-    from vivarium_workbench.lib import composite_lookup as cl, env_worker_pool
+    from vivarium_workbench.lib import env_worker_pool
+    from viva_core import composite_lookup as cl
 
     class _Down:
         def call(self, *a, **k):

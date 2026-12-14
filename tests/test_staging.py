@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from vivarium_workbench.lib import staging
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core import staging
+from viva_core.workspace_paths import WorkspacePaths
 
 
 # The exact set the retired work_state._STAGE_PATHS staged (default layout).

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from vivarium_workbench.lib import yaml_io
+from viva_core import yaml_io
 
 REPO = Path(__file__).resolve().parents[1]
 

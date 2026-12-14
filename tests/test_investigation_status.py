@@ -91,7 +91,7 @@ def test_build_iset_summary_federated_string_executive(tmp_path, monkeypatch):
     """A federated investigation whose ``executive`` is a plain string (as
     spatio-flux 1.5.5 ships) must not blow up build_iset_summary. Regression for
     the HTTP 500 on /api/investigation-summaries reported from RENCI."""
-    from vivarium_workbench.lib import federation as _fed
+    from viva_core import federation as _fed
 
     def _fake_federated(ws_root):
         return [{

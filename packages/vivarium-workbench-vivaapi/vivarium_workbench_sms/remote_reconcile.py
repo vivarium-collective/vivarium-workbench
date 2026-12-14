@@ -174,7 +174,7 @@ def _terminalize(conn, ws_root: Path, *, run_id: str, status: str,
     """Set the placeholder row to a terminal ``status`` + ``label`` and mirror the
     change to the JSONL log (label included) so the fold reports the terminal
     state and label, not the surviving "running" ``started`` event."""
-    from vivarium_workbench.lib import run_log
+    from viva_core import run_log
     now = time.time()
     conn.execute(
         "UPDATE runs_meta SET status=?, completed_at=?, n_steps=0, label=? "

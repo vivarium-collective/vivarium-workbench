@@ -59,7 +59,7 @@ from typing import Any, Callable, Iterable
 from discovery_engine.study import io as study_io
 from discovery_engine.workspace_paths import WorkspacePaths
 
-from vivarium_workbench.lib.investigation_members import investigation_member_slugs
+from viva_core.investigation_members import investigation_member_slugs
 
 
 # ---------------------------------------------------------------------------

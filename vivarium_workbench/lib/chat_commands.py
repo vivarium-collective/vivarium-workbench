@@ -19,7 +19,8 @@ import os
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
-from vivarium_workbench.lib import run_command, user_state
+from vivarium_workbench.lib import run_command
+from viva_core import user_state
 from vivarium_workbench.lib.env_compat import get_env
 
 if TYPE_CHECKING:

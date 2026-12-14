@@ -26,8 +26,8 @@ from vivarium_workbench.lib.investigation_status import (
 )
 from vivarium_workbench.lib.investigations_index import _count_runs_for_study
 from vivarium_workbench.lib.report_views import _coerce_list_field
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
-from vivarium_workbench.lib.investigation_members import investigation_member_slugs
+from viva_core.workspace_paths import WorkspacePaths
+from viva_core.investigation_members import investigation_member_slugs
 
 
 _MULTIAXIS_STATUS_FIELDS = (

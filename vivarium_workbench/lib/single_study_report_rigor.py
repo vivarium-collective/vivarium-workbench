@@ -9,7 +9,7 @@ re-imports them so existing ``single_study_report.<name>`` references keep worki
 from __future__ import annotations
 
 from vivarium_workbench.lib.conclusion_card import _TRACK_COLORS
-from vivarium_workbench.lib.html_render import esc as _h
+from viva_core.html_render import esc as _h
 
 
 # ---------------------------------------------------------------------------
@@ -225,7 +225,7 @@ def _render_gate_ledger(spec: dict) -> str:
     behavior tests.
     """
     try:
-        from vivarium_workbench.lib.gate_rigor import verdict_count_split
+        from viva_core.gate_rigor import verdict_count_split
         split = verdict_count_split(spec)
     except Exception:
         return ""

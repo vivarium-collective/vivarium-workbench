@@ -24,10 +24,10 @@ from __future__ import annotations
 import yaml as _yaml
 
 from vivarium_workbench.lib import study_run_state
-from vivarium_workbench.lib.path_safety import is_plain_name
+from viva_core.path_safety import is_plain_name
 from vivarium_workbench.lib.comparative_viz import render_comparative_time_series
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
-from vivarium_workbench.lib.investigation_members import investigation_member_slugs
+from viva_core.workspace_paths import WorkspacePaths
+from viva_core.investigation_members import investigation_member_slugs
 
 
 def render_investigation_comparative_visualisations(

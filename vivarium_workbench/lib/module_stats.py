@@ -38,14 +38,14 @@ from pathlib import Path
 
 import yaml
 
-from vivarium_workbench.lib.composite_lookup import discover_installed_composites_all
-from vivarium_workbench.lib.federation import (
+from viva_core.composite_lookup import discover_installed_composites_all
+from viva_core.federation import (
     all_federated_investigation_sets,
     all_federated_studies,
     federated_composites,
     linked_workspaces,
 )
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 
 # The rebrand prefixes that name the SAME module under two spellings
@@ -467,7 +467,7 @@ def _deep_module_usage(ws_root: Path, study_refs: dict[str, set[str]]) -> dict[s
     if default_emitter:
         all_slugs: set[str] = set(study_refs or {})
         try:
-            from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+            from viva_core.workspace_paths import WorkspacePaths
             for sdir in WorkspacePaths.load(ws_root).iter_study_dirs():
                 all_slugs.add(sdir.name)
         except Exception:

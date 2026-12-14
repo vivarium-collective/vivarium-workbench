@@ -161,7 +161,7 @@ def _annotate_use_counts(data: dict, ws_root: "Path") -> None:
     import re as _re
     from pathlib import Path as _Path
 
-    from vivarium_workbench.lib.workspace_walk import iter_workspace_files
+    from viva_core.workspace_walk import iter_workspace_files
 
     procs = data.get("processes") or []
     if not procs:
@@ -411,7 +411,7 @@ def _annotate_run_commands(data: dict) -> None:
     Only ``process``/``step`` kinds get one — emitters, visualizations, types,
     and report cards aren't things you "run" standalone. Canonical builder lives
     in ``lib.run_commands``. Best-effort per entry."""
-    from vivarium_workbench.lib.run_commands import process_run_command
+    from viva_core.run_commands import process_run_command
     for p in (data.get("processes") or []):
         if not isinstance(p, dict):
             continue
@@ -550,5 +550,5 @@ def clear_cache() -> None:
 
 # Register this module's cache-clear with the active-workspace registry so a
 # workspace switch invalidates it via active_workspace.invalidate().
-from . import active_workspace as _aw  # noqa: E402
+from viva_core import active_workspace as _aw  # noqa: E402
 _aw.register_clear_cb(clear_cache)

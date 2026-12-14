@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from vivarium_workbench.lib import _root
-from vivarium_workbench.lib import active_workspace
+from viva_core import _root
+from viva_core import active_workspace
 from vivarium_workbench.lib import source_switch_views
 
 

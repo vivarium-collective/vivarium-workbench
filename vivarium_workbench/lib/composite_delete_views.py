@@ -20,7 +20,7 @@ from pathlib import Path
 from vivarium_workbench.lib import composite_runs as cr
 from vivarium_workbench.lib import run_registry
 from vivarium_workbench.lib import simulations_index
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 
 def delete_composite_run(ws_root: Path, run_id: str) -> tuple[dict, int]:

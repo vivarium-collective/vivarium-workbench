@@ -9,7 +9,7 @@ import pytest
 
 @pytest.fixture
 def _study_ws(tmp_path, monkeypatch):
-    from vivarium_workbench.lib import _root
+    from viva_core import _root
     ws = tmp_path / "ws"
     sd = ws / "studies" / "s1"
     sd.mkdir(parents=True)

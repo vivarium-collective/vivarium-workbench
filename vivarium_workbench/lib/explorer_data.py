@@ -14,7 +14,7 @@ from pathlib import Path
 
 from vivarium_workbench.lib import simulations_index
 from vivarium_workbench.lib import emitters
-from vivarium_workbench.lib.agents0 import agents0_json_extract_pair
+from viva_core.agents0 import agents0_json_extract_pair
 
 
 # Top-level store key -> friendly category. Order defines display order.
@@ -1034,7 +1034,7 @@ def list_runs(workspace: Path) -> list[dict]:
     out = []
     existing_resolved: set[str] = set()
 
-    from vivarium_workbench.lib import run_store
+    from viva_core import run_store
     for r in simulations_index.list_simulations(ws):
         db = r.get("db_path")
         if not db:

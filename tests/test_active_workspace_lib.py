@@ -1,10 +1,10 @@
-"""Tests for vivarium_workbench.lib.active_workspace — the single source of
+"""Tests for viva_core.active_workspace — the single source of
 truth for the active workspace root + the cache-invalidation callback registry.
 """
 
 import pytest
 
-from vivarium_workbench.lib import active_workspace, _root
+from viva_core import active_workspace, _root
 
 
 @pytest.fixture(autouse=True)

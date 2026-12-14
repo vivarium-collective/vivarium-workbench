@@ -5,7 +5,6 @@ The runs.db under test is produced by the REAL writers -- runs_meta via
 via ``viva_emitters.SQLiteEmitter`` -- never a hand-rolled schema. A
 hand-rolled schema is how the fixture drifted from the writer unnoticed.
 """
-import json
 from pathlib import Path
 import pytest
 from process_bigraph import allocate_core

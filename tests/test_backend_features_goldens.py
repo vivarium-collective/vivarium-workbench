@@ -12,7 +12,7 @@ import json
 
 import pytest
 
-from vivarium_workbench.lib import run_log
+from viva_core import run_log
 from vivarium_workbench.lib import simulations_index as si
 
 pytestmark = pytest.mark.plugin  # needs the SMS plugin (docs/backend-adapters.md step P3, K1)

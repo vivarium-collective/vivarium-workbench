@@ -11,10 +11,9 @@ monkeypatched — so NO real git ever runs and NO real window is ever opened.
 import json
 import subprocess
 
-import pytest
 
 from vivarium_workbench.lib import misc_post_views
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 
 def _make_ws(tmp_path, name="demo-ws", description="a demo"):

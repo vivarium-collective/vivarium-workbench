@@ -9,7 +9,6 @@ packed-store dir as a single ensemble run (zero changes to study_outcomes.sync).
 These tests stub the subprocess invoker so no real v2ecoli run happens.
 """
 import json
-import sqlite3
 from pathlib import Path
 
 import yaml
