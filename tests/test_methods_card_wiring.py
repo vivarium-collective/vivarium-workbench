@@ -27,7 +27,11 @@ def test_backend_projects_methods_sims_fields():
 
 
 def test_composite_lookup_threads_methods_fidelity():
-    src = (ROOT / "vivarium_workbench/lib/composite_lookup.py").read_text()
+    # composite_lookup now lives in viva-core (the workbench module is a sys.modules shim),
+    # so read the REAL module source via inspect, which follows the alias.
+    import inspect
+    from vivarium_workbench.lib import composite_lookup
+    src = inspect.getsource(composite_lookup)
     # Generator rec carries methods/fidelity; provenance index + resolver exist.
     assert 'rec["methods"]' in src and 'rec["fidelity"]' in src
     assert "def composite_provenance_index(" in src
