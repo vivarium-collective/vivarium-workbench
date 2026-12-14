@@ -54,9 +54,20 @@ def test_test_process_reports_conformance(ws: Path):
     # a real, wired smoke process declares ports
     declares = next(c for c in out["checks"] if c["name"] == "declares_ports")
     assert declares["ok"] is True
-    # ok is consistent with its checks, and issues is a list
-    assert out["ok"] == all(c["ok"] for c in out["checks"])
+    # ok counts only the GATING checks (an untyped wildcard port must not fail it)
+    assert out["ok"] == all(c["ok"] for c in out["checks"] if c["gating"])
+    assert any(c["name"] == "all_ports_typed" and c["gating"] is False for c in out["checks"])
     assert isinstance(out["issues"], list)
+
+
+def test_untyped_wildcard_port_does_not_fail_the_contract_test(ws: Path):
+    # emitters take an `any`/wildcard `results` port — legitimate, not a broken
+    # contract — so the gate passes them (completeness reflects the untyped port).
+    out = mcp_process.tool_test_process(ws, "SQLiteEmitter")
+    assert out.get("error") is None
+    assert out["ok"] is True
+    assert out["untyped_port_count"] >= 1
+    assert out["completeness"] < 1.0
 
 
 def test_test_process_unknown_is_not_ok(ws: Path):
@@ -110,6 +121,23 @@ def test_run_process_calls_and_validates(ws: Path):
         assert in_by_port["prey"]["conforms"] is True
     else:
         assert "error" in out
+
+
+def test_contract_report_gates_the_whole_workspace(ws: Path):
+    rep = mcp_process.contract_report(ws)
+    assert rep["schema"] == "contract_report/v1"
+    assert rep["n_total"] > 0
+    # default gate (type-conformance only) is green on a healthy workspace — an
+    # untyped wildcard port or a port-less base type must NOT red CI.
+    assert rep["ok"] is True
+    assert rep["n_failing"] == 0
+
+
+def test_contract_report_strict_floor_flags_untyped(ws: Path):
+    strict = mcp_process.contract_report(ws, min_completeness=0.9)
+    # requiring near-full typing opts into a stricter gate that the emitters fail
+    assert strict["n_failing"] > 0
+    assert strict["ok"] is False
 
 
 def test_run_process_unknown_is_a_structured_error(ws: Path):

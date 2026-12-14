@@ -203,20 +203,25 @@ def tool_test_process(ws_root: Path, process: str) -> dict[str, Any]:
     config_json = card.get("config_json_schema")
     config_projects = (not config_schema) or bool(config_json)
 
+    # The one RELIABLE hard gate is `config_projects`: a declared config schema that
+    # won't project to JSON Schema is an unambiguous malformed-schema bug. The other
+    # two are NON-gating observations:
+    #  - `all_ports_typed`: an untyped port is usually a deliberate wildcard (`any`,
+    #    e.g. an emitter's `results` port), and a malformed port-type also projects to
+    #    `{}` — indistinguishable at this layer, so it can't be a reliable red. It
+    #    feeds `completeness` instead; require fully-typed ports via `min_completeness`.
+    #  - `declares_ports`: a port-less entry is often a base type (`edge`) or a step
+    #    that declares ports dynamically from config (`MathExpressionStep`), not a bug.
+    # So requiring typed/ported processes is opt-in via the CI gate's `--min-completeness`.
     checks = [
-        {"name": "declares_ports", "ok": n_declared > 0,
-         "detail": f"{n_declared} declared port(s)"},
-        {"name": "all_ports_typed", "ok": n_untyped == 0,
-         "detail": f"{n_untyped} untyped port(s)" if n_untyped else "every declared port carries a type"},
-        {"name": "config_projects", "ok": config_projects,
+        {"name": "config_projects", "gating": True, "ok": config_projects,
          "detail": "config projects to JSON Schema" if config_projects else "config schema failed to project"},
+        {"name": "declares_ports", "gating": False, "ok": n_declared > 0,
+         "detail": f"{n_declared} declared port(s)"},
+        {"name": "all_ports_typed", "gating": False, "ok": n_untyped == 0,
+         "detail": f"{n_untyped} untyped (wildcard) port(s)" if n_untyped else "every declared port carries a type"},
     ]
     issues = []
-    if n_declared == 0:
-        issues.append("process declares no ports — nothing to wire or validate against")
-    for side in ("inputs", "outputs"):
-        for port in untyped.get(side, []):
-            issues.append(f"{side} port '{port}' has no projectable type")
     if not config_projects:
         issues.append("declared config schema does not project to JSON Schema")
 
@@ -224,11 +229,69 @@ def tool_test_process(ws_root: Path, process: str) -> dict[str, Any]:
         "schema": TEST_SCHEMA,
         "id": card.get("id"),
         "name": card.get("name"),
-        "ok": all(c["ok"] for c in checks),
+        "ok": all(c["ok"] for c in checks if c["gating"]),
         "completeness": frac,
+        "untyped_port_count": n_untyped,
         "checks": checks,
         "issues": issues,
     }
+
+
+CONTRACT_REPORT_SCHEMA = "contract_report/v1"
+
+
+def _workspace_processes(ws_root: Path) -> list[dict]:
+    """Every process/step class registered in the workspace (installed packages +
+    the workspace's own). ``[]`` on any build failure — never raises."""
+    try:
+        from vivarium_workbench.lib.registry import build_registry
+
+        reg = build_registry(Path(ws_root))
+    except Exception:  # noqa: BLE001
+        return []
+    procs = reg.get("processes") if isinstance(reg, dict) else None
+    return [p for p in (procs or []) if isinstance(p, dict)]
+
+
+def contract_report(ws_root: Path, *, min_completeness: float = 0.0) -> dict[str, Any]:
+    """Run the contract test (:func:`tool_test_process`) across **every** process in
+    the workspace — the CI gate. A process passes when its interface is
+    type-conformant (``test_process.ok``) and its ``type_completeness`` is at least
+    ``min_completeness``. Returns ``{ok, n_total, n_failing, processes[...]}``;
+    ``ok`` is true when nothing fails. A CLI (`vwb test-contracts`) exits non-zero
+    on ``not ok`` so a workspace's CI fails when a process breaks its contract."""
+    rows: list[dict] = []
+    for rec in _workspace_processes(Path(ws_root)):
+        ident = rec.get("address") or rec.get("name")
+        if not ident:
+            continue
+        res = tool_test_process(Path(ws_root), str(ident))
+        completeness = float(res.get("completeness") or 0.0)
+        passed = bool(res.get("ok")) and completeness >= float(min_completeness)
+        rows.append({
+            "name": rec.get("name"),
+            "id": ident,
+            "ok": passed,
+            "completeness": res.get("completeness"),
+            "issues": res.get("issues", []),
+        })
+    n_fail = sum(1 for r in rows if not r["ok"])
+    return {
+        "schema": CONTRACT_REPORT_SCHEMA,
+        "ok": n_fail == 0,
+        "min_completeness": float(min_completeness),
+        "n_total": len(rows),
+        "n_failing": n_fail,
+        "processes": rows,
+    }
+
+
+def tool_contract_report(ws_root: Path, min_completeness: float = 0.0) -> dict[str, Any]:
+    """The workspace-wide contract test: run ``test_process`` over every registered
+    process/step and roll the results up to one pass/fail. ``min_completeness`` is an
+    optional floor on each process's typed-port fraction (default 0.0 — pass on
+    type-conformance alone). This is the same check a workspace's CI gate runs."""
+    return contract_report(Path(ws_root), min_completeness=min_completeness)
 
 
 def tool_run_process(

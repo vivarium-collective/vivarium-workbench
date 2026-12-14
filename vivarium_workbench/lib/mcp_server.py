@@ -909,6 +909,7 @@ TOOLS = {
     "describe_process": (mcp_process.tool_describe_process, "One process/step's typed interface + contract: ports projected to JSON Schema, config schema, and a contract block (type-completeness, typed/untyped ports, declared contract). The typed unit for wiring into a composite."),
     "test_process": (mcp_process.tool_test_process, "The contract test for one process/step: static type-conformance of its declared interface (declares ports, every port typed, config projects). Returns ok + checks + issues."),
     "run_process": (mcp_process.tool_run_process, "Call one process/step once (seed inputs, run a single update) and validate its I/O against the typed face. Returns outputs + a type-conformance report. Runs in the isolated env-worker."),
+    "contract_report": (mcp_process.tool_contract_report, "Run the contract test across EVERY process/step in the workspace and roll up to one pass/fail — the same check a workspace's CI gate (vwb test-contracts) runs."),
     "install_module": (tool_install_module, "Install a curated simulator module (PyPI-only) into the workspace environment."),
     "run_simulation": (tool_run_composite, "Run a composite by full id or short name, with optional params overrides (wait=True to block)."),
     "rerun": (tool_rerun, "Rerun a previous run, optionally changing parameters."),
@@ -1046,6 +1047,11 @@ def build_mcp(ws_root: Path):
     def run_process(process: str, config: dict | None = None, inputs: dict | None = None, interval: float = 1.0) -> dict:
         """Call one process/step once and validate its I/O against its typed face. Instantiates the class from the workspace core, seeds its input ports from `inputs` (the worker fills the rest from the port schema), and runs a single update() — `update(state)` for a Step, `update(state, interval)` for a Process. Returns the emitted `outputs` plus a type-conformance report for the seeded inputs and produced outputs. Runs in the isolated env-worker, so bad config / un-fillable ports / a runtime error come back as `{ok: False, stage, error}`. `process` is a name or address (as list_simulators gives)."""
         return mcp_process.tool_run_process(ws_root, process, config=config, inputs=inputs, interval=interval)
+
+    @mcp.tool()
+    def contract_report(min_completeness: float = 0.0) -> dict:
+        """Run the contract test across EVERY process/step in this workspace and roll up to one pass/fail. Each process passes when its interface is type-conformant and its typed-port fraction is at least `min_completeness` (default 0.0 — pass on type-conformance alone). Returns `{ok, n_total, n_failing, processes[...]}`. This is the same check the `vwb test-contracts` CI gate runs — call it to see, in one shot, whether every process in the workspace honors its typed contract."""
+        return mcp_process.tool_contract_report(ws_root, min_completeness)
 
     @mcp.tool()
     def install_module(name: str = "", key: str = "", module: str = "") -> dict:
