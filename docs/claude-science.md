@@ -9,6 +9,14 @@ The short version: Claude installs a local Vivarium in its workspace, connects t
 **viva-local** MCP connector, and calls **`orient`** to learn the workflow. Everything
 is tracked in the workspace's own files — no internet, no dashboard, no auth.
 
+**Which path is yours — shell vs. plain chat.** The `local init` / `claude mcp add`
+steps below need a **shell**: they work in Claude Code, Claude Science compute, or any
+machine you connect. A plain **claude.ai chat** has no shell and no `claude mcp add`, so
+you don't run these — you add the hosted **viva-mcp** connector instead (the zero-install
+online path, [below](#online-vs-offline)), and the same `orient` → run → study/discovery
+flow applies with little change. The rest of this guide is written for the shell path;
+where a tool name differs in chat, viva-mcp's `orient` points it out.
+
 ---
 
 ## 1. From nothing to a working local run
@@ -49,6 +57,26 @@ you already drive, register the connector directly:
 ```bash
 claude mcp add viva-local -- vwb mcp --workspace /path/to/workspace
 ```
+
+### Pull a published workspace or investigation
+
+To continue someone else's **published** workspace (a read-only bundle on
+`vivaworkbench.org`, a GitHub Pages site, or any dashboard) rather than start empty,
+materialize it locally with `vwb sync`. It takes a published workbench URL, a manifest
+JSON, or a `<repo>@<ref>` to reproduce an exact commit:
+
+```bash
+vwb sync https://viva-lumenoid.vivaworkbench.org        # a published hub/domain workbench
+vwb sync github.com/vivarium-collective/viva-genesis@main   # reproduce a repo at a ref
+vwb sync https://org.github.io/<repo>/workbench/manifest.json   # a bundle manifest
+```
+
+It writes the workspace into `./<workspace>` (override with `--dest`) and registers it,
+so it appears in the switcher and the MCP `catalog` — its studies and investigations
+come with it, writable and runnable. (A published **branch** bundle, e.g.
+`…/workbench/branch/<slug>`, syncs the same way.) `--run-post-sync` additionally runs
+any manifest-declared cache-rebuild commands; it executes remote-authored commands, so
+use it only on bundles you trust.
 
 ## 2. Orient
 
