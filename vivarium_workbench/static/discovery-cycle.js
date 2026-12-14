@@ -22,16 +22,33 @@
   var ctl = null, popoutWin = null, initDone = false, built = false;
   // panel state (persists while the panel is mounted)
   var S = { slug: "", title: "", steps: [], byId: {}, open: {}, busy: false, current: "", summary: null, applyReport: null, delta: null, gatesOpen: true, decideFor: null, detailsOpen: false, genOpen: {}, statusOpen: false, bucketOpen: { you: true, engine: true }, cyclic: lsGet("dcyc-cyclic", "1") !== "0" };
-  // generation kind -> discovery-cycle stage, so the frontier (NEXT moves) lights up its
-  // stage in the ring — incl. Hypothesize, which has no projection step (it is the emit/fill/
-  // apply generation seam). Mirrors discovery-engine's cycle-spec.json stage grouping.
-  var KIND_STAGE = { hypothesize: "Hypothesize", acquire_model: "Model", build_model: "Model",
-    propose_study: "Experiment", author_design_arms: "Experiment", author_tests: "Experiment", seed: "Experiment",
-    critique: "Evaluate", interpret_finding: "Evaluate", reconcile: "Evaluate",
-    visualize: "Synthesize", explain: "Synthesize", resolve_decision: "Synthesize", report: "Synthesize" };
+  // Frontier-item kind -> discovery-cycle stage. AUTHORITATIVE source is the engine: each
+  // frontier item + next_action carries `stage` (discovery-engine #330, derived from its op via
+  // _STAGE_BY_OP), so frontierByStage reads `it.stage` first. This map is the fallback for
+  // payloads from an engine build that predates #330 — composed from the engine's op->stage
+  // (33 kinds), NOT hand-guessed. One spine: keep in sync with discovery-engine, not the dashboard.
+  var KIND_STAGE = {
+    // Hypothesize (the generation seam)
+    hypotheses_without_predictions: "Hypothesize", question_only: "Hypothesize",
+    // Model
+    anomaly: "Model", capability_gap: "Model", model_acquisition: "Model",
+    model_disagreement: "Model", revision_proposed: "Model",
+    // Experiment
+    arms_need_author: "Experiment", coverage_gap: "Experiment", discriminable_without_study: "Experiment",
+    narrative_gap: "Experiment", open_question: "Experiment", pending_gate: "Experiment",
+    proposed_study: "Experiment", readiness_missing_declarations: "Experiment", unaddressed_criterion: "Experiment",
+    // Evaluate
+    divergence: "Evaluate", graded_run_without_finding: "Evaluate", open_challenge: "Evaluate",
+    reproducibility_gap: "Evaluate", stale_validation: "Evaluate", validation_finding: "Evaluate",
+    verdict_overreach: "Evaluate",
+    // Synthesize
+    open_decision: "Synthesize", pending_feedback: "Synthesize", study_edge_proposed: "Synthesize",
+    viz_broken: "Synthesize", viz_duplicated: "Synthesize", viz_misplaced: "Synthesize",
+    viz_missing: "Synthesize", viz_proposed: "Synthesize", viz_stale: "Synthesize", viz_untied: "Synthesize"
+  };
   function frontierByStage() {
     var out = {}, fr = (S.summary && S.summary.frontier) || [];
-    fr.forEach(function (it) { var st = KIND_STAGE[it.kind]; if (st) out[st] = (out[st] || 0) + 1; });
+    fr.forEach(function (it) { var st = it.stage || KIND_STAGE[it.kind]; if (st) out[st] = (out[st] || 0) + 1; });
     return out;
   }
 
