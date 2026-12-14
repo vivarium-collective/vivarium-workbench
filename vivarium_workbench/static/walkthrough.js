@@ -7067,7 +7067,13 @@
       var r = _marketRepoNorm(raw);
       if (!r) return null;
       return byRepo[r] || (byRepo[r] = {
-        repo: r, isWorkspace: (r === wsName), installed: true, url: '', desc: '',
+        // Default to NOT installed ("Available"): a repo is only "Imported" once
+        // the authoritative install state (from /api/marketplace → build_catalog,
+        // which annotates each ecosystem module with THIS workspace's install
+        // state) marks it installed below. Repos that surface only via the
+        // ecosystem index (artifacts from other repos, no per-workspace install
+        // state) must NOT be mislabelled Imported — they are Available.
+        repo: r, isWorkspace: (r === wsName), installed: false, url: '', desc: '',
         installName: '', process: 0, composite: 0, study: 0, investigation: 0, total: 0, use: 0,
         composites: [], _fromArtifacts: false, _cat: null
       });
@@ -7078,7 +7084,11 @@
       var b = get(m.name || m.package); if (!b) return;
       if (m.source && !b.url) b.url = String(m.source).replace(/\.git$/, '');
       if (m.description && !b.desc) b.desc = m.description;
-      if (m.installed === false) b.installed = false;
+      // The catalog carries the authoritative per-workspace install state. Mark
+      // the repo Imported when any of its modules is installed here; otherwise it
+      // stays Available (the get() default). A repo absent from the catalog
+      // (ecosystem-index-only) never reaches here and stays Available.
+      if (m.installed === true) b.installed = true;
       if (!b.installName) b.installName = m.name || m.package || '';
       // viva-* UI label (catalog carries it; name/installName stay pbg-* so
       // install/uninstall resolution is unchanged). Workspace pkg has none.
