@@ -668,6 +668,12 @@ def _cycle_summary(ctx: dict, M: _Modules) -> dict:
             kind = it.get("kind")
             p = cons_by.get((it.get("op"), it.get("target"))) or {}
             rationale = str(it.get("rationale") or "")
+            # The authored grounding behind this item — the reasoning/evidence the panel
+            # exposes inline. For a decision it is the decisions_needed context; it also
+            # feeds the study-link scan, so a decision whose context names a member study
+            # ("the global-biogeography study") links to it even though its target is just
+            # the question text.
+            _ctx = dn_ctx.get(it.get("target"), "") if kind == "open_decision" else ""
             _gap = gaps_by.get(it.get("target")) if kind == "capability_gap" else None
             _gst = (_gap or {}).get("status", "proposed")
             front_rows.append({
@@ -706,8 +712,9 @@ def _cycle_summary(ctx: dict, M: _Modules) -> dict:
                 "acceptable_gap": kind == "capability_gap" and _gst == "proposed",
                 "rejectable_gap": kind == "capability_gap" and _gst == "proposed",
                 "buildable_gap": kind == "capability_gap" and _gst in ("accepted", "needs_author", "failed"),
-                "studies": _studies_for_item(kind, it.get("target"), rationale, members),
-                "context": (dn_ctx.get(it.get("target"), "")[:500] if kind == "open_decision" else ""),
+                "studies": _studies_for_item(kind, it.get("target"),
+                                             (rationale + " " + _ctx).strip(), members),
+                "context": _ctx[:500],
             })
         return {
             "closed": clo.get("closed"),

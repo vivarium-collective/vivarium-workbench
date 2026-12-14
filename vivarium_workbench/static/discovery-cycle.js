@@ -286,6 +286,8 @@
       ".dcyc-who-you{color:#b45309}",
       ".dcyc-who-engine{color:#15803d}",
       ".dcyc-next-sub{font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:var(--viv-fg-muted,#9aa3af);padding:6px 11px 2px;background:var(--viv-bg-alt,#fafbfc)}",
+      ".dcyc-fctx{font-size:11px;line-height:1.5;color:var(--viv-fg-muted,#64748b);margin:5px 0 3px;padding:6px 9px;border-left:2px solid var(--viv-accent,#6366f1);background:var(--viv-bg-alt,#fafbfc);border-radius:0 6px 6px 0;white-space:pre-wrap;max-height:150px;overflow:auto}",
+      ".dcyc-fctx-l{display:block;font-size:9px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--viv-fg-muted,#94a3b8);margin-bottom:3px}",
       ".dcyc-steer{margin:0 0 8px;background:rgba(37,99,235,.05);border:1px solid rgba(37,99,235,.22);border-radius:11px;padding:10px 11px}",
       ".dcyc-steer-h{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:650;color:var(--viv-fg,#223)}",
       ".dcyc-steer-h .dcyc-ic{color:#2563eb}",
@@ -905,6 +907,11 @@
       '<div class="dcyc-fbody">' +
       '<div class="dcyc-fkind">' + esc(it.kind_label || it.kind || "") + "</div>" +
       (desc ? '<div class="dcyc-ftarget">' + esc(desc) + "</div>" : "") +
+      // the authored grounding/evidence behind this item, exposed inline so you can see
+      // what it's based on without leaving the panel; study links (above, in actionRow)
+      // jump into the study it cites.
+      (it.context ? '<div class="dcyc-fctx"><span class="dcyc-fctx-l">grounding</span>' +
+        esc(it.context) + "</div>" : "") +
       actionRow + form +
       "</div></div>";
   }
