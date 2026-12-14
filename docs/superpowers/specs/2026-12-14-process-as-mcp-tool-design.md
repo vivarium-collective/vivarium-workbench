@@ -66,14 +66,22 @@ wiring of a process against its typed face — the **composition law**
 (required/provided type, conforms, reason) + overall `ok`. This is the "wire it into
 a composite, validated" leg, using **kept** machinery.
 
-Grounding changed what's responsible here: `ProcessContract` **predicates** are
-`predicate(core, filler)` — wiring/face-level, which this covers. Declarative
-**conditions** (`{kind, expr}` pre/post/invariant) have **no kept runtime evaluator**
-(`contract_expr.evaluate` + `contract_strict` were deleted Nov-15). So the check is
-**presence + resolvability** (the composition-law core); strict named-type subsumption
-(the retired `subsumption` layer) and runtime condition-expr evaluation are **out of
-scope** — reviving `contract_expr`/`contract_strict` is a separate, deliberate project,
-not this increment.
+`ProcessContract` **predicates** are `predicate(core, filler)` — wiring/face-level,
+which this covers. The check is **presence + resolvability** (the composition-law
+core); strict named-type subsumption (the retired `subsumption` layer) stays out of
+scope.
+
+**3b (shipped) — runtime condition (predicate) conformance.** Correcting an earlier
+claim: bigraph-schema's **safe parser** (`contract_expr.parse` → a frozen, whitelisted
+`Expr`) survives; only its evaluator and `contract_strict` were retired. So
+`lib/condition_eval.py` is the workbench's own **bounded interpreter** over that
+already-restricted AST (no `eval`/`exec`) plus the post-state reconstruction
+(`inputs[port] + delta`), evaluating a process's declared `pre`/`post`/`invariant`
+conditions on one `update()`'s `(inputs, delta)`. `run_process` now returns a
+`conditions` block and folds a violated condition into `issues`/`ok`. `validity`
+(config-domain) is reported skipped. The core is kept retired — this evaluates
+declared conditions on the workbench's own runs; it does not re-add Layer-B to the
+framework core.
 
 **4 (shipped) — workspace CI gate.** `contract_report(ws, min_completeness)` runs
 `test_process` across every registered process → one pass/fail; the `vwb test-contracts`

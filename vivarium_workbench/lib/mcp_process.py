@@ -103,6 +103,25 @@ def _type_completeness(card: dict) -> tuple[float, dict[str, list[str]], dict[st
     return round(frac, 4), typed, untyped
 
 
+def _resolve_contract_obj(ws_root: Path, card: dict):
+    """Best-effort: the structured ``ProcessContract`` object a process declares, or
+    ``None`` (no contract, or the class is not importable in this process). Used to
+    read declared conditions for runtime predicate conformance."""
+    try:
+        from vivarium_workbench.lib import process_docs
+
+        address = card.get("id") or card.get("name") or ""
+        cls = process_docs._resolve_class(
+            address if str(address).startswith("local:") else f"local:{address}"
+        )
+        if cls is None:
+            return None
+        contract = getattr(cls, "contract", None)
+        return contract if (contract is not None and not isinstance(contract, dict)) else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _declared_contract(ws_root: Path, card: dict) -> dict | None:
     """Best-effort: the process's declared ``ProcessContract`` — prose (summary,
     per-port semantics, assumptions) plus the predicate-aware ``completeness`` grade
@@ -391,6 +410,19 @@ def tool_run_process(
     in_rows, in_issues = _conformance(inputs, ports_schema.get("inputs"))
     out_rows, out_issues = _conformance(outputs, ports_schema.get("outputs"))
     issues = in_issues + out_issues
+
+    # Predicate conformance: evaluate the process's declared pre/post/invariant
+    # conditions on this update (inputs + the output delta). Best-effort — a process
+    # with no declared conditions, or a class we can't import here, yields [].
+    conditions: list[dict] = []
+    contract_obj = _resolve_contract_obj(Path(ws_root), card)
+    if contract_obj is not None:
+        from vivarium_workbench.lib import condition_eval
+
+        conditions = condition_eval.evaluate_conditions(contract_obj, inputs or {}, outputs or {})
+        issues += [f"{r['kind']} condition {r['name']!r} failed ({r['expr']})"
+                   for r in conditions if r["ok"] is False]
+
     return {
         "schema": RUN_SCHEMA,
         "id": card.get("id"),
@@ -399,5 +431,6 @@ def tool_run_process(
         "ok": not issues,
         "outputs": outputs,
         "conformance": {"inputs": in_rows, "outputs": out_rows},
+        "conditions": conditions,
         "issues": issues,
     }
