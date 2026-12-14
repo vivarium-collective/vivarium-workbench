@@ -50,12 +50,14 @@ def investigation_create(ws_root: Path, body: dict[str, Any]) -> "tuple[dict, in
     Body:
         name:           required, kebab-case slug (^[a-z0-9][a-z0-9-]*$).
         overview:       optional, becomes the ``description:`` field.
+        question:       optional, becomes a live top-level ``question:`` field.
         parent_studies: optional list of study slugs.
 
     Returns (response_dict, status_code).  File side-effects only — no git.
     """
     name = (body.get("name") or "").strip()
     overview = body.get("overview") or ""
+    question = body.get("question") or ""
     parent_studies = body.get("parent_studies") or []
 
     if not name:
@@ -88,6 +90,7 @@ def investigation_create(ws_root: Path, body: dict[str, Any]) -> "tuple[dict, in
         name,
         title=name,
         overview=overview or None,
+        question=question or None,
         parent_studies=list(parent_studies) if parent_studies else None,
     )
 

@@ -98,7 +98,7 @@ dependencies = [
     # thin shims that re-export from viva_core (E1b). On PyPI, so a plain floor (no
     # [tool.uv.sources] git pin). AI-dep-free, same as the domain layer —
     # tests/test_no_ai_deps.py allows it.
-    "viva-core>=0.0.15",
+    "viva-core>=0.0.16",
     # REBRAND: was `pbg-superpowers>=0.14.0`. The pbg-superpowers repo was renamed
     # to `viva-superpowers` (the git URL redirects; `main` now builds the
     # `viva-superpowers` distribution), and this package's own code imports
@@ -132,7 +132,7 @@ dependencies = [
     # empty (still HTTP 200), while other routes (e.g. /api/workspaces) fail with
     # 500. The hosted image is currently built without `[chat]` (Dockerfile).
     # Background: docs/ARCHITECTURE.md, "Coupling note".
-    "viva-superpowers[evaluator]>=0.23.0",
+    "viva-superpowers[evaluator]>=0.34.0",
     # PyPI distribution is `viva-discovery-engine`; the import package stays
     # `discovery_engine` (see root_packages + import-linter below). Pinned to a
     # PyPI semver range, not git branch=main, so installs are coherent and bumps
