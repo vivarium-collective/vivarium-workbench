@@ -3997,6 +3997,15 @@ version = "0.1.0"
 source = { git = "https://github.com/vivarium-collective/viva-marketplace.git?rev=4e72e3b7f6c88d9683ae113a58e59bcafc5efb65#4e72e3b7f6c88d9683ae113a58e59bcafc5efb65" }
 
 [[package]]
+name = "viva-core"
+version = "0.0.1"
+source = { git = "https://github.com/vivarium-collective/viva-core?rev=c9046e4c0b08a2eaf3d171325242fd07e1d48538#c9046e4c0b08a2eaf3d171325242fd07e1d48538" }
+dependencies = [
+    { name = "pyyaml" },
+    { name = "viva-workspace" },
+]
+
+[[package]]
 name = "viva-discovery-engine"
 version = "0.9.8"
 source = { registry = "https://pypi.org/simple" }
@@ -4112,6 +4121,7 @@ dependencies = [
     { name = "uvicorn" },
     { name = "viva-basic-processes" },
     { name = "viva-catalog" },
+    { name = "viva-core" },
     { name = "viva-discovery-engine" },
     { name = "viva-emitters", extra = ["parquet", "xarray"] },
     { name = "viva-superpowers", extra = ["evaluator"] },
@@ -4203,6 +4213,7 @@ requires-dist = [
     { name = "uvicorn", specifier = ">=0.29" },
     { name = "viva-basic-processes", git = "https://github.com/vivarium-collective/viva-basic-processes.git?branch=main" },
     { name = "viva-catalog", git = "https://github.com/vivarium-collective/viva-marketplace.git?rev=4e72e3b7f6c88d9683ae113a58e59bcafc5efb65" },
+    { name = "viva-core", git = "https://github.com/vivarium-collective/viva-core?rev=c9046e4c0b08a2eaf3d171325242fd07e1d48538" },
     { name = "viva-discovery-engine", specifier = ">=0.9.8,<0.10" },
     { name = "viva-emitters", extras = ["sqlite", "xarray", "parquet"], specifier = ">=0.4.8" },
     { name = "viva-superpowers", extras = ["evaluator"], git = "https://github.com/vivarium-collective/viva-superpowers.git?branch=main" },
