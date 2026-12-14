@@ -774,6 +774,30 @@ def discover_viz_html_files(ws_root: Path, name: str) -> list[dict]:
     return out
 
 
+def normalize_embed_url(url):
+    """Root-absolute-ize a workspace-relative ``embed_visualizations`` URL.
+
+    An embed URL feeds an ``<iframe src=…>`` on the study-detail page (served at
+    ``/studies/<slug>`` → ``…/studies/<slug>/index.html``). A *workspace-relative*
+    URL like ``workspace/reports/figures/x.html`` (no leading slash) resolves
+    against that nested page path (→ ``…/studies/<slug>/workspace/reports/…``) and
+    404s, and the publisher's base-path staging skips it (it only stages/prefixes
+    root-absolute URLs). ``discover_viz_html_files`` already emits the
+    root-absolute ``/{rel}`` form, so a study.yaml-declared embed carrying the
+    relative form both 404s AND duplicates its auto-discovered twin.
+
+    Prefix a single ``/`` so the URL resolves against the bundle/workspace root
+    and gets base-path-prefixed in snapshot mode. Already-absolute URLs
+    (root-absolute, http(s), protocol-relative, ``data:``, fragment, mailto) pass
+    through unchanged.
+    """
+    if not isinstance(url, str) or not url:
+        return url
+    if url.startswith(("/", "http://", "https://", "//", "data:", "#", "mailto:")):
+        return url
+    return "/" + url
+
+
 # ---------------------------------------------------------------------------
 # The full run-merging study-detail loader
 # ---------------------------------------------------------------------------
@@ -989,6 +1013,29 @@ def load_study_detail_spec(ws_root: Path, name: str) -> Optional[dict]:
                     continue
                 merged_embeds.append(e)
             spec["embed_visualizations"] = merged_embeds
+
+        # Normalize embed URLs to root-absolute and drop entries that resolve to
+        # the same file. A study.yaml-declared embed may carry a workspace-relative
+        # URL (``workspace/reports/figures/…`` — no leading slash) that 404s on the
+        # study page and is skipped by the publisher's base-path staging; its
+        # auto-discovered twin (above) carries the root-absolute form. Without this
+        # the study shell renders the same figure twice, one iframe broken.
+        _embeds = spec.get("embed_visualizations")
+        if isinstance(_embeds, list):
+            _seen_embed_urls: set = set()
+            _deduped_embeds: list = []
+            for _embed in _embeds:
+                if not isinstance(_embed, dict):
+                    _deduped_embeds.append(_embed)
+                    continue
+                _embed["url"] = normalize_embed_url(_embed.get("url"))
+                _u = _embed.get("url")
+                if isinstance(_u, str):
+                    if _u in _seen_embed_urls:
+                        continue
+                    _seen_embed_urls.add(_u)
+                _deduped_embeds.append(_embed)
+            spec["embed_visualizations"] = _deduped_embeds
 
         # Param-enforcement gate (expert-feedback D.2): if the study declares
         # `enforced_params`, verify the latest run actually applied them.
@@ -1378,7 +1425,8 @@ def _is_report_card_embed(entry: dict, ws_root: Optional[Path] = None) -> bool:
         return True
     if ws_root is not None and path.endswith(".html"):
         rel = path[1:] if path.startswith("/") else path
-        return _html_self_identifies_as_report_card(ws_root / rel)
+        # ws_root may arrive as a str (load_study_detail_spec's de-facto contract).
+        return _html_self_identifies_as_report_card(Path(ws_root) / rel)
     return False
 
 
