@@ -217,6 +217,26 @@ def test_repo_avatar_opens_switcher_not_a_hard_hub_link():
     assert "stopPropagation" not in avatar_block.split(">")[0]
 
 
+def test_readonly_ribbon_present_and_snapshot_gated():
+    # A persistent, dismissible read-only ribbon tells the visitor this is a
+    # read-only snapshot, that it runs locally, and that they can publish their own.
+    # Shown ONLY in snapshot mode (never in the live local workbench), and it
+    # collapses to a small pill when dismissed.
+    html = TEMPLATE.read_text(encoding="utf-8")
+    assert "viv-ro-ribbon" in html, "the read-only ribbon element is present"
+    assert "viv-ro-pill" in html, "the collapsed pill is present"
+    assert "read-only" in html.lower()
+    # Gated on body.snapshot so it never renders in the live local workbench.
+    assert "body.snapshot .viv-ro-ribbon" in html
+    # Carries BOTH actions, linking out to the hub (anchor on the element id so we
+    # read the markup, not the earlier CSS rule of the same class name).
+    ribbon = html.split('id="viv-ro-ribbon"', 1)[1][:800]
+    assert "vivaworkbench.org" in ribbon
+    assert "run" in ribbon.lower() and "publish" in ribbon.lower()
+    # Dismissal persists per visitor (localStorage), so it does not nag on every page.
+    assert "localStorage" in html.split('id="viv-ro-pill"', 1)[1][:1400]
+
+
 def test_switcher_dropdown_has_hub_link():
     # The workspace-switcher dropdown carries a vivaworkbench.org link at its top.
     src = Path("vivarium_workbench/static/workspace-picker.js").read_text(encoding="utf-8")

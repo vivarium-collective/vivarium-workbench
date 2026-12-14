@@ -252,11 +252,22 @@
     return (isSnap && !hubMode && onAvatar) ? HUB_HOME_URL : null;
   }
 
+  // The two ecosystem actions shown in the switcher dropdown, under the hub link:
+  // run the current workspace locally, and publish your own. Both point at the hub's
+  // Contribute view (run-locally recipe + publish steps). Pure + exported for tests.
+  function hubActionsHtml() {
+    var CONTRIBUTE = HUB_HOME_URL + "/#/build";
+    return '<a class="viv-wsp-act-link" href="' + CONTRIBUTE + '" target="_top" rel="noopener">'
+      + '<span class="viv-wsp-act-ico" aria-hidden="true">↓</span> Run this workspace locally</a>'
+      + '<a class="viv-wsp-act-link" href="' + CONTRIBUTE + '" target="_top" rel="noopener">'
+      + '<span class="viv-wsp-act-ico" aria-hidden="true">+</span> Publish your own →</a>';
+  }
+
   var api = { HUB_HOME_URL: HUB_HOME_URL, avatarHomeUrl: avatarHomeUrl, filterWorkspaces: filterWorkspaces, statusMeta: statusMeta,
               normalizeRemoteBuilds: normalizeRemoteBuilds,
               collapseByRepo: collapseByRepo, repoKey: _repoKey,
               loadSources: loadSources,
-              hubSwitchHref: hubSwitchHref, hubRows: hubRows };
+              hubSwitchHref: hubSwitchHref, hubRows: hubRows, hubActionsHtml: hubActionsHtml };
   if (typeof module !== "undefined" && module.exports) { module.exports = api; return; }
   if (typeof window !== "undefined") window.vivWorkspacePicker = api;
 
@@ -534,6 +545,11 @@
       homeLink.title = "Vivarium Workbench — all workspaces";
       homeLink.innerHTML = '<span class="viv-wsp-home-arrow" aria-hidden="true">↗</span> vivaworkbench.org';
       head.appendChild(homeLink);
+      // Ecosystem actions under the hub link: run this workspace locally / publish your own.
+      var acts = document.createElement("div");
+      acts.className = "viv-wsp-actions";
+      acts.innerHTML = hubActionsHtml();
+      head.appendChild(acts);
       searchEl = document.createElement("input");
       searchEl.type = "text";
       searchEl.className = "viv-wsp-search";
