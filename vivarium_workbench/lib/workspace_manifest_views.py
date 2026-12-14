@@ -31,67 +31,13 @@ from vivarium_workbench.lib import registry as _registry
 # ---------------------------------------------------------------------------
 
 from vivarium_workbench.lib.workspace_paths import add_ws_to_sys_path as _add_ws_to_sys_path
+from vivarium_workbench.lib.composite_lookup import (  # noqa: F401  (moved there; re-export)
+    _composite_top_pkg as _composite_top_pkg,
+    filter_composites as filter_composites,
+)
 
 
-def _composite_top_pkg(rec: dict) -> str:
-    """Derive a composite record's top-level package (normalized).
 
-    A composite record carries ``module`` (its dotted Python path, e.g.
-    ``v2ecoli.composites.foo`` or ``spatio_flux.composites.metabolism``) and
-    sometimes ``source`` (a workspace-relative or absolute path, e.g.
-    ``v2ecoli/composites/foo.composite.yaml``). The package is the first dotted
-    segment of ``module``; when ``module`` is empty, fall back to the first
-    path segment of ``source``. Dashes are normalized to underscores so
-    ``pbg-bioreactordesign`` ↔ ``pbg_bioreactordesign`` matches the allow-list.
-
-    Returns ``""`` when neither field yields a usable package root.
-    """
-    mod = str(rec.get("module") or "").strip()
-    if mod:
-        return mod.split(".")[0].replace("-", "_")
-    src = str(rec.get("source") or "").strip()
-    if src:
-        segs = [s for s in src.replace("\\", "/").split("/") if s.strip()]
-        # Installed-package sources are absolute paths whose package dir is the
-        # segment immediately before ``composites/`` (e.g.
-        # ``/…/site-packages/spatio_flux/composites/x.yaml`` → ``spatio_flux``).
-        # Workspace-relative sources start at the package dir itself
-        # (``v2ecoli/composites/foo.yaml`` → ``v2ecoli``). Prefer the
-        # before-``composites`` segment; otherwise fall back to the first.
-        for i, seg in enumerate(segs):
-            if seg == "composites" and i > 0:
-                return segs[i - 1].split(".")[0].replace("-", "_")
-        return segs[0].split(".")[0].replace("-", "_") if segs else ""
-    return ""
-
-
-def filter_composites(records: list, ws_data: dict | None) -> list:
-    """Apply the per-workspace registry allow-list to a list of composite dicts.
-
-    Keeps a record when EITHER it is flagged ``workspace_local: True`` (the
-    workspace's own composites are always shown) OR its top-level package (see
-    :func:`_composite_top_pkg`) is in the normalized
-    ``dashboard.registry.{include,modules}`` allow-list. Reuses
-    ``lib.registry._registry_include_pkgs`` so dash/underscore normalization
-    matches the process-registry and catalog filters.
-
-    No-op when no allow-list is configured (``None``) → returns ``records``
-    unchanged, preserving the historical "show every installed package" view.
-    """
-    if not isinstance(records, list):
-        return records
-    include = _registry._registry_include_pkgs(ws_data)
-    if include is None:
-        return records
-
-    def _keep(rec: dict) -> bool:
-        if not isinstance(rec, dict):
-            return False
-        if rec.get("workspace_local") is True:
-            return True
-        return _composite_top_pkg(rec) in include
-
-    return [r for r in records if _keep(r)]
 
 
 def count_viz_steps_in_state(state: dict) -> int:
