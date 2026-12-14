@@ -46,3 +46,44 @@ def test_noop_without_bases():
     html = '<script src="/viva-x/workbench/assets/data-source.js"></script>'
     assert shell_host_bundle_js(html, "", SHELL) == html
     assert shell_host_bundle_js(html, BAKED, "") == html
+
+
+# ── publish._shell_host: the opt-in switch applied per bundle page ──────────────
+
+def test_shell_host_root_served_bundle(monkeypatch):
+    """A ROOT-served bundle (hub subdomain, base_path='') shell-hosts too. The old
+    `and base_path` gate skipped it, so its study pages kept the baked JS — and the
+    central shell then ran that stale copy cross-origin (duplicate feedback chrome)."""
+    from vivarium_workbench import publish
+
+    monkeypatch.setenv("VIVARIUM_WORKBENCH_SHELL_ASSETS", SHELL)
+    html = '<script src="/assets/study-feedback.js"></script>\n'
+    out = publish._shell_host(html, "")
+    # the baked study-page <script> is rewritten into the shell-first loader...
+    assert '<script src="/assets/study-feedback.js"></script>' not in out
+    assert "var SHELL=" in out
+    # ...pointing at the ABSOLUTE hub origin (a root-relative /app/assets would 404
+    # against the workspace's own origin where the study page is served).
+    assert '"https://vivaworkbench.org/app/assets/"' in out
+    # the baked path is retained as the per-file offline fallback.
+    assert '"/assets/"' in out
+
+
+def test_shell_host_subpath_bundle_still_hosts(monkeypatch):
+    from vivarium_workbench import publish
+
+    monkeypatch.setenv("VIVARIUM_WORKBENCH_SHELL_ASSETS", SHELL)
+    html = '<script src="/viva-x/workbench/assets/study-feedback.js"></script>\n'
+    out = publish._shell_host(html, "/viva-x/workbench")
+    assert "var SHELL=" in out
+    assert '"https://vivaworkbench.org/app/assets/"' in out
+
+
+def test_shell_host_noop_when_env_unset(monkeypatch):
+    from vivarium_workbench import publish
+
+    monkeypatch.delenv("VIVARIUM_WORKBENCH_SHELL_ASSETS", raising=False)
+    html = '<script src="/assets/study-feedback.js"></script>\n'
+    # default (opt-out) keeps the fully self-contained baked bundle untouched.
+    assert publish._shell_host(html, "") == html
+    assert publish._shell_host(html, "/viva-x/workbench") == html
