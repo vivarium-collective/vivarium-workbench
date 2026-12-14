@@ -292,6 +292,29 @@ html:not([data-ws-boot]) #viv-boot-overlay { display: none; }
 .viv-wsp-stale { color: #d97706; } .viv-wsp-missing { color: #dc2626; } .viv-wsp-remote { color: #7c3aed; }
 /* Read-only snapshot: the status dot is grey (not a running local workspace). */
 body.snapshot .viv-wsp-trigger .viv-wsp-dot { color: #94a3b8; }
+/* Read-only snapshot ribbon + its collapsed pill (ecosystem signposting). Hidden
+   by default; shown only in snapshot mode, and swapped for the pill once dismissed. */
+.viv-ro-ribbon, .viv-ro-pill { display: none; }
+body.snapshot .viv-ro-ribbon { display: flex; }
+body.snapshot.viv-ro-dismissed .viv-ro-ribbon { display: none; }
+body.snapshot.viv-ro-dismissed .viv-ro-pill { display: inline-flex; }
+.viv-ro-ribbon {
+  align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 7px 14px; margin: 0; font-size: .86rem; line-height: 1.4;
+  background: #fff7ed; border-bottom: 1px solid #fed7aa; color: #7c2d12;
+}
+.viv-ro-ribbon-text { flex: 1 1 auto; min-width: 0; }
+.viv-ro-ribbon-text strong { font-weight: 650; }
+.viv-ro-ribbon-link { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.viv-ro-ribbon-x { flex: 0 0 auto; background: none; border: 0; color: inherit; cursor: pointer; font-size: 1.15rem; line-height: 1; padding: 2px 7px; border-radius: 6px; opacity: .65; }
+.viv-ro-ribbon-x:hover { opacity: 1; background: rgba(0,0,0,.06); }
+.viv-ro-pill {
+  align-self: flex-start; margin: 6px 0 0 12px; padding: 2px 11px;
+  font-size: .72rem; font-weight: 600; letter-spacing: .03em; text-transform: uppercase;
+  background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; border-radius: 999px; cursor: pointer;
+}
+:root[data-theme="dark"] .viv-ro-ribbon { background: #2a1a0f; border-bottom-color: #5a3a1e; color: #fdba74; }
+:root[data-theme="dark"] .viv-ro-pill { background: #2a1a0f; border-color: #5a3a1e; color: #fdba74; }
 /* Collapsed rail: the switcher shrinks to just the status dot (green=local,
    purple=remote, grey=not running) — no white box with truncated text, and the
    Source button + caret hide. */
@@ -1279,11 +1302,39 @@ a.viv-bs-commit:hover { text-decoration: underline; }
   <!-- MAIN: topbar + content -->
   <div class="viv-main">
 
-    <!-- Read-only snapshot: no top banner. The read-only state is shown by the
-         grey status dot on the rail avatar (its tooltip says "Read-only"), set in
-         workspace-picker.js when body.snapshot is active. -->
-
-    <!-- Top banner removed — was a non-functional breadcrumb + "Coming soon" Share/settings placeholders + a decorative avatar. -->
+    <!-- Read-only snapshot ribbon: a persistent, dismissible banner that tells the
+         visitor this workbench is a READ-ONLY published snapshot, that it runs on
+         their own machine, and that they can publish their own. Shown ONLY in
+         snapshot mode (CSS gated on body.snapshot, set by walkthrough.js) — never in
+         the live local workbench. Dismiss (✕) collapses it to a small "Read-only"
+         pill; the choice persists per visitor in localStorage so it does not nag. -->
+    <div id="viv-ro-ribbon" class="viv-ro-ribbon" role="note">
+      <span class="viv-ro-ribbon-icon" aria-hidden="true">&#128247;</span>
+      <span class="viv-ro-ribbon-text"><strong>Read-only snapshot</strong>{% if workspace_name %} of {{ workspace_name }}{% endif %} &mdash;
+        <a class="viv-ro-ribbon-link" href="https://vivaworkbench.org/#/build" target="_top" rel="noopener">run it locally</a>
+        or <a class="viv-ro-ribbon-link" href="https://vivaworkbench.org/#/build" target="_top" rel="noopener">publish your own &rarr;</a></span>
+      <button type="button" id="viv-ro-dismiss" class="viv-ro-ribbon-x" title="Dismiss" aria-label="Dismiss the read-only notice">&times;</button>
+    </div>
+    <button type="button" id="viv-ro-pill" class="viv-ro-pill" title="This is a read-only published snapshot — click to show details">Read-only</button>
+    <script>
+      // Dismiss ↔ restore the read-only ribbon, persisted per visitor. Gating to
+      // snapshot mode is pure CSS (body.snapshot); this only toggles the collapsed
+      // state class and its localStorage flag. No-op in the live workbench.
+      (function () {
+        var KEY = "viv-ro-ribbon-dismissed";
+        try { if (localStorage.getItem(KEY) === "1") document.body.classList.add("viv-ro-dismissed"); } catch (e) {}
+        var dismiss = document.getElementById("viv-ro-dismiss");
+        var pill = document.getElementById("viv-ro-pill");
+        if (dismiss) dismiss.addEventListener("click", function () {
+          document.body.classList.add("viv-ro-dismissed");
+          try { localStorage.setItem(KEY, "1"); } catch (e) {}
+        });
+        if (pill) pill.addEventListener("click", function () {
+          document.body.classList.remove("viv-ro-dismissed");
+          try { localStorage.removeItem(KEY); } catch (e) {}
+        });
+      })();
+    </script>
 
     <main class="viv-content pages" id="viv-content">
 
