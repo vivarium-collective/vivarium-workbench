@@ -49,11 +49,59 @@ def branch_slug(name: str) -> str:
     return s
 
 
+def _bundle_hub_url(pages_base: str, subdir: str) -> str:
+    """The vivaworkbench.org hub-shell URL that opens a bundle published at
+    ``<pages_base>/<subdir>`` (e.g. ``workbench`` or ``workbench/branch/<slug>``)."""
+    return HUB_APP + quote(f"{pages_base}/{subdir}", safe="")
+
+
 def branch_hub_url(pages_base: str, slug: str) -> str:
     """The vivaworkbench.org hub-shell URL for a branch bundle published under
     ``<pages_base>/workbench/branch/<slug>``."""
-    bundle = f"{pages_base}/workbench/branch/{slug}"
-    return HUB_APP + quote(bundle, safe="")
+    return _bundle_hub_url(pages_base, f"workbench/branch/{slug}")
+
+
+def _bundle_source(root: Path, subdir: str) -> dict:
+    """The ``source`` block of a published bundle's ``snapshot.json`` (branch,
+    commit, generated_at), or ``{}`` when the bundle has none / it is unreadable."""
+    import json
+    snap = root / subdir / "snapshot.json"
+    try:
+        data = json.loads(snap.read_text())
+        src = data.get("source")
+        return src if isinstance(src, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def build_manifest_from_tree(ghp_root: Path | str, pages_base: str) -> list[dict]:
+    """The list of published branch bundles under a gh-pages tree, built by SCANNING
+    it (self-healing: the manifest always matches what is actually deployed). The
+    default bundle at ``workbench/`` comes first (``default: true``), then each
+    ``workbench/branch/<slug>/`` by slug. Each entry's real branch name + commit +
+    timestamp come from that bundle's own ``snapshot.json`` (falling back to the
+    slug when absent). Pure; no network."""
+    ghp_root = Path(ghp_root)
+
+    def _entry(subdir: str, *, slug: str, default: bool) -> dict:
+        src = _bundle_source(ghp_root, subdir)
+        return {
+            "branch": src.get("branch") or (slug if slug else "main"),
+            "slug": slug,
+            "url": _bundle_hub_url(pages_base, subdir),
+            "default": default,
+            "commit": src.get("commit", ""),
+            "published_at": src.get("generated_at", ""),
+        }
+
+    out: list[dict] = []
+    if (ghp_root / "workbench" / "index.html").is_file():
+        out.append(_entry("workbench", slug="", default=True))
+    branch_root = ghp_root / "workbench" / "branch"
+    if branch_root.is_dir():
+        for d in sorted(p for p in branch_root.iterdir() if (p / "index.html").is_file()):
+            out.append(_entry(f"workbench/branch/{d.name}", slug=d.name, default=False))
+    return out
 
 
 def plan_publish(ws_root: Path | str) -> dict:
@@ -143,6 +191,22 @@ def _push_to_gh_pages(ws_root, plan: dict, bundle_dir, *, token=None,
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(bundle_dir, target)
         (work / ".nojekyll").touch()
+        # Rebuild the branch manifest from the gh-pages tree (self-healing) so the
+        # Branch-page switcher can discover every published branch, incl. the one
+        # just pushed. Written at workbench/branches.json, beside the default bundle.
+        import json
+        manifest = build_manifest_from_tree(work, plan.get("pages_base", ""))
+        # The branch we just pushed is named authoritatively from the plan — the
+        # bundle's snapshot.json may lag, but plan['branch'] is the real ref.
+        cur_slug, cur_branch = Path(subdir).name, plan.get("branch")
+        if cur_branch:
+            for e in manifest:
+                if e["slug"] == cur_slug:
+                    e["branch"] = cur_branch
+        wb = work / "workbench"
+        if wb.is_dir():
+            (wb / "branches.json").write_text(
+                json.dumps({"schema": 1, "branches": manifest}, indent=2) + "\n")
         _run(["git", "-C", str(work), "add", "-A"], runner=runner)
         status = _run(["git", "-C", str(work), "status", "--porcelain"], runner=runner)
         if not status.stdout.strip():
