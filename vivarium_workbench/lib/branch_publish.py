@@ -120,22 +120,34 @@ def build_manifest_from_tree(ghp_root: Path | str, serving: dict) -> list[dict]:
 
 def _publish_domain(ws_root: Path) -> str:
     """The custom domain this workspace publishes at, or ``""`` for the github.io
-    subpath default. Read from the generated ``publish-dashboard.yml`` caller's
-    ``domain`` input to the reusable publish workflow. A hub/domain repo serves its
-    DEFAULT bundle at the domain ROOT (``https://<domain>/``); a subpath repo serves
-    at ``<org>.github.io/<repo>/workbench/``. Branch bundles land at
-    ``workbench/branch/<slug>/`` on gh-pages under both shapes."""
+    subpath default. A hub/domain repo serves its DEFAULT bundle at the domain ROOT
+    (``https://<domain>/``); a subpath repo serves at ``<org>.github.io/<repo>/workbench/``.
+    Branch bundles land at ``workbench/branch/<slug>/`` on gh-pages under both shapes.
+
+    Detected in order: (1) the generated ``publish-dashboard.yml`` caller's ``domain``
+    input to the reusable publish workflow (new caller-stub repos); (2) the AUTHORITATIVE
+    fallback — the gh-pages ``CNAME`` (``git show origin/gh-pages:CNAME``), which is what
+    the site actually serves under, so it catches repos whose publish workflow predates
+    the caller-stub inputs (an inline workflow) but were set up with a custom domain."""
     import yaml
-    wf = Path(ws_root) / ".github" / "workflows" / "publish-dashboard.yml"
+    ws_root = Path(ws_root)
+    wf = ws_root / ".github" / "workflows" / "publish-dashboard.yml"
     try:
         doc = yaml.safe_load(wf.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError):
-        return ""
+        doc = {}
     for job in (doc.get("jobs") or {}).values():
         if isinstance(job, dict):
             dom = str((job.get("with") or {}).get("domain") or "").strip().rstrip("/")
             if dom:
                 return dom
+    # Fallback: the deployed gh-pages CNAME is the ground truth for the serving domain.
+    cname = (git_text(ws_root, "show", "origin/gh-pages:CNAME", default="") or "").strip()
+    # One domain per line; take the first non-empty.
+    for line in cname.splitlines():
+        line = line.strip().rstrip("/")
+        if line:
+            return line
     return ""
 
 

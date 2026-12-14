@@ -173,6 +173,30 @@ def test_plan_publish_hub_domain(tmp_path):
     assert plan["hub_url"] == bp._bundle_hub_url("https://r.vivaworkbench.org", "workbench/branch/feat-x")
 
 
+def test_publish_domain_from_gh_pages_cname(tmp_path):
+    # A repo whose publish workflow predates the caller-stub `domain` input (an inline
+    # workflow) but which was set up with a custom domain: detect the shape from the
+    # AUTHORITATIVE gh-pages CNAME (what the site actually serves under).
+    from pathlib import Path
+    ws = _repo(tmp_path)                       # no publish-dashboard.yml domain input
+    # give it an origin/gh-pages that carries a CNAME
+    bare = tmp_path / "remote.git"
+    _git(tmp_path, "init", "--bare", "-q", str(bare))
+    _git(ws, "remote", "set-url", "origin", str(bare))
+    gp = tmp_path / "gp"
+    _git(tmp_path, "clone", "-q", str(bare), str(gp))
+    _git(gp, "checkout", "-q", "--orphan", "gh-pages")
+    (gp / "CNAME").write_text("r.vivaworkbench.org\n")
+    _git(gp, "config", "user.email", "t@e.st"); _git(gp, "config", "user.name", "t")
+    _git(gp, "add", "-A"); _git(gp, "commit", "-qm", "cname"); _git(gp, "push", "-q", "origin", "gh-pages")
+    _git(ws, "fetch", "-q", "origin", "gh-pages")
+    assert bp._publish_domain(Path(ws)) == "r.vivaworkbench.org"
+    # with no gh-pages / no CNAME → subpath default
+    sub = tmp_path / "sub"; sub.mkdir()
+    ws2 = _repo(sub)
+    assert bp._publish_domain(Path(ws2)) == ""
+
+
 def test_plan_publish_dirty_raises(tmp_path):
     ws = _repo(tmp_path, dirty=True)
     with pytest.raises(bp.BranchPublishError) as e:
