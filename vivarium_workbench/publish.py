@@ -222,9 +222,22 @@ def _shell_assets_base() -> str:
 
 
 def _shell_host(html: str, base_path: str) -> str:
-    """Apply shell-hosted JS to a base-path-rewritten bundle page when opted in."""
+    """Apply shell-hosted JS to a published bundle page when opted in.
+
+    Works regardless of how the bundle is served:
+    - subpath (``base_path='/viva-x/workbench'``) → baked ``/viva-x/workbench/assets/*.js``
+    - ROOT (hub subdomain, ``base_path=''``)      → baked ``/assets/*.js``
+
+    The ``and base_path`` gate used to skip the root case, so a hub-subdomain
+    bundle kept baking its own JS. That matters most for the per-study pages: the
+    central shell embeds a workspace's ``studies/<slug>`` page cross-origin, and it
+    runs that page's OWN study-feedback.js — a stale baked copy duplicates the host
+    chrome and runs an unsyncable review mode. Routing study-page JS to the shell's
+    ``/app/assets`` (absolute, via ``VIVARIUM_WORKBENCH_SHELL_ASSETS``) means one
+    shell rebuild reaches every workspace's study pages with no per-workspace
+    republish. The baked assets stay as the offline fallback."""
     sab = _shell_assets_base()
-    if sab and base_path:
+    if sab:
         return shell_host_bundle_js(html, f"{base_path}/assets", sab)
     return html
 
