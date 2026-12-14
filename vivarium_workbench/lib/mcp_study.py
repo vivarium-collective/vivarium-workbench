@@ -442,11 +442,12 @@ def tool_run_study(
 
 
 def tool_create_investigation(
-    ws_root: Path, name: str, overview: str = "", parent_studies: "list | None" = None
+    ws_root: Path, name: str, overview: str = "", question: str = "",
+    parent_studies: "list | None" = None
 ) -> dict[str, Any]:
     """Create a new investigation — scaffold ``investigations/<name>/investigation.yaml``
     (a v2-shape spec with the narrative spine seeded as TODOs). ``name`` is a kebab-case
-    slug (``^[a-z0-9][a-z0-9-]*$``); ``overview`` becomes the description; ``parent_studies``
+    slug (``^[a-z0-9][a-z0-9-]*$``); ``overview`` becomes the description; ``question`` becomes a live ``question:``; ``parent_studies``
     optionally seeds member study slugs.
 
     This is the connector's first AUTHORING tool — Claude can START an investigation from
@@ -457,7 +458,8 @@ def tool_create_investigation(
 
     body, status = scaffold_mutations.investigation_create(
         ws_root,
-        {"name": name, "overview": overview, "parent_studies": list(parent_studies or [])},
+        {"name": name, "overview": overview, "question": question,
+         "parent_studies": list(parent_studies or [])},
     )
     if status != 200:
         return {"error": (body or {}).get("error", "create failed"), "status": status}

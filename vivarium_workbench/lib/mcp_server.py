@@ -839,7 +839,7 @@ _TOOL_EXAMPLES: "dict[str, dict[str, Any]]" = {
     "study_audit": {"slug": "<study-slug from list_studies>"},
     "study_figures": {"slug": "<study-slug>"},
     "investigation_detail": {"slug": "<slug from list_investigations>"},
-    "create_investigation": {"name": "glucose-limitation", "overview": "Does growth rate track glucose availability?"},
+    "create_investigation": {"name": "glucose-limitation", "question": "Does growth rate track glucose availability?"},
     "run_study": {"study": "<study-slug>", "steps": 100},
     "run_investigation": {"investigation": "<investigation-slug>"},
     "discovery_drive": {"investigation": "<slug from list_investigations>", "budget": {"generation_calls": 3}},
@@ -1109,9 +1109,9 @@ def build_mcp(ws_root: Path):
         return mcp_study.tool_investigation_detail(ws_root, slug)
 
     @mcp.tool()
-    def create_investigation(name: str, overview: str = "", parent_studies: list | None = None) -> dict:
+    def create_investigation(name: str, overview: str = "", question: str = "", parent_studies: list | None = None) -> dict:
         """Create a new investigation — scaffold investigations/<name>/investigation.yaml (a v2-shape spec with the narrative spine seeded as TODOs). `name` is a kebab-case slug; `overview` becomes the description; `parent_studies` optionally seeds member study slugs. The connector's first authoring tool: start an investigation from chat, then add studies and drive it with the study/discovery tools. Errors on a non-kebab name (400) or an existing investigation (409)."""
-        return mcp_study.tool_create_investigation(ws_root, name, overview=overview, parent_studies=parent_studies)
+        return mcp_study.tool_create_investigation(ws_root, name, overview=overview, question=question, parent_studies=parent_studies)
 
     @mcp.tool()
     def run_study(study: str, variant: str | None = None, steps: int | None = None, params: dict | None = None, wait: bool = False) -> dict:
