@@ -97,7 +97,7 @@ dependencies = [
     # thin shims that re-export from viva_core (E1b). On PyPI, so a plain floor (no
     # [tool.uv.sources] git pin). AI-dep-free, same as the domain layer —
     # tests/test_no_ai_deps.py allows it.
-    "viva-core>=0.0.2",
+    "viva-core>=0.0.3",
     # REBRAND: was `pbg-superpowers>=0.14.0`. The pbg-superpowers repo was renamed
     # to `viva-superpowers` (the git URL redirects; `main` now builds the
     # `viva-superpowers` distribution), and this package's own code imports

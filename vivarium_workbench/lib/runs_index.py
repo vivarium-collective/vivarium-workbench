@@ -1,21 +1,13 @@
-"""Emitter-type classification helpers used by the dashboard's Simulations DB.
-
-De-vendored in Phase 2.1a: the plugin's canonical copy of this module was
-deleted in Phase 2.0, so this is now the only copy.
-
-The workspace-wide run listing itself is owned by
-``vivarium_workbench.lib.simulations_index.list_simulations``; these helpers
-just classify an emitter store path into its canonical type label and are
-reused by the ``GET /api/simulations`` handler to tag each sim's emitter_type.
-"""
-from __future__ import annotations
-
-
-def emitter_type_of(emitter_path: str | None) -> str:
-    p = str(emitter_path or "").lower()
-    if ".zarr" in p:
-        return "XArray"
-    if ".parquet" in p:
-        return "Parquet"
-    return "SQLite"
-
+"""Back-compat shim: ``vivarium_workbench.lib.runs_index`` is now ``viva_core.runs_index``
+(viva-core extraction, phase E1c). New code should import ``viva_core.runs_index`` directly.
+Aliased via sys.modules (runtime-identical: identity, module state, monkeypatching);
+the TYPE_CHECKING re-export is only so type checkers see the public API."""
+import sys as _sys
+from viva_core import runs_index as _mod
+_sys.modules[__name__] = _mod
+from typing import TYPE_CHECKING as _TYPE_CHECKING
+if _TYPE_CHECKING:
+    from viva_core.runs_index import (  # noqa: F401
+        annotations as annotations,
+        emitter_type_of as emitter_type_of,
+    )
