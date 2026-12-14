@@ -77,13 +77,36 @@ This repo already did `pbg-* → viva-*` renames with back-compat shims; reuse t
    per the allowlist — keep working), and `vivarium-workbench` **depends on `viva-core`**.
 4. `vwb mcp` moves to `viva-core` (or stays as a thin shim calling it).
 
-## Phasing (incremental — do NOT move 100+ modules at once)
+## Measured closure (what actually has to move, and when)
+
+Two import closures of the connector (`mcp_server` + `mcp_study`), measured against the
+live `lib/`:
+
+- **Mandatory (import-time) closure = 2 modules** — just the two connector files. *Every*
+  `from vivarium_workbench.lib import …` in them is **lazy** (inside a function body), so
+  importing the connector pulls in no other `lib/` module. **There is no dense import-time
+  ball forcing a big-bang** — the migration is genuinely incremental.
+- **Runtime closure = the domain layer** (dozens of modules — study_charts, rigor_views,
+  audit_views, composite_runs, explorer_data, scaffold_mutations, … and their own runtime
+  deps). These resolve at *call* time, so they need only be *installed*, not co-located —
+  but for `viva-core` to **stand alone** (not depend back on the workbench) they must
+  eventually live in `viva-core` too.
+
+**The bootstrapping order this dictates:** a workbench `lib/<m>.py` can only become a
+*shim* (re-export `from viva_core.<m>`) once the workbench **depends on** `viva-core`. So
+until that one dep-add + relock, modules placed in `viva-core` are **duplicates** of the
+workbench's (brief, expected migration state). Move the leaves in first, flip the
+dependency once, then the root (the connector) last.
+
+## Phasing (incremental — lazy imports make it safe; never a big-bang)
 
 | Phase | What | Risk |
 |---|---|---|
-| **E1** | Create `viva-core` repo + lean pyproject; move the connector (`mcp_server`/`mcp_study`/`study_sections`) + its *leaf* domain deps that have no FastAPI coupling; workbench depends on it + shims | low — the connector is already code-clean (lazy imports, lean modules) |
-| **E2** | Pull the shared domain-lib nucleus (study_charts/rigor_views/audit_views/composite_runs/explorer_data/…) into `viva-core`; `api/app.py` imports them from there via shims | medium — the connector/HTTP shared-module tangle; watch import-linter + circulars |
-| **E3** | `viva-mcp` reuses `viva-core`'s connector contract (the RFC convergence) — one connector machinery, two backends | later; depends on the convergence RFC |
+| **E1a** | Create `viva-core` + build it up with the connector's *leaf* domain modules (minimal deps, no FastAPI/jinja/playwright), **duplicated** from the workbench — deps added to `viva-core`'s pyproject per module. **DONE: repo + `study_sections`.** | low — pure leaves, no workbench dep yet |
+| **E1b** | **The gate:** flip `vivarium-workbench` to depend on `viva-core` (one `[tool.uv.sources]` git pin + one relock), and convert the duplicated `lib/<m>.py` to shims re-exporting `viva_core.<m>`. | low-medium — one relock; external importers keep working via the shims |
+| **E1c** | Move the connector files (`mcp_server`/`mcp_study`) + the rest of their runtime closure into `viva-core`, repointing their lazy imports from `vivarium_workbench.lib.*` to `viva_core.*`. | medium — the runtime-closure set + the shared-with-`api/app.py` modules (71 of them) |
+| **E2** | `api/app.py` imports the shared domain modules from `viva-core` (via the E1b shims); tighten the import-linter boundary. | medium — watch circulars |
+| **E3** | `viva-mcp` reuses `viva-core`'s connector contract (the RFC convergence) — one connector machinery, two backends. | later; depends on the convergence RFC |
 
 ## Guardrails
 
