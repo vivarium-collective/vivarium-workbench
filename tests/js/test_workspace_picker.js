@@ -122,6 +122,37 @@ function run() {
     'no selection → no current row');
   assert.strictEqual(wp.hubRows(null, '', '').length, 0, 'null list → empty, not a crash');
 
+  // ── Switching FROM a workspace subdomain (no local /app shell) ──────────────
+  // toSub=true: switch straight to the target workspace's own subdomain root.
+  assert.strictEqual(
+    wp.hubSwitchHref({ slug: 'viva-genesis', subdomain: 'viva-genesis.vivaworkbench.org' }, true),
+    'https://viva-genesis.vivaworkbench.org',
+    'subdomain field → that subdomain root');
+  assert.strictEqual(
+    wp.hubSwitchHref({ slug: 'viva-genesis', data: 'https://viva-genesis.vivaworkbench.org' }, true),
+    'https://viva-genesis.vivaworkbench.org',
+    'vivaworkbench.org data URL → its subdomain root (trailing slash tolerated)');
+  // An externally-hosted (CORS) entry has no own subdomain → route via the apex
+  // /app shell, ABSOLUTE (the current subdomain has no local /app).
+  assert.strictEqual(
+    wp.hubSwitchHref({ slug: 'ext', data: 'https://x.github.io/ext/workbench/' }, true),
+    'https://vivaworkbench.org/app/?data=' + encodeURIComponent('https://x.github.io/ext/workbench'),
+    'CORS entry on a subdomain → absolute apex /app/?data=');
+  assert.strictEqual(
+    wp.hubSwitchHref({ slug: 'ext' }, true),
+    'https://vivaworkbench.org/app/?ws=ext',
+    'no data on a subdomain → absolute apex /app/?ws=');
+  // toSub threads through hubRows, and the current row is still matched.
+  var subDir = [
+    { slug: 'viva-genesis', name: 'Viva Genesis', subdomain: 'viva-genesis.vivaworkbench.org', data: 'https://viva-genesis.vivaworkbench.org' },
+    { slug: 'spatio-flux', name: 'Spatio Flux', subdomain: 'spatio-flux.vivaworkbench.org', data: 'https://spatio-flux.vivaworkbench.org' },
+  ];
+  var subRows = wp.hubRows(subDir, 'https://spatio-flux.vivaworkbench.org', '', true);
+  assert.strictEqual(subRows[0].switchUrl, 'https://viva-genesis.vivaworkbench.org',
+    'toSub rows switch to the target subdomain root');
+  assert.strictEqual(subRows.filter(function (r) { return r.status === 'current'; })[0].name, 'spatio-flux',
+    'the shell\'s own subdomain is still marked current under toSub');
+
   // Chip is switch-only: no dangling reference to the removed ↗ Source button.
   var fs = require('fs');
   var path = require('path');
