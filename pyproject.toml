@@ -91,6 +91,13 @@ dependencies = [
     # >=3.1.6 keeps the runtime + test specifiers aligned (a floor, not a cap).
     "zarr>=3.1.6",
     "bigraph-schema>=1.9.1",
+    # The lean, reusable domain + MCP connector core being extracted out of this
+    # package (docs/viva-core-extraction-plan.md). The workbench's own lib/ modules
+    # are migrating into viva_core; the ones already there are kept here only as
+    # thin shims that re-export from viva_core (E1b). On PyPI, so a plain floor (no
+    # [tool.uv.sources] git pin). AI-dep-free, same as the domain layer —
+    # tests/test_no_ai_deps.py allows it.
+    "viva-core>=0.0.1",
     # REBRAND: was `pbg-superpowers>=0.14.0`. The pbg-superpowers repo was renamed
     # to `viva-superpowers` (the git URL redirects; `main` now builds the
     # `viva-superpowers` distribution), and this package's own code imports
@@ -277,7 +284,6 @@ viva-basic-processes = { git = "https://github.com/vivarium-collective/viva-basi
 # test_catalog_install_source). (The newest HEAD a0bb822 is post-rename too, but a
 # bot `refresh registry` commit dropped v2ecoli from its index.) Bump deliberately.
 viva-catalog = { git = "https://github.com/vivarium-collective/viva-marketplace.git", rev = "4e72e3b7f6c88d9683ae113a58e59bcafc5efb65" }
-viva-workspace = { git = "https://github.com/vivarium-collective/viva-workspace.git", branch = "main" }
 # investigation-contracts is declared bare in [project.dependencies] (kept out
 # of published metadata) and is not on PyPI; supply its git URL here so `uv
 # sync`/`uv lock` can resolve it (the editable-install gap that was failing CI).

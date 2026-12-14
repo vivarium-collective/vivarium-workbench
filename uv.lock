@@ -3997,6 +3997,19 @@ version = "0.1.0"
 source = { git = "https://github.com/vivarium-collective/viva-marketplace.git?rev=4e72e3b7f6c88d9683ae113a58e59bcafc5efb65#4e72e3b7f6c88d9683ae113a58e59bcafc5efb65" }
 
 [[package]]
+name = "viva-core"
+version = "0.0.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pyyaml" },
+    { name = "viva-workspace" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/63/30/f6798306f03261999ea4d509a9129a7a37d0f5a0d99a7d8343985bd55172/viva_core-0.0.1.tar.gz", hash = "sha256:cd730992474872d4d350e78a0c50bd744a55d7fa378adcc91c12136dd9c0cb24", size = 41798, upload-time = "2026-12-14T03:04:54.836Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ba/69/3473d14886e9bcb58adea1459d2047c047c97bd369984894588041f453b6/viva_core-0.0.1-py3-none-any.whl", hash = "sha256:45d3dc86d3c293ec1a930795c715158371389b12fd5a242c7445003652a87716", size = 43847, upload-time = "2026-12-14T03:04:53.666Z" },
+]
+
+[[package]]
 name = "viva-discovery-engine"
 version = "0.9.8"
 source = { registry = "https://pypi.org/simple" }
@@ -4112,6 +4125,7 @@ dependencies = [
     { name = "uvicorn" },
     { name = "viva-basic-processes" },
     { name = "viva-catalog" },
+    { name = "viva-core" },
     { name = "viva-discovery-engine" },
     { name = "viva-emitters", extra = ["parquet", "xarray"] },
     { name = "viva-superpowers", extra = ["evaluator"] },
@@ -4203,10 +4217,11 @@ requires-dist = [
     { name = "uvicorn", specifier = ">=0.29" },
     { name = "viva-basic-processes", git = "https://github.com/vivarium-collective/viva-basic-processes.git?branch=main" },
     { name = "viva-catalog", git = "https://github.com/vivarium-collective/viva-marketplace.git?rev=4e72e3b7f6c88d9683ae113a58e59bcafc5efb65" },
+    { name = "viva-core", specifier = ">=0.0.1" },
     { name = "viva-discovery-engine", specifier = ">=0.9.8,<0.10" },
     { name = "viva-emitters", extras = ["sqlite", "xarray", "parquet"], specifier = ">=0.4.8" },
     { name = "viva-superpowers", extras = ["evaluator"], git = "https://github.com/vivarium-collective/viva-superpowers.git?branch=main" },
-    { name = "viva-workspace", git = "https://github.com/vivarium-collective/viva-workspace.git?branch=main" },
+    { name = "viva-workspace", specifier = ">=0.2.0" },
     { name = "vivarium-workbench", extras = ["compose-api-signin"], marker = "extra == 'dev'" },
     { name = "vivarium-workbench-vivaapi", marker = "extra == 'vivaapi'", editable = "packages/vivarium-workbench-vivaapi" },
     { name = "xarray", specifier = ">=2026.4" },

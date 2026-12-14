@@ -1,47 +1,16 @@
-"""Canonical error envelope for the dashboard HTTP API.
-
-Every error response the API emits uses one shape::
-
-    {"error": "<human-readable message>", ...optional extra keys}
-
-This matches the ~157 hand-rolled ``JSONResponse({"error": ...})`` returns
-already in ``api/app.py`` and the ``.body.error`` reads in the frontend. The
-exception handlers registered in ``api.app.create_app`` normalize the two shapes
-that used to escape this convention — FastAPI's request-validation ``{"detail":
-[...]}`` (422) and uvicorn's default unhandled-exception 500 — onto it as well.
-
-Routes and ``lib`` functions should ``raise APIError(status, message)`` instead
-of hand-building ``JSONResponse({"error": ...}, status_code=...)`` so the
-envelope stays in one place.
-"""
-from __future__ import annotations
-
-from typing import Any
-
-
-class APIError(Exception):
-    """Raise to return the canonical error envelope with a chosen status code.
-
-    ``extra`` keys are merged into the response body alongside ``error`` — e.g.
-    ``raise APIError(400, "composite not found", unresolved=[...], ref=name)``
-    yields ``{"error": "composite not found", "unresolved": [...], "ref": name}``.
-    """
-
-    def __init__(self, status_code: int, message: str, **extra: Any) -> None:
-        super().__init__(message)
-        self.status_code = status_code
-        self.message = message
-        self.extra = extra
-
-    def to_body(self) -> dict[str, Any]:
-        body: dict[str, Any] = {"error": self.message}
-        body.update(self.extra)
-        return body
-
-
-def error_body(message: str, **extra: Any) -> dict[str, Any]:
-    """Build a canonical error body without raising (for routes still returning
-    ``JSONResponse`` directly)."""
-    body: dict[str, Any] = {"error": message}
-    body.update(extra)
-    return body
+"""Back-compat shim: ``vivarium_workbench.lib.errors`` is now ``viva_core.errors``
+(viva-core extraction, docs/viva-core-extraction-plan.md, phase E1b). New code should
+import ``viva_core.errors`` directly. Aliased via sys.modules so runtime behaviour is
+identical to the original module (shared identity, module-level state, monkeypatching);
+the TYPE_CHECKING re-export below is only so type checkers see the public API."""
+import sys as _sys
+from viva_core import errors as _mod
+_sys.modules[__name__] = _mod
+from typing import TYPE_CHECKING as _TYPE_CHECKING
+if _TYPE_CHECKING:
+    from viva_core.errors import (  # noqa: F401
+        APIError as APIError,
+        Any as Any,
+        annotations as annotations,
+        error_body as error_body,
+    )

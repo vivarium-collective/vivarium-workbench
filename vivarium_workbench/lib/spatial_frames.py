@@ -46,11 +46,59 @@ MAX_FRAMES_DEFAULT = 24
 #: (never a giant blob in the MCP payload).
 INLINE_CELL_BUDGET = 48 * 48
 
+#: Directories not worth walking when scanning a workspace for study ``runs.db`` files.
+_PRUNE_DIRS = {".git", ".venv", "node_modules", "__pycache__", ".pbg",
+               ".mypy_cache", ".pytest_cache"}
+
 
 def _db_file(ws_root: "Path | str") -> Path:
     from vivarium_workbench.lib.workspace_paths import WorkspacePaths
 
     return WorkspacePaths.load(Path(ws_root)).pbg / "composite-runs.db"
+
+
+def _study_run_dbs(ws_root: "Path | str") -> "list[Path]":
+    """Every study's ``runs.db`` in the workspace — flat ``studies/<slug>/`` or
+    nested ``investigations/<inv>/studies/<slug>/`` — found by walking the tree with
+    heavy/irrelevant dirs pruned. The workspace composite store
+    (``.pbg/composite-runs.db``) is NOT included here; ``_resolve_run_db`` checks it
+    first and ``.pbg`` is pruned from this walk."""
+    import os
+
+    out: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(ws_root):
+        dirnames[:] = [d for d in dirnames if d not in _PRUNE_DIRS]
+        if "runs.db" in filenames:
+            out.append(Path(dirpath) / "runs.db")
+    return sorted(out)
+
+
+def _resolve_run_db(ws_root: "Path | str", run_id: str) -> "Path | None":
+    """The run-history DB that actually holds ``run_id``: the workspace composite
+    store (``.pbg/composite-runs.db``) for a composite run, else the owning study's
+    ``studies/<slug>/runs.db`` for a study run.
+
+    A study run's per-tick history lives in its study DB, not the workspace store, so
+    a movie tool that only looked in the latter reported "no per-tick history" for a
+    run whose history plainly exists. Matching is by EXACT ``run_id`` (globally
+    unique — composite id + timestamp + hash), so scanning study DBs cannot draw a
+    false match the way config-fuzzy matching could. Returns ``None`` when no DB on
+    disk holds the run."""
+    from vivarium_workbench.lib import composite_runs as cr
+
+    for db in [_db_file(ws_root), *_study_run_dbs(ws_root)]:
+        if not db.is_file():
+            continue
+        try:
+            conn = cr.connect(db)
+            try:
+                if cr.count_run_history_rows(conn, run_id=run_id) > 0:
+                    return db
+            finally:
+                conn.close()
+        except Exception:  # noqa: BLE001 — a locked/corrupt DB must not block the rest
+            continue
+    return None
 
 
 def _frames_dir(ws_root: "Path | str", run_id: str) -> Path:
@@ -130,20 +178,19 @@ def extract_field_frames(
     """
     from vivarium_workbench.lib import composite_runs as cr
 
-    db = _db_file(ws_root)
-    if not db.is_file():
-        return {"run_id": run_id, "fields": {}, "note": "no run database on disk"}
+    db = _resolve_run_db(ws_root, run_id)
+    if db is None:
+        return {
+            "run_id": run_id,
+            "fields": {},
+            "note": (
+                "no per-tick SQLite history for this run in the workspace composite "
+                "store or any study's runs.db — a zarr/parquet store does not expose "
+                "2-D field frames to this tool yet"
+            ),
+        }
     conn = cr.connect(db)
     try:
-        if cr.count_run_history_rows(conn, run_id=run_id) == 0:
-            return {
-                "run_id": run_id,
-                "fields": {},
-                "note": (
-                    "no per-tick SQLite history for this run — a zarr/parquet "
-                    "store does not expose 2-D field frames to this tool yet"
-                ),
-            }
         # Reuse the bounded trajectory reader (stride-decimated, final frame kept).
         trajectory = cr.query_run(conn, run_id=run_id, max_rows=None)
     finally:
@@ -194,8 +241,8 @@ def frame_progress(ws_root: "Path | str", run_id: str) -> dict[str, Any]:
     from vivarium_workbench.lib import composite_runs as cr
 
     try:
-        db = _db_file(ws_root)
-        if not db.is_file():
+        db = _resolve_run_db(ws_root, run_id)
+        if db is None:
             return {}
         conn = cr.connect(db)
         try:
