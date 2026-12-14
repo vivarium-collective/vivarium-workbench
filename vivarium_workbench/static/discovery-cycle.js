@@ -154,6 +154,15 @@
       ".dcyc-note{font-size:11.5px;color:#b4690e;margin:5px 0}",
       ".dcyc-row-actions{display:flex;gap:6px;margin-bottom:4px}",
       ".empty-state{color:var(--viv-fg-muted,#9aa);font-size:12.5px;padding:14px}",
+      ".dcyc-loading{display:flex;align-items:center;justify-content:center;gap:9px;color:var(--viv-fg-muted,#9aa);font-size:12.5px;padding:30px 14px}",
+      ".dcyc-spin{width:15px;height:15px;border:2px solid var(--viv-border,#e1e3ea);border-top-color:var(--viv-accent,#6366f1);border-radius:50%;animation:dcyc-spin .7s linear infinite;display:inline-block;flex:none}",
+      "@keyframes dcyc-spin{to{transform:rotate(360deg)}}",
+      ".dcyc-empty-bucket .dcyc-ok{color:var(--viv-ok,#16a34a);font-weight:650}",
+      ".dcyc-secnav{position:sticky;top:0;z-index:5;display:flex;gap:6px;padding:7px 1px 8px;margin:0 0 6px;background:var(--viv-bg,#fff);border-bottom:1px solid var(--viv-border,#eef1f5)}",
+      ".dcyc-secnav-b{border:1px solid var(--viv-border,#e1e3ea);background:var(--viv-bg-alt,#f7f8fa);color:var(--viv-fg,#334);border-radius:999px;cursor:pointer;font-size:11px;font-weight:600;padding:3px 11px;letter-spacing:.02em;white-space:nowrap}",
+      ".dcyc-secnav-b:hover{background:var(--viv-bg,#fff);border-color:var(--viv-fg-muted,#aab)}",
+      ".dcyc-secnav-b .n{opacity:.6;font-weight:500}",
+      "#dcyc-sec-steer,#dcyc-sec-next,#dcyc-sec-details{scroll-margin-top:50px}",
       // per-stage short description, shown muted in the node
       ".dcyc-nt .desc{font-size:11px;color:var(--viv-fg-muted,#8a93a0);margin-top:2px;line-height:1.35}",
       ".dcyc-detail .desc{font-size:12px;color:var(--viv-fg,#334);margin-bottom:6px;line-height:1.4}",
@@ -270,8 +279,10 @@
       ".dcyc-strip-now{margin-top:9px;font-size:11.5px;color:var(--viv-fg-muted,#667);display:flex;align-items:center;gap:6px;flex-wrap:wrap}",
       ".dcyc-strip-now b{color:var(--viv-fg,#223);font-weight:650}",
       ".dcyc-strip-sep{color:var(--viv-faint,#aab)}",
-      ".dcyc-stage-pop{margin-top:8px;font-size:11.5px;color:var(--viv-fg-muted,#667);background:var(--viv-bg-alt,#f7f8fa);border:1px solid var(--viv-border,#e2e8f0);border-radius:9px;padding:8px 9px;line-height:1.4}",
-      ".dcyc-stage-pop-h{font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:var(--viv-fg-muted,#9aa3af);margin-bottom:6px}",
+      ".dcyc-stage-pop{margin-top:8px;font-size:11.5px;color:var(--viv-fg-muted,#667);background:var(--viv-bg-alt,#f7f8fa);border:1px solid var(--viv-border,#e2e8f0);border-radius:9px;padding:0 9px 8px;line-height:1.4;max-height:42vh;overflow:auto;position:relative}",
+      ".dcyc-stage-pop-h{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:var(--viv-fg-muted,#9aa3af);margin:0 -9px 6px;padding:8px 9px;background:var(--viv-bg-alt,#f7f8fa);border-bottom:1px solid var(--viv-border,#eef1f5)}",
+      ".dcyc-stage-pop-x{margin-left:auto;border:1px solid var(--viv-border,#e2e8f0);background:var(--viv-bg,#fff);border-radius:6px;cursor:pointer;font-size:14px;line-height:1;padding:1px 7px 2px;color:var(--viv-fg-muted,#778)}",
+      ".dcyc-stage-pop-x:hover{color:var(--viv-fg,#223);border-color:var(--viv-fg-muted,#aab)}",
       ".dcyc-stage-pop .dcyc-node:last-child{margin-bottom:0}",
       ".dcyc-stage-pop b{color:var(--viv-fg,#223)}",
       ".dcyc-stage-pop .fn{font-family:ui-monospace,Menlo,monospace;font-size:10.5px;color:var(--viv-fg-muted,#9aa3af)}",
@@ -286,6 +297,8 @@
       ".dcyc-who-you{color:#b45309}",
       ".dcyc-who-engine{color:#15803d}",
       ".dcyc-next-sub{font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:var(--viv-fg-muted,#9aa3af);padding:6px 11px 2px;background:var(--viv-bg-alt,#fafbfc)}",
+      ".dcyc-fctx{font-size:11px;line-height:1.5;color:var(--viv-fg-muted,#64748b);margin:5px 0 3px;padding:6px 9px;border-left:2px solid var(--viv-accent,#6366f1);background:var(--viv-bg-alt,#fafbfc);border-radius:0 6px 6px 0;white-space:pre-wrap;max-height:150px;overflow:auto}",
+      ".dcyc-fctx-l{display:block;font-size:9px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--viv-fg-muted,#94a3b8);margin-bottom:3px}",
       ".dcyc-steer{margin:0 0 8px;background:rgba(37,99,235,.05);border:1px solid rgba(37,99,235,.22);border-radius:11px;padding:10px 11px}",
       ".dcyc-steer-h{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:650;color:var(--viv-fg,#223)}",
       ".dcyc-steer-h .dcyc-ic{color:#2563eb}",
@@ -323,7 +336,7 @@
       '  <div id="dcyc-graph" class="dcyc-graph"><p class="empty-state">Load an investigation to see its cycle.</p></div>' +
       '</div>';
     var sel = el("dcyc-inv");
-    if (sel) sel.addEventListener("change", function () { onPick(sel.value, true); });
+    if (sel) sel.addEventListener("change", function () { onPick(sel.value, true, true); });
     var r = el("dcyc-run"); if (r) r.addEventListener("click", runCycle);
     var rc = el("dcyc-run-cont"); if (rc) rc.addEventListener("click", runContinuous);
     var ap = el("dcyc-apply"); if (ap) ap.addEventListener("click", applyCycle);
@@ -434,7 +447,7 @@
       // restore: last-used slug, else the one open in the workbench
       var want = lsGet(K_SLUG, "") || currentSlug();
       if (want && Array.prototype.some.call(sel.options, function (o) { return o.value === want; })) {
-        sel.value = want; onPick(want, false);
+        sel.value = want; onPick(want, false, true);
       } else {
         syncCurrent();
       }
@@ -466,7 +479,7 @@
     } catch (e) { /* ignore */ }
   }
 
-  function onPick(slug, resetView) {
+  function onPick(slug, resetView, autorun) {
     S.slug = slug || "";
     lsSet(K_SLUG, S.slug);
     el("dcyc-run").disabled = !S.slug;
@@ -480,6 +493,15 @@
       S.steps = []; S.byId = {}; S.stageSel = null;
       var sb = el("dcyc-strip"); if (sb) { sb.hidden = true; sb.innerHTML = ""; }
       el("dcyc-graph").innerHTML = '<p class="empty-state">Pick an investigation to see its cycle.</p>';
+      return;
+    }
+    if (autorun) {
+      // Land straight in the analyzed view — the cycle projection is read-only and fast
+      // (~0.1s), so a viewer who opens or switches investigations sees the real stages,
+      // frontier and decisions immediately, not a bare "not analyzed yet" state they'd
+      // have to know to click Analyze out of.
+      S.steps = []; S.byId = {}; S.open = {}; S.stageSel = null;
+      runCycle();
       return;
     }
     if (resetView || !S.steps.length) {
@@ -809,8 +831,13 @@
     var total = P.you.length + reviewReqs.length + P.engine.length + autoReqs.length;
     if (!youRows && !engRows) {
       if (!S.summary) return "";
+      // Closed vs merely-quiet read very differently to a viewer: a closed cycle is a
+      // finished result, not an empty panel. Say which.
+      var msg = S.summary.closed
+        ? '<span class="dcyc-ok">✓ Cycle closed.</span> Every claim is settled and nothing is on the frontier — this investigation is complete.'
+        : "Nothing actionable on the frontier right now — the investigation is up to date. Run <b>Advance</b> or edit a study to open new moves.";
       return '<div class="dcyc-next"><div class="dcyc-next-h">Next <span class="n">0</span></div>' +
-        '<div class="dcyc-empty-bucket">Nothing to do right now — the investigation is up to date.</div></div>';
+        '<div class="dcyc-empty-bucket">' + msg + "</div></div>";
     }
     var foot = engRows
       ? ('<div class="dcyc-bucket-foot"><button class="dcyc-btn dcyc-btn-sm dcyc-btn-primary" data-adv="1">Advance ▸</button>' +
@@ -905,6 +932,11 @@
       '<div class="dcyc-fbody">' +
       '<div class="dcyc-fkind">' + esc(it.kind_label || it.kind || "") + "</div>" +
       (desc ? '<div class="dcyc-ftarget">' + esc(desc) + "</div>" : "") +
+      // the authored grounding/evidence behind this item, exposed inline so you can see
+      // what it's based on without leaving the panel; study links (above, in actionRow)
+      // jump into the study it cites.
+      (it.context ? '<div class="dcyc-fctx"><span class="dcyc-fctx-l">grounding</span>' +
+        esc(it.context) + "</div>" : "") +
       actionRow + form +
       "</div></div>";
   }
@@ -1264,7 +1296,9 @@
     phases.forEach(function (p) { if (p.name === name) ph = p; });
     if (!ph) return "";
     return '<div class="dcyc-stage-pop"><div class="dcyc-stage-pop-h">' + esc(name) +
-      " — what runs here</div>" + ph.steps.map(nodeHtml).join("") + "</div>";
+      ' — what runs here<button class="dcyc-stage-pop-x" id="dcyc-pop-x" ' +
+      'title="Close this stage detail (or click the stage again)">×</button></div>' +
+      ph.steps.map(nodeHtml).join("") + "</div>";
   }
   function renderStrip() {
     var box = el("dcyc-strip");
@@ -1287,7 +1321,8 @@
     // projection step, so note it runs as the generation seam (the NEXT moves below).
     var popover = S.stageSel ? (stagePopHtml(S.stageSel, phases) ||
       '<div class="dcyc-stage-pop"><div class="dcyc-stage-pop-h">' + esc(S.stageSel) +
-      ' — generation seam</div><div class="dcyc-node" style="padding:8px 10px;color:var(--viv-fg-muted,#778);font-size:12px">No projection step — this stage runs as emit → fill → apply (the NEXT moves below).</div></div>') : "";
+      ' — generation seam<button class="dcyc-stage-pop-x" id="dcyc-pop-x" title="Close this stage detail">×</button></div>' +
+      '<div class="dcyc-node" style="padding:8px 10px;color:var(--viv-fg-muted,#778);font-size:12px">No projection step — this stage runs as emit → fill → apply (the NEXT moves below).</div></div>') : "";
 
     if (S.cyclic) {
       var byName = {}; phases.forEach(function (p) { byName[p.name] = p; });
@@ -1327,6 +1362,10 @@
         S.stageSel = (S.stageSel === n) ? null : n;
         renderStrip();
       });
+    });
+    var popX = el("dcyc-pop-x");
+    if (popX) popX.addEventListener("click", function (ev) {
+      ev.stopPropagation(); S.stageSel = null; renderStrip();
     });
     // trace step cards inside the stage popover: expand / re-run / advance
     Array.prototype.forEach.call(box.querySelectorAll(".dcyc-nh"), function (h) {
@@ -1378,17 +1417,55 @@
   }
 
   // ---- render -------------------------------------------------------------
+  // A sticky jump-nav so the sections (Steer / Next / Details) are one click apart and
+  // never block each other — Steer especially, which otherwise sits below a long Next list.
+  function sectionNavHtml(nextTotal) {
+    if (isSnapshot() || !S.slug || !S.summary) return "";
+    var tabs = [
+      '<button class="dcyc-secnav-b" data-jump="dcyc-sec-steer" title="Steer the engine toward a goal">Steer</button>',
+      '<button class="dcyc-secnav-b" data-jump="dcyc-sec-next">Next' +
+        (nextTotal ? ' <span class="n">' + nextTotal + "</span>" : "") + "</button>",
+    ];
+    var hasDetails = (S.delta || S.engineActivity || S.genRequests || S.steps.length ||
+      (S.summary && S.summary.viz_untied_enabled != null));
+    if (hasDetails) tabs.push('<button class="dcyc-secnav-b" data-jump="dcyc-sec-details">Details</button>');
+    return '<div class="dcyc-secnav">' + tabs.join("") + "</div>";
+  }
+
   function renderGraph() {
     var g = el("dcyc-graph");
     if (!g) return;
     if (!S.steps.length && !S.summary) {
-      g.innerHTML = '<p class="empty-state">Load an investigation, then Analyze to see what\'s next.</p>'; return;
+      // While the cycle is being projected (auto-run on open, or a manual Analyze) show a
+      // spinner, not a bare "nothing here" line — so the panel never looks broken or empty
+      // during the brief load.
+      g.innerHTML = S.busy
+        ? '<div class="dcyc-loading"><span class="dcyc-spin"></span>Analyzing the cycle…</div>'
+        : (S.slug ? '<p class="empty-state">Press <b>Analyze</b> to project this investigation\'s cycle.</p>'
+                  : '<p class="empty-state">Pick an investigation to see its cycle.</p>');
+      return;
     }
     var P = partitionFrontier();
-    g.innerHTML = applyReportHtml() +
-      nextHtml(P, genReqs("review"), genReqs("auto")) + steerHtml() +
-      statusLineHtml(P.tracked) + detailsHtml();
+    var reviewR = genReqs("review"), autoR = genReqs("auto");
+    var nextTotal = P.you.length + reviewR.length + P.engine.length + autoR.length;
+    // Steer sits ABOVE Next now (it was buried below a long Next list), and each section is
+    // an anchor the sticky section-nav can jump to.
+    g.innerHTML = applyReportHtml() + sectionNavHtml(nextTotal) +
+      '<div id="dcyc-sec-steer">' + steerHtml() + "</div>" +
+      '<div id="dcyc-sec-next">' + nextHtml(P, reviewR, autoR) + "</div>" +
+      statusLineHtml(P.tracked) +
+      '<div id="dcyc-sec-details">' + detailsHtml() + "</div>";
     renderStrip();
+    Array.prototype.forEach.call(g.querySelectorAll("[data-jump]"), function (b) {
+      b.addEventListener("click", function () {
+        var t = el(b.getAttribute("data-jump"));
+        if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (b.getAttribute("data-jump") === "dcyc-sec-steer") {
+          var si = el("dcyc-steer-in");
+          if (si) setTimeout(function () { try { si.focus(); } catch (e) { /* noop */ } }, 320);
+        }
+      });
+    });
     var dm = el("dcyc-apply-dismiss");
     if (dm) dm.addEventListener("click", function () { S.applyReport = null; renderGraph(); });
     var sh = el("dcyc-status-h");

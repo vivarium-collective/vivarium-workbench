@@ -592,6 +592,48 @@ def _studies_for_item(kind: str, target: str, text: str, members: list) -> list:
     return [{"slug": s, "label": _study_label(s), "tab": tab} for s in found]
 
 
+# Generic connectives + study-meta nouns dropped from the lightweight relevance match;
+# domain terms (model, tier, nutrient, darwin, macromolecular, …) are kept as signal.
+_STOP = {"the", "and", "or", "for", "with", "from", "this", "that", "these", "those",
+         "does", "are", "its", "real", "use", "using", "run", "add", "vs", "study",
+         "studies", "investigation", "into", "than", "not", "our"}
+
+
+def _toks(s: str) -> set:
+    import re
+    return {w for w in re.split(r"[^a-z0-9]+", str(s or "").lower())
+            if len(w) > 3 and w not in _STOP}
+
+
+def _rank_members_for_text(text: str, kw_index: dict, exclude: set, cap: int) -> list:
+    """Member studies most relevant to free text (a decision's question + grounding), by
+    keyword overlap against each study's slug/title/question. Honest best-effort: only
+    positive-overlap matches, most-relevant first, capped."""
+    if cap <= 0:
+        return []
+    tt = _toks(text)
+    scored = [(len(tt & kw), s) for s, kw in kw_index.items()
+              if s not in exclude and (tt & kw)]
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    return [s for _, s in scored[:cap]]
+
+
+def _links_for_item(kind: str, target: str, text: str, members: list, kw_index: dict) -> list:
+    """Study jump-in links for a frontier item. Directly-cited studies first; for an
+    investigation-level decision (whose target is just the question text) also offer the
+    member studies it bears on, relevance-ranked — and if none key-match, the first few
+    members — so every decision has a way into the studies behind it."""
+    links = _studies_for_item(kind, target, text, members)
+    if kind == "open_decision":
+        have = {ln["slug"] for ln in links}
+        tab = _KIND_TAB.get(kind, "overview")
+        extra = _rank_members_for_text(text, kw_index, have, cap=4 - len(links))
+        if not links and not extra:
+            extra = [m for m in members if m not in have][:3]
+        links = links + [{"slug": s, "label": _study_label(s), "tab": tab} for s in extra]
+    return links
+
+
 def _cycle_summary(ctx: dict, M: _Modules) -> dict:
     """The engine's headline verdict + gate state for the panel.
 
@@ -637,6 +679,12 @@ def _cycle_summary(ctx: dict, M: _Modules) -> dict:
         except Exception:
             items = []
         members = list(ctx.get("studies") or {})
+        # keyword index over member studies (slug + title + question), built once, for the
+        # relevance-ranked study links on investigation-level decisions.
+        _sctx = ctx.get("studies") or {}
+        kw_index = {s: _toks(s + " " + str((_sctx.get(s) or {}).get("title") or "") + " "
+                             + str((_sctx.get(s) or {}).get("question") or ""))
+                    for s in members}
         props_by = {p.get("id"): p for p in (cyc.get("viz_proposals") or []) if isinstance(p, dict)}
         for p in (inv_spec.get("viz_proposals") or []):
             if isinstance(p, dict):
@@ -668,6 +716,12 @@ def _cycle_summary(ctx: dict, M: _Modules) -> dict:
             kind = it.get("kind")
             p = cons_by.get((it.get("op"), it.get("target"))) or {}
             rationale = str(it.get("rationale") or "")
+            # The authored grounding behind this item — the reasoning/evidence the panel
+            # exposes inline. For a decision it is the decisions_needed context; it also
+            # feeds the study-link scan, so a decision whose context names a member study
+            # ("the global-biogeography study") links to it even though its target is just
+            # the question text.
+            _ctx = dn_ctx.get(it.get("target"), "") if kind == "open_decision" else ""
             _gap = gaps_by.get(it.get("target")) if kind == "capability_gap" else None
             _gst = (_gap or {}).get("status", "proposed")
             front_rows.append({
@@ -675,6 +729,11 @@ def _cycle_summary(ctx: dict, M: _Modules) -> dict:
                 "kind_label": _KIND_LABEL.get(kind, kind),
                 "target": str(it.get("target") or "")[:200],
                 "op": it.get("op"),
+                # The engine's authoritative 6-stage tag (discovery-engine #330). The
+                # cyclic ring groups by this (discovery-cycle.js reads it.stage), with its
+                # KIND_STAGE map only a fallback for a pre-0.9.9 engine. Without this line
+                # the re-projection drops stage and the ring silently runs on the fallback.
+                "stage": it.get("stage"),
                 "priority": it.get("priority"),
                 "blocking": kind in _BLOCKING_KINDS,
                 "consequence": p.get("consequence"),
@@ -701,8 +760,9 @@ def _cycle_summary(ctx: dict, M: _Modules) -> dict:
                 "acceptable_gap": kind == "capability_gap" and _gst == "proposed",
                 "rejectable_gap": kind == "capability_gap" and _gst == "proposed",
                 "buildable_gap": kind == "capability_gap" and _gst in ("accepted", "needs_author", "failed"),
-                "studies": _studies_for_item(kind, it.get("target"), rationale, members),
-                "context": (dn_ctx.get(it.get("target"), "")[:500] if kind == "open_decision" else ""),
+                "studies": _links_for_item(kind, it.get("target"),
+                                           (rationale + " " + _ctx).strip(), members, kw_index),
+                "context": _ctx[:500],
             })
         return {
             "closed": clo.get("closed"),

@@ -72,10 +72,14 @@ def test_details_holds_only_what_changed_scores_gates():
 
 
 def test_renderGraph_composes_the_new_structure():
-    # the assembly line is next + steer + tracked + details (+ the strip, rendered
-    # separately), not the old status + two-buckets stack
-    assert "nextHtml(P, genReqs(\"review\"), genReqs(\"auto\")) + steerHtml()" in JS
-    assert "statusLineHtml(P.tracked) + detailsHtml()" in JS
+    # Steer now sits ABOVE Next (it was buried below a long Next list), each section is
+    # wrapped in a jump anchor, and a sticky section-nav sits on top; the strip renders
+    # separately. tracked status + details still follow.
+    assert "sectionNavHtml(nextTotal)" in JS
+    assert '\'<div id="dcyc-sec-steer">\' + steerHtml()' in JS
+    assert '\'<div id="dcyc-sec-next">\' + nextHtml(P, reviewR, autoR)' in JS
+    assert "statusLineHtml(P.tracked)" in JS
+    assert '\'<div id="dcyc-sec-details">\' + detailsHtml()' in JS
     assert "renderStrip();" in JS
 
 
