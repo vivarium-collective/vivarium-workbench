@@ -50,6 +50,26 @@ you already drive, register the connector directly:
 claude mcp add viva-local -- vwb mcp --workspace /path/to/workspace
 ```
 
+### Pull a published workspace or investigation
+
+To continue someone else's **published** workspace (a read-only bundle on
+`vivaworkbench.org`, a GitHub Pages site, or any dashboard) rather than start empty,
+materialize it locally with `vwb sync`. It takes a published workbench URL, a manifest
+JSON, or a `<repo>@<ref>` to reproduce an exact commit:
+
+```bash
+vwb sync https://viva-lumenoid.vivaworkbench.org        # a published hub/domain workbench
+vwb sync github.com/vivarium-collective/viva-genesis@main   # reproduce a repo at a ref
+vwb sync https://org.github.io/<repo>/workbench/manifest.json   # a bundle manifest
+```
+
+It writes the workspace into `./<workspace>` (override with `--dest`) and registers it,
+so it appears in the switcher and the MCP `catalog` — its studies and investigations
+come with it, writable and runnable. (A published **branch** bundle, e.g.
+`…/workbench/branch/<slug>`, syncs the same way.) `--run-post-sync` additionally runs
+any manifest-declared cache-rebuild commands; it executes remote-authored commands, so
+use it only on bundles you trust.
+
 ## 2. Orient
 
 Connected, the model's first move is the **`orient`** tool (its text is also the
