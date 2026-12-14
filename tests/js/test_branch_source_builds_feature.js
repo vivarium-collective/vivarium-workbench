@@ -316,6 +316,22 @@ test('snapshot: branch switcher lists published branches and navigates on change
   assert.strictEqual(getNavigated(), 'https://vivaworkbench.org/app/?data=MAIN');
 });
 
+test('snapshot: hub/domain main bundle finds the manifest under /workbench', async () => {
+  // A hub/domain repo's MAIN bundle is served at the site root (no /workbench in the
+  // data base), but branches.json still lives at …/workbench/branches.json.
+  const { win, host, calls } = load({
+    snapshot: true,
+    provenance: { branch: 'main' },
+    basePath: 'https://r.vivaworkbench.org',
+    branchesManifest: MANIFEST,
+  });
+  await win._renderBranchSource();
+  await tick(10);
+  assert.ok(calls.includes('https://r.vivaworkbench.org/workbench/branches.json'),
+    'derived the manifest under /workbench from the domain root: ' + calls);
+  assert.ok(find(host, (e) => e.id === 'viv-bs-branch-switch')[0], 'switcher present on hub/domain main');
+});
+
 test('snapshot: no switcher with <2 branches or no basePath', async () => {
   // single-branch manifest → nothing to switch between
   const one = load({ snapshot: true, provenance: { branch: 'main' },

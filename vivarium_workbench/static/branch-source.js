@@ -1076,9 +1076,14 @@
   function _branchManifestUrl() {
     var bp = (window.__DASH_CONFIG__ || {}).basePath || "";
     if (!bp) return "";
-    var dataBase = /^https?:\/\//.test(bp) ? bp : (window.location.origin + bp);
-    dataBase = dataBase.replace(/\/+$/, "").replace(/\/branch\/[^/]+$/, "");
-    return dataBase + "/branches.json";
+    var dataBase = (/^https?:\/\//.test(bp) ? bp : (window.location.origin + bp)).replace(/\/+$/, "");
+    // The manifest always lives at …/workbench/branches.json. Both a subpath main
+    // bundle (…/workbench) and a branch bundle (…/workbench/branch/<slug>) already
+    // sit under /workbench — keep the prefix through /workbench. A hub/domain main
+    // bundle is served at the site ROOT (no /workbench), so append it.
+    var m = dataBase.match(/^(.*\/workbench)(?:\/branch\/[^/]+)?$/);
+    var root = m ? m[1] : (dataBase + "/workbench");
+    return root + "/branches.json";
   }
 
   // The Branch switcher (snapshot): when the repo has ≥2 published branch bundles,

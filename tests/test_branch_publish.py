@@ -23,12 +23,16 @@ def _bundle(root: Path, subdir: str, *, branch=None, commit=None, when=None):
         (d / "snapshot.json").write_text(json.dumps({"schema": 1, "source": src, "studies": []}))
 
 
+SUBPATH_SERVING = {"serving_base": "https://o.github.io/r", "main_subdir": "workbench"}
+DOMAIN_SERVING = {"serving_base": "https://r.vivaworkbench.org", "main_subdir": ""}
+
+
 def test_build_manifest_from_tree(tmp_path):
     ghp = tmp_path / "ghp"
     _bundle(ghp, "workbench", branch="main", commit="a" * 40, when="2026-12-14 03:36 UTC")
     _bundle(ghp, "workbench/branch/feat-x", branch="feat/x", commit="b" * 40)
     _bundle(ghp, "workbench/branch/other")  # no snapshot.json -> label from slug
-    m = bp.build_manifest_from_tree(ghp, "https://o.github.io/r")
+    m = bp.build_manifest_from_tree(ghp, SUBPATH_SERVING)
     # main (default) first, then branches by slug.
     assert [e["slug"] for e in m] == ["", "feat-x", "other"]
     assert m[0]["default"] is True and m[0]["branch"] == "main"
@@ -40,7 +44,22 @@ def test_build_manifest_from_tree(tmp_path):
     # a branch dir lacking snapshot.json falls back to its slug for a label.
     assert next(e for e in m if e["slug"] == "other")["branch"] == "other"
     # an empty tree (no workbench/) yields no entries, never raises.
-    assert bp.build_manifest_from_tree(tmp_path / "empty", "https://o.github.io/r") == []
+    assert bp.build_manifest_from_tree(tmp_path / "empty", SUBPATH_SERVING) == []
+
+
+def test_build_manifest_from_tree_hub_domain(tmp_path):
+    # Hub/domain repo: the DEFAULT bundle is the gh-pages ROOT (served at the domain
+    # root), not workbench/. Branch bundles still live at workbench/branch/<slug>/.
+    ghp = tmp_path / "ghp"
+    _bundle(ghp, ".", branch="main", commit="a" * 40)          # root = default bundle
+    _bundle(ghp, "workbench/branch/feat-x", branch="feat/x", commit="b" * 40)
+    m = bp.build_manifest_from_tree(ghp, DOMAIN_SERVING)
+    assert [e["slug"] for e in m] == ["", "feat-x"]
+    # main opens the domain ROOT; the branch opens the domain /workbench/branch path.
+    assert m[0]["default"] is True and m[0]["branch"] == "main"
+    assert m[0]["url"] == bp._bundle_hub_url("https://r.vivaworkbench.org", "")
+    fx = next(e for e in m if e["slug"] == "feat-x")
+    assert fx["url"] == bp._bundle_hub_url("https://r.vivaworkbench.org", "workbench/branch/feat-x")
 
 
 def test_push_writes_branch_manifest(tmp_path):
@@ -50,7 +69,7 @@ def test_push_writes_branch_manifest(tmp_path):
     bundle.mkdir()
     (bundle / "index.html").write_text("BRANCH")
     plan = {"gh_pages_subdir": "workbench/branch/feat-x", "branch": "feat/x",
-            "pages_base": "https://o.github.io/r"}
+            "serving": SUBPATH_SERVING}
     bp._push_to_gh_pages(ws, plan, bundle, token=None)
 
     check = tmp_path / "check-manifest"
@@ -132,6 +151,26 @@ def test_plan_publish_clean(tmp_path):
         "https://vivaworkbench.org/app/?data="
         "https%3A%2F%2Fo.github.io%2Fr%2Fworkbench%2Fbranch%2Ffeat-x"
     )
+
+
+def test_plan_publish_hub_domain(tmp_path):
+    # A hub/domain repo (its publish-dashboard.yml caller sets a `domain`) serves at
+    # the custom-domain root: the branch bundle's base-path is domain-root-relative
+    # (no /<repo> prefix), the default bundle is the root, and URLs use the domain.
+    ws = _repo(tmp_path)
+    wf = ws / ".github" / "workflows" / "publish-dashboard.yml"
+    wf.parent.mkdir(parents=True, exist_ok=True)
+    wf.write_text(
+        "name: publish\non:\n  workflow_dispatch:\njobs:\n  publish:\n"
+        "    uses: vivarium-collective/vivarium-workbench/.github/workflows/publish-workbench.yml@main\n"
+        "    with:\n      domain: \"r.vivaworkbench.org\"\n      hub: \"r\"\n",
+        encoding="utf-8")
+    _git(ws, "add", "-A"); _git(ws, "commit", "-qm", "add publish workflow")
+    plan = bp.plan_publish(ws)
+    assert plan["domain"] == "r.vivaworkbench.org"
+    assert plan["base_path"] == "/workbench/branch/feat-x"          # no /<repo> prefix
+    assert plan["serving"] == {"serving_base": "https://r.vivaworkbench.org", "main_subdir": ""}
+    assert plan["hub_url"] == bp._bundle_hub_url("https://r.vivaworkbench.org", "workbench/branch/feat-x")
 
 
 def test_plan_publish_dirty_raises(tmp_path):
