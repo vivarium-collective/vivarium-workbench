@@ -101,6 +101,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
         sys.path.insert(0, ws_str)
     from vivarium_workbench.lib._root import set_workspace_root
     set_workspace_root(workspace)
+    from vivarium_workbench.lib.local_executor import bind_local_executor
+    bind_local_executor()
 
     from vivarium_workbench.publish import _normalize_base_path
     base_path = _normalize_base_path(getattr(args, "base_path", "") or "")
@@ -666,6 +668,8 @@ def cmd_warm_catalog(args: argparse.Namespace) -> int:
         sys.path.insert(0, ws_str)
     from vivarium_workbench.lib._root import set_workspace_root
     set_workspace_root(ws)
+    from vivarium_workbench.lib.local_executor import bind_local_executor
+    bind_local_executor()
 
     from vivarium_workbench.lib import catalog_disk_cache
     from vivarium_workbench.lib.composites_query import composites_via_subprocess

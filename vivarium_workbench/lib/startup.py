@@ -197,6 +197,8 @@ def serve_fastapi(workspace: Path, port: int, host: str = "127.0.0.1", base_path
 
     from vivarium_workbench.lib._root import set_workspace_root
     set_workspace_root(workspace)
+    from vivarium_workbench.lib.local_executor import bind_local_executor
+    bind_local_executor()
     os.environ["VIVARIUM_WORKBENCH_WORKSPACE"] = str(workspace)
 
     from vivarium_workbench.lib.workspace_paths import WorkspacePaths

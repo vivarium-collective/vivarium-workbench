@@ -974,6 +974,8 @@ def call_tool(ws_root: Path, name: str, params: "dict[str, Any] | None" = None) 
     if entry is None:
         raise KeyError(name)
     fn = entry[0]
+    from vivarium_workbench.lib.local_executor import bind_local_executor
+    bind_local_executor()
     params = _apply_param_aliases(name, dict(params or {}))
     return fn(Path(ws_root).expanduser().resolve(), **params)
 
@@ -982,6 +984,8 @@ def build_mcp(ws_root: Path):
     """Build the FastMCP server bound to ``ws_root``. Lazy-imports fastmcp so the
     ``mcp`` extra stays optional; raises a clear error if it is missing."""
     ws_root = Path(ws_root).expanduser().resolve()
+    from vivarium_workbench.lib.local_executor import bind_local_executor
+    bind_local_executor()
     try:
         from fastmcp import FastMCP
     except ModuleNotFoundError as e:  # pragma: no cover - exercised via the CLI message
