@@ -40,9 +40,10 @@ function find(root, pred) {
 }
 
 // answers: url → body | {status} | 'fail' | a Promise (deferred)
-function load({ features, mount = true, currentPath = '/ws/build-cache/sim7-abcdef0', snapshot = false, provenance = null, snapshotJson = null }) {
+function load({ features, mount = true, currentPath = '/ws/build-cache/sim7-abcdef0', snapshot = false, provenance = null, snapshotJson = null, basePath = null, branchesManifest = null }) {
   const calls = [];
   const events = [];
+  let navigated = null;
   const host = new El('div'); host.id = 'viv-branch-source';
   const helpItems = [new El('li'), new El('span')];
   const docListeners = {};
@@ -63,13 +64,13 @@ function load({ features, mount = true, currentPath = '/ws/build-cache/sim7-abcd
   }
   let prompted = null;
   const win = {
-    __DASH_CONFIG__: { mode: snapshot ? 'snapshot' : 'local-server', provenance: provenance || undefined },
+    __DASH_CONFIG__: { mode: snapshot ? 'snapshot' : 'local-server', provenance: provenance || undefined, basePath: basePath || undefined },
     document,
     setTimeout, clearTimeout, setInterval, clearInterval, Promise, console,
     Event: class Event { constructor(type) { this.type = type; } },
     dispatchEvent(e) { events.push(e.type); },
     sessionStorage: { setItem() {} },
-    location: { origin: 'http://localhost', pathname: snapshot ? '/branch/demo/' : '/', reload() {} },
+    location: { origin: 'http://localhost', pathname: snapshot ? '/branch/demo/' : '/', reload() {}, assign(u) { navigated = u; } },
     open() {},
     alert() {},
     prompt(_msg, val) { prompted = val; return val; },
@@ -93,6 +94,7 @@ function load({ features, mount = true, currentPath = '/ws/build-cache/sim7-abcd
                                     commit: 'abcdef0123', created_at: '2026-11-01' }] });
       }
       if (url === '/api/source/remote-health') return respond({ configured: true, reachable: true, base_url: 'http://b' });
+      if (/\/branches\.json$/.test(url)) return branchesManifest ? respond(branchesManifest) : respond({}, 404);
       return respond({}, 404);
     },
   };
@@ -100,7 +102,7 @@ function load({ features, mount = true, currentPath = '/ws/build-cache/sim7-abcd
   vm.createContext(win);
   vm.runInContext(FEATURES_SRC, win);
   vm.runInContext(SOURCE_SRC, win);
-  return { win, host, calls, events, helpItems, docListeners, getPrompted: () => prompted };
+  return { win, host, calls, events, helpItems, docListeners, getPrompted: () => prompted, getNavigated: () => navigated };
 }
 
 const tick = (ms) => new Promise((r) => setTimeout(r, ms || 0));
@@ -277,6 +279,57 @@ test('snapshot hub shell: provenance + GitHub link come from snapshot.json', asy
   assert.ok(hrefs.includes('https://github.com/org/genesis'), 'repo link from snapshot.json: ' + hrefs);
   assert.ok(hrefs.includes('https://github.com/org/genesis/tree/main'), 'branch link from snapshot.json: ' + hrefs);
   assert.ok(/Run on your computer/.test(host.textContent), 'Run-on-your-computer present');
+});
+
+// A published bundle whose repo has several published branches gets a Branch
+// switcher on the Branch page: it reads <pages>/workbench/branches.json (derived
+// from the bundle's own data base), lists the branches with the current one
+// selected, and switching navigates to that branch's bundle. (User request.)
+const MANIFEST = { schema: 1, branches: [
+  { branch: 'main', slug: '', url: 'https://vivaworkbench.org/app/?data=MAIN', default: true },
+  { branch: 'feat/x', slug: 'feat-x', url: 'https://vivaworkbench.org/app/?data=FEATX', default: false },
+] };
+
+test('snapshot: branch switcher lists published branches and navigates on change', async () => {
+  const { win, host, calls, getNavigated } = load({
+    snapshot: true,
+    provenance: { repo_slug: 'org/demo', branch: 'feat/x', commit: 'abcdef0123456', lockfile: 'uv.lock' },
+    basePath: 'https://org.github.io/demo/workbench/branch/feat-x',
+    branchesManifest: MANIFEST,
+  });
+  await win._renderBranchSource();
+  await tick(10);
+  // It fetched the manifest at the repo's workbench root (branch segment stripped).
+  assert.ok(calls.includes('https://org.github.io/demo/workbench/branches.json'),
+    'fetched the branch manifest: ' + calls);
+  const sel = find(host, (e) => e.id === 'viv-bs-branch-switch')[0];
+  assert.ok(sel, 'the branch switcher <select> is present');
+  // Both branches are offered; the current branch (feat/x) is the selected option.
+  const opts = sel.children.filter((c) => c.tagName === 'option');
+  assert.strictEqual(opts.length, 2, 'two branch options');
+  assert.ok(opts.some((o) => /main/.test(o.textContent) && /default/.test(o.textContent)), 'main marked default');
+  const curOpt = opts.find((o) => /feat\/x/.test(o.textContent));
+  assert.ok(curOpt && curOpt.selected, 'current branch option is selected');
+  // Switching to main navigates to its bundle url.
+  sel.value = 'https://vivaworkbench.org/app/?data=MAIN';
+  sel.listeners.change[0]();
+  assert.strictEqual(getNavigated(), 'https://vivaworkbench.org/app/?data=MAIN');
+});
+
+test('snapshot: no switcher with <2 branches or no basePath', async () => {
+  // single-branch manifest → nothing to switch between
+  const one = load({ snapshot: true, provenance: { branch: 'main' },
+    basePath: 'https://org.github.io/demo/workbench',
+    branchesManifest: { schema: 1, branches: [MANIFEST.branches[0]] } });
+  await one.win._renderBranchSource();
+  await tick(10);
+  assert.strictEqual(find(one.host, (e) => e.id === 'viv-bs-branch-switch').length, 0, 'no switcher for 1 branch');
+  // no basePath → cannot locate a manifest, so no fetch, no switcher
+  const none = load({ snapshot: true, provenance: { branch: 'main' }, branchesManifest: MANIFEST });
+  await none.win._renderBranchSource();
+  await tick(10);
+  assert.strictEqual(find(none.host, (e) => e.id === 'viv-bs-branch-switch').length, 0, 'no switcher without basePath');
+  assert.ok(!none.calls.some((u) => /branches\.json/.test(u)), 'no manifest fetch without basePath');
 });
 
 (async () => {
