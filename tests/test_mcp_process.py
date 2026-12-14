@@ -150,6 +150,22 @@ def test_check_wiring_unknown_process_is_an_error(ws: Path):
     assert "not found" in out["error"]
 
 
+def test_check_composite_type_checks_a_composites_wiring(ws: Path):
+    # short name is resolved to the full id; a sound smoke composite passes
+    out = mcp_process.tool_check_composite(ws, "lotka-volterra")
+    assert out["schema"] == "check_composite/v1"
+    assert out["id"] == "pbg_smoke.composites.lotka-volterra"
+    assert out["ok"] is True
+    assert out["status"] == "pass"
+    assert out["issues"] == []
+
+
+def test_check_composite_unknown_is_a_structured_error(ws: Path):
+    out = mcp_process.tool_check_composite(ws, "no-such-composite")
+    assert out["ok"] is False
+    assert "not found" in out["error"]
+
+
 def test_contract_report_gates_the_whole_workspace(ws: Path):
     rep = mcp_process.contract_report(ws)
     assert rep["schema"] == "contract_report/v1"

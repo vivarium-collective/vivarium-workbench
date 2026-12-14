@@ -139,6 +139,23 @@ def run_process(ws_root, address, *, config=None, inputs=None, interval=1.0) -> 
     return (r if isinstance(r, dict) else {"result": r}), 200
 
 
+def check_composite(ws_root, composite_id, *, overrides=None) -> tuple[dict, int]:
+    """Composite-level contract + wiring audit for ``composite_id`` — the per-process
+    contract roll-up plus the inter-process wiring check (ports sharing a store must
+    resolve to compatible types). Delegates to the warm env-worker (same path the
+    dashboard's ``/api/composite-contract-audit`` uses), which builds the composite's
+    core + a live ``Composite`` so the wiring carries resolved port-type schemas.
+    Returns ``(payload, status)``; the payload degrades to ``{status: "unavailable"}``
+    for an unresolvable id, never raises."""
+    from vivarium_workbench.lib.env_worker_pool import get_pool, EnvWorkerUnavailable
+    params = {"ref": composite_id, "overrides": dict(overrides or {})}
+    try:
+        r = get_pool().call(Path(ws_root).resolve(), "composite_contract_audit", params)
+    except EnvWorkerUnavailable as e:
+        return {"error": f"environment worker unavailable: {e}"}, 503
+    return (r if isinstance(r, dict) else {"result": r}), 200
+
+
 def find_run(ws_root, run_id) -> tuple[str | None, dict | None]:
     wp = WorkspacePaths.load(ws_root)
     candidates = [str(wp.pbg / "composite-runs.db")]
