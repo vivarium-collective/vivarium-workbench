@@ -1,11 +1,64 @@
 """branch_publish: the pure pre-flight — resolve branch/repo, guard, and compute
 the gh-pages subdir + hub URL. No network, no push (Task 2 adds the push)."""
+import json
 import subprocess
 from pathlib import Path
 
 import pytest
 
 from vivarium_workbench.lib import branch_publish as bp
+
+
+# ---- build_manifest_from_tree (pure) -------------------------------------- #
+def _bundle(root: Path, subdir: str, *, branch=None, commit=None, when=None):
+    d = root / subdir
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "index.html").write_text("x")
+    if branch is not None:
+        src = {"branch": branch}
+        if commit:
+            src["commit"] = commit
+        if when:
+            src["generated_at"] = when
+        (d / "snapshot.json").write_text(json.dumps({"schema": 1, "source": src, "studies": []}))
+
+
+def test_build_manifest_from_tree(tmp_path):
+    ghp = tmp_path / "ghp"
+    _bundle(ghp, "workbench", branch="main", commit="a" * 40, when="2026-12-14 03:36 UTC")
+    _bundle(ghp, "workbench/branch/feat-x", branch="feat/x", commit="b" * 40)
+    _bundle(ghp, "workbench/branch/other")  # no snapshot.json -> label from slug
+    m = bp.build_manifest_from_tree(ghp, "https://o.github.io/r")
+    # main (default) first, then branches by slug.
+    assert [e["slug"] for e in m] == ["", "feat-x", "other"]
+    assert m[0]["default"] is True and m[0]["branch"] == "main"
+    assert m[0]["url"].startswith(bp.HUB_APP)
+    # a branch carries its REAL name (from snapshot.json), not just the slug.
+    fx = next(e for e in m if e["slug"] == "feat-x")
+    assert fx["branch"] == "feat/x" and fx["default"] is False
+    assert fx["url"] == bp.branch_hub_url("https://o.github.io/r", "feat-x")
+    # a branch dir lacking snapshot.json falls back to its slug for a label.
+    assert next(e for e in m if e["slug"] == "other")["branch"] == "other"
+    # an empty tree (no workbench/) yields no entries, never raises.
+    assert bp.build_manifest_from_tree(tmp_path / "empty", "https://o.github.io/r") == []
+
+
+def test_push_writes_branch_manifest(tmp_path):
+    bare = _bare_with_ghpages(tmp_path)
+    ws = _repo(tmp_path, remote=str(bare))
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    (bundle / "index.html").write_text("BRANCH")
+    plan = {"gh_pages_subdir": "workbench/branch/feat-x", "branch": "feat/x",
+            "pages_base": "https://o.github.io/r"}
+    bp._push_to_gh_pages(ws, plan, bundle, token=None)
+
+    check = tmp_path / "check-manifest"
+    _git(tmp_path, "clone", "-q", "-b", "gh-pages", str(bare), str(check))
+    manifest = json.loads((check / "workbench" / "branches.json").read_text())
+    slugs = {e["slug"] for e in manifest["branches"]}
+    assert slugs == {"", "feat-x", "other"}, manifest  # main + the pushed branch + the sibling
+    assert any(e["slug"] == "feat-x" and e["branch"] == "feat/x" for e in manifest["branches"])
 
 
 def _git(cwd, *args):
