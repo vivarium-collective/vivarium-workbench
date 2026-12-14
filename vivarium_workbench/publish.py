@@ -316,6 +316,36 @@ def _relativize_bundle(out_dir: Path) -> int:
     return changed
 
 
+# GitHub's pre-receive hook rejects any single file > 100 MiB, which fails the
+# whole gh-pages publish push. A self-contained figures gallery (every figure
+# data:-URI inlined) for a figure-heavy study can blow past that — e.g. loom
+# foreignObject "SVG" exports that are really embedded React-Flow HTML (multi-MB
+# each). Stage such an artifact only when it fits; skip-with-warning otherwise so
+# one oversized study can never fail the entire publish. The figures stay viewable
+# via the study's Visualizations tab and the investigation gallery (both reference
+# the separately-staged figure files rather than a single inlined page).
+_SAFE_MAX_FILE_BYTES = 95 * 1024 * 1024  # headroom under GitHub's 100 MiB hard limit
+
+
+def _stage_within_limit(dst: Path, data: "bytes | str", what: str) -> bool:
+    """Write *data* to *dst* only if it fits under the publish file-size cap.
+    Returns True if written; False (with a warning) if skipped as too large, so a
+    single oversized artifact can never abort the publish push."""
+    raw = data.encode("utf-8") if isinstance(data, str) else data
+    if len(raw) > _SAFE_MAX_FILE_BYTES:
+        print(f"  warn: skipping {what} — {len(raw) / (1024 * 1024):.1f} MB exceeds "
+              f"the {_SAFE_MAX_FILE_BYTES // (1024 * 1024)} MB publish cap "
+              "(GitHub rejects files > 100 MB); its figures remain viewable via the "
+              "study's Visualizations tab.")
+        return False
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(data, str):
+        dst.write_text(data, encoding="utf-8")
+    else:
+        dst.write_bytes(data)
+    return True
+
+
 def _stage_embed_visualizations(spec, ws_root: Path, out_dir: Path,
                                 base_path: str) -> None:
     """Copy a study's ``embed_visualizations`` source files into the bundle and
@@ -1909,8 +1939,7 @@ def _do_build(
             blob = _figs.build_study_outputs_zip(ws_root, slug)
             if blob:
                 dst = figures_root / "studies" / f"{slug}.zip"
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                dst.write_bytes(blob)
+                _stage_within_limit(dst, blob, f"study outputs zip for {slug!r}")
             # Self-contained gallery page so the snapshot study "Figures → Open in
             # browser" VIEWS the figures (data:-URI inlined, no backend), mirroring
             # the investigation gallery staged above. The frontend opens
@@ -1922,8 +1951,8 @@ def _do_build(
                 gallery_html = None
             if gallery_html:
                 gdst = figures_root / "studies" / slug / "index.html"
-                gdst.parent.mkdir(parents=True, exist_ok=True)
-                gdst.write_text(gallery_html, encoding="utf-8")
+                _stage_within_limit(gdst, gallery_html,
+                                    f"self-contained figures gallery for {slug!r}")
     except Exception as exc:  # noqa: BLE001 — figures staging is best-effort
         print(f"  warn: figures staging failed: {exc}")
 

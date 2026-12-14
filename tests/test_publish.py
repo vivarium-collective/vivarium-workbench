@@ -1482,3 +1482,23 @@ def test_chip_has_no_source_button(tmp_workspace, tmp_path):
     assert "viv-wsp-source-btn" not in html, "the ↗ Source button entry point is still present"
     assert "viv-wsp-trigger-branch" in html, "read-only branch label was dropped"
     assert 'id="page-github"' in html, "the Branch page itself must stay"
+
+
+def test_stage_within_limit_skips_oversized(tmp_path):
+    """A figures artifact over the publish cap is skipped (not written), so one
+    oversized study can't fail the gh-pages push; a normal one is written."""
+    from vivarium_workbench.publish import _stage_within_limit, _SAFE_MAX_FILE_BYTES
+
+    small = tmp_path / "studies" / "ok" / "index.html"
+    assert _stage_within_limit(small, "<html>fits</html>", "small gallery") is True
+    assert small.read_text() == "<html>fits</html>"
+
+    big = tmp_path / "studies" / "huge" / "index.html"
+    oversized = "x" * (_SAFE_MAX_FILE_BYTES + 1)
+    assert _stage_within_limit(big, oversized, "huge gallery") is False
+    assert not big.exists()  # skipped, not a half-written/oversized file
+
+    # bytes payload (zip) path works too
+    zdst = tmp_path / "studies" / "z.zip"
+    assert _stage_within_limit(zdst, b"PK\x03\x04tiny", "zip") is True
+    assert zdst.read_bytes() == b"PK\x03\x04tiny"
