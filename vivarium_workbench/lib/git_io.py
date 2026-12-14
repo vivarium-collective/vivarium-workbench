@@ -1,21 +1,13 @@
-"""Tolerant git text queries (the "Family A" pattern).
-
-Run ``git -C <cwd> <args>`` and return stripped stdout, or a caller-chosen
-``default`` sentinel on any failure (non-zero exit, git missing, timeout, OS
-error). Never raises — provenance/version lookups must degrade, not block.
-"""
-from __future__ import annotations
-
-import subprocess
-from typing import Any
-
-
-def git_text(cwd, *args: str, default: Any = "", timeout: float = 5):
-    try:
-        result = subprocess.run(
-            ["git", "-C", str(cwd), *args],
-            capture_output=True, text=True, timeout=timeout,
-        )
-    except Exception:  # noqa: BLE001 — git missing / timeout / OS error → sentinel
-        return default
-    return result.stdout.strip() if result.returncode == 0 else default
+"""Back-compat shim: ``vivarium_workbench.lib.git_io`` is now ``viva_core.git_io``
+(viva-core extraction, phase E1c). New code should import ``viva_core.git_io`` directly.
+Aliased via sys.modules (runtime-identical); TYPE_CHECKING re-export for type checkers."""
+import sys as _sys
+from viva_core import git_io as _mod
+_sys.modules[__name__] = _mod
+from typing import TYPE_CHECKING as _TYPE_CHECKING
+if _TYPE_CHECKING:
+    from viva_core.git_io import (  # noqa: F401
+        Any as Any,
+        annotations as annotations,
+        git_text as git_text,
+    )
