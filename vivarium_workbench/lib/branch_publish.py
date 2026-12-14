@@ -206,7 +206,8 @@ def _push_to_gh_pages(ws_root, plan: dict, bundle_dir, *, token=None,
         wb = work / "workbench"
         if wb.is_dir():
             (wb / "branches.json").write_text(
-                json.dumps({"schema": 1, "branches": manifest}, indent=2) + "\n")
+                json.dumps({"schema": 1, "branches": manifest}, indent=2) + "\n",
+                encoding="utf-8")
         _run(["git", "-C", str(work), "add", "-A"], runner=runner)
         status = _run(["git", "-C", str(work), "status", "--porcelain"], runner=runner)
         if not status.stdout.strip():
