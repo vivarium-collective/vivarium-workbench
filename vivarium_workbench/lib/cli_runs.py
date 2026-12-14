@@ -114,18 +114,21 @@ def run_composite(ws_root, spec_id, *, steps=5, emit_paths=None,
     return composite_test_run_views.composite_test_run(ws_root, body)
 
 
-def run_process(ws_root, address, *, config=None) -> tuple[dict, int]:
+def run_process(ws_root, address, *, config=None, inputs=None, interval=1.0) -> tuple[dict, int]:
     """Instantiate one registry process/step from the workspace core and run a
     single ``update()``, returning its outputs.
 
     Delegates to the warm env-worker (the same ``run_process`` path the dashboard
     uses), so class resolution, config/port filling, and Step-vs-Process dispatch
     stay identical to the UI. ``config`` is an optional dict of config overrides
-    (empty by default). Returns ``(payload, status)`` like the other run seams.
+    (empty by default). ``inputs`` seeds the process's input ports (empty by
+    default — the worker then fills them from the port schema); ``interval`` is
+    the update interval for a Process (ignored for a Step). Returns
+    ``(payload, status)`` like the other run seams.
     """
     from vivarium_workbench.lib.env_worker_pool import get_pool, EnvWorkerUnavailable
     params = {"address": address, "config": dict(config or {}),
-              "inputs": {}, "interval": 1.0}
+              "inputs": dict(inputs or {}), "interval": interval}
     try:
         r = get_pool().call(Path(ws_root).resolve(), "run_process", params)
     except EnvWorkerUnavailable as e:

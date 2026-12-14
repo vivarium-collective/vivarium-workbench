@@ -21,6 +21,51 @@ from typing import Any
 
 DESCRIBE_SCHEMA = "describe_process/v1"
 TEST_SCHEMA = "test_process/v1"
+RUN_SCHEMA = "run_process/v1"
+
+# JSON Schema "type" -> the Python types a conforming value may have.
+_JSON_TYPES: dict[str, tuple] = {
+    "number": (int, float),
+    "integer": (int,),
+    "string": (str,),
+    "boolean": (bool,),
+    "object": (dict,),
+    "array": (list, tuple),
+    "null": (type(None),),
+}
+
+
+def _value_conforms(value: Any, json_schema: Any) -> "bool | None":
+    """Does ``value``'s JSON type match ``json_schema['type']``? ``None`` when the
+    schema declares no checkable ``type`` (unknown — not a failure). ``bool`` is a
+    subclass of ``int`` in Python, so guard ``number``/``integer`` against it."""
+    if not isinstance(json_schema, dict):
+        return None
+    t = json_schema.get("type")
+    if not isinstance(t, str) or t not in _JSON_TYPES:
+        return None
+    allowed = _JSON_TYPES[t]
+    if t in ("number", "integer") and isinstance(value, bool):
+        return False
+    return isinstance(value, allowed)
+
+
+def _conformance(values: "dict | None", port_schema: "dict | None") -> tuple[list[dict], list[str]]:
+    """Check each ``{port: value}`` against ``{port: json_schema}`` from the face.
+    Returns ``(rows, issues)`` — one row per present port (``conforms`` true/false/
+    None=unknown-type) and a flat list of the ports that failed."""
+    rows: list[dict] = []
+    issues: list[str] = []
+    values = values if isinstance(values, dict) else {}
+    schema = port_schema if isinstance(port_schema, dict) else {}
+    for port, value in values.items():
+        ok = _value_conforms(value, schema.get(port))
+        rows.append({"port": port, "conforms": ok,
+                     "declared": port in schema})
+        if ok is False:
+            issues.append(f"port '{port}' value does not match its declared type "
+                          f"{(schema.get(port) or {}).get('type')!r}")
+    return rows, issues
 
 
 def _port_names(ports: "dict | None") -> list[str]:
@@ -182,5 +227,59 @@ def tool_test_process(ws_root: Path, process: str) -> dict[str, Any]:
         "ok": all(c["ok"] for c in checks),
         "completeness": frac,
         "checks": checks,
+        "issues": issues,
+    }
+
+
+def tool_run_process(
+    ws_root: Path,
+    process: str,
+    *,
+    config: "dict | None" = None,
+    inputs: "dict | None" = None,
+    interval: float = 1.0,
+) -> dict[str, Any]:
+    """**Call** one Process/Step once and validate its I/O against the typed face.
+
+    Instantiates the class from the workspace core, seeds its input ports from
+    ``inputs`` (the worker fills the rest from the port schema), and runs a single
+    ``update()`` — ``update(state)`` for a Step, ``update(state, interval)`` for a
+    Process. Returns the emitted ``outputs`` plus a **type-conformance** check of
+    the seeded inputs and produced outputs against the process's declared face.
+    Execution runs in the isolated env-worker (same path as the dashboard), so a
+    bad config, un-fillable ports, or a runtime error degrade to
+    ``{ok: False, stage, error}`` rather than raising. ``process`` is a name or
+    address (as ``list_simulators`` gives)."""
+    from vivarium_workbench.lib import cli_runs, component_card as _cc
+
+    card = _cc.build_component_card(Path(ws_root), process)
+    if card.get("error"):
+        return {"schema": RUN_SCHEMA, "ok": False, "error": card["error"]}
+
+    body, code = cli_runs.run_process(
+        Path(ws_root), card.get("id") or process,
+        config=config, inputs=inputs, interval=interval,
+    )
+    if code != 200 or not (isinstance(body, dict) and body.get("ok")):
+        return {
+            "schema": RUN_SCHEMA, "ok": False,
+            "id": card.get("id"), "name": card.get("name"),
+            "error": (body or {}).get("error", body) if isinstance(body, dict) else body,
+            "stage": (body or {}).get("stage") if isinstance(body, dict) else None,
+        }
+
+    outputs = body.get("outputs")
+    ports_schema = card.get("ports_schema") or {}
+    in_rows, in_issues = _conformance(inputs, ports_schema.get("inputs"))
+    out_rows, out_issues = _conformance(outputs, ports_schema.get("outputs"))
+    issues = in_issues + out_issues
+    return {
+        "schema": RUN_SCHEMA,
+        "id": card.get("id"),
+        "name": card.get("name"),
+        "kind": body.get("kind"),
+        "ok": not issues,
+        "outputs": outputs,
+        "conformance": {"inputs": in_rows, "outputs": out_rows},
         "issues": issues,
     }

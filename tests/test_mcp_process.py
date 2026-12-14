@@ -65,9 +65,55 @@ def test_test_process_unknown_is_not_ok(ws: Path):
     assert "not found" in out["error"]
 
 
-def test_both_tools_are_registered_and_dispatch(ws: Path):
+def test_all_tools_are_registered_and_dispatch(ws: Path):
     # wired into the server's tool registry + the generic call_tool dispatch
-    assert "describe_process" in mcp_server.TOOLS
-    assert "test_process" in mcp_server.TOOLS
+    for name in ("describe_process", "test_process", "run_process"):
+        assert name in mcp_server.TOOLS
     via = mcp_server.call_tool(ws, "test_process", {"process": "LotkaVolterraProcess"})
     assert via["schema"] == "test_process/v1"
+
+
+# --- run_process conformance helpers (pure, no env-worker) ------------------
+
+def test_value_conforms_matches_json_type():
+    assert mcp_process._value_conforms(5.0, {"type": "number"}) is True
+    assert mcp_process._value_conforms("x", {"type": "number"}) is False
+    assert mcp_process._value_conforms(True, {"type": "number"}) is False  # bool is not a number
+    assert mcp_process._value_conforms(1, {}) is None                      # no checkable type
+
+
+def test_conformance_flags_type_mismatches():
+    rows, issues = mcp_process._conformance(
+        {"prey": 10.0, "predator": "oops"},
+        {"prey": {"type": "number"}, "predator": {"type": "number"}},
+    )
+    by_port = {r["port"]: r for r in rows}
+    assert by_port["prey"]["conforms"] is True
+    assert by_port["predator"]["conforms"] is False
+    assert any("predator" in m for m in issues)
+
+
+# --- run_process end-to-end (real env-worker, like the study-run tests) -----
+
+def test_run_process_calls_and_validates(ws: Path):
+    out = mcp_process.tool_run_process(
+        ws, "LotkaVolterraProcess", inputs={"prey": 10.0, "predator": 5.0},
+    )
+    assert out["schema"] == "run_process/v1"
+    # degrade-gracefully contract: either it ran (ok + outputs + conformance) or it
+    # reported a structured failure — never a raise, never a missing schema.
+    if out["ok"]:
+        assert isinstance(out["outputs"], dict)
+        assert set(out["conformance"]) == {"inputs", "outputs"}
+        # the seeded numeric inputs conform to the declared number ports
+        in_by_port = {r["port"]: r for r in out["conformance"]["inputs"]}
+        assert in_by_port["prey"]["conforms"] is True
+    else:
+        assert "error" in out
+
+
+def test_run_process_unknown_is_a_structured_error(ws: Path):
+    out = mcp_process.tool_run_process(ws, "NoSuchProcess")
+    assert out["schema"] == "run_process/v1"
+    assert out["ok"] is False
+    assert "not found" in out["error"]

@@ -49,11 +49,15 @@ reusing `face_conforms` / `to_json_schema` / `completeness` / `audit_face`. **No
   completeness}`. Also exposed as a pytest generator so the contract tests are
   *available*, not ad-hoc. No execution → no initial-state seeding problem.
 
-**2 — call + runtime conformance.** `run_process(process, config, inputs, steps)`:
-auto-wrap the Process in a one-Process composite, seed its input ports from `inputs`,
-run, read the output ports; return outputs **plus** a type-conformance check (did the
-seeded inputs and produced outputs conform to the typed face?). The crux is initial-state
-seeding — a generic layer seeds only what `inputs` provides and reports under-seeded ports.
+**2 (shipped) — call + runtime conformance.** `run_process(process, config, inputs,
+interval)`: call one Process/Step once and validate its I/O against the typed face.
+Reuses the existing isolated **env-worker** `_run_process` (via `cli_runs.run_process`,
+extended to forward `inputs`/`interval`) — it builds the process's own package core,
+resolves the class, dispatches Step `update(state)` vs Process `update(state, interval)`,
+fills the ports, and degrades to `{ok: False, stage, error}` on any failure. The tool
+adds the **type-conformance** check of the seeded inputs and produced outputs against the
+face. Single `update()` (the atomic "call"); N-step runs stay at the composite level
+(`run_simulation`). No in-process import of workspace code — execution stays isolated.
 
 **3 — predicate conformance (B).** Deferred; only if type-conformance proves insufficient.
 

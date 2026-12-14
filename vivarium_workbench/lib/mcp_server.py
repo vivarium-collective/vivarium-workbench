@@ -829,6 +829,7 @@ _TOOL_EXAMPLES: "dict[str, dict[str, Any]]" = {
     "component_card": {"component": "TelluriumProcess"},
     "describe_process": {"process": "TelluriumProcess"},
     "test_process": {"process": "TelluriumProcess"},
+    "run_process": {"process": "LotkaVolterraProcess", "inputs": {"prey": 10.0, "predator": 5.0}},
     "install_module": {"name": "viva-cobra"},
     "run_simulation": {"composite_id": "repressilator", "steps": 60, "params": {"hill_n": 3.0}},
     "rerun": {"run_id": "<id from list_simulations>", "params": {"hill_n": 1.0}},
@@ -907,6 +908,7 @@ TOOLS = {
     "component_card": (tool_component_card, "One process/step's component card: what it models, I/O ports, config schema, an example composite, and version."),
     "describe_process": (mcp_process.tool_describe_process, "One process/step's typed interface + contract: ports projected to JSON Schema, config schema, and a contract block (type-completeness, typed/untyped ports, declared contract). The typed unit for wiring into a composite."),
     "test_process": (mcp_process.tool_test_process, "The contract test for one process/step: static type-conformance of its declared interface (declares ports, every port typed, config projects). Returns ok + checks + issues."),
+    "run_process": (mcp_process.tool_run_process, "Call one process/step once (seed inputs, run a single update) and validate its I/O against the typed face. Returns outputs + a type-conformance report. Runs in the isolated env-worker."),
     "install_module": (tool_install_module, "Install a curated simulator module (PyPI-only) into the workspace environment."),
     "run_simulation": (tool_run_composite, "Run a composite by full id or short name, with optional params overrides (wait=True to block)."),
     "rerun": (tool_rerun, "Rerun a previous run, optionally changing parameters."),
@@ -1039,6 +1041,11 @@ def build_mcp(ws_root: Path):
     def test_process(process: str) -> dict:
         """Run the contract test for one process/step: static type-conformance of its declared interface — it declares ports, every declared port carries a projectable type (`to_json_schema` succeeds), and any declared config projects too. Returns `{ok, completeness, checks, issues}`; `ok` is true when no check fails. Use it to verify a process honors its typed contract before composing or running it."""
         return mcp_process.tool_test_process(ws_root, process)
+
+    @mcp.tool()
+    def run_process(process: str, config: dict | None = None, inputs: dict | None = None, interval: float = 1.0) -> dict:
+        """Call one process/step once and validate its I/O against its typed face. Instantiates the class from the workspace core, seeds its input ports from `inputs` (the worker fills the rest from the port schema), and runs a single update() — `update(state)` for a Step, `update(state, interval)` for a Process. Returns the emitted `outputs` plus a type-conformance report for the seeded inputs and produced outputs. Runs in the isolated env-worker, so bad config / un-fillable ports / a runtime error come back as `{ok: False, stage, error}`. `process` is a name or address (as list_simulators gives)."""
+        return mcp_process.tool_run_process(ws_root, process, config=config, inputs=inputs, interval=interval)
 
     @mcp.tool()
     def install_module(name: str = "", key: str = "", module: str = "") -> dict:
