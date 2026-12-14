@@ -36,58 +36,58 @@ from vivarium_workbench.lib.cycle_proposals_compat import hydrate_proposals as _
 # work + writes (sandboxed only). `phase` groups nodes for the diagram.
 # ---------------------------------------------------------------------------
 STEPS: list[dict[str, Any]] = [
-    {"id": "load_inputs", "label": "Load inputs", "phase": "Inputs",
+    {"id": "load_inputs", "label": "Load inputs", "phase": "Question",
      "module": "discover", "func": "load_cycle_inputs", "kind": "pure", "depends_on": [],
      "desc": "Reads the investigation + its member studies from disk (YAML only, no database).",
      "gate": ""},
-    {"id": "run_cycle", "label": "Core projection", "phase": "Core",
+    {"id": "run_cycle", "label": "Core projection", "phase": "Question",
      "module": "discover", "func": "run_cycle", "kind": "pure", "depends_on": ["load_inputs"],
      "desc": "The pure core: derives the argument, verdicts, narrative, gates and frontier "
              "from the authored specs + recorded run outcomes. Generates no prose, writes nothing.",
      "gate": "Authored values win over derived; a plain run never writes to disk."},
-    {"id": "propose_viz", "label": "Propose visualizations", "phase": "Core",
+    {"id": "propose_viz", "label": "Propose visualizations", "phase": "Synthesize",
      "module": "viz.proposals", "func": "propose_visualizations", "kind": "pure",
      "depends_on": ["run_cycle"],
      "desc": "Proposes figures for gates, discriminating observables and model disagreements "
              "that no declared visualization covers (typed, content-addressed proposals).",
      "gate": "Propose-only: nothing is declared or rendered until a human accepts, with a "
              "rationale. Non-blocking."},
-    {"id": "reconcile_evidence", "label": "Reconcile evidence", "phase": "Evidence",
+    {"id": "reconcile_evidence", "label": "Reconcile evidence", "phase": "Evaluate",
      "module": "phases.evidence_integrity", "func": "reconcile_evidence_state", "kind": "pure",
      "depends_on": ["load_inputs"],
      "desc": "Classifies each study finding by provenance into verified / provisional / "
              "contradicted / unsupported, using the study's runs.db run-ids.",
      "gate": "Verified = a numeric value that cites a registered run-id and passes its own "
              "pass_if band (it does not re-check the run produced that value)."},
-    {"id": "plan", "label": "Plan candidate actions", "phase": "Plan",
+    {"id": "plan", "label": "Plan candidate actions", "phase": "Experiment",
      "module": "phases.candidate_action", "func": "plan_candidate_actions", "kind": "pure",
      "depends_on": ["run_cycle", "reconcile_evidence"],
      "desc": "Re-casts the open frontier into ranked candidate actions "
              "(repair / resolve / extend) with a heuristic value score.",
      "gate": "A RESOLVE needs ≥2 competing hypotheses; a REPAIR is ordered first when "
              "any evidence is still unverified."},
-    {"id": "design", "label": "Design experiment", "phase": "Experiment design",
+    {"id": "design", "label": "Design experiment", "phase": "Experiment",
      "module": "phases.experiment_design", "func": "design_discriminating_study", "kind": "pure",
      "depends_on": ["load_inputs"],
      "desc": "For each study with competing hypotheses, lays out a discriminating "
              "experiment: arms, controls, and a pre-committed decision rule.",
      "gate": "Returns a design only when a study has ≥2 hypotheses whose numeric "
              "prediction bands are disjoint."},
-    {"id": "build_model", "label": "Model architect", "phase": "Models",
+    {"id": "build_model", "label": "Model architect", "phase": "Model",
      "module": "phases.model_architect", "func": "build_catalog", "kind": "pure",
      "depends_on": ["load_inputs"],
      "desc": "Inventories the distinct composite paths the studies' arms cite, with a "
              "capability signature per component.",
      "gate": "Lexical only — it lists cited composite paths; it does not verify a "
              "composite exists or imports."},
-    {"id": "evaluate", "label": "Evaluate hypotheses", "phase": "Evaluation",
+    {"id": "evaluate", "label": "Evaluate hypotheses", "phase": "Evaluate",
      "module": "phases.evaluation", "func": "compare_hypotheses", "kind": "pure",
      "depends_on": ["run_cycle", "reconcile_evidence"],
      "desc": "Scores each study's hypotheses from findings + prose and assigns a status "
              "(supported / contested / unresolved / gated).",
      "gate": "'supported' requires net support > 0 AND the study's evidence verified in "
              "Phase A; otherwise 'provisionally-supported'."},
-    {"id": "delta", "label": "Discovery delta", "phase": "Evaluation",
+    {"id": "delta", "label": "Discovery delta", "phase": "Synthesize",
      "module": "phases.evaluation", "func": "discovery_delta", "kind": "pure",
      "depends_on": ["evaluate"],
      "desc": "Lists the currently supported/qualified claims, model disagreements and "
@@ -96,32 +96,32 @@ STEPS: list[dict[str, Any]] = [
      "gate": "Diffs against the parent cycle's persisted snapshot "
              "(cycle_state.evaluation_snapshot); an unchanged cycle yields an empty "
              "delta (changed=[], unchanged=true)."},
-    {"id": "propose", "label": "Propose studies", "phase": "Growth",
+    {"id": "propose", "label": "Propose studies", "phase": "Synthesize",
      "module": "discover", "func": "suggest_studies", "kind": "pure",
      "depends_on": ["run_cycle"],
      "desc": "Gathers next-study proposals from followups, audit gaps, open decisions "
              "and divergences.",
      "gate": "Divergence / open-question proposals are held 'awaiting expert'; they carry "
              "no spec until seeded."},
-    {"id": "select", "label": "Select for launch", "phase": "Growth",
+    {"id": "select", "label": "Select for launch", "phase": "Synthesize",
      "module": "growth.seeding", "func": "select_for_launch", "kind": "pure",
      "depends_on": ["propose"],
      "desc": "Applies the autonomy policy to decide which proposals launch vs. are held.",
      "gate": "Default human-in-the-loop holds everything unless explicitly approved or "
              "running autonomously."},
-    {"id": "seed", "label": "Seed study (preview)", "phase": "Growth",
+    {"id": "seed", "label": "Seed study (preview)", "phase": "Synthesize",
      "module": "growth.seeding", "func": "build_seeded_study", "kind": "pure",
      "depends_on": ["select"],
      "desc": "Previews a new child study spec from a parent + proposal.",
      "gate": "Preview only — written to disk solely via `seed-study --write`, and only "
              "when run-ready."},
-    {"id": "refine", "label": "Refine study (preview)", "phase": "Growth",
+    {"id": "refine", "label": "Refine study (preview)", "phase": "Synthesize",
      "module": "growth.refinement", "func": "refine_study", "kind": "pure",
      "depends_on": ["load_inputs"],
      "desc": "Previews refinements to a study — replicates, parameter sweeps, higher "
              "fidelity.",
      "gate": "Preview only — written to disk solely via `refine-study --write`."},
-    {"id": "advance", "label": "Execute / advance", "phase": "Execute",
+    {"id": "advance", "label": "Execute / advance", "phase": "Experiment",
      "module": "discover", "func": "advance_cycle", "kind": "mutating",
      "depends_on": ["plan"],
      "desc": "The one mutating phase: runs run-ready studies toward closure. In the panel "

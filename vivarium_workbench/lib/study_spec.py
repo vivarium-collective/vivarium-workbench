@@ -36,10 +36,16 @@ import sqlite3
 from pathlib import Path
 from typing import Optional
 
-import yaml
 
-from vivarium_workbench.lib.path_safety import plain_name
 from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.study_spec_io import (  # noqa: F401  (moved to viva-core; re-export)
+    _SPEC_YAML_CACHE as _SPEC_YAML_CACHE,
+    read_spec_yaml_cached as read_spec_yaml_cached,
+    SLUG_RE as SLUG_RE,
+    study_dir as study_dir,
+    study_spec_file as study_spec_file,
+    study_spec_path as study_spec_path,
+)
 from vivarium_workbench.lib import study_derivations as _study_derivations
 
 # A real observable path's segments are plain identifiers (letters/digits/
@@ -49,46 +55,9 @@ from vivarium_workbench.lib import study_derivations as _study_derivations
 _OBSERVABLE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9_]+$")
 
 
-# A per-process cache of parsed spec YAMLs (study.yaml / investigation.yaml), keyed by
-# (absolute path, mtime_ns). An investigation page loads each member study.yaml many times
-# across the status / figures / acceptance / payload builders — without this, a 14-study
-# detail re-parsed study.yaml ~110×. An edit bumps the mtime and re-parses automatically; a
-# DEEP COPY is returned so callers can mutate freely without corrupting the cache.
-_SPEC_YAML_CACHE: "dict[str, tuple[int, dict]]" = {}
 
 
-def read_spec_yaml_cached(path) -> dict:
-    """Parse a spec YAML, cached by (path, mtime_ns); returns a deep copy, ``{}`` on error.
 
-    Use for repeatedly-read, infrequently-written workspace spec files (study.yaml,
-    investigation.yaml). NOT for runs.db or anything with a WAL mtime race — this keys on the
-    file mtime, which is reliable for plain YAML written via atomic rename but not for a
-    live-appended sqlite db."""
-    import copy as _copy
-    try:
-        p = Path(path)
-        mtime = p.stat().st_mtime_ns
-    except OSError:
-        return {}
-    key = str(p)
-    ent = _SPEC_YAML_CACHE.get(key)
-    if ent is None or ent[0] != mtime:
-        try:
-            parsed = yaml.safe_load(p.read_text(encoding="utf-8"))
-        except Exception:  # noqa: BLE001 — a malformed spec never breaks a read path
-            parsed = {}
-        if not isinstance(parsed, dict):
-            parsed = {}
-        ent = (mtime, parsed)
-        _SPEC_YAML_CACHE[key] = ent
-    return _copy.deepcopy(ent[1])
-
-# Slug pattern shared by server.py and api/app.py (neither imports the other).
-# Study/investigation names are generated with underscores (e.g. derived from
-# composite names like ``monod_kinetics``), so the pattern allows ``_``
-# alongside ``-``, anchored to alphanumerics at both ends (keeps out path
-# traversal: ``..``, ``/``, leading dots).
-SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$")
 
 
 # ---------------------------------------------------------------------------
@@ -197,53 +166,10 @@ def collect_study_observables(spec: dict) -> list[str]:
 # Directory / spec-path resolution (ws_root-parameterised)
 # ---------------------------------------------------------------------------
 
-def study_dir(ws_root: Path, name: str) -> Path:
-    """Resolve a study directory, preferring ``studies/`` over ``investigations/``.
-
-    Uses ``WorkspacePaths.study_dir`` as the primary lookup (handles nested
-    ``investigations/<inv>/studies/<slug>/`` layouts), falling back to the flat
-    ``studies/<name>/`` dir (when it holds only ``spec.yaml`` so
-    ``iter_study_dirs`` skipped it) and finally the legacy
-    ``investigations/<name>/`` path.
-
-    Mirrors ``server._study_dir`` parameterised on ``ws_root``.
-    """
-    name = plain_name(name, "study name")
-    wp = WorkspacePaths.load(ws_root)
-    try:
-        return wp.study_dir(name, must_exist=True)
-    except FileNotFoundError:
-        pass
-    flat_candidate = wp.studies / name
-    if flat_candidate.is_dir():
-        return flat_candidate
-    return wp.investigations / name
 
 
-def study_spec_file(study_dir_path: Path) -> Path:
-    """Resolve a study's spec file given its directory.
-
-    Prefers ``study.yaml`` (v3 convention) when present, falls back to legacy
-    ``spec.yaml``. Returns ``study_dir_path / "study.yaml"`` as the not-found
-    default so callers' ``is_file()`` checks behave the same as before.
-
-    Mirrors ``server._study_spec_file``.
-    """
-    study_yaml = study_dir_path / "study.yaml"
-    if study_yaml.is_file():
-        return study_yaml
-    spec_yaml = study_dir_path / "spec.yaml"
-    if spec_yaml.is_file():
-        return spec_yaml
-    return study_yaml
 
 
-def study_spec_path(ws_root: Path, name: str) -> Path:
-    """Resolve a study's spec file: ``study.yaml`` (v3) or ``spec.yaml`` (legacy).
-
-    Mirrors ``server._study_spec_path`` parameterised on ``ws_root``.
-    """
-    return study_spec_file(study_dir(ws_root, name))
 
 
 # ---------------------------------------------------------------------------
