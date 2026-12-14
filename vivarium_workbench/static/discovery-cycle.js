@@ -1184,13 +1184,22 @@
   // A compact progress track of the cycle's phases, derived from the step trace:
   // done (ran) green, needs-attention (errored/blocked) red, not-yet-run grey.
   // Click a phase to see what ran in it. The "high-level point" of the panel.
+  // The 6 public discovery-cycle stages, in cycle order. cycle_trace.py tags each
+  // step with its stage via `phase`; the operational steps become sub-items under
+  // the stage (one spine — see discovery-engine cycle-spec.json). Hypothesize has no
+  // projection step (it is the emit/fill/apply generation seam = the NEXT moves).
+  var STAGE_ORDER = ["Question", "Hypothesize", "Model", "Experiment", "Evaluate", "Synthesize"];
   function stripPhases() {
-    var order = [], seen = {};
+    var seen = {};
     S.steps.forEach(function (s) {
       var p = s.phase || s.label || s.id;
-      if (!seen[p]) { seen[p] = { name: p, steps: [] }; order.push(seen[p]); }
+      if (!seen[p]) { seen[p] = { name: p, steps: [] }; }
       seen[p].steps.push(s);
     });
+    // order by the canonical stage order; any phase not in the list keeps document order after.
+    var order = [];
+    STAGE_ORDER.forEach(function (name) { if (seen[name]) { order.push(seen[name]); delete seen[name]; } });
+    Object.keys(seen).forEach(function (name) { order.push(seen[name]); });
     return order;
   }
   function phaseClass(ph) {
