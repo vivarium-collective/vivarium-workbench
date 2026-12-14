@@ -43,11 +43,11 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from pydantic import ValidationError
 from starlette.middleware.gzip import GZipMiddleware
 
-from vivarium_workbench.lib.errors import APIError
+from viva_core.errors import APIError
 from vivarium_workbench.lib.request_logging import install_request_logging
 
 from vivarium_workbench.lib import session_env
-from vivarium_workbench.lib import session_registry
+from viva_core import session_registry
 # Route dependencies live in api/deps.py so router modules can declare routes without importing this
 # module; re-exported here as the same objects (tests key dependency_overrides on them).
 from vivarium_workbench.api.deps import (
@@ -57,7 +57,7 @@ from vivarium_workbench.api.deps import (
     bind_session as _bind_session,
 )
 from vivarium_workbench.lib import csrf as _csrf
-from vivarium_workbench.lib import path_safety as _path_safety
+from viva_core import path_safety as _path_safety
 from vivarium_workbench.lib import source_switch_views as _source_switch_views
 from vivarium_workbench.lib import branch_publish as _branch_publish
 from vivarium_workbench.lib import job_status_views as _job_status_views
@@ -484,7 +484,7 @@ from vivarium_workbench.lib.models import (
 )
 from investigation_contracts import FindingCreateBody, EvidenceCreateBody, DecisionCreateBody, ConclusionCreateBody
 from vivarium_workbench.lib.catalog import build_catalog
-from vivarium_workbench.lib.structured_resources import load_structured_resources
+from viva_core.structured_resources import load_structured_resources
 from vivarium_workbench.lib.registry import build_registry
 from vivarium_workbench.lib.visualization_classes import list_visualization_classes
 from vivarium_workbench.lib.study_charts import build_study_charts_payload
@@ -1193,7 +1193,8 @@ def create_app() -> FastAPI:
         ``source_switch`` / ``source_switch_build`` below) — scoped to that one
         response, not a side effect of unrelated traffic.
         """
-        from vivarium_workbench.lib import _root, workspace_context
+        from vivarium_workbench.lib import workspace_context
+        from viva_core import _root
         header_key = request.headers.get(session_registry.SESSION_HEADER)
         cookie_key = request.cookies.get(session_registry.SESSION_COOKIE)
         # A plain document navigation — an embedded study IFRAME, a reload, a
@@ -1452,7 +1453,7 @@ def create_app() -> FastAPI:
         """
         from vivarium_workbench.lib.simulations_index import (
             build_simulations_data_cached, clear_build_cache, forget_remote_listings)
-        from vivarium_workbench.lib.composite_lookup import (
+        from viva_core.composite_lookup import (
             known_composite_ids,
             annotate_composite_registered,
         )
@@ -1527,7 +1528,7 @@ def create_app() -> FastAPI:
     def references_bib(ws: Path = Depends(get_workspace)) -> ReferencesBibPayload:
         """Parsed `references/papers.bib` entries (+ enrichment cache). Bibtex
         fields vary, so `BibEntry` preserves unknown keys (extra='allow')."""
-        from vivarium_workbench.lib.references_fetch import enrich_entries, load_cache
+        from viva_core.references_fetch import enrich_entries, load_cache
         from vivarium_workbench.lib.report import _parse_bib_entries
 
         try:
@@ -1616,7 +1617,7 @@ def create_app() -> FastAPI:
         summary="What changed this discovery cycle (engine discovery_delta)",
     )
     def discovery_delta_route(slug: str, ws: Path = Depends(get_workspace)) -> dict:
-        from vivarium_workbench.lib.discovery_surface import build_discovery_delta
+        from viva_core.discovery_surface import build_discovery_delta
         return build_discovery_delta(ws, slug)
 
     @app.get(
@@ -1625,7 +1626,7 @@ def create_app() -> FastAPI:
         summary="Per-finding evidence-integrity ledger, summary and by-study roll-up",
     )
     def evidence_integrity_route(slug: str, ws: Path = Depends(get_workspace)) -> dict:
-        from vivarium_workbench.lib.discovery_surface import build_evidence_integrity
+        from viva_core.discovery_surface import build_evidence_integrity
         return build_evidence_integrity(ws, slug)
 
     @app.get(
@@ -1634,7 +1635,7 @@ def create_app() -> FastAPI:
         summary="Engine closed-loop history: the decision trail + the discovery pipeline",
     )
     def engine_activity_route(slug: str, ws: Path = Depends(get_workspace)) -> dict:
-        from vivarium_workbench.lib.discovery_surface import build_engine_activity
+        from viva_core.discovery_surface import build_engine_activity
         return build_engine_activity(ws, slug)
 
     @app.get(
@@ -2708,7 +2709,7 @@ def create_app() -> FastAPI:
         # Attach a single-line "run this composite" command per record (the same
         # canonical string the study/investigation surfaces use). Best-effort.
         try:
-            from vivarium_workbench.lib.run_commands import composite_run_command
+            from viva_core.run_commands import composite_run_command
             for c in raw_composites:
                 cmd = composite_run_command(c)
                 if cmd:
@@ -3833,7 +3834,7 @@ def create_app() -> FastAPI:
 
         Runs the SAME in-process composite build the Composite Explorer uses and
         reports its emittable observables via
-        ``vivarium_workbench.lib.readout_validation.available_observables``:
+        ``viva_core.readout_validation.available_observables``:
         ``{ref, leaves: [dotted paths], catalogs: {observable: [labels]}}`` (plus
         ``cached: true`` on a TTL cache hit).
 
@@ -4987,7 +4988,7 @@ def create_app() -> FastAPI:
         Library-backed via ``lib.suggest_requests.read_response`` — no stdlib
         server dependency.
         """
-        from vivarium_workbench.lib.suggest_requests import read_response
+        from viva_core.suggest_requests import read_response
 
         if not id:
             return JSONResponse(content={"error": "missing id"}, status_code=400)
@@ -8807,7 +8808,7 @@ def create_app() -> FastAPI:
     # point (serve_fastapi sets it before importing this module; inproc tests set it
     # before create_app), so per-workspace ``plugins:`` opt-in is visible. Fail-soft.
     try:
-        from vivarium_workbench.lib import _root as _plugin_root
+        from viva_core import _root as _plugin_root
 
         _load_plugins(app, _plugin_root.get_workspace_root())
     except Exception as exc:  # noqa: BLE001 - never let plugin loading break app startup

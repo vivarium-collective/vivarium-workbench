@@ -36,12 +36,12 @@ from html import escape as _escape
 from pathlib import Path
 from typing import Optional
 
-from vivarium_workbench.lib.investigation_members import investigation_member_slugs
+from viva_core.investigation_members import investigation_member_slugs
 from vivarium_workbench.lib.study_charts import (
     _resolve_figure_path,
     resolve_declared_figure_ref,
 )
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths, study_dir
+from viva_core.workspace_paths import WorkspacePaths, study_dir
 
 # ``figure_7`` / ``figure-7`` → 7. The stitcher writes ``figure_<N>.svg``.
 _COMPOSITE_RE = re.compile(r"figure[_-](\d+)$", re.IGNORECASE)

@@ -35,13 +35,13 @@ from pathlib import Path
 
 import yaml
 
-from vivarium_workbench.lib import suggest_requests
+from viva_core import suggest_requests
 from vivarium_workbench.lib import work_state
 from vivarium_workbench.lib import single_study_report
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 
-from vivarium_workbench.lib.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
+from viva_core.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
 
 
 def suggest(ws_root: Path, body: dict) -> tuple[dict, int]:

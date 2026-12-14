@@ -146,7 +146,7 @@ def _candidate_stores(ws_root: Path, row: dict) -> "list[Path]":
       3. any other ``<study>/runs.*.zarr`` (newest first);
       4. the study's ``runs.db``.
     """
-    from . import run_store
+    from viva_core import run_store
 
     ws_root = Path(ws_root)
     study_dir = _study_dir_for_run(ws_root, row)

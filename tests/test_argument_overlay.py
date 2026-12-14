@@ -85,7 +85,6 @@ class TestArgumentOverlayRoute:
     test venv: it asserts the stable shape, not the derived content."""
 
     def _client(self, ws):
-        import pytest
         from fastapi.testclient import TestClient
         from vivarium_workbench.api.app import create_app, get_workspace
         app = create_app()

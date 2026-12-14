@@ -38,9 +38,11 @@ from typing import Any
 
 from vivarium_workbench.lib import (
     cli_runs,
+    study_grade,
+)
+from viva_core import (
     env_fingerprint,
     study_derivations as sd,
-    study_grade,
 )
 from vivarium_workbench.lib.mcp_study import (
     _load_investigation_yaml,

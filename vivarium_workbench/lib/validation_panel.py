@@ -5,7 +5,7 @@ recomputed via ``run_validators`` and nothing is persisted.
 """
 from __future__ import annotations
 
-from vivarium_workbench.lib.cycle_cache import cached_run_cycle
+from viva_core.cycle_cache import cached_run_cycle
 
 _STATUSES = ("passed", "failed", "inconclusive", "error")
 

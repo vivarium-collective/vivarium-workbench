@@ -7,9 +7,7 @@ builders on the same fixtures (``TestServerShimParity``).
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
-from typing import Any
 
 import pytest
 import yaml

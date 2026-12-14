@@ -47,8 +47,8 @@ from vivarium_workbench.lib.upload_mutations import (
     _save_upload,
     _ws_add_to_sys_path,
 )
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
-from vivarium_workbench.lib.workspace_yaml import load_workspace, save_workspace
+from viva_core.workspace_paths import WorkspacePaths
+from viva_core.workspace_yaml import load_workspace, save_workspace
 
 
 # ---------------------------------------------------------------------------

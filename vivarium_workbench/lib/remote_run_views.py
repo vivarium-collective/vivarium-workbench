@@ -18,7 +18,8 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Union
 
-from vivarium_workbench.lib import backends, path_safety, remote_run_compose
+from vivarium_workbench.lib import backends, remote_run_compose
+from viva_core import path_safety
 from vivarium_workbench.lib.backends import config as backend_cfg
 import vivarium_workbench.lib.backends.records as records
 

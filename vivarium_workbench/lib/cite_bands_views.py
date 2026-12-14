@@ -35,7 +35,7 @@ import yaml
 
 from vivarium_workbench.lib.study_spec import study_dir as _resolve_study_dir
 from vivarium_workbench.lib.study_spec import study_spec_file as _study_spec_file
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 
 def _load_raw_study_spec(sdir: Path) -> dict:

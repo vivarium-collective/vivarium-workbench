@@ -23,7 +23,7 @@ def viz_render_hooks(ws_root: Path) -> "tuple[dict, object]":
     """Return ``(inputs_by_class, build_and_run)`` for a workspace, backed by its
     env worker — so the HTTP process builds no core and imports no viz classes."""
     from vivarium_workbench.lib.env_worker_pool import get_pool
-    from vivarium_workbench.lib.frozen import FrozenModeViolation
+    from viva_core.frozen import FrozenModeViolation
 
     try:
         r = get_pool().call(ws_root, "viz_class_inputs")

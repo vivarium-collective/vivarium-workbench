@@ -275,7 +275,7 @@ def test_pillar_labels_derive_from_the_section_registry(ws: Path):
     """The study-detail pillar labels render FROM the Section registry (P2), so the
     tab taxonomy has one source of truth — Audit->Tests, Visualizations->Figures."""
     from vivarium_workbench.lib.study_page import render_study_detail_html
-    from vivarium_workbench.lib.study_sections import section_labels
+    from viva_core.study_sections import section_labels
     from vivarium_workbench.lib.study_spec import load_study_detail_spec
 
     spec = load_study_detail_spec(ws, "dnaa-01-binding")

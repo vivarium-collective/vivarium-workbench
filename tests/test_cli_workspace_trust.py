@@ -4,7 +4,7 @@ import os
 import pytest
 
 from vivarium_workbench.cli import main
-from vivarium_workbench.lib import user_state
+from viva_core import user_state
 
 
 @pytest.fixture

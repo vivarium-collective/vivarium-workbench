@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Optional
 
 
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 from viva_core.spec_projection import baseline_head  # noqa: F401  (moved to viva-core; re-export)
 from viva_core.study_spec_io import (  # noqa: F401  (moved to viva-core; re-export)
     _SPEC_YAML_CACHE as _SPEC_YAML_CACHE,
@@ -47,7 +47,7 @@ from viva_core.study_spec_io import (  # noqa: F401  (moved to viva-core; re-exp
     study_spec_file as study_spec_file,
     study_spec_path as study_spec_path,
 )
-from vivarium_workbench.lib import study_derivations as _study_derivations
+from viva_core import study_derivations as _study_derivations
 
 # A real observable path's segments are plain identifiers (letters/digits/
 # underscores, e.g. "rRNA16S") — used by collect_study_observables to reject
@@ -510,7 +510,7 @@ def read_runs_db_for_study(ws_root: Path, name: str) -> list[dict]:
     # e.g. bespoke pbg_runner or remote runs that only ever land in the JSONL.
     # Additive (setdefault): runs.db stays authoritative where both have a row.
     try:
-        from vivarium_workbench.lib.run_log import fold_runs_jsonl
+        from viva_core.run_log import fold_runs_jsonl
         for _rid, _rec in fold_runs_jsonl(ws_root).items():
             if _rec.get("study_slug") != name or _rid in rows_by_id:
                 continue
@@ -713,12 +713,12 @@ def _federated_study_resolution(ws_root: Path, name: str):
     """Locate a read-only study named ``name`` in a linked workspace.
 
     Returns ``(study_dir, LinkedWorkspace, spec_path)`` or ``None``. Thin
-    delegate to :func:`~vivarium_workbench.lib.federation.find_federated_study`
+    delegate to :func:`~viva_core.federation.find_federated_study`
     (the DETAIL route's SLUG_RE rejects ``::``, so in practice click-through
     always passes the bare name -- mirrors
     ``report_views._federated_investigation_detail``, #1164).
     """
-    from vivarium_workbench.lib import federation as _fed  # noqa: PLC0415
+    from viva_core import federation as _fed  # noqa: PLC0415
     return _fed.find_federated_study(ws_root, name)
 
 
@@ -999,7 +999,7 @@ def load_study_detail_spec(ws_root: Path, name: str) -> Optional[dict]:
             # shows "Completed" (run-aware) while the detail page's client falls through to
             # the "planned" default because execution_status was absent. Deriving it here
             # makes divergence structurally impossible; it still honours an authored value.
-            from vivarium_workbench.lib.study_ontology import (
+            from viva_core.study_ontology import (
                 derive_execution_status as _derive_exec,
             )
             spec["execution_status"] = _derive_exec(spec, runs=runs)
@@ -1061,7 +1061,7 @@ def load_study_detail_spec(ws_root: Path, name: str) -> Optional[dict]:
         # .verdict_count_split when importable, mirrors the buckets locally
         # otherwise. Render-only; best-effort.
         try:
-            from vivarium_workbench.lib.gate_rigor import verdict_count_split
+            from viva_core.gate_rigor import verdict_count_split
             spec["verdict_count_split"] = verdict_count_split(spec)
         except Exception:  # noqa: BLE001
             pass
@@ -1229,7 +1229,7 @@ def load_study_detail_spec(ws_root: Path, name: str) -> Optional[dict]:
         latest, rollup = _latest_outcomes(spec)
         spec["latest_outcomes"] = latest
         spec["outcome_rollup"] = rollup
-    from vivarium_workbench.lib.run_commands import study_run_commands
+    from viva_core.run_commands import study_run_commands
     spec["run_commands"] = study_run_commands(spec, name)
     spec["derived"] = _study_derivations.derived_block(spec)
     # Spine precedent (mirrors computed_gate_verdict / write_gate_evaluator
@@ -1694,7 +1694,7 @@ def has_graded_report_cards(ws_root: Path, slug: str) -> bool:
     import json as _json
     _UNGRADED = {"", "ungraded", "pending", "planned", "not_run", "n/a", "none"}
     try:
-        from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+        from viva_core.workspace_paths import WorkspacePaths
         rc_dir = WorkspacePaths(ws_root).study_dir(slug, must_exist=True) / "viz" / "report_card"
     except Exception:  # noqa: BLE001
         return False

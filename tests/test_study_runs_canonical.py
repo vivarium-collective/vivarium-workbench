@@ -92,7 +92,8 @@ def test_default_canonical_runs_instead_of_400(tmp_path):
 @pytest.mark.plugin
 def test_args_and_label_thread_through(tmp_path):
     import json
-    from vivarium_workbench.lib import run_log, study_runs
+    from vivarium_workbench.lib import study_runs
+    from viva_core import run_log
     ws = _make_workspace(tmp_path, args=["demo", "42", "--flag"], label="my label")
     body, status = study_runs.run_study_canonical(ws, {"study": "demo"})
     assert status == 200, body

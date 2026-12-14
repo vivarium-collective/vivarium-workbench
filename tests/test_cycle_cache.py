@@ -1,6 +1,6 @@
 """Unit tests for the process-level run_cycle memo (lib/cycle_cache)."""
-from vivarium_workbench.lib import cycle_cache
-from vivarium_workbench.lib.cycle_cache import cached_run_cycle
+from viva_core import cycle_cache
+from viva_core.cycle_cache import cached_run_cycle
 
 
 class _FakeDiscover:

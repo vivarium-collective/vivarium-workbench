@@ -8,8 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from ._root import workspace_root
-from .workspace_paths import WorkspacePaths
+from viva_core._root import workspace_root
+from viva_core.workspace_paths import WorkspacePaths
 
 
 _STATE_FILENAME = "state.json"
@@ -129,8 +129,8 @@ def active_branch_action(ws_root: Path, commit_message: str, action_fn) -> tuple
     seam + CLI do this at startup).
     """
     from vivarium_workbench.lib.git_status import dirty_workspace
-    from vivarium_workbench.lib import staging
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core import staging
+    from viva_core.workspace_paths import WorkspacePaths
 
     ws_root = Path(ws_root)
     ws = str(ws_root)

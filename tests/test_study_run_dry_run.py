@@ -1,5 +1,4 @@
 # tests/test_study_run_dry_run.py
-import pytest
 from vivarium_workbench.lib import study_runs
 
 

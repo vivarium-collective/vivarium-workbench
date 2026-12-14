@@ -4,7 +4,6 @@ core's: the client re-exports ``backend_config._http_error_detail``, so they run
 import io
 import json
 from contextlib import contextmanager
-from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest

@@ -33,9 +33,10 @@ def test_composite_without_state_degrades(tmp_workspace, tmp_path):
 def test_frozen_viewers_and_steps_index_match_live(tmp_workspace, tmp_path, monkeypatch):
     """Frozen mode reads committed viewers / step counts, never an empty fallback."""
     from vivarium_workbench.cli import main as cli
-    from vivarium_workbench.lib import analysis_viewers, composite_lookup
+    from vivarium_workbench.lib import analysis_viewers
+    from viva_core import composite_lookup
     from vivarium_workbench.lib import env_worker_pool as ewp
-    from vivarium_workbench.lib.frozen import FrozenModeViolation
+    from viva_core.frozen import FrozenModeViolation
     import pytest
 
     fake = [{"id": "v1", "title": "Viewer One", "requires": []}]

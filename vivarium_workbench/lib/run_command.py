@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from vivarium_workbench.lib.proc_group import signal_group
+from viva_core.proc_group import signal_group
 
 TIMEOUT_S = 30.0
 OUTPUT_CAP = 64 * 1024               # bytes kept per stream; a child that writes more is stopped

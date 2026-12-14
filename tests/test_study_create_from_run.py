@@ -1,7 +1,6 @@
 """End-to-end test for POST /api/study-create-from-run."""
 import sqlite3
 import yaml
-from pathlib import Path
 
 import pytest
 

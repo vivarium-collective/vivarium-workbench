@@ -10,8 +10,8 @@ from __future__ import annotations
 import pytest
 
 from vivarium_workbench import env_worker
-from vivarium_workbench.lib.errors import APIError
-from vivarium_workbench.lib.path_safety import is_plain_name, plain_name, resolve_inside
+from viva_core.errors import APIError
+from viva_core.path_safety import is_plain_name, plain_name, resolve_inside
 from vivarium_workbench.lib.static_serving import is_servable
 
 # Names workspaces actually use: slugs, dotted ids, generation suffixes, federation forms, spaces, unicode.
@@ -114,7 +114,7 @@ def test_the_env_worker_twin_agrees_with_the_library(tmp_path):
 
 
 def test_the_env_worker_twin_protects_the_same_directories():
-    from vivarium_workbench.lib.path_safety import PROTECTED_DIRS
+    from viva_core.path_safety import PROTECTED_DIRS
     assert set(env_worker._PROTECTED_DIR_PARTS) == set(PROTECTED_DIRS)
 
 
@@ -175,7 +175,7 @@ def test_a_symlink_leaving_the_tree_is_not_served(tmp_path):
     {"names": ["ok", "../x"]}, [("run_ids", "ok"), ("run_ids", "a/b")], {"job_id": "x\x00y"}, {"parent_studies": ["ok", "../../outside"]}, {"studies": ["/etc"]},
 ])
 def test_identifier_fields_that_are_paths_are_refused(params):
-    from vivarium_workbench.lib.path_safety import check_identifiers
+    from viva_core.path_safety import check_identifiers
 
     with pytest.raises(APIError) as e:
         check_identifiers(params)
@@ -188,7 +188,7 @@ def test_identifier_fields_that_are_paths_are_refused(params):
     [("study", "s1"), ("q", "../free text")],
 ])
 def test_plain_empty_non_string_and_unlisted_values_pass(params):
-    from vivarium_workbench.lib.path_safety import check_identifiers
+    from viva_core.path_safety import check_identifiers
 
     check_identifiers(params)
 

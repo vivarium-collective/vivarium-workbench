@@ -1,4 +1,3 @@
-from pathlib import Path
 import pytest
 from vivarium_workbench.lib import run_core
 from vivarium_workbench.lib.run_core import RunTargetUnavailable

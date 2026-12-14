@@ -1,7 +1,7 @@
 """lib/plotly_cdn — rewrite the cdn.plot.ly loader to the jsdelivr mirror."""
 from __future__ import annotations
 
-from vivarium_workbench.lib.plotly_cdn import PORTABLE_PLOTLY_SRC, portable_plotly_html
+from viva_core.plotly_cdn import PORTABLE_PLOTLY_SRC, portable_plotly_html
 
 
 def test_rewrites_cdn_plotly_to_jsdelivr():

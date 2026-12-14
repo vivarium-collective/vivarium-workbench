@@ -5,7 +5,7 @@ across composite_runs.py, result_fingerprint.py, study_charts.py,
 comparative_viz.py, and explorer_data.py — see agents0.py's module docstring
 for which sites route through here and which were deliberately left alone.
 """
-from vivarium_workbench.lib.agents0 import (
+from viva_core.agents0 import (
     agents0_json_extract_pair,
     resolve_agents0_fallback,
     resolve_path,

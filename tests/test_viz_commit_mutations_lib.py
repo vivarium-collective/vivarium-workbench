@@ -19,9 +19,7 @@ origin/main and are NOT regressions from this batch.
 """
 from __future__ import annotations
 
-import importlib
 from pathlib import Path
-from typing import Any
 
 import pytest
 import yaml

@@ -1,4 +1,4 @@
-from vivarium_workbench.lib.capabilities import CAPABILITY_TAGS, CATEGORY_TO_TAG
+from viva_core.capabilities import CAPABILITY_TAGS, CATEGORY_TO_TAG
 
 
 def test_vocabulary_has_expected_tags():

@@ -96,7 +96,7 @@ def test_study_export_zips_nested_study(nested_ws):
 
 
 def test_node_store_resolves_nested_study(nested_ws):
-    from vivarium_workbench.lib.node_store import load_study_nodes, study_dir
+    from viva_core.node_store import load_study_nodes, study_dir
 
     findings = _study_dir(nested_ws) / "findings"
     findings.mkdir()
@@ -107,7 +107,7 @@ def test_node_store_resolves_nested_study(nested_ws):
 
 
 def test_study_variants_resolves_nested_study_under_layout(nested_ws):
-    from vivarium_workbench.lib.workspace_paths import study_yaml_path
+    from viva_core.workspace_paths import study_yaml_path
 
     assert study_yaml_path(nested_ws, _SLUG) == (_study_dir(nested_ws) / "study.yaml").resolve()
 
@@ -130,7 +130,7 @@ def _expected(ws: Path) -> Path:
 
 
 def test_study_narrative_resolves_nested_study(nested_ws):
-    from vivarium_workbench.lib.workspace_paths import study_yaml_path
+    from viva_core.workspace_paths import study_yaml_path
 
     assert study_yaml_path(nested_ws, _SLUG) == _expected(nested_ws) / "study.yaml"
 
@@ -156,7 +156,7 @@ def test_single_study_report_loads_nested_study(nested_ws):
 
 def test_study_prereqs_reads_nested_study(nested_ws):
     from vivarium_workbench.lib.run_jobs import study_prereqs
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     sf = _study_dir(nested_ws) / "study.yaml"
     spec = yaml.safe_load(sf.read_text(encoding="utf-8"))
@@ -206,7 +206,7 @@ def test_study_rename_refuses_slug_taken_elsewhere_in_workspace(nested_ws):
 
 
 def test_study_findings_still_rejects_path_traversal(nested_ws):
-    from vivarium_workbench.lib.errors import APIError
+    from viva_core.errors import APIError
     from vivarium_workbench.lib.study_findings import study_dir_from_slug
 
     with pytest.raises(APIError):
@@ -216,6 +216,6 @@ def test_study_findings_still_rejects_path_traversal(nested_ws):
 def test_study_prereqs_skips_malformed_member_slug(nested_ws):
     """study_prereqs is documented total: a non-plain slug yields no edges."""
     from vivarium_workbench.lib.run_jobs import study_prereqs
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     assert study_prereqs(WorkspacePaths.load(nested_ws), "foo/bar") == []

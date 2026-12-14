@@ -38,7 +38,7 @@ from discovery_engine.study.io import load_yaml, save_yaml_atomic
 from discovery_engine.workspace_paths import WorkspacePaths
 
 from vivarium_workbench.lib.expert_search import search_expert_docs
-from vivarium_workbench.lib.path_safety import plain_name
+from viva_core.path_safety import plain_name
 
 
 # ---------------------------------------------------------------------------

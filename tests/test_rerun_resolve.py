@@ -1,6 +1,5 @@
 # tests/test_rerun_resolve.py
 import json
-from pathlib import Path
 from vivarium_workbench.lib import rerun, composite_runs as cr
 
 def _seed(db_path, run_id, spec_id, params, n_steps, status="completed", manifest=None):

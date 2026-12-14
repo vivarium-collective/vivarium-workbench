@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from vivarium_workbench.lib import federation as federation_mod
-from vivarium_workbench.lib.federation import (
+from viva_core import federation as federation_mod
+from viva_core.federation import (
     LinkedWorkspace,
     linked_workspaces,
     federated_studies,
@@ -135,7 +135,7 @@ def test_find_composite_path_resolves_federated_and_non_pbg():
     it only scanned `pbg-*` dists, so a `spatio-flux`/`viva-*` package's
     composite failed to resolve with "not a registered composite" even though
     the LISTING found it."""
-    from vivarium_workbench.lib.composite_lookup import find_composite_path
+    from viva_core.composite_lookup import find_composite_path
 
     p = find_composite_path(FIX, "host", "donor.composites.donor")
     assert p is not None
@@ -144,7 +144,7 @@ def test_find_composite_path_resolves_federated_and_non_pbg():
 
 
 def test_find_composite_path_unknown_returns_none():
-    from vivarium_workbench.lib.composite_lookup import find_composite_path
+    from viva_core.composite_lookup import find_composite_path
 
     assert find_composite_path(FIX, "host", "nope.composites.missing") is None
 

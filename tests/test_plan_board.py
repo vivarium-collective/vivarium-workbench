@@ -4,7 +4,7 @@ The board turns an investigation.yaml ``plan_gates`` block into live gate rows
 whose status is DERIVED from member-study state (not the YAML's static status),
 mirroring the viva-genesis build_plan_progress rules.
 """
-from vivarium_workbench.lib.plan_board import build_plan_board
+from viva_core.plan_board import build_plan_board
 
 
 def _study(gate_status=None, findings=None):

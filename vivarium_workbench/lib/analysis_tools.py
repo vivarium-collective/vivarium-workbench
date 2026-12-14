@@ -91,7 +91,7 @@ def _pack_candidates(ws_root) -> list[dict]:
 
 
 def _simularium_candidates(ws_root) -> list[dict]:
-    from vivarium_workbench.lib.analysis_tools_simularium import (
+    from viva_core.analysis_tools_simularium import (
         studies_with_simularium)
     out = []
     for s in studies_with_simularium(ws_root):

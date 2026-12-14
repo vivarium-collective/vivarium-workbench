@@ -273,7 +273,7 @@ def test_study_run_baseline_deployment_no_resolvable_build_409s_cleanly(tmp_path
 @pytest.fixture
 def _study_ws(tmp_path, monkeypatch):
     """Workspace with one v3 study whose baseline is a real viva-munk composite."""
-    from vivarium_workbench.lib import _root
+    from viva_core import _root
     ws = tmp_path / "ws"
     ws.mkdir()
     (ws / "workspace.yaml").write_text(
@@ -383,7 +383,6 @@ def test_run_variant_unknown_variant(_study_ws):
 
 def _seed_run(study_ws, run_id, variant=None):
     """Helper: put one run row in the Study's runs.db + study.yaml."""
-    import sqlite3
     from vivarium_workbench.lib.composite_runs import connect
     sd = study_ws / "studies" / "s1"
     db = sd / "runs.db"

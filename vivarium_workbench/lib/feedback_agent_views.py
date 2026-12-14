@@ -20,8 +20,8 @@ from __future__ import annotations
 import datetime as _dt
 from pathlib import Path
 
-from vivarium_workbench.lib.atomic_io import atomic_write_text
-from vivarium_workbench.lib.path_safety import plain_name
+from viva_core.atomic_io import atomic_write_text
+from viva_core.path_safety import plain_name
 
 AGENT_INBOX = "agent-inbox"
 

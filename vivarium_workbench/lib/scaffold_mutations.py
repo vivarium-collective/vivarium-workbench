@@ -68,7 +68,7 @@ def investigation_create(ws_root: Path, body: dict[str, Any]) -> "tuple[dict, in
     # workspace.yaml (e.g. sms-ecoli maps it to `workspace/investigations`).
     # build_iset_detail below always resolves this way, so writing to the
     # unmapped default here would create a file every read path is blind to.
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     inv_dir = WorkspacePaths.load(ws_root).investigations / name
     target = inv_dir / "investigation.yaml"
@@ -81,8 +81,8 @@ def investigation_create(ws_root: Path, body: dict[str, Any]) -> "tuple[dict, in
     # — the same shape dnaa-replication evolved through use — without having
     # to read docs first. All v2 fields are optional, so the spec validates
     # on day one and the user opts in by uncommenting sections.
-    from vivarium_workbench.lib.scaffold_yaml import v2_investigation_scaffold
-    from vivarium_workbench.lib.atomic_io import atomic_write_text
+    from viva_core.scaffold_yaml import v2_investigation_scaffold
+    from viva_core.atomic_io import atomic_write_text
 
     body_yaml = v2_investigation_scaffold(
         name,
@@ -133,7 +133,7 @@ def iset_clone(ws_root: Path, body: dict[str, Any]) -> "tuple[dict, int]":
 
     # Same rationale as investigation_create: resolve through WorkspacePaths so
     # a workspace's `layout:` override is honored, matching build_iset_detail.
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     inv_root = WorkspacePaths.load(ws_root).investigations
     src_dir = inv_root / source
@@ -204,8 +204,8 @@ def delete_investigation(ws_root: Path, body: dict[str, Any]) -> "tuple[dict, in
     """
     import shutil
 
-    from vivarium_workbench.lib.path_safety import plain_name
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.path_safety import plain_name
+    from viva_core.workspace_paths import WorkspacePaths
 
     name = _extract_name(body)
     if not name:

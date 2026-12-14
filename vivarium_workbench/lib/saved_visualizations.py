@@ -13,8 +13,8 @@ from pathlib import Path
 
 import yaml
 
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
-from vivarium_workbench.lib.yaml_io import load_yaml
+from viva_core.workspace_paths import WorkspacePaths
+from viva_core.yaml_io import load_yaml
 
 
 def contributed_viewer_bundle_dir(package: str, subdir: str = "viewer") -> Path | None:

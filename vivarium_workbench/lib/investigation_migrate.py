@@ -153,7 +153,7 @@ def _resolve_composite_source_or_generate(
     # not only a `.composites.` ref. resolve_generator_entry does both: it imports
     # the workspace package so its @composite_generator composites register, then
     # matches by _REGISTRY id key OR entry.name.
-    from vivarium_workbench.lib.composite_lookup import resolve_generator_entry
+    from viva_core.composite_lookup import resolve_generator_entry
     entry = resolve_generator_entry(ref, _workspace_package(workspace_root))
     if entry is None:
         raise FileNotFoundError(

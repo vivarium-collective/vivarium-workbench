@@ -10,7 +10,6 @@ import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
 
 
 def _init_repo(ws: Path, branch: str = "main") -> None:

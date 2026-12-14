@@ -19,7 +19,7 @@ import textwrap
 
 import pytest
 
-from vivarium_workbench.lib.remote_study_map import infer_study_slug, load_rules
+from viva_core.remote_study_map import infer_study_slug, load_rules
 
 
 def _normalize(rec):

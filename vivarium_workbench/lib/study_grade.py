@@ -12,7 +12,7 @@ import yaml
 from viva_workspace.outcomes import canonical_run
 
 from . import auto_evaluate, behavior_test_card
-from .workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 # Measure kinds that grade WITHOUT a run store: derived-scalar checks read
 # persisted observables through the workspace derived-scalar registry, and
@@ -38,7 +38,7 @@ def grade_study(ws_root: Path, slug: str) -> tuple[dict, int]:
         # must never touch a linked workspace's files, so a federated study
         # is graded read-only: return its already-persisted rollup rather
         # than (re)computing + persisting a new one.
-        from vivarium_workbench.lib import federation as _fed  # noqa: PLC0415
+        from viva_core import federation as _fed  # noqa: PLC0415
         _hit = _fed.find_federated_study(ws_root, slug)
         if _hit is None:
             return {"error": f"study not found: {slug}"}, 404
@@ -117,7 +117,7 @@ def _ensure_evaluation_run(spec_path: Path) -> str:
 
     import ruamel.yaml  # noqa: PLC0415
 
-    from .atomic_io import atomic_write_text  # noqa: PLC0415
+    from viva_core.atomic_io import atomic_write_text  # noqa: PLC0415
 
     slug = spec_path.parent.name
     run_id = f"{slug}-evaluation"

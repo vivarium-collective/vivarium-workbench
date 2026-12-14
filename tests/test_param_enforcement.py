@@ -1,7 +1,6 @@
-"""Tests for vivarium_workbench.lib.param_enforcement (the enforcement gate, Thread D)."""
-import pytest
+"""Tests for viva_core.param_enforcement (the enforcement gate, Thread D)."""
 
-from vivarium_workbench.lib.param_enforcement import (
+from viva_core.param_enforcement import (
     check_enforced_params, load_enforced_params, format_violations,
     ParamViolation,
 )

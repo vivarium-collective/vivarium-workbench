@@ -22,7 +22,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
-from vivarium_workbench.lib.html_render import esc as _h
+from viva_core.html_render import esc as _h
 from vivarium_workbench.lib.single_study_report_rigor import (  # extracted Wave-3b renderers
     _render_measurement_integrity,
     _render_gate_ledger,
@@ -30,9 +30,9 @@ from vivarium_workbench.lib.single_study_report_rigor import (  # extracted Wave
 
 import yaml
 
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 from vivarium_workbench.lib.report_card_section import render_report_cards_section
-from vivarium_workbench.lib import study_derivations as _D
+from viva_core import study_derivations as _D
 from vivarium_workbench.lib.conclusion_card import _TRACK_COLORS
 
 
@@ -73,7 +73,7 @@ def _load_study_spec(ws_root: Path, study_slug: str) -> dict:
         # host studies/investigations dirs, so a federated study's report
         # 404'd. Resolve against the linked workspace instead. Mirrors
         # report_views.build_iset_detail (#1164).
-        from vivarium_workbench.lib import federation as _fed  # noqa: PLC0415
+        from viva_core import federation as _fed  # noqa: PLC0415
         _hit = _fed.find_federated_study(ws_root, study_slug)
         if _hit is not None:
             _dir, _lw, p = _hit
@@ -99,7 +99,7 @@ def _collect_viz_html(ws_root: Path, study_slug: str) -> list[dict]:
         # Federation fallback -- see _load_study_spec. Best-effort: a
         # malformed/absent linked workspace just leaves viz_dir missing and
         # this returns [] as before.
-        from vivarium_workbench.lib import federation as _fed  # noqa: PLC0415
+        from viva_core import federation as _fed  # noqa: PLC0415
         _hit = _fed.find_federated_study(ws_root, study_slug)
         if _hit is not None:
             _dir, _lw, _spec_path = _hit
@@ -227,7 +227,7 @@ def _reproduce_block_html(spec: dict, slug: str) -> str:
     Commands are sourced exclusively from ``run_commands.study_run_commands``
     so this block can never drift from the CLI's actual command surface.
     """
-    from vivarium_workbench.lib.run_commands import study_run_commands
+    from viva_core.run_commands import study_run_commands
     c = study_run_commands(spec, slug)
     rows = [
         f'<div><code>{_h(c["baseline"])}</code>'
@@ -1820,7 +1820,7 @@ def _resolve_composite_doc(ws_root: Path, spec: dict) -> Optional[dict]:
     # 2) workspace file (dotted spec id or relative path)
     if doc is None:
         try:
-            from vivarium_workbench.lib.composite_lookup import find_composite_path
+            from viva_core.composite_lookup import find_composite_path
             ws_data = yaml.safe_load(
                 (Path(ws_root) / "workspace.yaml").read_text(encoding="utf-8")) or {}
             pkg = ws_data.get("package_path") or (
@@ -2241,7 +2241,7 @@ def render_single_study_report(
     # that don't resolve against the live registry. Best-effort; empty on failure.
     unresolved_composites: list[dict] = []
     try:
-        from vivarium_workbench.lib.composite_lookup import (
+        from viva_core.composite_lookup import (
             known_composite_ids, pinned_simulator_installed,
             suggest_composite_ref, unresolved_study_composite_refs,
         )

@@ -19,7 +19,7 @@ import pytest
 import yaml
 
 from vivarium_workbench.lib import behavior_test_card as btc
-from vivarium_workbench.lib import gate_rigor
+from viva_core import gate_rigor
 from vivarium_workbench.lib.single_study_report import (
     _provenance_info,
     _render_gate_ledger,

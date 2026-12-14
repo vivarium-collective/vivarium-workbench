@@ -197,7 +197,8 @@ class _Stop(BaseException):
 
 
 def _serve(monkeypatch, tmp_path, capsys):
-    from vivarium_workbench.lib import _root, backend_config, dep_doctor, server_capabilities as sc, startup
+    from vivarium_workbench.lib import backend_config, dep_doctor, server_capabilities as sc, startup
+    from viva_core import _root
 
     started: list = []
     monkeypatch.setattr(backend_config, "start_probe", lambda url: started.append(url))

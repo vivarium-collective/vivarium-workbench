@@ -14,7 +14,6 @@ from pathlib import Path
 
 import jinja2
 import yaml
-import pytest
 
 
 def test_render_study_detail_html_sets_study_kind_in_template_context(monkeypatch, tmp_path):
@@ -1123,7 +1122,7 @@ def test_act_clusters_group_label_with_own_tabs(tmp_path, inproc_client):
     # rename there (e.g. Audit->Tests, Visualizations->Figures) updates this test too,
     # rather than silently breaking it. The conclusions pillar is the one exception:
     # a v3 study shows "Decide" instead of the registry label.
-    from vivarium_workbench.lib.study_sections import section_labels
+    from viva_core.study_sections import section_labels
     _lbl = section_labels()
     expected = [
         ("overview", _lbl["overview"]),
@@ -1247,7 +1246,7 @@ def _write_g2_study(ws, slug, extra_spec):
 # loaded+enriched spec rather than scraping removed markup.
 
 def _g2_gates(ws, slug):
-    from vivarium_workbench.lib._root import set_workspace_root
+    from viva_core._root import set_workspace_root
     from vivarium_workbench.lib.study_spec import load_study_detail_spec
     from vivarium_workbench.lib.study_page import build_gate_ladder
     set_workspace_root(ws)

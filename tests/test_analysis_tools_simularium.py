@@ -8,7 +8,7 @@ import yaml
 
 from vivarium_workbench.lib.analysis_tools import (
     _simularium_candidates, build_analysis_tools)
-from vivarium_workbench.lib.analysis_tools_simularium import (
+from viva_core.analysis_tools_simularium import (
     studies_with_simularium)
 
 

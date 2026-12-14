@@ -314,7 +314,7 @@ def module_registry(ws_root: Path) -> list[dict]:
         from viva_superpowers.catalog import load_registry
         return load_registry(ws_root)
     except Exception:
-        from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+        from viva_core.workspace_paths import WorkspacePaths
         legacy = WorkspacePaths.load(ws_root).scripts / "_catalog" / "modules.json"
         if legacy.is_file():
             try:

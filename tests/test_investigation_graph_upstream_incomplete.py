@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-from vivarium_workbench.lib import _root
+from viva_core import _root
 from vivarium_workbench.lib.investigation_graph_views import build_investigation_graph
 
 

@@ -99,7 +99,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     ws_str = str(workspace)
     if ws_str not in sys.path:
         sys.path.insert(0, ws_str)
-    from vivarium_workbench.lib._root import set_workspace_root
+    from viva_core._root import set_workspace_root
     set_workspace_root(workspace)
 
     from vivarium_workbench.publish import _normalize_base_path
@@ -235,7 +235,7 @@ def migrate_investigations_to_studies(ws_root: Path, dry_run: bool = False) -> d
     Returns {migrated|would_migrate: N, errors: [{name, error}], warnings: [...]}.
     Idempotent: if investigations/ does not exist, returns migrated=0 immediately.
     """
-    from vivarium_workbench.lib.spec_migration import migrate_v2_to_v3
+    from viva_core.spec_migration import migrate_v2_to_v3
 
     inv_root = ws_root / "investigations"
     studies_root = ws_root / "studies"
@@ -296,7 +296,7 @@ def cmd_migrate_investigations(args: argparse.Namespace) -> int:
 
 def cmd_migrate_studies(args: argparse.Namespace) -> int:
     """CLI handler for the migrate-studies subcommand."""
-    from vivarium_workbench.lib.study_migrate import migrate_studies
+    from viva_core.study_migrate import migrate_studies
     ws = Path(args.workspace).resolve()
     result = migrate_studies(ws, dry_run=args.dry_run)
     print(json.dumps(result, indent=2))
@@ -305,7 +305,7 @@ def cmd_migrate_studies(args: argparse.Namespace) -> int:
 
 def cmd_migrate_fields(args: argparse.Namespace) -> int:
     """CLI handler for the migrate-fields subcommand."""
-    from vivarium_workbench.lib.field_migrate import migrate_fields
+    from viva_core.field_migrate import migrate_fields
     ws = Path(args.workspace).resolve()
     result = migrate_fields(ws, dry_run=args.dry_run)
     print(json.dumps(result, indent=2))
@@ -664,7 +664,7 @@ def cmd_warm_catalog(args: argparse.Namespace) -> int:
     ws_str = str(ws)
     if ws_str not in sys.path:
         sys.path.insert(0, ws_str)
-    from vivarium_workbench.lib._root import set_workspace_root
+    from viva_core._root import set_workspace_root
     set_workspace_root(ws)
 
     from vivarium_workbench.lib import catalog_disk_cache
@@ -719,7 +719,7 @@ def cmd_workspace_trust(args: argparse.Namespace) -> int:
     """List the workspaces trusted to run chat commands, or revoke one (docs/ai-chat.md, "Running commands")."""
     import os as _os
 
-    from vivarium_workbench.lib import user_state
+    from viva_core import user_state
 
     if args.revoke:
         real = _os.path.realpath(args.revoke)
@@ -811,7 +811,8 @@ def cmd_mcp(args: argparse.Namespace) -> int:
 
 def cmd_local_init(args: argparse.Namespace) -> int:
     """One-command local bootstrap: venv + install + starter workspace + smoke."""
-    from vivarium_workbench.lib import curated_modules, local_init
+    from vivarium_workbench.lib import local_init
+    from viva_core import curated_modules
 
     if getattr(args, "list_modules", False):
         print("Curated simulator modules (install with --with <key>[,<key>...] or --with all):")
@@ -1690,7 +1691,7 @@ def cmd_render_loom(args: argparse.Namespace) -> int:
     import base64
     from urllib.parse import quote
 
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     ws = Path(args.workspace).resolve()
     info = _read_server_info(ws)
@@ -2555,7 +2556,7 @@ def main(argv: list[str] | None = None) -> int:
     commands = _provider_commands()
     parser = _build_parser(commands)
     args = parser.parse_args(argv)
-    from vivarium_workbench.lib.errors import APIError
+    from viva_core.errors import APIError
     from vivarium_workbench.lib.backend_config import BackendConfigError
     from vivarium_workbench.lib.backends import config as backend_cfg
 

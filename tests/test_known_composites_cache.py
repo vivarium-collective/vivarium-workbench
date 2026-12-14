@@ -8,12 +8,11 @@ a TTL, invalidated on catalog change.
 """
 from __future__ import annotations
 
-from pathlib import Path
 
 import pytest
 
-from vivarium_workbench.lib import active_workspace as _aw
-from vivarium_workbench.lib import composite_lookup as _cl
+from viva_core import active_workspace as _aw
+from viva_core import composite_lookup as _cl
 
 
 @pytest.fixture(autouse=True)

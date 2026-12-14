@@ -426,7 +426,7 @@ def test_bib_label_and_reference_parsing(tmp_path):
     """The provenance feature resolves papers.bib bibkeys → short 'Author Year'
     labels so citation chips read meaningfully and link to the References list."""
     from vivarium_workbench.lib.investigation_report import _bib_label, _load_references
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
     # _bib_label: first-author surname + year, from a BibTeX author field
     assert _bib_label("kelley2001offaxis",
                       {"author": "Kelley, Deborah S. and others", "year": "2001"}) == "Kelley 2001"

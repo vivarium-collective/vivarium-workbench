@@ -4,7 +4,6 @@ read-only dashboard's Visualizations tab under the hosting base path). It is
 dropped and flagged ``snapshot_unavailable`` so the frontend shows a placeholder,
 and returned so the publish can warn about it.
 """
-from pathlib import Path
 
 from vivarium_workbench.publish import _inline_declared_iframe_figures
 

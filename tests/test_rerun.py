@@ -246,7 +246,8 @@ def _reproduce_under_drifting_env(tmp_path, monkeypatch, *, pinned_env=None):
     import process_bigraph.composite_generator as cg
     from vivarium_workbench.api.app import create_app, get_workspace
     from vivarium_workbench.lib import composite_subprocess as cs
-    from vivarium_workbench.lib import cli_runs, env_fingerprint
+    from vivarium_workbench.lib import cli_runs
+    from viva_core import env_fingerprint
 
     spec_id = "test.envstale.demo"
     monkeypatch.setattr(cg, "discover_generators", lambda *a, **k: None)
@@ -357,9 +358,9 @@ def test_reproduce_retrieves_saved_run_without_launching(tmp_path, monkeypatch):
     import process_bigraph.composite_generator as cg
     from vivarium_workbench.api.app import create_app, get_workspace
     from vivarium_workbench.lib import composite_subprocess as cs
-    from vivarium_workbench.lib import env_fingerprint
-    from vivarium_workbench.lib import result_fingerprint as rfp
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core import env_fingerprint
+    from viva_core import result_fingerprint as rfp
+    from viva_core.workspace_paths import WorkspacePaths
 
     spec_id = "test.retrieve.demo"
     monkeypatch.setattr(cg, "discover_generators", lambda *a, **k: None)
@@ -449,9 +450,10 @@ def test_run_rerun_retrieve_before_recompute_composite_origin(tmp_path, monkeypa
     resolves ``origin='composite'`` and the compute path (on a miss) is
     ``cli_runs.run_composite`` — spied on directly rather than faking a
     subprocess."""
-    from vivarium_workbench.lib import env_fingerprint, cli_runs
-    from vivarium_workbench.lib import result_fingerprint as rfp
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from vivarium_workbench.lib import cli_runs
+    from viva_core import env_fingerprint
+    from viva_core import result_fingerprint as rfp
+    from viva_core.workspace_paths import WorkspacePaths
 
     ws = tmp_path
     (ws / "workspace.yaml").write_text("layout:\n  studies: workspace/studies\n")
@@ -508,9 +510,9 @@ def test_run_rerun_does_not_retrieve_a_match_from_a_different_study(tmp_path, mo
     no completed run of its own yet, so this must fall through and compute
     (launching exactly once), never silently returning s2's foreign
     run_id (which would be invisible in s1's own Simulations tab/API)."""
-    from vivarium_workbench.lib import env_fingerprint
-    from vivarium_workbench.lib import result_fingerprint as rfp
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core import env_fingerprint
+    from viva_core import result_fingerprint as rfp
+    from viva_core.workspace_paths import WorkspacePaths
 
     ws = tmp_path
     (ws / "workspace.yaml").write_text("name: ws\n")
@@ -571,9 +573,9 @@ def test_run_rerun_does_not_retrieve_a_match_from_a_different_study(tmp_path, mo
 def test_run_rerun_retrieves_from_the_correct_study_when_both_match(tmp_path, monkeypatch):
     """Both s1 and s2 have their OWN completed, intact, matching run.
     Reproducing s1's run must retrieve s1's OWN run_id, never s2's."""
-    from vivarium_workbench.lib import env_fingerprint
-    from vivarium_workbench.lib import result_fingerprint as rfp
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core import env_fingerprint
+    from viva_core import result_fingerprint as rfp
+    from viva_core.workspace_paths import WorkspacePaths
 
     ws = tmp_path
     (ws / "workspace.yaml").write_text("name: ws\n")
@@ -667,7 +669,7 @@ def test_current_env_id_reconstructs_stamped_env_id_with_cache_fingerprint(tmp_p
     """G5: ``_current_env_id`` (the retrieve-before-recompute pre-check) must
     reconstruct the SAME env_id ``build_run_manifest`` stamped, for a run
     whose params carry a ``cache_fingerprint``."""
-    from vivarium_workbench.lib import env_fingerprint
+    from viva_core import env_fingerprint
 
     params = {"X": 1, "seed": 7, "cache_fingerprint": "cf-abc123"}
     manifest = cr.build_run_manifest(
@@ -690,7 +692,7 @@ def test_flag_env_drift_does_not_flag_when_cache_fingerprint_reconstructs_same_e
         spec_id="spec.a", params=params, n_steps=3, emitter=None,
         emit_paths=[], runtime={}, origin="composite", ws_root=tmp_path)
 
-    from vivarium_workbench.lib import env_fingerprint
+    from viva_core import env_fingerprint
     stamped_env_id = env_fingerprint.env_id(manifest["env"])
 
     db = tmp_path / ".pbg" / "composite-runs.db"
@@ -717,9 +719,10 @@ def test_run_rerun_retrieves_run_stamped_with_cache_fingerprint_in_same_env(tmp_
     — the whole point is proving the real digest reconstructs identically
     once cache_fingerprint is threaded through both the stamp and the
     recompute."""
-    from vivarium_workbench.lib import env_fingerprint, cli_runs
-    from vivarium_workbench.lib import result_fingerprint as rfp
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from vivarium_workbench.lib import cli_runs
+    from viva_core import env_fingerprint
+    from viva_core import result_fingerprint as rfp
+    from viva_core.workspace_paths import WorkspacePaths
 
     ws = tmp_path
     (ws / "workspace.yaml").write_text("layout:\n  studies: workspace/studies\n")

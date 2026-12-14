@@ -194,7 +194,7 @@ def collect_composites(ws_root: Path) -> list[dict]:
     env-wide scan is what times out ``readme-check`` in CI, and gen-readme keeps
     only ``workspace_local`` rows regardless.
     """
-    from vivarium_workbench.lib.composite_lookup import composites_data
+    from viva_core.composite_lookup import composites_data
 
     data = composites_data(Path(ws_root), scope="workspace")
     rows = [c for c in (data.get("composites") or []) if c.get("workspace_local")]
@@ -206,7 +206,7 @@ def collect_investigations(ws_root: Path) -> list[dict]:
     """Investigations under the layout-aware investigations dir."""
     import yaml
 
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     inv_dir = WorkspacePaths.load(ws_root).investigations
     out: list[dict] = []

@@ -25,7 +25,7 @@ import pytest
 import yaml
 
 from vivarium_workbench.lib import simulations_index as si
-from vivarium_workbench.lib import yaml_io
+from viva_core import yaml_io
 from vivarium_workbench.lib.composite_runs import connect, save_metadata
 
 N_INVESTIGATIONS = 6

@@ -19,7 +19,7 @@ import re
 import yaml
 from pathlib import Path
 
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 from vivarium_workbench.lib.registry import _dashboard_config
 
 

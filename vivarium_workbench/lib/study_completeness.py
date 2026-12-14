@@ -63,7 +63,7 @@ def is_strict(flag: bool = False) -> bool:
 
 def _investigation_members(ws_root: Path) -> dict:
     """{investigation_slug: [member_study_slug, ...]} from each investigation.yaml."""
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
     out: dict[str, list[str]] = {}
     try:
         wp = WorkspacePaths.load(ws_root)
@@ -92,7 +92,7 @@ def _investigation_members(ws_root: Path) -> dict:
 
 def _load_study_spec(ws_root: Path, slug: str) -> dict | None:
     """Raw study.yaml mapping for *slug* (declared composite refs live here)."""
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
     try:
         wp = WorkspacePaths.load(ws_root)
         sd = wp.study_dir(slug)

@@ -28,7 +28,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from vivarium_workbench.lib import active_workspace
+from viva_core import active_workspace
 from vivarium_workbench.lib.git_status import normalize_repo_url
 from vivarium_workbench_sms import remote_build_source, sms_api_client
 from vivarium_workbench_sms.remote_build_source import (

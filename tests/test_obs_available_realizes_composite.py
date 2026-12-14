@@ -18,7 +18,7 @@ from __future__ import annotations
 from process_bigraph import Process, allocate_core
 
 from vivarium_workbench import env_worker
-from vivarium_workbench.lib.readout_validation import validate_readouts
+from viva_core.readout_validation import validate_readouts
 
 
 class _VitalsWriter(Process):

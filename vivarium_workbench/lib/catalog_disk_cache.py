@@ -182,7 +182,7 @@ def _workspace_source_signature(ws_root: Path, pkg_name: "str | None") -> str:
     if not pkg_dir.is_dir():
         return "ws_src=not-in-ws"
     try:
-        from vivarium_workbench.lib.workspace_walk import iter_workspace_files
+        from viva_core.workspace_walk import iter_workspace_files
         pairs = [
             (f.relative_to(pkg_dir).as_posix(), f)
             for f in iter_workspace_files(pkg_dir, suffixes=(".py",))
@@ -256,7 +256,7 @@ def cache_dir(ws_root: Path | str) -> Path:
         d = Path(override)
     else:
         try:
-            from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+            from viva_core.workspace_paths import WorkspacePaths
             d = WorkspacePaths.load(Path(ws_root)).pbg / "registry-catalog"
         except Exception:
             d = Path(ws_root) / ".pbg" / "registry-catalog"

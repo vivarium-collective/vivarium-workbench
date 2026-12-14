@@ -27,7 +27,7 @@ import vivarium_workbench as _vd_pkg
 _TEMPLATES_DIR: Path = Path(_vd_pkg.__file__).parent / "templates"
 
 from vivarium_workbench.lib.study_spec import SLUG_RE as _SLUG_RE  # noqa: E402
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths  # noqa: E402
+from viva_core.workspace_paths import WorkspacePaths  # noqa: E402
 from markupsafe import Markup as _Markup, escape as _escape  # noqa: E402
 
 
@@ -801,7 +801,7 @@ def _study_section_labels() -> dict:
     registry, ``lib/study_sections``). Defensive: any import failure degrades to an
     empty map and the template's per-pillar fallback labels show."""
     try:
-        from vivarium_workbench.lib.study_sections import section_labels
+        from viva_core.study_sections import section_labels
         return section_labels()
     except Exception:  # noqa: BLE001
         return {}
@@ -831,7 +831,7 @@ def render_study_detail_html(ws_root: Path, name: str, spec: dict, *, base_path:
     spec["runs"] = _enrich_runs_with_meta(study_dir(ws_root, name), spec.get("runs") or [])
     # Normalize implementation_requirements / gaps so the template iterates a
     # list of dicts — never a prose STRING.
-    from vivarium_workbench.lib.spec_norm import normalize_requirements as _normalize_requirements
+    from viva_core.spec_norm import normalize_requirements as _normalize_requirements
     if spec.get("implementation_requirements") is not None:
         spec["implementation_requirements"] = _normalize_requirements(
             spec.get("implementation_requirements"))
@@ -842,7 +842,7 @@ def render_study_detail_html(ws_root: Path, name: str, spec: dict, *, base_path:
     # Deterministic study kind (biological/computational/theoretical), used by
     # the template to de-bias page chrome (Task 4). Never overwrites an
     # author's explicit `kind` — infer_study_kind() preserves it.
-    from vivarium_workbench.lib.study_kind import infer_study_kind
+    from viva_core.study_kind import infer_study_kind
     spec["kind"] = infer_study_kind(spec)
     env = jinja2.Environment(
         loader=jinja2.FileSystemLoader(str(_TEMPLATES_DIR)),
@@ -875,7 +875,7 @@ def render_study_detail_html(ws_root: Path, name: str, spec: dict, *, base_path:
     # Composite-resolution lint: flag declared composite refs that don't resolve.
     unresolved_composites: list = []
     try:
-        from vivarium_workbench.lib.composite_lookup import (
+        from viva_core.composite_lookup import (
             known_composite_ids, pinned_simulator_installed,
             unresolved_study_composite_refs,
         )
@@ -977,12 +977,12 @@ def render_study_detail_html(ws_root: Path, name: str, spec: dict, *, base_path:
         study_cites = []
     # Tier-C fallback: metric chips from run outcomes when a study has no
     # authored ``report.key_metrics`` (collapsed single-source schema).
-    from vivarium_workbench.lib import study_derivations as _D
+    from viva_core import study_derivations as _D
     # Owning investigation (for the inline-feedback widget's save routing). Cheap
     # scan via WorkspacePaths; works in the live server and the published bundle
     # (same builder). Empty string when the study belongs to no investigation.
     try:
-        from vivarium_workbench.lib.workspace_paths import WorkspacePaths as _WP
+        from viva_core.workspace_paths import WorkspacePaths as _WP
         study_investigation = _WP.load(ws_root).study_owner(name) or ""
     except Exception:
         study_investigation = ""

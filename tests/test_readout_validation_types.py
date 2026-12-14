@@ -7,7 +7,7 @@ core._compute_unit_scale primitive composite_audit already uses.
 """
 from __future__ import annotations
 
-from vivarium_workbench.lib.readout_validation import available_observables
+from viva_core.readout_validation import available_observables
 
 
 class TestTypesMap:
@@ -35,7 +35,7 @@ class TestTypesMap:
 
 
 from discovery_engine.study.readout_resolver import ResolvedReadout
-from vivarium_workbench.lib.readout_validation import _validate_resolved, _units_compatible
+from viva_core.readout_validation import _validate_resolved, _units_compatible
 
 
 def _rr(units):

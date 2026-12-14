@@ -20,11 +20,11 @@ from pathlib import Path
 import yaml
 
 from vivarium_workbench.lib import catalog_install_views as views
-from vivarium_workbench.lib import install_errors
+from viva_core import install_errors
 from vivarium_workbench.lib import pyproject_edit
 from vivarium_workbench.lib import registry
 from vivarium_workbench.lib import workspace_deps_views
-from vivarium_workbench.lib import workspace_yaml
+from viva_core import workspace_yaml
 
 
 def _write_ws(tmp_path: Path, data: dict) -> Path:
@@ -675,7 +675,7 @@ def test_install_cache_env_honors_deployment_override(monkeypatch):
 # including composites_query.clear_composites_cache.
 
 def test_install_success_invalidates_all_caches(tmp_path, monkeypatch):
-    from vivarium_workbench.lib import active_workspace
+    from viva_core import active_workspace
     entry = {"name": "foo", "source": "https://pypi.org/foo", "ref": "1.2.3",
              "pypi_name": "foo-pkg"}
     _write_ws(tmp_path, {"name": "ws", "imports": {}})

@@ -1,4 +1,3 @@
-import re
 from pathlib import Path
 
 TPL = Path("vivarium_workbench/templates/study-detail.html").read_text(encoding="utf-8")

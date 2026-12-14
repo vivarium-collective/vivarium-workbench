@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
 from vivarium_workbench.api.app import create_app
-from vivarium_workbench.lib.errors import APIError, error_body
+from viva_core.errors import APIError, error_body
 
 
 def _app_with_probe_routes():

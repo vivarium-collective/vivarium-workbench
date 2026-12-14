@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import yaml
 
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 
 def _ws(tmp_path, studies: dict[str, dict]):

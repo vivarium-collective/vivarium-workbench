@@ -112,7 +112,7 @@ def build_plan(
     """
     if dev and pypi:
         raise ValueError("choose at most one of dev / pypi")
-    from vivarium_workbench.lib import curated_modules
+    from viva_core import curated_modules
 
     mods, unknown = curated_modules.resolve(with_modules)
     if unknown:

@@ -327,7 +327,6 @@ def test_opt_in_on_a_stamp_with_no_repo_runs_detached_with_no_build_ref(card):
 # --- compose-api and viva-core ------------------------------------------------------------------------------------
 
 def test_compose_refuses_a_step_count_it_cannot_run(card):
-    from vivarium_workbench.lib import remote_run_compose
 
     card.compose()
     assert card.run({"steps": -5}) == ({
@@ -582,7 +581,7 @@ def test_settings_are_refused_for_an_unrouted_deployment_run(card):
 def test_settings_on_an_unreachable_compose_api_get_its_refusal_not_a_local_run(card, monkeypatch):
     """Falsified if a run with settings, while the named compose-api cannot be reached, is told it is "a local run"
     (and so to remove its settings) instead of the wb#1630 refusal that a run without settings gets."""
-    from vivarium_workbench.lib.errors import APIError
+    from viva_core.errors import APIError
 
     card.compose()
     # The profile a named backend that cannot be asked has (server_capabilities: unreachable, read as legacy).

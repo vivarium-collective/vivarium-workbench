@@ -34,13 +34,13 @@ from pathlib import Path
 
 import yaml
 
-from vivarium_workbench.lib import install_errors as _install_errors
+from viva_core import install_errors as _install_errors
 from vivarium_workbench.lib import registry as _registry
 from vivarium_workbench.lib import workspace_deps_views as _workspace_deps
-from vivarium_workbench.lib import workspace_yaml as _workspace_yaml
+from viva_core import workspace_yaml as _workspace_yaml
 
 
-from vivarium_workbench.lib.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
+from viva_core.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
 
 
 def system_deps_install(ws_root: Path, body: dict) -> tuple[dict, int]:

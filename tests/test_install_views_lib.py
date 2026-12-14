@@ -15,14 +15,13 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-import pytest
 import yaml
 
-from vivarium_workbench.lib import install_errors
+from viva_core import install_errors
 from vivarium_workbench.lib import install_views as views
 from vivarium_workbench.lib import registry
 from vivarium_workbench.lib import workspace_deps_views
-from vivarium_workbench.lib import workspace_yaml
+from viva_core import workspace_yaml
 
 
 def _write_ws(tmp_path: Path, data: dict) -> Path:

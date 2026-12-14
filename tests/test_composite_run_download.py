@@ -14,7 +14,6 @@ import io
 import zipfile
 from pathlib import Path
 
-import pytest
 
 from vivarium_workbench.lib import composite_run_views as crv
 from vivarium_workbench.lib import composite_runs as cr

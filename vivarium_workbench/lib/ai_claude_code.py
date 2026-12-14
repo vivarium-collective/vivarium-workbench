@@ -39,7 +39,7 @@ from pydantic_ai.messages import (
 )
 
 from vivarium_workbench.lib import ai_auth, ai_tools, chat_commands, claude_cli, claude_mcp
-from vivarium_workbench.lib.errors import APIError
+from viva_core.errors import APIError
 
 # How to read a replayed conversation (see claude_cli.replay_prompt).
 REPLAY_NOTE = ("\nIf the first message contains earlier turns as <user>…</user> and <assistant>…</assistant> "

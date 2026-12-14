@@ -5,7 +5,7 @@ from __future__ import annotations
 import yaml
 
 from vivarium_workbench.lib import composite_runs
-from vivarium_workbench.lib.workspace_paths import study_yaml_path
+from viva_core.workspace_paths import study_yaml_path
 
 
 def save_run_as_variant(workspace, *, run_id, source_db, study, variant_name):

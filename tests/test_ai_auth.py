@@ -22,7 +22,7 @@ from keyring.backends import fail as keyring_fail  # noqa: E402
 
 from vivarium_workbench.api import app as appmod  # noqa: E402
 from vivarium_workbench.lib import ai_auth  # noqa: E402
-from vivarium_workbench.lib.errors import APIError  # noqa: E402
+from viva_core.errors import APIError  # noqa: E402
 
 GOOD_KEY = "sk-test-SECRETVALUE-1234567890abcdef"
 

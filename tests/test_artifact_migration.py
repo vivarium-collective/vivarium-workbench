@@ -9,9 +9,7 @@ and that re-running changes nothing.
 
 from __future__ import annotations
 
-import json
 
-import pytest
 import yaml
 
 from process_bigraph.artifacts import artifact_id, legacy_artifact_id

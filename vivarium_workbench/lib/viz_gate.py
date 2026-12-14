@@ -62,7 +62,7 @@ def _read_study_spec(ws_root: Path, slug: str) -> dict:
     unparseable study.yaml, non-dict YAML) — never raises.
     """
     try:
-        from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+        from viva_core.workspace_paths import WorkspacePaths
         wp = WorkspacePaths.load(ws_root)
         study_dir = wp.study_dir(slug, must_exist=True)
     except Exception:  # noqa: BLE001

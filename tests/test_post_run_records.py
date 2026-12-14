@@ -1,7 +1,6 @@
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
-import pytest
 
 from discovery_engine.study import io as study_io, run_registry, outcomes as study_outcomes
 def test_sync_after_run_picks_up_db_row(tmp_path: Path):

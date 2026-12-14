@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import hashlib
 
-from vivarium_workbench.lib.git_io import git_text
+from viva_core.git_io import git_text
 from pathlib import Path
 
 

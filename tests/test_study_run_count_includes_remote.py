@@ -7,7 +7,6 @@ gated on the workspace's ``remote_run_study_map`` so a workspace without one pay
 no sms-api fetch.
 """
 import time
-from pathlib import Path
 
 from vivarium_workbench.lib.investigations_index import (
     _count_runs_for_study,

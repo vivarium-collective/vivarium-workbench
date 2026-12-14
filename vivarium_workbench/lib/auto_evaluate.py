@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import io
 
-from vivarium_workbench.lib.atomic_io import atomic_write_text
+from viva_core.atomic_io import atomic_write_text
 from pathlib import Path
 from typing import Any, Callable, Mapping
 

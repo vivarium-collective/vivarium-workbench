@@ -18,8 +18,8 @@ from pathlib import Path
 import yaml
 from viva_core.spec_projection import _project_v4_redesign_to_legacy_view  # noqa: F401  (moved to viva-core; re-export)
 
-from .spec_migration import migrate_study_to_v2_vocabulary, migrate_v2_to_v3, migrate_v3_to_v4
-from .workspace_paths import WorkspacePaths
+from viva_core.spec_migration import migrate_study_to_v2_vocabulary, migrate_v2_to_v3, migrate_v3_to_v4
+from viva_core.workspace_paths import WorkspacePaths
 
 
 class InvestigationSpecError(ValueError):
@@ -626,7 +626,7 @@ def _find_config_file(ref: str, study_dir: Path) -> "Path | None":
     if cand.is_file():
         return cand
     try:
-        from vivarium_workbench.lib._root import workspace_root
+        from viva_core._root import workspace_root
         cand2 = workspace_root() / p
         if cand2.is_file():
             return cand2
@@ -1189,7 +1189,7 @@ def gather_emitter_outputs(db_path: Path, *, run_id: str | None = None,
             # from the zarr so the v2-Visualization render path works for xarray.
             if not observables:
                 try:
-                    from vivarium_workbench.lib import run_store
+                    from viva_core import run_store
                     zarr_path = run_store.zarr_store_path_for_db(db_path, run_id)
                     if zarr_path is not None and Path(zarr_path).is_dir():
                         observables = _observables_from_zarr(Path(zarr_path))

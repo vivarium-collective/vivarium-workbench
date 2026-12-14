@@ -21,7 +21,7 @@ registry, so scale grouping is not meaningful input to this module -- both
 composite-defaults and config-declared analyses are flattened before merging.
 """
 
-from vivarium_workbench.lib.ephemeral_study import (
+from viva_core.ephemeral_study import (
     _flatten_analyses,
     ephemeral_study_spec,
     merge_declarations,

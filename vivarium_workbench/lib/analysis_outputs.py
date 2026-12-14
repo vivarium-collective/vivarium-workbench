@@ -23,7 +23,7 @@ import zipfile
 from pathlib import Path
 
 from vivarium_workbench.lib.download_views import DownloadError
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 # Result extensions surfaced in the Data tab. Tabular ones are served
 # inline-friendly (text); non-tabular analysis outputs (e.g. a Simularium

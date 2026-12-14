@@ -75,7 +75,7 @@ def test_lifecycle_badge_main_vs_branch(tmp_path):
 
 
 def test_report_dir_and_helper(tmp_path):
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
     from vivarium_workbench.lib.download_views import (
         resolve_iset_report as _iset_report_file,
     )

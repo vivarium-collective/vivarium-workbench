@@ -295,7 +295,7 @@ def test_the_proxy_launcher_sends_exactly_todays_requests(monkeypatch, tmp_path,
 # --- inside an env worker: discovery in-process, never a nested worker ------------------------------------------------
 
 def test_in_a_worker_generator_discovery_never_reaches_the_pool(monkeypatch):
-    from vivarium_workbench.lib import composite_lookup as cl
+    from viva_core import composite_lookup as cl
     from vivarium_workbench.lib import env_worker_launcher, env_worker_pool
 
     gens = {"pkg.composites.g": {"name": "g"}}

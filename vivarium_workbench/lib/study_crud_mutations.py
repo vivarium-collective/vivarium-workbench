@@ -23,7 +23,7 @@ from pathlib import Path
 import yaml
 
 from vivarium_workbench.lib import study_spec as _study_spec_lib
-from vivarium_workbench.lib.path_safety import plain_name
+from viva_core.path_safety import plain_name
 from vivarium_workbench.lib.yaml_roundtrip import load_yaml_preserving
 
 # Status vocabulary the study-detail finding cards render (glyph + color):
@@ -663,7 +663,7 @@ def _today() -> str:
 def _investigation_yaml(ws_root: Path, inv: str) -> Path:
     """``investigations/<inv>/investigation.yaml`` — resolved under investigations/
     ONLY, never studies-first (bug 11), so a same-named study is never touched."""
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     inv = plain_name(inv)
     return WorkspacePaths.load(ws_root).dir("investigations") / inv / "investigation.yaml"

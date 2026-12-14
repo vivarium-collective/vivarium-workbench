@@ -12,13 +12,14 @@ fold kept overriding them with stale JSONL state:
 """
 from pathlib import Path
 
-import pytest
 
 from vivarium_workbench.lib import (
     composite_runs as cr,
-    run_log,
     run_registry,
     simulations_index,
+)
+from viva_core import (
+    run_log,
 )
 
 

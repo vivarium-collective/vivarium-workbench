@@ -11,7 +11,7 @@ from __future__ import annotations
 import yaml
 
 from vivarium_workbench.lib.run_jobs import order_items_by_prereqs, study_prereqs
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 
 def _ws(tmp_path, studies: dict[str, list[str] | None]):

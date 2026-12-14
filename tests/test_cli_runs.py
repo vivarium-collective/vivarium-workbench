@@ -1,6 +1,5 @@
 import time
 
-import pytest
 
 from vivarium_workbench.lib import cli_runs, composite_runs as cr
 

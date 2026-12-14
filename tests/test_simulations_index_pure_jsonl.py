@@ -8,7 +8,8 @@ working across emitters.
 """
 from pathlib import Path
 
-from vivarium_workbench.lib import run_log, simulations_index
+from vivarium_workbench.lib import simulations_index
+from viva_core import run_log
 from vivarium_workbench.lib.composite_runs import connect, save_metadata
 
 

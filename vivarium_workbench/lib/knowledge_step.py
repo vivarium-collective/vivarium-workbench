@@ -37,7 +37,7 @@ def _load_knowledge_inputs(workspace: str, inv_slug: str) -> tuple[dict, dict]:
 
     import yaml
 
-    from vivarium_workbench.lib import workspace_paths
+    from viva_core import workspace_paths
     from vivarium_workbench.lib.investigation_status import investigation_yaml_path
 
     ws = Path(workspace)
