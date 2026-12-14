@@ -93,6 +93,9 @@
       label: (p.study ? p.study + ' / ' : '') + (p.name || p.run || '(scene)'),
       detail: p.detail || p.run || '',
       study: p.study || null, run: p.run || p.name || null, packUrl: p.pack_url || null,
+      // A pure-hosted 3D view (saved-visualizations entry with viewer_url and no
+      // local pack) opens its external URL directly, not the contributed bundle.
+      viewerUrl: (typeof p.viewer_url === 'string' && p.viewer_url) ? p.viewer_url : null,
     };
   }
 
@@ -121,6 +124,10 @@
   // no url (e.g. a run that is not on this machine, or a missing cache) surfaces its ``error``
   // so the picker can tell the user why, instead of silently opening nothing.
   function resolveUrl(ctx, viewer, sel) {
+    // A hosted run carries its own external viewer URL (e.g. a Cloudflare-R2 render):
+    // open it directly, ahead of the contributed-bundle route. withBase leaves an
+    // absolute (http / //) URL untouched.
+    if (sel && sel.viewerUrl) return Promise.resolve({ url: withBase(sel.viewerUrl), error: null });
     if (hasBundle(viewer)) return Promise.resolve({ url: bundleUrl(viewer, sel && sel.packUrl), error: null });
     // A self-contained static href (the selected run's, else the viewer's first target):
     // open the baked page directly, base-path-prefixed. No /launch, so it resolves offline
