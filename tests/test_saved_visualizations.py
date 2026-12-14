@@ -95,6 +95,53 @@ def test_pack_without_meta_sidecar(tmp_path):
     assert data["saved"][0]["n_placed"] is None
 
 
+def test_hosted_only_viewer_url_becomes_its_own_entry(tmp_path):
+    """A viz_viewer_urls key with no local pack is a pure-hosted 3D view and
+    appears as its own saved entry — so a workspace whose only 3D views are
+    hosted is not an empty picker.
+    """
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "workspace.yaml").write_text(
+        "name: t\n"
+        "ui:\n"
+        "  viz_viewer_urls:\n"
+        "    ecoli-3d: https://cdn.example/ecoli-3d/index.html\n"
+    )
+    data = _build_saved_visualizations(ws)
+    assert len(data["saved"]) == 1
+    entry = data["saved"][0]
+    assert entry["name"] == "ecoli-3d"
+    assert entry["study"] == "ecoli-3d"
+    assert entry["viewer_url"] == "https://cdn.example/ecoli-3d/index.html"
+    assert entry["hosted"] is True
+    assert entry["pack_url"] is None
+
+
+def test_viewer_url_matching_local_pack_decorates_not_duplicates(tmp_path):
+    """A viz_viewer_urls key matching a local pack's name decorates that pack
+    (adds viewer_url) rather than creating a second, hosted entry.
+    """
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "workspace.yaml").write_text(
+        "name: t\n"
+        "ui:\n"
+        "  viz_viewer_urls:\n"
+        "    scene: https://cdn.example/scene/index.html\n"
+    )
+    viz3d = ws / "studies" / "s" / "viz" / "3d"
+    viz3d.mkdir(parents=True)
+    (ws / "studies" / "s" / "study.yaml").write_text("name: s\n")
+    (viz3d / "scene.pack.json").write_text("{}")
+    data = _build_saved_visualizations(ws)
+    assert len(data["saved"]) == 1  # decorated, not duplicated
+    entry = data["saved"][0]
+    assert entry["pack_url"] == "/studies/s/viz/3d/scene.pack.json"
+    assert entry["viewer_url"] == "https://cdn.example/scene/index.html"
+    assert "hosted" not in entry
+
+
 # ---------------------------------------------------------------------------
 # contributed_viewer_bundle_dir (generic — no package-specific knowledge)
 # ---------------------------------------------------------------------------

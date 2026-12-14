@@ -148,13 +148,34 @@ def build_saved_visualizations(ws_root) -> dict:
         ws = {}
     ui = ws.get("ui") or {}
 
-    # Optional per-pack external viewer URL (ui.viz_viewer_urls: {<pack-name>: url}).
+    # Optional external viewer URL (ui.viz_viewer_urls: {<key>: url}).
+    # A key matching a local pack's name DECORATES that pack with a hosted viewer
+    # URL. A key matching no local pack is a PURE-HOSTED 3D view — the workspace
+    # ships no viz/3d/*.pack.json for it but still advertises a selectable 3D scene
+    # (e.g. a Cloudflare-R2-hosted render) — so add it as its own entry. Without
+    # this, a workspace whose only 3D views are hosted shows an empty picker in the
+    # viewers-bridge rail, even though the study card lists the views: the card's
+    # studies_with_3d_pack() already counts an unmatched key as a hosted study, and
+    # this makes the saved-visualizations picker agree.
     viewer_urls = ui.get("viz_viewer_urls") or {}
     if isinstance(viewer_urls, dict):
+        pack_names = {entry["name"] for entry in saved}
+        pack_studies = {entry.get("study") for entry in saved}
         for entry in saved:
             url = viewer_urls.get(entry["name"])
             if url:
                 entry["viewer_url"] = str(url)
+        for key, url in viewer_urls.items():
+            if not url or key in pack_names or key in pack_studies:
+                continue
+            saved.append({
+                "study": key,
+                "name": key,
+                "pack_url": None,
+                "viewer_url": str(url),
+                "hosted": True,
+                "created": None,
+            })
 
     # Optional local 3D-viewer bundle package (ui.viz_viewer_bundle: the
     # distribution that ships a ``viewer/`` webapp, e.g. ``viva_parsimony``).
