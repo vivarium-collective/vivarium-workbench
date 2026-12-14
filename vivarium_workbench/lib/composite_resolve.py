@@ -51,8 +51,22 @@ def _prime_registry(*, force: bool = False) -> None:
     if _registry_primed and not force:
         return
     try:
+        import warnings
+
         from process_bigraph.composite_generator import discover_generators
-        discover_generators()
+        with warnings.catch_warnings():
+            # An OPTIONAL extra that isn't installed (e.g. the `[chat]` modules'
+            # `pydantic_ai`) makes discover_generators emit a "skipping subpackage …
+            # ModuleNotFoundError" UserWarning for every module it can't import — on
+            # every walk, in every subprocess a run/serve spawns. That is dozens of
+            # repeated lines that make `vwb local init` look broken to a newcomer. The
+            # skipped modules declare no generators, so the skip is expected and loses
+            # nothing; `vwb doctor` remains the real signal for a genuinely stale/broken
+            # framework dep. Silence just this message, only around the walk.
+            warnings.filterwarnings(
+                "ignore", message=r".*skipping subpackage.*", category=UserWarning
+            )
+            discover_generators()
     except Exception:
         pass
     _registry_primed = True
