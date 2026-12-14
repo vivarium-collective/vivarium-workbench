@@ -15,6 +15,25 @@ assert.deepStrictEqual(O.computeFit([40, 40, 40], -5), { visibleCount: 3 }, 'neg
 assert.deepStrictEqual(O.computeFit([], 100), { visibleCount: 0 }, 'no entries -> 0');
 assert.deepStrictEqual(O.computeFit([200], 50), { visibleCount: 0 }, 'first too tall -> 0 fit');
 
+// --- priority-aware fit: EXTENSIONS (keep=true) entries claim the budget first ---
+// Five 40px entries, budget 120 (exactly 3 fit). With the LAST two marked keep, the
+// two kept entries survive and two of the first three spill instead.
+assert.deepStrictEqual(
+  O.planFit([40, 40, 40, 40, 40], [false, false, false, true, true], 120),
+  [false, true, true, false, false],
+  'keep entries are fitted first; the tail that spills is the non-keep overflow');
+// No keep flags -> same tail behavior as computeFit (first-3 fit, rest overflow).
+assert.deepStrictEqual(
+  O.planFit([40, 40, 40, 40, 40], [false, false, false, false, false], 120),
+  [false, false, false, true, true], 'no priority -> plain tail overflow');
+// All keep -> plain order, tail overflows (priority can still exceed the budget).
+assert.deepStrictEqual(
+  O.planFit([40, 40, 40], [true, true, true], 80),
+  [false, false, true], 'all-priority but over budget -> last spills');
+assert.deepStrictEqual(
+  O.planFit([40, 40, 40], [true, true, true], 0), [false, false, false],
+  'zero-height guard: keep all');
+
 // --- DOM apply: tail entries overflow; hidden entries are not measured/listed ---
 // Minimal stub rail: a .viv-rail-scroll with 5 entries of 40px, clientHeight 150.
 function stub() {
