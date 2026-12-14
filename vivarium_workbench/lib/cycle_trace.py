@@ -675,6 +675,11 @@ def _cycle_summary(ctx: dict, M: _Modules) -> dict:
                 "kind_label": _KIND_LABEL.get(kind, kind),
                 "target": str(it.get("target") or "")[:200],
                 "op": it.get("op"),
+                # The engine's authoritative 6-stage tag (discovery-engine #330). The
+                # cyclic ring groups by this (discovery-cycle.js reads it.stage), with its
+                # KIND_STAGE map only a fallback for a pre-0.9.9 engine. Without this line
+                # the re-projection drops stage and the ring silently runs on the fallback.
+                "stage": it.get("stage"),
                 "priority": it.get("priority"),
                 "blocking": kind in _BLOCKING_KINDS,
                 "consequence": p.get("consequence"),
