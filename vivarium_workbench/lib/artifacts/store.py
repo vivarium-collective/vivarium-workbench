@@ -35,8 +35,8 @@ import shutil
 import uuid
 from pathlib import Path
 
-from vivarium_workbench.lib.atomic_io import atomic_write_text
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.atomic_io import atomic_write_text
+from viva_core.workspace_paths import WorkspacePaths
 
 
 def _unique_suffix() -> str:

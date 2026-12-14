@@ -24,8 +24,8 @@ from pathlib import Path
 
 import yaml
 
-from vivarium_workbench.lib import run_store
-from vivarium_workbench.lib.investigation_members import investigation_member_slugs
+from viva_core import run_store
+from viva_core.investigation_members import investigation_member_slugs
 
 
 def investigation_emitter_for_study(ws_root, study_name: str | None) -> str | None:
@@ -89,7 +89,7 @@ def resolve_study_baseline_state(ws_root, pkg, spec_id, params):
     # so the variant/baseline run path accepts ANY registered composite id, not
     # only a dotted `.composites.` one. `local:<name>` keeps its shorthand: strip
     # the prefix and the resolver then matches by entry.name.
-    from vivarium_workbench.lib.composite_lookup import resolve_generator_entry
+    from viva_core.composite_lookup import resolve_generator_entry
     lookup_id = spec_id[len("local:"):] if spec_id.startswith("local:") else spec_id
     entry = resolve_generator_entry(lookup_id, pkg)
     if entry is None and ws_root is not None:
@@ -98,7 +98,7 @@ def resolve_study_baseline_state(ws_root, pkg, spec_id, params):
         # installed-distribution scan below misses workspace packages whose
         # editable install writes no top_level.txt (hatchling). Overrides are
         # filtered to the spec's declared parameters, as for generators.
-        from vivarium_workbench.lib.composite_lookup import (
+        from viva_core.composite_lookup import (
             find_composite_path, load_spec, substitute_parameters,
         )
         path = find_composite_path(Path(ws_root), pkg, spec_id)

@@ -12,7 +12,7 @@ import types
 
 import pytest
 
-from vivarium_workbench.lib.env_fingerprint import _sim_package_info, compute_env, env_id
+from viva_core.env_fingerprint import _sim_package_info, compute_env, env_id
 
 
 def test_env_id_stable_and_sensitive():

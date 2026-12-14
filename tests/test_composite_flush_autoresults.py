@@ -4,7 +4,7 @@ dispatch.
 
 ``_dispatch_analyses`` now sources its declaration from
 ``merge_declarations(composite_defaults, config_declared)`` (from
-``vivarium_workbench.lib.ephemeral_study``), where ``composite_defaults`` is
+``viva_core.ephemeral_study``), where ``composite_defaults`` is
 whatever ``_composite_analyses`` returns (the generator entry's own
 declarations) and ``config_declared`` is ``req.declared_results["analyses"]``
 — ``{}``/absent until a future task populates it on the request, in which
@@ -17,7 +17,6 @@ plan ruling, these tests mock ``_composite_analyses`` (the generator-entry
 lookup) directly rather than relying on a live process_bigraph registry.
 """
 import json
-from pathlib import Path
 
 from vivarium_workbench.lib import composite_flush
 

@@ -22,8 +22,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from vivarium_workbench.lib.atomic_io import atomic_write_text
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.atomic_io import atomic_write_text
+from viva_core.workspace_paths import WorkspacePaths
 
 # The render stub `run_runner._render_viz` writes when a Visualization step
 # raises — never persisted as a "figure" (build_run_artifact would show a

@@ -34,15 +34,15 @@ from vivarium_workbench.lib.investigations_index import (
     _count_runs_for_study,
     _format_baseline_source,
 )
-from vivarium_workbench.lib.spec_norm import normalize_requirements as _normalize_requirements
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
-from vivarium_workbench.lib.investigation_members import investigation_member_slugs
+from viva_core.spec_norm import normalize_requirements as _normalize_requirements
+from viva_core.workspace_paths import WorkspacePaths
+from viva_core.investigation_members import investigation_member_slugs
 from vivarium_workbench.lib.run_aware_investigation import (
     derive_markings, resolve_gate_status,
 )
 from vivarium_workbench.lib import readouts_views as _readouts_views
-from vivarium_workbench.lib import study_derivations as _study_derivations
-from vivarium_workbench.lib.study_ontology import (
+from viva_core import study_derivations as _study_derivations
+from viva_core.study_ontology import (
     resolve_verdict as _resolve_verdict,
     two_axis_node_fields as _two_axis_node_fields,
 )
@@ -240,7 +240,7 @@ def _composite_resolution_findings(ws_root: Path) -> list[dict]:
     """
     out: list[dict] = []
     try:
-        from vivarium_workbench.lib.composite_lookup import (
+        from viva_core.composite_lookup import (
             known_composite_ids,
             suggest_composite_ref,
             unresolved_study_composite_refs,
@@ -945,10 +945,10 @@ def _federated_investigation_detail(ws_root: Path, name: str):
     Returns ``(spec, LinkedWorkspace, spec_path)`` or ``None``. Matches on the
     investigation directory name OR the spec's ``name`` field -- the same bare
     name the federation-aware listing renders its card by
-    (:func:`~vivarium_workbench.lib.federation.federated_investigation_sets`).
+    (:func:`~viva_core.federation.federated_investigation_sets`).
     Best-effort: a malformed linked workspace is skipped, never raising.
     """
-    from vivarium_workbench.lib import federation as _fed  # noqa: PLC0415
+    from viva_core import federation as _fed  # noqa: PLC0415
     for lw in _fed.linked_workspaces(ws_root):
         idir = lw.layout.investigations
         if not idir.is_dir():
@@ -1063,7 +1063,7 @@ def build_iset_detail(ws_root: Path, name: str) -> Optional[dict]:
     # DE >=0.9 persists the per-cycle proposal arrays under `cycle_proposals`;
     # hydrate the legacy working arrays so the Decisions-tab read of
     # spec.get("revision_proposals") below is location-agnostic.
-    from vivarium_workbench.lib.cycle_proposals_compat import hydrate_proposals
+    from viva_core.cycle_proposals_compat import hydrate_proposals
     hydrate_proposals(spec)
 
     # Make the workspace's own package importable (mirrors _ws_add_to_sys_path).
@@ -1076,8 +1076,8 @@ def build_iset_detail(ws_root: Path, name: str) -> Optional[dict]:
         InvestigationSpecError,
         normalize_dag_edges,
     )
-    from vivarium_workbench.lib.run_commands import study_run_commands  # noqa: PLC0415
-    from vivarium_workbench.lib.composite_lookup import (  # noqa: PLC0415
+    from viva_core.run_commands import study_run_commands  # noqa: PLC0415
+    from viva_core.composite_lookup import (  # noqa: PLC0415
         composite_steps_index, baseline_steps_for_study,
         composite_provenance_index, baseline_provenance_for_study,
     )
@@ -1205,7 +1205,7 @@ def build_iset_detail(ws_root: Path, name: str) -> Optional[dict]:
         # expected-fail counted separately, so the investigation view can show
         # the split ledger instead of one conflated gate result. Best-effort.
         try:
-            from vivarium_workbench.lib.gate_rigor import verdict_count_split  # noqa: PLC0415
+            from viva_core.gate_rigor import verdict_count_split  # noqa: PLC0415
             _count_split = verdict_count_split(study_spec)
         except Exception:  # noqa: BLE001
             _count_split = None
@@ -1435,7 +1435,7 @@ def build_iset_detail(ws_root: Path, name: str) -> Optional[dict]:
     # investigation's `studies:` roster loaded above (e.g. a spine study wired into
     # plan_gates before it joins the roster). Resolve any such member directly so
     # the board reflects true state instead of silently reading "pending".
-    from vivarium_workbench.lib.plan_board import build_plan_board  # noqa: PLC0415
+    from viva_core.plan_board import build_plan_board  # noqa: PLC0415
     _plan_gates = spec.get("plan_gates") or []
     _board_studies = {s.get("name"): s for s in studies_out if s.get("name")}
     _gate_member_specs: dict = {}
@@ -1580,5 +1580,5 @@ def build_iset_detail(ws_root: Path, name: str) -> Optional[dict]:
 
 # Register this module's cache-clear with the active-workspace registry so a
 # workspace switch invalidates it via active_workspace.invalidate().
-from . import active_workspace as _aw  # noqa: E402
+from viva_core import active_workspace as _aw  # noqa: E402
 _aw.register_clear_cb(clear_cache)

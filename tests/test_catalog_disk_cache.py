@@ -19,7 +19,6 @@ writes never touch a real fixture workspace.
 from __future__ import annotations
 
 import os
-import time
 from pathlib import Path
 
 from vivarium_workbench.lib import catalog_disk_cache as cdc
@@ -351,7 +350,6 @@ def test_signature_is_copy_stable_across_mtime_changes(tmp_path):
     # A pre-baked cache is keyed on the seed workspace; the entrypoint copies the
     # seed into the user's pod, which changes file mtimes but NOT content. The
     # signature must be content-based so the baked cache still HITS (Fix 0).
-    import os
     from vivarium_workbench.lib import catalog_disk_cache as c
     ws = _mk_ws(tmp_path)
     before = c.catalog_signature(ws)

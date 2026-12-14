@@ -34,7 +34,7 @@ CORE = [
     "vivarium_workbench.lib.run_runner",
     "vivarium_workbench.lib.simulations_index",
     "vivarium_workbench.lib.investigations_index",
-    "vivarium_workbench.lib.remote_study_map",
+    "viva_core.remote_study_map",
 ]
 
 

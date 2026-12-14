@@ -1,4 +1,4 @@
-from vivarium_workbench.lib.study_kind import infer_study_kind
+from viva_core.study_kind import infer_study_kind
 
 
 def test_explicit_kind_wins():

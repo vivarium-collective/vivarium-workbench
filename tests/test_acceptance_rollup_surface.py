@@ -13,7 +13,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import yaml
-import pytest
 
 _PKG = Path(__file__).parent.parent / "vivarium_workbench"
 

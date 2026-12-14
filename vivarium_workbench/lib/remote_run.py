@@ -55,7 +55,7 @@ _GENERATED_IN_PBG = ("registry-catalog", "server", "runs.jsonl", "composite-stat
 
 def _not_workspace_code(ws_root: Path) -> "tuple[str, ...]":
     """Git exclude pathspecs for the workbench's own generated output in ``ws_root`` (see the note above)."""
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     specs = [":!.viv-build.json", ":(exclude,glob)**/runs.db", ":(exclude,glob)**/runs.db-*"]
     try:

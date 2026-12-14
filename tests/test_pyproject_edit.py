@@ -1,7 +1,6 @@
 """Unit tests for vivarium_workbench.lib.pyproject_edit."""
 import sys
 import textwrap
-import tempfile
 from pathlib import Path
 
 import pytest

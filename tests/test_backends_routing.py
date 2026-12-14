@@ -434,7 +434,7 @@ def test_submit_without_simulator_and_no_document_backend_is_sms_400(submit_worl
 
 
 def test_submit_without_simulator_on_an_unreachable_named_backend_raises_502(submit_world):
-    from vivarium_workbench.lib.errors import APIError
+    from viva_core.errors import APIError
 
     rec, name, ws = submit_world
     name("unreachable")

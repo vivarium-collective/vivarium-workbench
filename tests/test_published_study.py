@@ -16,7 +16,7 @@ import pytest
 import yaml
 from jsonschema import Draft202012Validator, ValidationError
 
-from vivarium_workbench.lib import _root
+from viva_core import _root
 from vivarium_workbench.lib.published_study import (
     SIDECAR_NAME,
     SNAPSHOT_FILE,
@@ -27,7 +27,7 @@ from vivarium_workbench.lib.published_study import (
     plan_snapshot,
     write_snapshot,
 )
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 DOCUMENT = b'{"state": {}}'
 SHA = "a" * 40

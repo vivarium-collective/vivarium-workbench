@@ -20,7 +20,7 @@ from pathlib import Path
 
 from vivarium_workbench.lib import run_registry
 from vivarium_workbench.lib.backends.ids import REMOTE_RUN_PREFIX
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 # outcome from run_registry.stop_run → HTTP status
 _OUTCOME_STATUS = {

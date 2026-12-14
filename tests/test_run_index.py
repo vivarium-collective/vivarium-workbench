@@ -7,9 +7,9 @@ read."""
 import json
 
 from vivarium_workbench.lib import composite_runs as cr
-from vivarium_workbench.lib import result_fingerprint as rfp
+from viva_core import result_fingerprint as rfp
 from vivarium_workbench.lib import run_index
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 
 def _seed_run(db_path, run_id, *, spec_id="s", params=None, manifest=None,

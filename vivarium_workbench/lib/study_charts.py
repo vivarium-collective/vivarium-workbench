@@ -20,9 +20,9 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from vivarium_workbench.lib import emitters
-from vivarium_workbench.lib import run_store
-from vivarium_workbench.lib.refusal import Refusal, present_leaves_from_runs_db
-from vivarium_workbench.lib.agents0 import agents0_json_extract_pair
+from viva_core import run_store
+from viva_core.refusal import Refusal, present_leaves_from_runs_db
+from viva_core.agents0 import agents0_json_extract_pair
 
 # DnaA monomer index (PD03831[c]) in monomer_ids; hardcoded fallback.
 DNAA_MONOMER_IDX = 3861
@@ -1771,7 +1771,7 @@ def build_study_charts_payload(ws_root, name: str, *, hide_superseded: bool = Fa
     import yaml as _yaml
 
     from vivarium_workbench.lib.simulations_index import discover_default_baseline_db
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     # Per-chart freshness badges are an OPTIONAL enhancement sourced from
     # discovery_engine.viz.freshness. When the discovery_engine installed in the

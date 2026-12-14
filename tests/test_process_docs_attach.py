@@ -12,7 +12,6 @@ an unresolvable address yields a valid document with no contract/schema keys.
 """
 from __future__ import annotations
 
-import pytest
 
 from vivarium_workbench import env_worker
 

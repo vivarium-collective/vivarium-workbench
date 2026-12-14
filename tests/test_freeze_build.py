@@ -1,7 +1,8 @@
 """freeze_workspace library + drift manifest."""
 import json
 
-from vivarium_workbench.lib import freeze_build, frozen
+from vivarium_workbench.lib import freeze_build
+from viva_core import frozen
 
 
 def _spec(ws):

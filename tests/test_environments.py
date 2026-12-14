@@ -9,7 +9,7 @@ surfaced instead of silently shipping an unreproducible run.
 """
 import pytest
 
-from vivarium_workbench.lib.environments import (
+from viva_core.environments import (
     load_environments,
     resolve_environment,
     verify,

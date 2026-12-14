@@ -17,7 +17,7 @@ def ws(tmp_path, monkeypatch):
     sch.mkdir(parents=True)
     src = Path(viva_superpowers.__file__).parent / "schemas" / "workspace.schema.json"
     (sch / "workspace.schema.json").write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
-    from vivarium_workbench.lib import _root
+    from viva_core import _root
     saved = _root._WS_ROOT
     _root.set_workspace_root(tmp_path)
     monkeypatch.setattr(v, "load_plugins", lambda: [

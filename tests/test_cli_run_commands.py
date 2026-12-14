@@ -64,7 +64,7 @@ def test_logs_follow_terminal_run_returns_promptly(fixture_study_with_recorded_r
     ws, study, run_id = fixture_study_with_recorded_run
     # Write a small log file so the logs command can find it.
     from vivarium_workbench.lib import composite_runs as cr
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     wp = WorkspacePaths.load(ws)
     study_dir = wp.study_dir(study)

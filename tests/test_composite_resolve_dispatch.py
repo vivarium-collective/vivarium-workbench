@@ -98,7 +98,7 @@ def test_dispatch_deployment_resolves_static_spec_locally_no_generator_helper_ne
 def test_local_generator_payload_returns_none_for_non_generator(tmp_path, monkeypatch):
     """A static spec (kind != 'generator') isn't this helper's job — None lets
     the caller fall through to whatever it would otherwise do."""
-    from vivarium_workbench.lib import composite_lookup
+    from viva_core import composite_lookup
     (tmp_path / "workspace.yaml").write_text("name: demo-ws\npackage_path: pbg_demo\n", encoding="utf-8")
     monkeypatch.setattr(
         composite_lookup, "discover_all_composites",
@@ -113,7 +113,7 @@ def test_local_generator_payload_returns_real_parameters(tmp_path, monkeypatch):
     declared parameters (e.g. n_seeds/n_generations) — the actual item 63
     fix — with an honest notice that only the wiring/state preview, not the
     parameters, is unavailable for a materialized session build."""
-    from vivarium_workbench.lib import composite_lookup
+    from viva_core import composite_lookup
     (tmp_path / "workspace.yaml").write_text("name: v2ecoli\npackage_path: v2ecoli\n", encoding="utf-8")
     rec = {
         "kind": "generator", "name": "ecoli_baseline", "description": "desc",

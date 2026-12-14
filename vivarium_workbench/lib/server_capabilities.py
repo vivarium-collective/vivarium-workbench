@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from vivarium_workbench.lib import backend_config
 from vivarium_workbench.lib.backend_config import BackendError, OpenApiProbe
-from vivarium_workbench.lib.errors import APIError
+from viva_core.errors import APIError
 
 
 # ---------------------------------------------------------------------------

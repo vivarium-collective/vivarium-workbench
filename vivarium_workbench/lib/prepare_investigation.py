@@ -32,8 +32,8 @@ from pathlib import Path
 
 import yaml
 
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
-from vivarium_workbench.lib.investigation_members import (
+from viva_core.workspace_paths import WorkspacePaths
+from viva_core.investigation_members import (
     investigation_member_slugs, member_slug)
 
 

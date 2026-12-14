@@ -47,7 +47,7 @@ def _latest_run_id(ws_root: Path, slug: str | None) -> str | None:
     if not slug:
         return None
     try:
-        from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+        from viva_core.workspace_paths import WorkspacePaths
         from vivarium_workbench.lib import run_registry  # noqa: F401 — presence check
         wp = WorkspacePaths.load(Path(ws_root))
         db = wp.studies / slug / "runs.db"

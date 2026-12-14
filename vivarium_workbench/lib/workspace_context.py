@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from vivarium_workbench.lib import active_workspace, session_registry
+from viva_core import active_workspace, session_registry
 
 
 @dataclass

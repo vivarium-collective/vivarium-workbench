@@ -41,7 +41,7 @@ def _layout_dir(ws_root: Path, key: str, default: str) -> Path:
     """Resolve a workspace subdir (``studies``/``investigations``) honoring an
     optional ``layout:`` remap in workspace.yaml; falls back to ``default``."""
     try:
-        from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+        from viva_core.workspace_paths import WorkspacePaths
 
         wp = WorkspacePaths.load(ws_root)
         for attr in (key, f"{key}_dir", default):
@@ -189,7 +189,7 @@ def _tests_summary(spec: dict) -> list[dict]:
 def tool_list_studies(ws_root: Path) -> dict[str, Any]:
     """The studies in this workspace, each with its slug, title, question, phase,
     execution status, and derived verdict."""
-    from vivarium_workbench.lib import study_derivations as sd
+    from viva_core import study_derivations as sd
 
     studies = []
     for slug in _study_slugs(ws_root):
@@ -275,7 +275,7 @@ def tool_study_detail(ws_root: Path, slug: str) -> dict[str, Any]:
     spec = _load_study_yaml(ws_root, slug)
     if spec is None:
         return {"error": f"study not found: {slug!r}", "available": _study_slugs(ws_root)}
-    from vivarium_workbench.lib import study_derivations as sd
+    from viva_core import study_derivations as sd
 
     dv = _safe(sd.run_derived_verdict, spec) or {}
     return {
@@ -314,7 +314,7 @@ def tool_study_results(ws_root: Path, slug: str, *, max_series: int = 16, points
     spec = _load_study_yaml(ws_root, slug)
     if spec is None:
         return {"error": f"study not found: {slug!r}", "available": _study_slugs(ws_root)}
-    from vivarium_workbench.lib import study_derivations as sd
+    from viva_core import study_derivations as sd
 
     observables: list = []
     series: dict = {}
@@ -699,7 +699,7 @@ def tool_study_sections(ws_root: Path) -> dict[str, Any]:
     "Visualizations"; the canonical labels here are "Tests" / "Figures"). The workspace is
     not read — this is the static taxonomy."""
     del ws_root  # static taxonomy; no workspace read
-    from vivarium_workbench.lib.study_sections import study_sections
+    from viva_core.study_sections import study_sections
 
     return {
         "sections": study_sections(),

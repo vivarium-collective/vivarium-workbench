@@ -222,7 +222,7 @@ def test_card_prefers_computed_over_authored_outcomes():
 def test_gate_rigor_reader_mirrors_card_reader():
     """gate_rigor._outcomes_by_test is a duplicate of the card reader; it must
     apply the same computed_outcomes precedence so the two never disagree."""
-    from vivarium_workbench.lib import gate_rigor
+    from viva_core import gate_rigor
     spec = {"runs": [{"name": "r", "canonical": True,
                       "computed_outcomes": {"t": {"result": "pass"}}}]}
     assert gate_rigor._outcomes_by_test(spec)["t"]["result"] == "pass"

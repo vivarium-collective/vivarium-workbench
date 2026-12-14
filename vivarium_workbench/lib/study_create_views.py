@@ -47,10 +47,10 @@ from pathlib import Path
 
 import yaml
 
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 
-from vivarium_workbench.lib.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
+from viva_core.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
 
 
 def _append_investigation_member(ws_root: Path, investigation: str, study_name: str) -> None:
@@ -82,9 +82,9 @@ def _append_investigation_member(ws_root: Path, investigation: str, study_name: 
 
     from ruamel.yaml.util import load_yaml_guess_indent
 
-    from vivarium_workbench.lib.atomic_io import atomic_write_text
+    from viva_core.atomic_io import atomic_write_text
     from vivarium_workbench.lib.feedback_actions import _ruamel
-    from vivarium_workbench.lib.investigation_members import investigation_member_slugs
+    from viva_core.investigation_members import investigation_member_slugs
 
     inv_yaml = WorkspacePaths.load(ws_root).investigations / investigation / "investigation.yaml"
     text = inv_yaml.read_text(encoding="utf-8")
@@ -263,7 +263,7 @@ def study_create(ws_root: Path, body: dict) -> "tuple[dict, int]":
             # so the user sees the target shape — the same shape the
             # dnaa-replication investigation evolved through use — without
             # having to read docs first.
-            from vivarium_workbench.lib.scaffold_yaml import (
+            from viva_core.scaffold_yaml import (
                 v4_study_scaffold,
             )
             body_yaml = v4_study_scaffold(
@@ -309,7 +309,7 @@ def study_create(ws_root: Path, body: dict) -> "tuple[dict, int]":
             # under the flat studies/<name>/ layout, so a spec.yaml here would
             # be scaffolded successfully yet stay permanently invisible to
             # /api/investigations and /api/study/{slug}.
-            from vivarium_workbench.lib.scaffold_yaml import v4_study_scaffold
+            from viva_core.scaffold_yaml import v4_study_scaffold
             body_yaml = v4_study_scaffold(name, question=question)
             (inv_dir / "study.yaml").write_text(body_yaml, encoding="utf-8")
 

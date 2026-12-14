@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import types
 
-import pytest
 
 from vivarium_workbench.lib import workspaces_mutations as wm
 

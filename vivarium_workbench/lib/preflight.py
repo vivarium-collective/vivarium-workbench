@@ -210,7 +210,7 @@ def _resolve_spec(ws_root: "Path | str", composite_id: str, core: Any):
 
     spec = _get_spec(composite_id)
     if spec is None:
-        from vivarium_workbench.lib.composite_lookup import find_composite_path
+        from viva_core.composite_lookup import find_composite_path
 
         ws_yaml = ws_root / "workspace.yaml"
         ws_data = (

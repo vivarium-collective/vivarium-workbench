@@ -406,7 +406,7 @@ def allow_pool() -> None:
 
 def _raise_if_pool_forbidden() -> None:
     if _pool_forbidden is not None:
-        from vivarium_workbench.lib.frozen import FrozenModeViolation
+        from viva_core.frozen import FrozenModeViolation
         raise FrozenModeViolation(
             f"env-worker forbidden in frozen mode: {_pool_forbidden}")
 

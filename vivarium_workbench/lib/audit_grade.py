@@ -29,7 +29,7 @@ from typing import Optional
 
 import yaml
 
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 # (level, short title, one-line meaning) — rendered verbatim in the Audit view.
 LEVELS: list[tuple[int, str, str]] = [

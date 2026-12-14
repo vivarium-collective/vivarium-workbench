@@ -15,7 +15,7 @@ from pathlib import Path
 
 from viva_superpowers.catalog import load_plugins
 
-from vivarium_workbench.lib.workspace_yaml import load_workspace, save_workspace
+from viva_core.workspace_yaml import load_workspace, save_workspace
 from vivarium_workbench.plugins.discovery import BUILTIN_PLUGIN_NAMES
 
 

@@ -23,7 +23,7 @@ import pytest
 import yaml
 
 from vivarium_workbench.lib import backends
-from vivarium_workbench.lib import run_log
+from viva_core import run_log
 from vivarium_workbench.lib import simulations_index as si
 from vivarium_workbench.lib.backends import features as bf
 from vivarium_workbench.lib.backends import provider as provider_mod
@@ -239,7 +239,7 @@ _ABSENT = textwrap.dedent('''
     sys.meta_path.insert(0, _NoPlugin())
     from fastapi.testclient import TestClient
     from vivarium_workbench.api.app import create_app, get_workspace
-    from vivarium_workbench.lib import _root, run_log
+    from viva_core import _root, run_log
 
     ws = pathlib.Path(tempfile.mkdtemp())
     (ws / "workspace.yaml").write_text("name: absent\\n")

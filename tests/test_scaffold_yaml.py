@@ -1,4 +1,4 @@
-"""Tests for vivarium_workbench.lib.scaffold_yaml.
+"""Tests for viva_core.scaffold_yaml.
 
 The helpers emit v4 study + v2 investigation YAML text with the narrative-
 spine fields commented in as TODO placeholders. The tests cover three
@@ -21,7 +21,7 @@ import jsonschema
 import pytest
 import yaml
 
-from vivarium_workbench.lib.scaffold_yaml import (
+from viva_core.scaffold_yaml import (
     v2_investigation_scaffold,
     v4_study_scaffold,
 )

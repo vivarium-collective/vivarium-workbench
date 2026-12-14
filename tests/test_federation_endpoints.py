@@ -3,7 +3,7 @@ from pathlib import Path
 from vivarium_workbench.lib.investigations_index import build_investigations
 from vivarium_workbench.lib.investigation_status import build_iset_summary
 from vivarium_workbench.lib.models import InvestigationSummary
-from vivarium_workbench.lib.composite_lookup import discover_all_composites
+from viva_core.composite_lookup import discover_all_composites
 
 FIX = Path(__file__).parent / "_fixtures" / "ws_federation_demo"
 FIX_COLLISION = Path(__file__).parent / "_fixtures" / "ws_federation_collision"

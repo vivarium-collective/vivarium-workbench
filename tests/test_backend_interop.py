@@ -274,7 +274,7 @@ def local_runs(monkeypatch):
 
 def test_a_named_backend_that_cannot_be_reached_never_resolves_to_a_local_run(ws, monkeypatch):
     from vivarium_workbench.lib import backends
-    from vivarium_workbench.lib.errors import APIError
+    from viva_core.errors import APIError
 
     monkeypatch.setenv(NAMED, DEAD)
     with pytest.raises(APIError) as e:

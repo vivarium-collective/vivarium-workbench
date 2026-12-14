@@ -5,7 +5,7 @@ MCP ``install_module`` tool, so these pin its resolve/dedup/`all` behaviour.
 """
 from __future__ import annotations
 
-from vivarium_workbench.lib import curated_modules as cm
+from viva_core import curated_modules as cm
 
 
 def test_every_module_is_well_formed():

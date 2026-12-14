@@ -14,7 +14,7 @@ from process_bigraph.composite_spec import CompositeSpec, get as _get_spec  # mo
 
 
 
-from vivarium_workbench.lib.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
+from viva_core.workspace_paths import add_ws_to_sys_path as _ws_add_to_sys_path
 
 
 _registry_primed = False
@@ -325,7 +325,7 @@ def resolve_composite(
 ) -> "dict | None":
     """Resolve a composite live; under a frozen publish (env-worker forbidden)
     use the committed composite-state, else ``None`` (degrade)."""
-    from vivarium_workbench.lib.frozen import FrozenModeViolation
+    from viva_core.frozen import FrozenModeViolation
     try:
         return _resolve_composite_live(ws_root, spec_id, overrides,
                                        allow_build=allow_build)
@@ -384,7 +384,7 @@ def _resolve_composite_live(
             # decorator registers, then retry before the static-file fallback.
             spec = _get_spec(spec_id)
         if spec is None:                                # static branch: "<pkg>.composites.<stem>"
-            from vivarium_workbench.lib.composite_lookup import find_composite_path
+            from viva_core.composite_lookup import find_composite_path
             ws_yaml = ws_root / "workspace.yaml"
             ws_data = yaml.safe_load(ws_yaml.read_text(encoding="utf-8")) if ws_yaml.is_file() else {}
             pkg = ws_data.get("package_path") or ("pbg_" + str(ws_data.get("name", "")).replace("-", "_"))
@@ -450,7 +450,7 @@ def _resolve_composite_live(
             # bake overrides in via _live_generator_build above; only the
             # static-spec branch reaches here with raw placeholders.
             if getattr(spec, "kind", None) != "generator" and getattr(spec, "parameters", None):
-                from vivarium_workbench.lib.composite_lookup import substitute_parameters
+                from viva_core.composite_lookup import substitute_parameters
                 state = substitute_parameters(state, spec.parameters, overrides or {})
             # Per-process docstrings via the env worker (no in-process workspace
             # import); best-effort — decoration never fails the resolve.
@@ -562,7 +562,7 @@ def _local_generator_payload(ws_root: Path, spec_id: str) -> "dict | None":
     Returns ``None`` when the id isn't a known generator here, so callers can
     fall back to whatever they'd otherwise do on a miss.
     """
-    from vivarium_workbench.lib.composite_lookup import discover_all_composites
+    from viva_core.composite_lookup import discover_all_composites
     ws_yaml = ws_root / "workspace.yaml"
     ws_data = yaml.safe_load(ws_yaml.read_text(encoding="utf-8")) if ws_yaml.is_file() else {}
     pkg = ws_data.get("package_path") or ("pbg_" + str(ws_data.get("name", "")).replace("-", "_"))
@@ -592,7 +592,7 @@ def resolve_composite_for_request(
 ) -> "dict | None":
     """Live request resolve; under a frozen publish use the committed
     composite-resolve payload, else ``None`` (degrade)."""
-    from vivarium_workbench.lib.frozen import FrozenModeViolation
+    from viva_core.frozen import FrozenModeViolation
     try:
         return _resolve_composite_for_request_live(ws_root, spec_id, overrides)
     except FrozenModeViolation:

@@ -10,7 +10,7 @@ from pathlib import Path
 import yaml
 import pytest
 
-from vivarium_workbench.lib import _root
+from viva_core import _root
 from vivarium_workbench.lib.json_serialize import _json_default
 from vivarium_workbench.lib.static_serving import STATIC_DIR
 from vivarium_workbench.lib.study_spec import load_study_detail_spec
@@ -89,7 +89,7 @@ def test_build_bundle_structure_and_parity(tmp_workspace, tmp_path):
     slug = summary["studies"][0]
 
     assert (out / "api" / "study" / f"{slug}.json").is_file(), f"study/{slug}.json missing"
-    assert (out / "studies" / slug / "index.html").is_file(), f"study shell missing"
+    assert (out / "studies" / slug / "index.html").is_file(), "study shell missing"
 
     # JSON parity: bundle file == API builder output
     bundle_json = json.loads((out / "api" / "study" / f"{slug}.json").read_text())
@@ -399,7 +399,7 @@ def test_bundle_survives_nonfinite_composite_state(tmp_workspace, tmp_path, monk
     from vivarium_workbench import publish
 
     monkeypatch.setattr(
-        "vivarium_workbench.lib.composite_lookup.composites_data",
+        "viva_core.composite_lookup.composites_data",
         lambda ws: {"composites": [
             {"id": "good", "name": "Good"},
             {"id": "bad", "name": "Bad"},
@@ -432,7 +432,7 @@ def test_bundle_uses_committed_composite_state_override(tmp_workspace, tmp_path,
     from vivarium_workbench import publish
 
     monkeypatch.setattr(
-        "vivarium_workbench.lib.composite_lookup.composites_data",
+        "viva_core.composite_lookup.composites_data",
         lambda ws: {"composites": [
             {"id": "heavy.composite", "name": "Heavy"},
         ]})
@@ -1165,7 +1165,7 @@ def test_study_shell_renders_with_string_outcome(tmp_path):
     `_out.items()` on a str → UndefinedError → shell silently skipped → 404.
     """
     from vivarium_workbench import publish
-    from vivarium_workbench.lib import _root
+    from viva_core import _root
 
     ws = tmp_path / "ws"
     (ws / "studies" / "gamma").mkdir(parents=True)
@@ -1223,7 +1223,7 @@ def test_study_shell_renders_launch_card_for_module_embed(tmp_path):
     """An embed marked `mode: launch` (a deeper Explore module like the Corpus
     Explorer) renders as a full-size launch card, NOT a cramped inline iframe."""
     from vivarium_workbench import publish
-    from vivarium_workbench.lib import _root
+    from viva_core import _root
 
     ws = tmp_path / "ws"
     (ws / "studies" / "delta").mkdir(parents=True)

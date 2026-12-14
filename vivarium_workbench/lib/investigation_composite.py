@@ -39,12 +39,12 @@ from pathlib import Path
 
 import yaml
 
-from vivarium_workbench.lib.investigation_members import (
+from viva_core.investigation_members import (
     investigation_member_slugs,
     member_slug,
 )
 from vivarium_workbench.lib.study_spec import study_interface, study_dir
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 # Matches ``process_bigraph.templates.STUDY_META`` — the per-member metadata key
 # ``trigger``/``study_members`` look for. Duplicated (not imported) so a reader

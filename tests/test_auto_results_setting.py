@@ -13,7 +13,6 @@ import json
 from pathlib import Path
 
 import yaml
-import pytest
 
 from vivarium_workbench.lib import composite_flush
 

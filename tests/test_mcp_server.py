@@ -170,7 +170,7 @@ def test_fetch_results_falls_back_to_the_runs_zarr_store(ws: Path):
     pytest.importorskip("zarr")
     DataTree = getattr(xr, "DataTree", None) or pytest.importorskip("datatree").DataTree
     from vivarium_workbench.lib import composite_runs
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     paths = WorkspacePaths.load(ws)
     rid = "zarr-run-1"
@@ -275,7 +275,7 @@ def test_tool_surface_overlaps_viva_mcp_names():
 
 def test_catalog_exposes_the_installable_curated_set(ws: Path):
     # C: catalog advertises the curated modules an agent can add with install_module
-    from vivarium_workbench.lib import curated_modules
+    from viva_core import curated_modules
 
     cat = mcp_server.tool_catalog(ws)
     keys = {m["key"] for m in cat["installable"]}

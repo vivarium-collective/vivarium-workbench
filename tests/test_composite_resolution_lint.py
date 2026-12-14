@@ -17,9 +17,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import yaml
-import pytest
 
-from vivarium_workbench.lib import composite_lookup as cl
+from viva_core import composite_lookup as cl
 
 _PKG = Path(__file__).parent.parent / "vivarium_workbench"
 
@@ -238,7 +237,7 @@ def test_study_page_suppresses_banner_when_sim_absent(tmp_path, monkeypatch):
     # A study pinning an uninstalled simulator must NOT surface the "composite
     # not found" banner (framework-only render can't resolve it — deferred, not
     # broken). Drive the exact study_page.py code path with a stubbed registry.
-    from vivarium_workbench.lib import composite_lookup, study_page
+    from viva_core import composite_lookup
     spec = {
         "name": "mapk-brs-basics",
         "simulator": {"package": "definitely-not-installed-sim-xyz",

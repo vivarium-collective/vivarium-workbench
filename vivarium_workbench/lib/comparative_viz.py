@@ -38,7 +38,7 @@ import sqlite3
 from html import escape
 from pathlib import Path
 
-from vivarium_workbench.lib.agents0 import agents0_json_extract_pair
+from viva_core.agents0 import agents0_json_extract_pair
 
 
 _PLOTLY_CDN = (

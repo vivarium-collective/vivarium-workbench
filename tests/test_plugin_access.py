@@ -1,7 +1,5 @@
 """Task 2: scoped capability accessors + the ``plugin_access`` dependency."""
-from pathlib import Path
 
-import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 

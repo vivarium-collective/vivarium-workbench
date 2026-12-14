@@ -19,7 +19,7 @@ from pathlib import Path
 
 import yaml
 
-from . import active_workspace as _aw
+from viva_core import active_workspace as _aw
 
 _READOUTS_CACHE: dict = {}
 _READOUTS_CACHE_TTL_S = 300.0
@@ -415,7 +415,7 @@ def build_study_readouts(ws_root: Path, slug: str) -> tuple[dict, int]:
     ``note`` (never a 500).
     """
     from .study_spec import SLUG_RE, study_dir as _study_dir, study_spec_file
-    from .spec_migration import migrate_v2_to_v3
+    from viva_core.spec_migration import migrate_v2_to_v3
 
     ws_root = Path(ws_root)
     if not SLUG_RE.match(slug or ""):

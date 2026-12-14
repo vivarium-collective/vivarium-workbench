@@ -26,7 +26,7 @@ from pydantic_ai.usage import RunUsage  # noqa: E402
 
 from vivarium_workbench.api import app as appmod  # noqa: E402
 from vivarium_workbench.lib import ai_auth, ai_tools  # noqa: E402
-from vivarium_workbench.lib.errors import APIError  # noqa: E402
+from viva_core.errors import APIError  # noqa: E402
 
 H = {"X-VW-Session": "tab-1"}
 ENV_KEY = "sk-ant-ENVSECRET-abcdefghijklmnopqrstuv"

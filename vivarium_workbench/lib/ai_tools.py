@@ -39,7 +39,7 @@ from pydantic_ai import ApprovalRequired, RunContext
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 
 from vivarium_workbench.lib import ai_auth, ai_skills
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 # Operations the model must never see or call.
 #   * Auth: it would act on the user's GitHub identity. AI: it would edit its own

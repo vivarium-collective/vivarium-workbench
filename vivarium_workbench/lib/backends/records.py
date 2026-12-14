@@ -174,7 +174,7 @@ class Found:
 def run_dbs(ws_root: Path) -> Iterator[Path]:
     """Every runs DB a remote run's row can be in: the workspace's composite runs, every study directory in both
     layouts (no de-duplication), and the legacy ``investigations/<name>/runs.db``. Missing files are skipped."""
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     wp = WorkspacePaths.load(Path(ws_root))
     candidates = [wp.pbg / "composite-runs.db"]

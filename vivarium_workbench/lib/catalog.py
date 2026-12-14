@@ -37,7 +37,7 @@ from vivarium_workbench.lib.registry import (
     _registry_include_pkgs,
     _registry_modules_override,
 )
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 
 def _viva_display_name(name: str | None) -> str | None:
@@ -837,5 +837,5 @@ def build_catalog(ws_root: Path, full: bool = False) -> dict:
 # A catalog install/uninstall invalidates the workspace-derived caches via
 # active_workspace.invalidate() (see catalog_install_views); register the
 # install-stable probe caches so they refresh on the same signal.
-from vivarium_workbench.lib import active_workspace as _aw  # noqa: E402
+from viva_core import active_workspace as _aw  # noqa: E402
 _aw.register_clear_cb(clear_catalog_probe_cache)

@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 from vivarium_workbench.api import app as appmod
 from vivarium_workbench.lib import ai_auth
-from vivarium_workbench.lib.errors import APIError
+from viva_core.errors import APIError
 
 
 @pytest.fixture(autouse=True)

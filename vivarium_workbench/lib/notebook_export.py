@@ -47,7 +47,7 @@ from typing import Any
 
 import yaml
 
-from vivarium_workbench.lib.investigation_members import investigation_member_slugs
+from viva_core.investigation_members import investigation_member_slugs
 
 # ---------------------------------------------------------------------------
 # Workspace + spec loading (light; stdlib + yaml only)

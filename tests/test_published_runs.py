@@ -19,7 +19,8 @@ from compose_api_client.ext import ApiError, AuthError, ForbiddenError, NetworkE
 from compose_api_client.models import SimulationPage, SimulationSummary, Visibility, VisibilityChanged
 
 from vivarium_workbench import publish
-from vivarium_workbench.lib import _root, published_runs, remote_run_compose
+from vivarium_workbench.lib import published_runs, remote_run_compose
+from viva_core import _root
 from vivarium_workbench.lib.backend_config import BACKEND_BASE_ENV
 from vivarium_workbench.lib.published_runs import (
     MakePublicError,

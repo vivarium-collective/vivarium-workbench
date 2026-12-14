@@ -8,7 +8,6 @@ monkeypatched, so NO real pytest / subprocess ever runs.
 
 import subprocess
 
-import pytest
 
 from vivarium_workbench.lib import test_run_views
 

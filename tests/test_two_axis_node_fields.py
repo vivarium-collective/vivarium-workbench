@@ -5,7 +5,7 @@ helper, so the DAG cards (rendered from the detail payload) and the graph can ne
 parked/synthesis again — the split that produced parked-as-pending (#1551) and the synthesis
 "Completed · pending" (#1552) on the cards even after both were fixed in the graph builder.
 """
-from vivarium_workbench.lib.study_ontology import two_axis_node_fields as f
+from viva_core.study_ontology import two_axis_node_fields as f
 
 
 def test_parked_not_yet_started_reads_parked():

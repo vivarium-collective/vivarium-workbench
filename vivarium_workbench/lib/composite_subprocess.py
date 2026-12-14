@@ -29,7 +29,7 @@ import textwrap
 import time
 from pathlib import Path
 
-from vivarium_workbench.lib import run_store
+from viva_core import run_store
 
 import yaml
 
@@ -290,7 +290,7 @@ def run_composite_subprocess(
     ``"steps"``.
     """
     from vivarium_workbench.lib import composite_runs as cr
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     # Both script templates below open with `from {pkg}.core import build_core`
     # and then call `build_core()` -- the workspace package's core is what
@@ -737,7 +737,7 @@ def run_composite_subprocess(
             # a snapshot failure never turns a successful run into a reported
             # @@@ERROR@@@.
             try:
-                from vivarium_workbench.lib import result_fingerprint as _rfp
+                from viva_core import result_fingerprint as _rfp
                 _rfp.write_snapshot({run_dir!r}, composite.state, {fingerprint_fields!r})
             except Exception:
                 pass
@@ -947,7 +947,7 @@ def run_composite_subprocess(
         # does for composite-origin runs. Best-effort — never blocks an
         # otherwise-successful run.
         try:
-            from vivarium_workbench.lib import result_fingerprint as rfp
+            from viva_core import result_fingerprint as rfp
 
             fingerprint = rfp.fingerprint_run(run_dir, fingerprint_fields)
             cr.set_result_fingerprint(conn, run_id=run_id, fingerprint=fingerprint)
@@ -961,7 +961,7 @@ def run_composite_subprocess(
         # store_path pin above); only record it if it actually landed on disk.
         _emitter_path = None
         try:
-            from vivarium_workbench.lib import run_store as _run_store
+            from viva_core import run_store as _run_store
 
             _cand = _run_store.zarr_store_path_for_db(Path(db_file), run_id)
             if Path(_cand).exists():

@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from vivarium_workbench.lib.result_fingerprint import (
+from viva_core.result_fingerprint import (
     fingerprint_run, write_snapshot, SNAPSHOT_FILENAME,
 )
 

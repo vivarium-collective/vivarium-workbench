@@ -300,7 +300,6 @@ def test_golden_apply_on_tmp_copy(tmp_path):
 
     from vivarium_workbench.lib.feedback_actions import (
         apply_feedback_action,
-        feedback_item_id,
         record_feedback_action,
         study_feedback_actions,
     )

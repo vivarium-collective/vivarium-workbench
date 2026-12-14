@@ -27,12 +27,12 @@ import yaml
 from vivarium_workbench.lib.artifacts.hashing import artifact_id
 from vivarium_workbench.lib.artifacts.store import ArtifactStore
 from vivarium_workbench.lib.composite_runs import collect_emit_paths_from_spec
-from vivarium_workbench.lib.investigation_members import (
+from viva_core.investigation_members import (
     investigation_member_slugs,
     member_slug,
 )
 from vivarium_workbench.lib.study_spec import study_interface
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 
 def _workspace_commit(ws_root) -> str:

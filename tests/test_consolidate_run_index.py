@@ -14,7 +14,8 @@ from pathlib import Path
 
 import yaml
 
-from vivarium_workbench.lib import composite_runs, run_log
+from vivarium_workbench.lib import composite_runs
+from viva_core import run_log
 from vivarium_workbench.lib.study_spec import (
     read_runs_db_for_study, load_study_detail_spec,
 )

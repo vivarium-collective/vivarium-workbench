@@ -9,11 +9,11 @@ from pathlib import Path
 
 import yaml
 
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
-from vivarium_workbench.lib.node_store import load_study_nodes
+from viva_core.workspace_paths import WorkspacePaths
+from viva_core.node_store import load_study_nodes
 from vivarium_workbench.lib.investigations import normalize_dag_edges, InvestigationSpecError
 from vivarium_workbench.lib.study_spec import study_interface
-from vivarium_workbench.lib.chain_derivation import derive_chain_nodes, lift_report_card_findings
+from viva_core.chain_derivation import derive_chain_nodes, lift_report_card_findings
 from investigation_contracts import validate_chain
 
 # Pre-evaluation statuses promoted to "evaluated" when a study carries committed
@@ -29,7 +29,7 @@ _COMPLETE_EXECUTION = frozenset({"completed"})
 # Two-axis ontology derivation (execution_status × verdict) + edge-relation
 # typing live in the shared study_ontology module so this graph builder and the
 # study-card detail serializer (report_views) can never drift.
-from vivarium_workbench.lib.study_ontology import (  # noqa: E402
+from viva_core.study_ontology import (  # noqa: E402
     canon_relation as _canon_relation,
 )
 
@@ -155,7 +155,7 @@ def build_investigation_graph(ws_root: Path, inv_slug: str) -> tuple[dict, int]:
         # from the detail payload, a different builder — derive these identically and never
         # diverge again (the split that produced parked-as-pending and synthesis "Completed ·
         # pending"). build_iset_detail calls the same helper.
-        from vivarium_workbench.lib.study_ontology import two_axis_node_fields  # noqa: PLC0415
+        from viva_core.study_ontology import two_axis_node_fields  # noqa: PLC0415
         _node.update(two_axis_node_fields(study_spec, _node_status, _rows))
         if study_spec.get("evidence_tier"):
             _node["evidence_tier"] = study_spec["evidence_tier"]

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from vivarium_workbench.lib.html_render import esc as _e
+from viva_core.html_render import esc as _e
 
 _COLOR = {"within_tol": "#16a34a", "drift": "#d97706",
           "mismatch": "#dc2626", "ungraded": "#6b7280"}
@@ -44,7 +44,7 @@ def _latest_run_json(ws_root: Path, slug: str, filename: str):
     try:
         from vivarium_workbench.lib.study_charts import latest_run_row
         from vivarium_workbench.lib.study_spec import study_dir
-        from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+        from viva_core.workspace_paths import WorkspacePaths
         latest = latest_run_row(study_dir(ws_root, slug) / "runs.db")
         if latest and latest.get("run_id"):
             f = WorkspacePaths.load(ws_root).pbg / "runs" / latest["run_id"] / filename

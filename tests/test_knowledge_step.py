@@ -9,7 +9,6 @@ and that the Progress/Verdict decoupling survives the engine round-trip.
 
 Requires `process_bigraph` + `viva_superpowers` (the v2ecoli venv).
 """
-from pathlib import Path
 
 import yaml
 from bigraph_schema import allocate_core

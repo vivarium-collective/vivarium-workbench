@@ -12,7 +12,6 @@ query URL, and the manager singleton monkeypatched — proving the server's
 
 from __future__ import annotations
 
-import pytest
 
 from vivarium_workbench.lib.job_status_views import job_status
 

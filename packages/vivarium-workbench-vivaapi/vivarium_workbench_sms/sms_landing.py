@@ -49,7 +49,7 @@ from pathlib import Path
 
 from vivarium_workbench.lib import composite_runs as cr
 from vivarium_workbench.lib import remote_run_landing
-from vivarium_workbench.lib.path_safety import is_plain_name
+from viva_core.path_safety import is_plain_name
 
 
 class RemoteRunSeedCountMismatch(RuntimeError):
@@ -77,7 +77,7 @@ def land_remote_simulation_artifacts(ws_root: Path, simulation_id: int, run_id: 
     raises SmsApiError / OSError on a failed download/extract so the caller can
     shape the HTTP status.
     """
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     run_dir = WorkspacePaths.load(ws_root).pbg / "runs" / run_id
     with tempfile.TemporaryDirectory() as td:
@@ -202,7 +202,7 @@ def _land_colony_analyses(study_dir: Path, ws_root: Path, client, simulation_id:
     n_tp: int | None}``; best-effort per figure, and ``{"analyses": []}`` when
     nothing is recoverable so the caller re-raises the original store error.
     """
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
     from vivarium_workbench_sms.sms_api_client import SmsApiError
 
     empty = {"analyses": [], "figures": 0, "viz_dir": None, "n_tp": None}

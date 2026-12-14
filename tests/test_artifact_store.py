@@ -1,4 +1,3 @@
-from pathlib import Path
 from vivarium_workbench.lib.artifacts.store import ArtifactStore
 
 

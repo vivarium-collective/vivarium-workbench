@@ -14,7 +14,6 @@ from __future__ import annotations
 import io
 import json
 from contextlib import contextmanager
-from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -113,7 +112,7 @@ def test_compose_submit_uses_multipart_uploaded_file_field(monkeypatch):
     # Body must contain the field name 'uploaded_file'
     body_str = cap["body"].decode("latin-1")
     assert 'name="uploaded_file"' in body_str, (
-        f"Expected multipart field 'uploaded_file' in body"
+        "Expected multipart field 'uploaded_file' in body"
     )
 
 

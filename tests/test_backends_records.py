@@ -560,7 +560,6 @@ def test_the_same_deployment_behind_another_url_is_accepted_by_identity(ws, stan
 
 @pytest.mark.plugin
 def test_sms_submit_and_land_record_the_clients_url(monkeypatch, tmp_path):
-    from vivarium_workbench.lib import remote_run_views as rrv
     from vivarium_workbench_sms import sms_landing, sms_legacy
 
     monkeypatch.setattr(records, "fetch_server_id", lambda url, **_: None)

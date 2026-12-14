@@ -171,7 +171,7 @@ def _resolve_state(req: RunRequest) -> tuple[dict, dict | None]:
     # key/name mismatch (_REGISTRY is keyed by full module path, spec_id is short).
     try:
         from process_bigraph.composite_generator import build_generator
-        from vivarium_workbench.lib.composite_lookup import resolve_generator_entry
+        from viva_core.composite_lookup import resolve_generator_entry
         entry = resolve_generator_entry(req.spec_id, req.pkg)
         if entry is not None:
             doc = build_generator(entry, overrides=req.overrides)
@@ -182,7 +182,7 @@ def _resolve_state(req: RunRequest) -> tuple[dict, dict | None]:
         pass
 
     # File-based spec branch.
-    from vivarium_workbench.lib.composite_lookup import (
+    from viva_core.composite_lookup import (
         find_composite_path, substitute_parameters,
     )
     path = find_composite_path(req.workspace, req.pkg, req.spec_id)
@@ -342,7 +342,7 @@ def _record_run_emitter(workspace, run_id: str, name: str) -> None:
     failure must never fail the run.
     """
     try:
-        from vivarium_workbench.lib import run_log
+        from viva_core import run_log
         run_log.append_run_event(workspace, {"run_id": run_id, "emitter": name})
     except Exception:
         traceback.print_exc()
@@ -697,7 +697,7 @@ def _render_viz(composite, run_dir: Path, *,
     # (process_bigraph's default) to a jsdelivr mirror Claude's previews allow, so
     # a run's viz_html renders in chat as well as the browser dashboard.
     try:
-        from vivarium_workbench.lib.plotly_cdn import portable_plotly_html
+        from viva_core.plotly_cdn import portable_plotly_html
         viz_html = {
             k: (portable_plotly_html(v) if isinstance(v, str) else v)
             for k, v in viz_html.items()
@@ -991,7 +991,8 @@ def _remote_analysis_options(req: RunRequest, run_dir: Path) -> "dict | None":
     v2ecoli) degrades to ``None`` rather than blocking the remote dispatch;
     unresolved-name errors are logged to the run's log.
     """
-    from vivarium_workbench.lib import composite_flush, ephemeral_study, study_run_post
+    from vivarium_workbench.lib import composite_flush, study_run_post
+    from viva_core import ephemeral_study
 
     try:
         if not composite_flush._auto_results_enabled(run_dir):
@@ -1376,7 +1377,7 @@ def execute(request_path: Path) -> int:
         # result_fingerprint NULL rather than failing an otherwise-successful
         # run.
         try:
-            from vivarium_workbench.lib import result_fingerprint as rfp
+            from viva_core import result_fingerprint as rfp
             meta_row = cr.query_run_meta(conn, run_id=req.run_id)
             fields = None
             if meta_row and meta_row.get("manifest_json"):

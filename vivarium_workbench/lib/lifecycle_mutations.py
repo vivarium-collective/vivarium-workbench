@@ -28,7 +28,7 @@ import yaml
 
 from vivarium_workbench.lib import investigation_status as _invstatus
 from vivarium_workbench.lib.study_spec import SLUG_RE as _SLUG_RE
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 
 # ---------------------------------------------------------------------------
@@ -46,7 +46,7 @@ def _sync_parent_investigation(ws_root: Any, study_dir: Any) -> None:
     """
     try:
         from discovery_engine.investigation import status as investigation_status
-        from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+        from viva_core.workspace_paths import WorkspacePaths
 
         write_acceptance = getattr(
             investigation_status, "write_investigation_acceptance", None)
@@ -332,7 +332,7 @@ def resolve_revision_proposal(ws_root: Path, body: dict) -> "tuple[dict, int]":
         # DE >=0.9 persists revision_proposals under `cycle_proposals`; hydrate the
         # legacy working array so the lookup below finds the proposal, then fold the
         # status flip back into the container (dropping the legacy shadow).
-        from vivarium_workbench.lib.cycle_proposals_compat import (
+        from viva_core.cycle_proposals_compat import (
             finalize_proposals,
             hydrate_proposals,
         )
@@ -412,7 +412,7 @@ def study_seed_followup(ws_root: Path, body: dict) -> "tuple[dict, int]":
     The pbg import is lazy + tolerant: if pbg-superpowers isn't installed the
     finding path returns a 500 with a clear message rather than crashing.
     """
-    from vivarium_workbench.lib.study_seed import seed_followup_study
+    from viva_core.study_seed import seed_followup_study
 
     parent = body.get("parent")
     finding_id = body.get("finding_id")
@@ -613,7 +613,7 @@ def study_sync_runs(ws_root: Path, body: dict) -> "tuple[dict, int]":
     Body: ``{study: <slug>}``
     """
     from discovery_engine.study import outcomes as study_outcomes
-    from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+    from viva_core.workspace_paths import WorkspacePaths
 
     slug = (body or {}).get("study")
     if not slug:

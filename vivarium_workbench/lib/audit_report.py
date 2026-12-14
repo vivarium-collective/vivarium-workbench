@@ -10,10 +10,10 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from vivarium_workbench.lib.html_render import esc as _esc
+from viva_core.html_render import esc as _esc
 
 from vivarium_workbench.lib.audit_views import build_audit
-from vivarium_workbench.lib.workspace_paths import WorkspacePaths
+from viva_core.workspace_paths import WorkspacePaths
 
 # L0 (red) -> L5 (green); '—' (ungraded) = slate. Mirrors static/audit.js.
 _GRADE_COLORS = ["#ef4444", "#f97316", "#eab308", "#84cc16", "#22c55e", "#16a34a"]

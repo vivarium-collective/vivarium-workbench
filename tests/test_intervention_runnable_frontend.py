@@ -30,7 +30,7 @@ def test_intervention_submit_handler_sends_link_fields():
 
 def test_linked_intervention_renders_runnable():
     ws = Path(tempfile.mkdtemp())
-    from vivarium_workbench.lib import _root
+    from viva_core import _root
     _root.set_workspace_root(ws)
     (ws / "workspace.yaml").write_text("name: t\n")
     (ws / "studies" / "s1").mkdir(parents=True)
