@@ -3998,15 +3998,18 @@ source = { git = "https://github.com/vivarium-collective/viva-marketplace.git?re
 
 [[package]]
 name = "viva-core"
-version = "0.0.4"
+version = "0.0.7"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
+    { name = "bigraph-schema" },
+    { name = "process-bigraph" },
     { name = "pyyaml" },
+    { name = "viva-discovery-engine" },
     { name = "viva-workspace" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/80/80/20515db4700395d6cf76064627f9ff3e20aa594b284a1ed6d5b6f5d65918/viva_core-0.0.4.tar.gz", hash = "sha256:c9064dd28b0373dbb4744a516c2b022bbad15a767ca9d8f993221237e33d443f", size = 85623, upload-time = "2026-12-14T05:07:43.348Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/68/e5/f72f15530ef2ce0e670a99840ceea2ab057a85579f1694dd73d25f249bd3/viva_core-0.0.7.tar.gz", hash = "sha256:89de187883a0274ac3aab299d0a0dddea0a9bf539e25f10f7de8efab243b35bd", size = 117420, upload-time = "2026-12-14T12:40:39.152Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ef/3b/45f563e960f5ce3ba5d53156a4509529feba87ca843954977c7a5b90c1bf/viva_core-0.0.4-py3-none-any.whl", hash = "sha256:43a74e71521cab96678d8ebd1fa725493f395b3641b07569f476eb008df06df6", size = 99944, upload-time = "2026-12-14T05:07:42.235Z" },
+    { url = "https://files.pythonhosted.org/packages/33/7c/bfdb24628cd30e840b3a7f26485973b3bbccc5d74894edc002d230d58af2/viva_core-0.0.7-py3-none-any.whl", hash = "sha256:f33c7cb9475313be6936335df749cf06de13f3f29bd56482bda98d4b0d46703a", size = 139166, upload-time = "2026-12-14T12:40:37.711Z" },
 ]
 
 [[package]]
@@ -4217,7 +4220,7 @@ requires-dist = [
     { name = "uvicorn", specifier = ">=0.29" },
     { name = "viva-basic-processes", git = "https://github.com/vivarium-collective/viva-basic-processes.git?branch=main" },
     { name = "viva-catalog", git = "https://github.com/vivarium-collective/viva-marketplace.git?rev=4e72e3b7f6c88d9683ae113a58e59bcafc5efb65" },
-    { name = "viva-core", specifier = ">=0.0.4" },
+    { name = "viva-core", specifier = ">=0.0.7" },
     { name = "viva-discovery-engine", specifier = ">=0.9.8,<0.10" },
     { name = "viva-emitters", extras = ["sqlite", "xarray", "parquet"], specifier = ">=0.4.8" },
     { name = "viva-superpowers", extras = ["evaluator"], git = "https://github.com/vivarium-collective/viva-superpowers.git?branch=main" },
