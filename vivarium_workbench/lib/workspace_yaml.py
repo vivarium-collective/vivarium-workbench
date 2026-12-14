@@ -1,36 +1,20 @@
-"""Read, write, validate workspace.yaml.
-
-Thin wrapper over :mod:`viva_workspace.workspace_yaml`, which holds the shared
-load/validate/save logic. The only workbench-specific part is where the schema
-lives: it is resolved from the live workspace's ``.pbg/schemas/``.
-"""
-from __future__ import annotations
-
-from pathlib import Path
-
-from viva_workspace.workspace_yaml import (
-    WorkspaceValidationError,
-    load_workspace as _load,
-    save_workspace as _save,
-    validate_workspace as _validate,
-)
-
-__all__ = ["WorkspaceValidationError", "validate_workspace", "load_workspace", "save_workspace"]
-
-
-def _schema_path() -> Path:
-    from ._root import workspace_root
-    from .workspace_paths import WorkspacePaths
-    return WorkspacePaths.load(workspace_root()).pbg / "schemas" / "workspace.schema.json"
-
-
-def validate_workspace(data: dict) -> None:
-    _validate(data, _schema_path())
-
-
-def load_workspace(path: Path | str) -> dict:
-    return _load(path, _schema_path())
-
-
-def save_workspace(path: Path | str, data: dict) -> None:
-    _save(path, data, _schema_path())
+"""Back-compat shim: ``vivarium_workbench.lib.workspace_yaml`` is now ``viva_core.workspace_yaml``
+(viva-core extraction, phase E1c). New code should import ``viva_core.workspace_yaml`` directly.
+Aliased via sys.modules (runtime-identical); TYPE_CHECKING re-export for type checkers."""
+import sys as _sys
+from viva_core import workspace_yaml as _mod
+_sys.modules[__name__] = _mod
+from typing import TYPE_CHECKING as _TYPE_CHECKING
+if _TYPE_CHECKING:
+    from viva_core.workspace_yaml import (  # noqa: F401
+        Path as Path,
+        WorkspaceValidationError as WorkspaceValidationError,
+        _load as _load,
+        _save as _save,
+        _schema_path as _schema_path,
+        _validate as _validate,
+        annotations as annotations,
+        load_workspace as load_workspace,
+        save_workspace as save_workspace,
+        validate_workspace as validate_workspace,
+    )
