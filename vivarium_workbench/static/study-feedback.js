@@ -1091,6 +1091,15 @@
     ensureFigureOverlays();
     ensureFigObserver();
     [300, 1200].forEach(function (ms) { setTimeout(ensureFigureOverlays, ms); });
+    // Default to NOT in feedback mode on workbench entry. Review is opt-in per
+    // session: the TOP window (the workbench SPA, or a standalone report / study
+    // page) clears any stale flag on load, so re-entering a workbench never lands
+    // you in Reviewing mode with clicks hijacked for comments. The study iframe
+    // (self !== top) instead INHERITS the live session state, so toggling the
+    // "Give feedback" button still syncs into the embedded study content.
+    if (window.self === window.top) {
+      try { localStorage.setItem(REVIEW_KEY, ""); } catch (e) {}
+    }
     // Share review state across the study iframe and the top window.
     syncReviewFromStorage();
     window.addEventListener("storage", function (ev) {
