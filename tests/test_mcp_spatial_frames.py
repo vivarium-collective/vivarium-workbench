@@ -159,3 +159,56 @@ def test_simulation_status_carries_frame_progress(ws: Path):
     assert prog["latest_step"] == 7
     assert prog["has_spatial"] is True
     assert set(prog["spatial_fields"]) == {"fields.glucose", "fields.acetate"}
+
+
+def _write_study_spatial_run(
+    ws: Path, slug: str = "colony", run_id: str = "study-run-spatial", n_steps: int = 6
+) -> str:
+    """Write a synthetic spatial run to a STUDY's own ``studies/<slug>/runs.db`` —
+    where study runs live, not the workspace composite store (``.pbg/composite-runs.db``)."""
+    db = ws / "studies" / slug / "runs.db"
+    db.parent.mkdir(parents=True, exist_ok=True)
+    conn = cr.connect(db)
+    cr.ensure_history_table(conn)
+    for step in range(n_steps):
+        grid = np.zeros((8, 8), dtype=float)
+        grid[3:5, 3:5] = float(step)
+        state = {"fields": {"biomass": grid.tolist()}}
+        conn.execute(
+            "INSERT INTO history (simulation_id, step, global_time, state) VALUES (?,?,?,?)",
+            (run_id, step, float(step), json.dumps(state)),
+        )
+    conn.commit()
+    conn.close()
+    return run_id
+
+
+def test_fetch_frames_finds_a_study_run_in_its_own_runs_db(ws: Path):
+    """A study run's per-tick history lives in ``studies/<slug>/runs.db``, not the
+    workspace composite store; fetch_frames must find it there instead of reporting a
+    dead-end "no per-tick history" (friction note #2)."""
+    rid = _write_study_spatial_run(ws)
+    out = mcp_server.tool_fetch_frames(ws, rid, field="biomass")
+    assert [f["path"] for f in out["fields"]] == ["fields.biomass"], out.get("note")
+    # the resolver points at the owning study's db, not the composite store
+    db = spatial_frames._resolve_run_db(ws, rid)
+    assert db is not None and db.name == "runs.db" and db.parent.name == "colony"
+
+
+def test_frame_progress_finds_a_study_run(ws: Path):
+    rid = _write_study_spatial_run(ws)
+    prog = spatial_frames.frame_progress(ws, rid)
+    assert prog["history_rows"] == 6
+    assert prog["has_spatial"] is True
+    assert set(prog["spatial_fields"]) == {"fields.biomass"}
+
+
+def test_composite_store_still_wins_and_unknown_run_is_a_clean_note(ws: Path):
+    """The workspace composite store is still checked first, and a run in no DB is a
+    clean note (not a crash) even with study DBs present."""
+    comp_rid = _write_spatial_run(ws)
+    _write_study_spatial_run(ws)
+    assert spatial_frames._resolve_run_db(ws, comp_rid).name == "composite-runs.db"
+    assert spatial_frames._resolve_run_db(ws, "nowhere-run") is None
+    out = mcp_server.tool_fetch_frames(ws, "nowhere-run")
+    assert out["fields"] == [] and "note" in out
