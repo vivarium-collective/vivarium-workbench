@@ -8,17 +8,19 @@ which is the bug. On DESKTOP there is no bottom bar and the always-present
 bottom-right pill has long been the shipped, known-good behavior.
 
 So the gate is scoped to the MOBILE layout only:
-  * Desktop (no bottom bar) -> ALWAYS show. This also makes the pill independent
-    of how the study surface is hosted, which matters on the public hub
-    (vivaworkbench.org) where studies render through a cross-origin ?data=
-    snapshot / subdomain and the top-window study signals don't fire.
-  * Mobile (bottom bar showing) -> show only on a review surface: the panel
-    system's body.viv-study-open class, the bar's own `.active` study button, a
+  * Desktop -> ALWAYS show. This also makes the pill independent of how the study
+    surface is hosted, which matters on the public hub (vivaworkbench.org) where
+    studies render through a cross-origin ?data= snapshot / subdomain and the
+    top-window study signals don't fire.
+  * Mobile -> show only on a review surface: the panel system's
+    body.viv-study-open class, the mobile bar's own `.active` study button, a
     visible investigation brief, or the legacy embedded study frame.
 
-The mobile-layout signal is #viv-mobile-panelbar's *computed* display (it is
-position:fixed, so offsetParent is unreliable; computed display captures both the
-`@media (max-width:640px)` gate and the [hidden] attribute).
+The mobile-layout signal is `window.matchMedia("(max-width: 640px)")` — the single
+authoritative phone breakpoint in responsive.css, true on EVERY mobile page. (An
+earlier attempt keyed off #viv-mobile-panelbar, but that bar only exists on pages
+with a relevant dockable panel — not on Discover / Studies — so the pill wrongly
+reappeared there.)
 
 Static assertions over the source PLUS a functional check of the gate decision run
 under node with a stubbed DOM, following this repo's convention (cf.
@@ -37,12 +39,11 @@ JS = JS_PATH.read_text(encoding="utf-8")
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 
 
-def test_gate_is_scoped_to_the_mobile_bottom_bar():
-    # The gate only bites when the mobile panel bar is showing; desktop is ungated.
-    assert "function mobileBarShowing(" in JS
-    assert "viv-mobile-panelbar" in JS
-    assert "getComputedStyle" in JS  # computed display, not offsetParent (bar is fixed)
-    assert "!mobileBarShowing() || reviewableVisible()" in JS
+def test_gate_is_scoped_to_the_phone_breakpoint():
+    # The gate only bites in the phone layout; desktop is ungated.
+    assert "function isMobileLayout(" in JS
+    assert 'matchMedia("(max-width: 640px)")' in JS
+    assert "!isMobileLayout() || reviewableVisible()" in JS
 
 
 def test_reviewable_surface_signals():
@@ -77,20 +78,19 @@ def _run_node(body: str) -> str:
     harness = r"""
 const fs=require('fs');
 const src=fs.readFileSync(%s,'utf8');
-// mobile = the phone bottom bar is showing; the rest are review-surface signals.
+// mobile = the phone breakpoint matches; the rest are review-surface signals.
 const W={mobile:false,studyOpen:false,studyBarActive:false,invBrief:false,embed:false};
 function makeEl(){return {style:{},hidden:false,classList:{add(){},remove(){},contains(){return false},toggle(){}},appendChild(){},querySelector(){return null}};}
 const dock=makeEl();
-const bar=makeEl();
 function surfEl(on){return {offsetParent:on?{}:null};}
 let cbs=[];
 global.MutationObserver=class{constructor(cb){cbs.push(cb)}observe(){}};
 global.setTimeout=(f)=>f();
-global.window={addEventListener(){},getComputedStyle:(el)=>({display:(el===bar&&W.mobile)?'flex':'none'})};
+global.window={addEventListener(){},matchMedia:(q)=>({matches:W.mobile,addEventListener(){},addListener(){}})};
 global.document={readyState:'complete',
   body:{classList:{contains:(c)=>c==='viv-study-open'&&W.studyOpen}},
   head:makeEl(),documentElement:makeEl(),addEventListener(){},createElement(){return makeEl();},
-  getElementById:(id)=>id==='viva-cap-dock'?dock:(id==='viv-mobile-panelbar'?bar:null),
+  getElementById:(id)=>id==='viva-cap-dock'?dock:null,
   querySelector:(s)=>{
     if(s==='#viva-cap-dock')return dock;
     if(s==='.inv-brief')return surfEl(W.invBrief);
