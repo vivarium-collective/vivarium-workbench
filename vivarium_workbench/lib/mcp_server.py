@@ -1171,9 +1171,9 @@ def build_mcp(ws_root: Path):
         return mcp_study.tool_discovery_status(ws_root, investigation)
 
     @mcp.tool()
-    def discovery_progress(investigation: str) -> dict:
-        """Render-ready progress for an investigation in ONE call — for a chat checkpoint between bounded discovery_drive steps, or for a live panel to poll. Returns the engine's closure + next_action + frontier (each item tagged with its 6-stage `stage`, plus `frontier_by_stage`) + the ready_to_fill vs needs_human_sanction split, AND a per-study row of {status, verdict, has_testable_claim, top key_metric, latest figure} with planned/running/done + runs counts. Mirrors the /api/discovery-cycle panel contract so a cycle panel renders it with no re-assembly. A graded study with has_testable_claim=false is why closure stays open (#333)."""
-        return mcp_study.tool_discovery_progress(ws_root, investigation)
+    def discovery_progress(investigation: str, since: float | None = None, wait_ms: int = 0) -> dict:
+        """Render-ready progress for an investigation in ONE call — for a chat checkpoint between bounded discovery_drive steps, or for a live panel to poll. Returns the engine's closure + next_action + frontier (each item tagged with its 6-stage `stage`, plus `frontier_by_stage`) + the ready_to_fill vs needs_human_sanction split, AND a per-study row of {status, verdict, has_testable_claim, top key_metric, latest figure} with planned/running/done + runs counts. Mirrors the /api/discovery-cycle panel contract so a cycle panel renders it with no re-assembly. A graded study with has_testable_claim=false is why closure stays open (#333). To watch a run live: pass back the previous call's `cursor` as `since` to get `changed_since_cursor` + only the new `events` (run_started/run_graded); add `wait_ms` to long-poll (block until activity advances past `since`, capped ~25s)."""
+        return mcp_study.tool_discovery_progress(ws_root, investigation, since=since, wait_ms=wait_ms)
 
     @mcp.tool()
     def discovery_drive(investigation: str, goal: str = "", budget: dict | None = None, limit: int = 10) -> dict:

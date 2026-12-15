@@ -245,6 +245,38 @@ def test_discovery_progress_is_render_ready(ws: Path):
         # the row verdict is the ENGINE's canonical value (knowledge.verdicts[slug]),
         # not the workbench's separate run-derived axis
         assert row["verdict"] == (p["engine_verdicts"].get(row["slug"]) or {}).get("verdict")
+    # cheap-polling layer (2b-i): cursor + events + changed flag
+    assert isinstance(p["cursor"], float)
+    assert isinstance(p["events"], list)
+    assert isinstance(p["changed_since_cursor"], bool)
+    # polling with the just-returned cursor as `since` reports no new activity
+    again = mcp_study.tool_discovery_progress(ws, "demo-inv", since=p["cursor"])
+    assert again["changed_since_cursor"] is False and again["events"] == []
+
+
+def test_run_activity_cursor_and_events(tmp_path, monkeypatch):
+    import sqlite3
+    db = tmp_path / "runs.db"
+    con = sqlite3.connect(db)
+    con.execute("CREATE TABLE runs_meta (run_id TEXT, label TEXT, "
+                "started_at REAL, completed_at REAL, status TEXT)")
+    con.executemany("INSERT INTO runs_meta VALUES (?,?,?,?,?)", [
+        ("r1", "core", 100.0, 110.0, "completed"),
+        ("r2", "core", 200.0, None, "running"),
+    ])
+    con.commit(); con.close()
+    monkeypatch.setattr(mcp_study, "_study_runs_db", lambda ws, slug: db)
+
+    cursor, events = mcp_study._run_activity(tmp_path, ["s1"], since=0.0)
+    assert cursor == 200.0  # latest activity timestamp
+    seen = {(e["type"], e["t"]) for e in events}
+    assert ("run_started", 100.0) in seen and ("run_graded", 110.0) in seen
+    assert ("run_started", 200.0) in seen
+
+    # the `since` filter returns only activity strictly after it
+    cursor2, events2 = mcp_study._run_activity(tmp_path, ["s1"], since=110.0)
+    assert cursor2 == 200.0
+    assert [e["type"] for e in events2] == ["run_started"]  # only r2's start (t=200)
 
 
 def test_discovery_next_emits_requests_with_goal(ws: Path):
