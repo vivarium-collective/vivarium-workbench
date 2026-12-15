@@ -522,6 +522,195 @@ def tool_discovery_status(ws_root: Path, investigation: str) -> dict[str, Any]:
     }
 
 
+# Fallback kind -> 6-stage spine map. Mirrors discovery-cycle.js KIND_STAGE so
+# frontier_by_stage groups identically to the ring when the engine (pre-0.9.9)
+# doesn't tag items with a `stage`. From v0.9.9 each item carries its own stage;
+# this is only the fallback (same precedence as the ring: it.stage || KIND_STAGE[kind]).
+_KIND_STAGE: dict[str, str] = {
+    "hypotheses_without_predictions": "Hypothesize", "question_only": "Hypothesize",
+    "anomaly": "Model", "capability_gap": "Model", "model_acquisition": "Model",
+    "model_disagreement": "Model", "revision_proposed": "Model",
+    "arms_need_author": "Experiment", "coverage_gap": "Experiment",
+    "discriminable_without_study": "Experiment", "narrative_gap": "Experiment",
+    "open_question": "Experiment", "pending_gate": "Experiment", "proposed_study": "Experiment",
+    "readiness_missing_declarations": "Experiment", "unaddressed_criterion": "Experiment",
+    "divergence": "Evaluate", "graded_run_without_finding": "Evaluate", "open_challenge": "Evaluate",
+    "reproducibility_gap": "Evaluate", "stale_validation": "Evaluate", "validation_finding": "Evaluate",
+    "verdict_overreach": "Evaluate",
+    "open_decision": "Synthesize", "pending_feedback": "Synthesize", "study_edge_proposed": "Synthesize",
+    "viz_broken": "Synthesize", "viz_duplicated": "Synthesize", "viz_misplaced": "Synthesize",
+    "viz_missing": "Synthesize", "viz_proposed": "Synthesize", "viz_stale": "Synthesize",
+    "viz_untied": "Synthesize",
+}
+_CYCLE_STAGES = ("Question", "Hypothesize", "Model", "Experiment", "Evaluate", "Synthesize")
+
+
+def _has_testable_claim(spec: "dict | None") -> bool:
+    """True if a study/investigation spec carries a pre-registered testable claim — a
+    hypothesis OR an acceptance criterion. Closure now requires at least one
+    (discovery-engine #333): a graded study with neither stays OPEN, and surfacing
+    this is how a user sees *why*."""
+    if not isinstance(spec, dict):
+        return False
+    if spec.get("hypotheses"):
+        return True
+    if spec.get("acceptance_criteria") or (spec.get("plan") or {}).get("acceptance_criteria"):
+        return True
+    pre = spec.get("preregistered") or {}
+    return bool(pre.get("hypotheses") or pre.get("acceptance_criteria"))
+
+
+def _study_runs_count(ws_root: Path, slug: str) -> int:
+    """A cheap read-only count of a study's recorded runs (runs_meta rows). 0 on any
+    error or missing DB — this is a status readout, never a hard dependency."""
+    import sqlite3
+
+    db = _study_runs_db(ws_root, slug)
+    if not db.exists():
+        return 0
+    try:
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        try:
+            row = con.execute("SELECT COUNT(*) FROM runs_meta").fetchone()
+        finally:
+            con.close()
+        return int((row or [0])[0] or 0)
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def tool_discovery_progress(ws_root: Path, investigation: str) -> dict[str, Any]:
+    """A render-ready progress readout for an investigation, in ONE call — for a chat
+    checkpoint between bounded discovery steps and for a live panel to poll, so neither
+    has to hand-assemble the status from list_studies + study_detail + study_figures
+    per study.
+
+    Returns: the engine's ``closure`` + ``next_action`` + ``frontier`` (each item tagged
+    with its 6-stage ``stage``, with a kind fallback) + ``frontier_by_stage`` + the
+    ready-to-fill vs needs-human-sanction split; a per-study row of {status, verdict,
+    has_testable_claim, top key_metric, latest figure}; and planned/running/done + runs
+    counts. Mirrors the ``/api/discovery-cycle`` panel contract so a cycle panel renders
+    it with no re-assembly. Call it after each bounded ``discovery_drive`` step."""
+    from viva_core import study_derivations as sd
+
+    try:
+        inv_spec, studies, cyc = _cycle(ws_root, investigation)
+    except Exception as e:  # noqa: BLE001
+        return {"error": f"investigation not found or cycle failed: {investigation!r}: {e}"}
+    from discovery_engine.projection import engine as eng
+
+    closure = _safe(eng.closure, cyc, inv_spec) or {}
+    na = _safe(eng.next_action, cyc, inv_spec) or None
+    try:
+        items = eng.frontier(cyc, inv_spec) if hasattr(eng, "frontier") else []
+    except Exception:  # noqa: BLE001
+        items = []
+
+    front_rows: list[dict] = []
+    by_stage: dict[str, int] = {}
+    for it in items:
+        stage = it.get("stage") or _KIND_STAGE.get(it.get("kind"))
+        front_rows.append({
+            "kind": it.get("kind"),
+            "stage": stage,
+            "op": it.get("op"),
+            "target": str(it.get("target") or "")[:200],
+            "priority": it.get("priority"),
+            "rationale": str(it.get("rationale") or "")[:320],
+        })
+        if stage:
+            by_stage[stage] = by_stage.get(stage, 0) + 1
+    frontier_by_stage = {s: by_stage.get(s, 0) for s in _CYCLE_STAGES}
+
+    # Ready-to-fill vs needs-human-sanction — the engine's own gate classification
+    # (gate=auto vs gate=review), not re-derived here.
+    ready = review = 0
+    try:
+        from discovery_engine.phases import generation_emit
+
+        opps = _safe(eng.opportunities, cyc, inv_spec) or []
+        for r in generation_emit.generation_requests(opps, inv_spec=inv_spec):
+            g = r.to_dict().get("gate")
+            if g == "review":
+                review += 1
+            elif g == "auto":
+                ready += 1
+    except Exception:  # noqa: BLE001 — the ready/review split is best-effort
+        pass
+
+    # The per-study verdict is the ENGINE's canonical value (knowledge.verdicts[slug] —
+    # keyed by study slug; the authored study.yaml verdict when present, else derived),
+    # i.e. exactly what closure/#333 gate on. The workbench's run-derived verdict is a
+    # separate axis and can diverge, so for a "progress vs what closure sees" table we
+    # read the engine's.
+    engine_verdicts = (cyc.get("knowledge") or {}).get("verdicts") or {}
+    members = sorted(studies) if studies else []
+    rows: list[dict] = []
+    planned = running = done = total_runs = 0
+    for slug in members:
+        spec = _load_study_yaml(ws_root, slug) or {}
+        ev = engine_verdicts.get(slug) or {}
+        verdict = ev.get("verdict")
+        status = spec.get("execution_status") or spec.get("status") or "planned"
+        kms = _safe(sd.key_metrics, spec) or []
+        n_runs = _study_runs_count(ws_root, slug)
+        total_runs += n_runs
+        figs = _safe(tool_study_figures, ws_root, slug) or {}
+        fig_list = figs.get("figures") or []
+        assessed = bool(verdict) and str(verdict).lower() not in ("unassessed", "planning", "none", "")
+        if str(status).lower() in ("running", "in_progress", "in-progress"):
+            running += 1
+        elif assessed:
+            done += 1
+        else:
+            planned += 1
+        rows.append({
+            "slug": slug,
+            "title": spec.get("title") or spec.get("name") or slug,
+            "status": status,
+            "verdict": verdict,
+            "verdict_source": ev.get("verdict_source"),
+            "has_testable_claim": _has_testable_claim(spec) or _has_testable_claim(inv_spec),
+            "key_metric": kms[0] if kms else None,
+            "runs": n_runs,
+            "figures": figs.get("count") or len(fig_list),
+            "latest_figure": ({"key": fig_list[-1].get("key"), "title": fig_list[-1].get("title"),
+                               "has_image": fig_list[-1].get("has_image")} if fig_list else None),
+        })
+
+    return {
+        "investigation": investigation,
+        "closure": {
+            "closed": closure.get("closed"),
+            "frontier_size": closure.get("open_items"),
+            "open_gaps": closure.get("open_gaps"),
+            "open_challenges": closure.get("open_challenges"),
+            "unaddressed_criteria": closure.get("unaddressed_criteria") or [],
+            # The engine's human-readable "why still open" list (incl. #333's "no
+            # hypothesis or acceptance criterion" when no testable claim was formed) —
+            # the one-line reason a graded-but-unframed investigation isn't resolved.
+            "missing_content": closure.get("missing_content") or [],
+            "has_testable_claim": _has_testable_claim(inv_spec),
+        },
+        "next_action": ({"kind": na.get("kind"), "op": na.get("op"), "target": na.get("target"),
+                         "stage": na.get("stage") or _KIND_STAGE.get(na.get("kind"))} if na else None),
+        "counts": {"planned": planned, "running": running, "done": done, "runs": total_runs},
+        "studies": rows,
+        "frontier": front_rows,
+        "frontier_by_stage": frontier_by_stage,
+        "frontier_ready_to_fill": ready,
+        "frontier_needs_human_sanction": review,
+        "engine_verdicts": engine_verdicts,
+        "how_to": (
+            "Call after each bounded discovery_drive step: render the `studies` table "
+            "(status · verdict · key_metric), surface any new `latest_figure`, and show "
+            "`frontier_by_stage` with the ready_to_fill / needs_human_sanction split. A live "
+            "panel polls it on an interval. A graded study with has_testable_claim=false is "
+            "why closure stays open (discovery-engine #333)."
+        ),
+    }
+
+
 def tool_discovery_next(
     ws_root: Path, investigation: str, *, goal: "str | None" = None, include_review: bool = True, limit: int = 10
 ) -> dict[str, Any]:

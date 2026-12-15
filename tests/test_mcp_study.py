@@ -58,7 +58,7 @@ def test_science_tools_are_on_the_surface():
     assert {
         "list_studies", "study_detail", "study_results", "list_investigations",
         "investigation_detail", "run_study", "run_investigation",
-        "discovery_status", "discovery_next", "discovery_apply",
+        "discovery_status", "discovery_progress", "discovery_next", "discovery_apply",
     } <= names
     for _n, (fn, desc) in mcp_server.TOOLS.items():
         assert callable(fn) and isinstance(desc, str) and desc
@@ -204,6 +204,37 @@ def test_discovery_status_reads_closure(ws: Path):
     assert "error" not in st, st
     assert "closed" in st["closure"]
     assert st["next_action"]
+
+
+def test_discovery_progress_is_render_ready(ws: Path):
+    p = mcp_study.tool_discovery_progress(ws, "demo-inv")
+    assert "error" not in p, p
+    # engine half: closure (incl. the #333 testable-claim signal), counts, frontier
+    assert "closed" in p["closure"] and "has_testable_claim" in p["closure"]
+    # the engine's human-readable "why still open" list (incl. #333's no-testable-claim)
+    assert "missing_content" in p["closure"]
+    assert set(p["counts"]) == {"planned", "running", "done", "runs"}
+    assert isinstance(p["frontier"], list)
+    # every frontier item carries a stage slot (the engine's own, or the kind fallback)
+    assert all("stage" in it for it in p["frontier"])
+    assert set(p["frontier_by_stage"]) == {
+        "Question", "Hypothesize", "Model", "Experiment", "Evaluate", "Synthesize"
+    }
+    # the by-stage tally counts exactly the staged frontier items
+    staged = sum(1 for it in p["frontier"] if it.get("stage"))
+    assert sum(p["frontier_by_stage"].values()) == staged
+    assert isinstance(p["frontier_ready_to_fill"], int)
+    assert isinstance(p["frontier_needs_human_sanction"], int)
+    assert "engine_verdicts" in p
+    # per-study rows carry the render fields, including the #333 claim signal
+    assert isinstance(p["studies"], list)
+    if p["studies"]:
+        row = p["studies"][0]
+        assert {"slug", "status", "verdict", "has_testable_claim",
+                "key_metric", "latest_figure"} <= set(row)
+        # the row verdict is the ENGINE's canonical value (knowledge.verdicts[slug]),
+        # not the workbench's separate run-derived axis
+        assert row["verdict"] == (p["engine_verdicts"].get(row["slug"]) or {}).get("verdict")
 
 
 def test_discovery_next_emits_requests_with_goal(ws: Path):

@@ -936,6 +936,7 @@ TOOLS = {
     "run_study": (mcp_study.tool_run_study, "Run a study's baseline or a variant (params/steps overrides); results land in the study's runs.db."),
     "run_investigation": (mcp_study.tool_run_investigation, "Run every member study of an investigation (synchronous)."),
     "discovery_status": (mcp_study.tool_discovery_status, "Read-only discovery readout: closure, next action, open frontier, suggestions."),
+    "discovery_progress": (mcp_study.tool_discovery_progress, "Render-ready progress IN ONE CALL: closure + frontier (by stage) + ready/needs-OK split, and a per-study verdict/key-metric/latest-figure table with planned/running/done counts. For a chat checkpoint or a live panel."),
     "discovery_drive": (mcp_study.tool_discovery_drive, "Drive the discovery loop from chat: closure + the next requests to fill (ready vs human-sanction) + how to continue."),
     "discovery_next": (mcp_study.tool_discovery_next, "Emit the next typed generation requests for the host to fill honestly."),
     "discovery_apply": (mcp_study.tool_discovery_apply, "Apply a host-filled generation result through the engine's honesty gates."),
@@ -1168,6 +1169,11 @@ def build_mcp(ws_root: Path):
     def discovery_status(investigation: str) -> dict:
         """Read-only discovery readout for an investigation: machine-checked closure, recommended next action, the open frontier, and suggestions."""
         return mcp_study.tool_discovery_status(ws_root, investigation)
+
+    @mcp.tool()
+    def discovery_progress(investigation: str) -> dict:
+        """Render-ready progress for an investigation in ONE call — for a chat checkpoint between bounded discovery_drive steps, or for a live panel to poll. Returns the engine's closure + next_action + frontier (each item tagged with its 6-stage `stage`, plus `frontier_by_stage`) + the ready_to_fill vs needs_human_sanction split, AND a per-study row of {status, verdict, has_testable_claim, top key_metric, latest figure} with planned/running/done + runs counts. Mirrors the /api/discovery-cycle panel contract so a cycle panel renders it with no re-assembly. A graded study with has_testable_claim=false is why closure stays open (#333)."""
+        return mcp_study.tool_discovery_progress(ws_root, investigation)
 
     @mcp.tool()
     def discovery_drive(investigation: str, goal: str = "", budget: dict | None = None, limit: int = 10) -> dict:
