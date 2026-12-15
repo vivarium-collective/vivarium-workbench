@@ -1,8 +1,14 @@
-"""The published investigation page shows a study-completeness banner.
+"""The investigation page must NOT render a study-completeness banner.
 
-publish.py bakes api/study-completeness/<inv>.json; data-source exposes a
-snapshot-only loadStudyCompleteness(); walkthrough renders a warning banner at
-the top of the investigation page when findings exist (removed when clean / live).
+The old snapshot-only banner (a loud strip at the top of the investigation page)
+was removed: it duplicated the "Needs attention" tab and over-reported in the
+published bundle (flagging "no runs" because runs.db is not bundled, and
+"composite does not resolve" without consulting the frozen registry). The Needs
+attention tab (lib/needs_attention.scan_investigation) is the single surface now.
+
+publish.py still bakes api/study-completeness/<inv>.json for the publish --strict
+gate + CI, and data-source still exposes the snapshot-only loader, but no UI
+renders a banner from it.
 
 Static assertions over the source (no browser).
 """
@@ -18,6 +24,8 @@ def _static(name: str) -> str:
 
 
 def test_data_source_loader_is_snapshot_only():
+    # The loader is retained (publish still bakes the JSON for the --strict gate);
+    # it is simply no longer consumed by a banner.
     ds = _static("data-source.js")
     anchor = ds.index("async loadStudyCompleteness(")
     body = ds[anchor:anchor + 400]
@@ -26,17 +34,9 @@ def test_data_source_loader_is_snapshot_only():
     assert '"/api/study-completeness/" + encodeURIComponent(slug) + ".json"' in body
 
 
-def test_banner_renders_from_baked_findings_and_is_wired():
+def test_completeness_banner_is_not_rendered():
     js = _static("walkthrough.js")
-    assert "function _renderStudyCompletenessBanner(" in js
-    # it is invoked when the investigation detail is shown
-    assert "_renderStudyCompletenessBanner(name, mountEl)" in js
-    anchor = js.index("function _renderStudyCompletenessBanner(")
-    body = js[anchor:anchor + 1800]
-    # loads via the snapshot-aware DataSource method and only banners when findings exist
-    assert "window.DataSource.loadStudyCompleteness(name)" in body
-    assert "inv-completeness-banner" in body
-    assert "if (!items.length) return;" in body
-    # plain-English reason per flagged check
-    assert "completed_but_verdict_pending" in body
-    assert "declared_composite_unresolved" in body
+    # The banner renderer, its wiring, and its DOM node are all gone.
+    assert "_renderStudyCompletenessBanner" not in js
+    assert "inv-completeness-banner" not in js
+    assert "done but need attention" not in js
