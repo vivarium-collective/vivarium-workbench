@@ -49,6 +49,10 @@
       // for the old solid-blue FAB background).
       "#viva-cap-dock .cap-seg #fb-count{background:#2d6cdf!important;color:#fff!important;border-radius:10px;",
       "  padding:0 7px;min-width:14px;text-align:center;font-size:12px;margin-left:5px;}",
+      // On a phone the bottom panel-switcher bar (mobile-panels.js, body.viv-has-panelbar)
+      // is fixed at bottom:0, 56px tall + the iOS home-indicator inset. Lift the pill
+      // above it so it never covers the nav tabs.
+      "body.viv-has-panelbar #viva-cap-dock{bottom:calc(56px + env(safe-area-inset-bottom) + 12px);}",
       "@media print{#viva-cap-dock{display:none!important;}}",
     ].join("\n");
     var st = document.createElement("style");
@@ -104,39 +108,49 @@
   // a relevant dockable panel — NOT on Discover / Studies — so the pill wrongly
   // reappeared there.)
   //
-  // Mobile "study is the shown surface" signal: the panel system toggles
-  // body.viv-study-open (VivPanelDock.setOpen; StudyPanel.hideSoft() clears it on
-  // tab-switch), and the bottom bar marks its study button `.active`. We accept
-  // any of those, plus a visible investigation brief / legacy study frame, so the
-  // pill still shows on the study/review surface but is hidden on other tabs.
+  // On a PHONE "reviewing" belongs to two surfaces and nothing else: an open
+  // investigation's brief, and a study. Everywhere else (Discover, the Studies
+  // list, a bare workspace page, Code, etc.) the pill would just hover over the
+  // bottom nav bar, so it is hidden. On DESKTOP there is no bottom bar and the
+  // always-present bottom-right pill is the long-shipped behavior, so desktop is
+  // never gated.
+  //
+  // Which surface is shown is read from the panel system's own body classes:
+  //   * body.viv-study-open — VivPanelDock.setOpen for the study surface (dock on
+  //     desktop, full-screen sheet on a phone; StudyPanel.hideSoft() clears it on
+  //     tab-switch). => the study is shown.
+  //   * .inv-brief exists — walkthrough.js renders the investigation brief into
+  //     its host ONLY when an investigation is loaded. => an investigation is open.
+  //   * body.viv-<key>-open (studies / code / cycle / ai / registry / …) — any
+  //     OTHER dockable panel open as a full-screen sheet COVERS the brief. So the
+  //     brief counts as "shown" only when no such sheet is open.
   //
   // Scoped to the SPA: capability-dock.js only loads in index.html.j2, never in a
   // standalone study page / report (those keep the ungated bottom-right button).
-  function onScreen(sel) {
-    var el = document.querySelector(sel);
-    return !!(el && el.offsetParent !== null);
-  }
   function isMobileLayout() {
     try { return !!(window.matchMedia && window.matchMedia("(max-width: 640px)").matches); }
     catch (e) { return false; }
   }
-  function reviewableVisible() {
-    // Study surface shown (dock or phone sheet) — authoritative panel-system flag.
-    if (document.body && document.body.classList.contains("viv-study-open")) return true;
-    // The phone bottom bar's own highlight of the study tab (inline or in "More").
-    if (document.querySelector('#viv-mobile-panelbar .vpb-btn[data-key="study"].active')) return true;
-    if (document.querySelector('#viv-mobile-morelist .vpm-item[data-key="study"].active')) return true;
-    // An open investigation brief (the top-window feedback surface).
-    if (onScreen(".inv-brief")) return true;
-    // The legacy embedded study panel (hosts without the dockable Study window).
-    if (onScreen("#study-detail-frame")) return true;
+  // Any dockable panel open as a (phone) sheet — matches body classes like
+  // viv-study-open, viv-studies-open, viv-code-open (single token before -open;
+  // deliberately NOT viv-mobile-rail-open / viv-has-panelbar).
+  function anyPanelOpen() {
+    return /\bviv-[a-z0-9]+-open\b/.test((document.body && document.body.className) || "");
+  }
+  function reviewSurface() {
+    var b = document.body;
+    if (!b) return false;
+    if (b.classList.contains("viv-study-open")) return true;   // a study is shown
+    // The investigation brief is shown: an investigation is loaded and nothing is
+    // covering it.
+    if (document.querySelector(".inv-brief") && !anyPanelOpen()) return true;
     return false;
   }
   function gate() {
     var d = document.getElementById("viva-cap-dock");
     if (!d) return;                                // nothing built yet → nothing to hide
-    // Desktop: always show. Mobile (phone breakpoint): show only on a review surface.
-    var want = (!isMobileLayout() || reviewableVisible()) ? "" : "none";
+    // Desktop: always show. Phone: show only on an investigation brief or a study.
+    var want = (!isMobileLayout() || reviewSurface()) ? "" : "none";
     if (d.style.display !== want) d.style.display = want;  // "" lets the CSS inline-flex win
   }
 
