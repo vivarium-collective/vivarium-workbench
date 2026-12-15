@@ -544,6 +544,62 @@ _KIND_STAGE: dict[str, str] = {
 }
 _CYCLE_STAGES = ("Question", "Hypothesize", "Model", "Experiment", "Evaluate", "Synthesize")
 
+# Frontier kind -> plain phrase, so a status line reads "19 figures to draw; 3 unmet
+# criteria" instead of "viz_missing 19, unaddressed_criterion 3". Unknown kinds fall
+# back to the raw kind (never hidden).
+_KIND_PLAIN: dict[str, str] = {
+    "question_only": "claims to frame", "hypotheses_without_predictions": "hypotheses needing predictions",
+    "anomaly": "anomalies to explain", "capability_gap": "capabilities to add",
+    "model_acquisition": "models to acquire", "model_disagreement": "model disagreements",
+    "revision_proposed": "revisions proposed", "arms_need_author": "study arms to author",
+    "coverage_gap": "coverage gaps", "discriminable_without_study": "claims testable now",
+    "narrative_gap": "narrative gaps", "open_question": "claims to test", "pending_gate": "gates pending",
+    "proposed_study": "studies to design", "readiness_missing_declarations": "readiness declarations missing",
+    "unaddressed_criterion": "unmet criteria", "divergence": "divergences to resolve",
+    "graded_run_without_finding": "graded runs needing a finding", "open_challenge": "open challenges",
+    "reproducibility_gap": "reproducibility gaps", "stale_validation": "stale validations",
+    "validation_finding": "findings to address", "verdict_overreach": "verdicts to rein in",
+    "open_decision": "decisions for you", "pending_feedback": "feedback pending",
+    "study_edge_proposed": "study links proposed", "viz_broken": "broken figures",
+    "viz_duplicated": "duplicate figures", "viz_misplaced": "misplaced figures",
+    "viz_missing": "figures to draw", "viz_proposed": "figures proposed", "viz_stale": "stale figures",
+    "viz_untied": "untied figures",
+}
+# Engine op -> plain verb, for a one-line "what's next".
+_OP_PLAIN: dict[str, str] = {
+    "test": "test the claim", "revise": "revise", "render": "draw the figure",
+    "propose_study": "design a study", "resolve": "resolve", "evaluate": "evaluate",
+    "hypothesize": "form a hypothesis", "synthesize": "synthesize", "acquire": "acquire a model",
+    "build": "build the capability", "decide": "make a decision",
+}
+
+
+def _verdict_bucket(v: "str | None") -> str:
+    """Map a canonical verdict string into one of pass | fail | mixed | unassessed for
+    the headline counts. Unknown/empty reads as unassessed (never silently a pass)."""
+    s = str(v or "").lower()
+    if s in ("", "unassessed", "none", "planning", "ungraded"):
+        return "unassessed"
+    if any(k in s for k in ("mixed", "contested", "partial")):
+        return "mixed"
+    if any(k in s for k in ("support", "pass", "within_tol", "confirm", "resolved")):
+        return "pass"
+    if any(k in s for k in ("refut", "fail", "mismatch", "drift", "overreach")):
+        return "fail"
+    return "unassessed"
+
+
+def _headline_metric(kms: list) -> "dict | None":
+    """The one number to show per study. Prefers the FAILING metric (what the person
+    needs to see), else the first. (A fuller rule — the hypothesis-tagged or
+    acceptance-criterion test first — lands once tests carry that tag in the contract.)"""
+    if not kms:
+        return None
+    for m in kms:
+        if isinstance(m, dict) and str(m.get("status", "")).lower() == "fail":
+            return m
+    return kms[0]
+
 
 def _has_testable_claim(spec: "dict | None") -> bool:
     """True if a study/investigation spec carries a pre-registered testable claim — a
@@ -647,10 +703,12 @@ def tool_discovery_progress(ws_root: Path, investigation: str) -> dict[str, Any]
     members = sorted(studies) if studies else []
     rows: list[dict] = []
     planned = running = done = total_runs = 0
+    verdict_counts = {"pass": 0, "fail": 0, "mixed": 0, "unassessed": 0}
     for slug in members:
         spec = _load_study_yaml(ws_root, slug) or {}
         ev = engine_verdicts.get(slug) or {}
         verdict = ev.get("verdict")
+        verdict_counts[_verdict_bucket(verdict)] += 1
         status = spec.get("execution_status") or spec.get("status") or "planned"
         kms = _safe(sd.key_metrics, spec) or []
         n_runs = _study_runs_count(ws_root, slug)
@@ -671,12 +729,44 @@ def tool_discovery_progress(ws_root: Path, investigation: str) -> dict[str, Any]
             "verdict": verdict,
             "verdict_source": ev.get("verdict_source"),
             "has_testable_claim": _has_testable_claim(spec) or _has_testable_claim(inv_spec),
-            "key_metric": kms[0] if kms else None,
+            "key_metric": _headline_metric(kms),
             "runs": n_runs,
             "figures": figs.get("count") or len(fig_list),
             "latest_figure": ({"key": fig_list[-1].get("key"), "title": fig_list[-1].get("title"),
                                "has_image": fig_list[-1].get("has_image")} if fig_list else None),
         })
+
+    # Plain-language layer — so a step report reads in a few seconds, no engine jargon.
+    closed = bool(closure.get("closed"))
+    missing = closure.get("missing_content") or []  # engine's "why still open" list (incl. #333)
+    if closed:
+        reason_plain = "Resolved — the investigation is closed."
+    elif missing:
+        reason_plain = "Not done: " + "; ".join(str(m) for m in missing) + "."
+    else:
+        reason_plain = f"Open — {closure.get('open_items') or 0} item(s) on the frontier."
+    by_kind_plain: dict[str, int] = {}
+    for r in front_rows:
+        phrase = _KIND_PLAIN.get(r.get("kind"), str(r.get("kind") or "other"))
+        by_kind_plain[phrase] = by_kind_plain.get(phrase, 0) + 1
+    if na:
+        _verb = _OP_PLAIN.get(na.get("op"), str(na.get("op") or "act"))
+        _tgt = str(na.get("target") or "").strip()
+        next_action_plain = "Next: " + _verb + (f" — {_tgt}" if _tgt else "") + "."
+    else:
+        next_action_plain = "Nothing queued."
+    _ran = f"{done} of {len(members)} studies graded ({total_runs} runs)."
+    _parts = []
+    for _b, _w in (("pass", "passing"), ("fail", "failing"), ("mixed", "mixed"),
+                   ("unassessed", "not yet graded")):
+        if verdict_counts[_b]:
+            _parts.append(f"{verdict_counts[_b]} {_w}")
+    _stands = (", ".join(_parts) + ".") if _parts else "No verdicts yet."
+    if review or ready:
+        _needs = f"{review} decision(s) need you; {ready} ready to fill automatically."
+    else:
+        _needs = "Nothing needs you — it's resolved." if closed else reason_plain
+    summary_lines = [_ran, _stands, _needs]
 
     return {
         "investigation": investigation,
@@ -686,27 +776,33 @@ def tool_discovery_progress(ws_root: Path, investigation: str) -> dict[str, Any]
             "open_gaps": closure.get("open_gaps"),
             "open_challenges": closure.get("open_challenges"),
             "unaddressed_criteria": closure.get("unaddressed_criteria") or [],
-            # The engine's human-readable "why still open" list (incl. #333's "no
-            # hypothesis or acceptance criterion" when no testable claim was formed) —
-            # the one-line reason a graded-but-unframed investigation isn't resolved.
-            "missing_content": closure.get("missing_content") or [],
+            "missing_content": missing,
+            "reason_plain": reason_plain,
             "has_testable_claim": _has_testable_claim(inv_spec),
         },
         "next_action": ({"kind": na.get("kind"), "op": na.get("op"), "target": na.get("target"),
-                         "stage": na.get("stage") or _KIND_STAGE.get(na.get("kind"))} if na else None),
-        "counts": {"planned": planned, "running": running, "done": done, "runs": total_runs},
+                         "stage": na.get("stage") or _KIND_STAGE.get(na.get("kind")),
+                         "plain": next_action_plain} if na else None),
+        "next_action_plain": next_action_plain,
+        "summary_lines": summary_lines,
+        "counts": {"planned": planned, "running": running, "done": done, "runs": total_runs,
+                   "verdicts": verdict_counts},
         "studies": rows,
         "frontier": front_rows,
         "frontier_by_stage": frontier_by_stage,
+        "frontier_by_kind_plain": by_kind_plain,
         "frontier_ready_to_fill": ready,
         "frontier_needs_human_sanction": review,
         "engine_verdicts": engine_verdicts,
         "how_to": (
-            "Call after each bounded discovery_drive step: render the `studies` table "
-            "(status · verdict · key_metric), surface any new `latest_figure`, and show "
-            "`frontier_by_stage` with the ready_to_fill / needs_human_sanction split. A live "
-            "panel polls it on an interval. A graded study with has_testable_claim=false is "
-            "why closure stays open (discovery-engine #333)."
+            "Call after each bounded discovery_drive step. For a quick human report, post "
+            "`summary_lines` (3 plain sentences: what ran · where verdicts stand · what needs you) "
+            "and `closure.reason_plain`; use `frontier_by_kind_plain` and `next_action_plain` instead "
+            "of raw kinds/ops. Then render the `studies` table (status · verdict · key_metric — the "
+            "failing metric is surfaced first), surface any new `latest_figure`, and show "
+            "`frontier_by_stage` with the ready_to_fill / needs_human_sanction split. A live panel "
+            "polls it on an interval. A graded study with has_testable_claim=false is why closure "
+            "stays open (discovery-engine #333)."
         ),
     }
 

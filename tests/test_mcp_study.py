@@ -213,7 +213,7 @@ def test_discovery_progress_is_render_ready(ws: Path):
     assert "closed" in p["closure"] and "has_testable_claim" in p["closure"]
     # the engine's human-readable "why still open" list (incl. #333's no-testable-claim)
     assert "missing_content" in p["closure"]
-    assert set(p["counts"]) == {"planned", "running", "done", "runs"}
+    assert {"planned", "running", "done", "runs", "verdicts"} <= set(p["counts"])
     assert isinstance(p["frontier"], list)
     # every frontier item carries a stage slot (the engine's own, or the kind fallback)
     assert all("stage" in it for it in p["frontier"])
@@ -226,6 +226,16 @@ def test_discovery_progress_is_render_ready(ws: Path):
     assert isinstance(p["frontier_ready_to_fill"], int)
     assert isinstance(p["frontier_needs_human_sanction"], int)
     assert "engine_verdicts" in p
+    # plain-language layer (FTU feedback #8): a report readable without engine jargon
+    assert isinstance(p["summary_lines"], list) and len(p["summary_lines"]) == 3
+    assert all(isinstance(s, str) and s for s in p["summary_lines"])
+    assert isinstance(p["closure"]["reason_plain"], str) and p["closure"]["reason_plain"]
+    assert isinstance(p["next_action_plain"], str) and p["next_action_plain"]
+    assert isinstance(p["frontier_by_kind_plain"], dict)
+    # verdict counts bucket every study, and sum to the member count
+    v = p["counts"]["verdicts"]
+    assert set(v) == {"pass", "fail", "mixed", "unassessed"}
+    assert sum(v.values()) == len(p["studies"])
     # per-study rows carry the render fields, including the #333 claim signal
     assert isinstance(p["studies"], list)
     if p["studies"]:
