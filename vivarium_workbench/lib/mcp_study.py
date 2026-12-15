@@ -784,6 +784,45 @@ def _run_activity(ws_root: Path, members: list, since: float = 0.0) -> "tuple[fl
     return cursor, events[-50:]
 
 
+def _study_arms(ws_root: Path, slug: str, spec: dict) -> list[dict]:
+    """The study's arms (baseline + variants), each with its declared changed params and
+    its latest run's id + status — so a per-study row shows what varied and how each arm
+    ran, without hand-diffing run params against the baseline. Arm name == runs_meta.label."""
+    import sqlite3
+
+    latest: dict = {}  # label -> (run_id, status, t)
+    db = _study_runs_db(ws_root, slug)
+    if db.exists():
+        try:
+            con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+            try:
+                for run_id, label, started_at, completed_at, status in con.execute(
+                        "SELECT run_id, label, started_at, completed_at, status FROM runs_meta"):
+                    t = float(completed_at or started_at or 0.0)
+                    prev = latest.get(label)
+                    if prev is None or t >= prev[2]:
+                        latest[label] = (run_id, status, t)
+            finally:
+                con.close()
+        except Exception:  # noqa: BLE001
+            pass
+    arms: list[dict] = []
+    for entry in (spec.get("baseline") or []):
+        if isinstance(entry, dict):
+            nm = entry.get("name") or "baseline"
+            r = latest.get(nm)
+            arms.append({"name": nm, "changed_params": {},
+                         "run_id": r[0] if r else None, "status": r[1] if r else None})
+    for v in (spec.get("variants") or []):
+        if isinstance(v, dict):
+            nm = v.get("name") or ""
+            r = latest.get(nm)
+            arms.append({"name": nm,
+                         "changed_params": v.get("parameter_overrides") or v.get("params") or {},
+                         "run_id": r[0] if r else None, "status": r[1] if r else None})
+    return arms
+
+
 def tool_discovery_progress(ws_root: Path, investigation: str, *,
                             since: "float | None" = None, wait_ms: int = 0) -> dict[str, Any]:
     """A render-ready progress readout for an investigation, in ONE call — for a chat
@@ -906,6 +945,7 @@ def tool_discovery_progress(ws_root: Path, investigation: str, *,
             "figures": figs.get("count") or len(fig_list),
             "latest_figure": ({"key": fig_list[-1].get("key"), "title": fig_list[-1].get("title"),
                                "has_image": fig_list[-1].get("has_image")} if fig_list else None),
+            "arms": _study_arms(ws_root, slug, spec),
         })
 
     # Plain-language layer — so a step report reads in a few seconds, no engine jargon.
@@ -1156,6 +1196,34 @@ def tool_study_figures(ws_root: Path, slug: str) -> dict[str, Any]:
         "live_count": payload.get("live_count"),
         "db_exists": payload.get("db_exists"),
     }
+
+
+def tool_fetch_figure(ws_root: Path, study: str, key: str) -> dict[str, Any]:
+    """Return a study's figure by its ``key`` — the full image bytes (inline SVG text, or
+    an ``img`` for a raster chart) — for display. Pair it with discovery_progress's
+    ``latest_figure.key`` / ``study_figures``: when a figure lands, fetch it here to show
+    it full-resolution (study_figures omits the heavy bytes to stay small). An unknown key
+    returns the available keys."""
+    if _load_study_yaml(ws_root, study) is None:
+        return {"error": f"study not found: {study!r}", "available": _study_slugs(ws_root)}
+    from vivarium_workbench.lib import study_charts
+
+    payload = _safe(study_charts.build_study_charts_payload, ws_root, study) or {}
+    charts = [c for c in (payload.get("charts") or []) if isinstance(c, dict)]
+    for c in charts:
+        if c.get("key") == key:
+            out: dict[str, Any] = {
+                "study": study, "key": key, "title": c.get("title"),
+                "media": c.get("media") or ("svg" if c.get("svg") else "img"),
+                "run_id": c.get("run_id"),
+            }
+            if c.get("svg"):
+                out["svg"] = c["svg"]
+            if c.get("img"):
+                out["img"] = c["img"]
+            return out
+    return {"error": f"figure {key!r} not found in study {study!r}",
+            "available": [c.get("key") for c in charts]}
 
 
 def tool_study_sections(ws_root: Path) -> dict[str, Any]:
