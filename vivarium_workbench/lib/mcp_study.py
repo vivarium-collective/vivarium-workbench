@@ -557,8 +557,17 @@ def tool_create_study(
 def tool_run_investigation(
     ws_root: Path, investigation: str, *, steps: "int | None" = None
 ) -> dict[str, Any]:
-    """Run every member study of an investigation (synchronous — this can take a
-    while). Returns the per-study run summary."""
+    """Run an investigation's member studies. For a v3 investigation (investigation.yaml
+    with members) this is **async and non-blocking**: it submits a background run job and
+    returns immediately with a ``job_id`` + the per-study ``items`` — so a long
+    multi-study run is never a 24-minute blocking black box. Poll it with
+    ``job_status(job_id)`` and watch per-study progress + events with
+    ``discovery_progress``. (A legacy v2 ``spec.yaml`` investigation still runs
+    synchronously.) ``steps`` overrides each run's length.
+
+    The job's worker lives in this connector session; the composite runs it launches are
+    detached and finish regardless, and ``discovery_progress`` reads their durable
+    ``runs.db`` even across sessions."""
     from vivarium_workbench.lib import cli_runs
 
     body, code = cli_runs.run_investigation(ws_root, investigation, steps=steps)
@@ -566,7 +575,26 @@ def tool_run_investigation(
         return {"error": str(body), "code": code}
     if code not in (200, 202):
         return {"error": body.get("error", "run failed"), "code": code}
-    return {"investigation": investigation, **body}
+    return {"investigation": investigation, "async": code == 202, **body}
+
+
+def tool_job_status(ws_root: Path, job_id: str = "") -> dict[str, Any]:
+    """Poll an async run job — the ``job_id`` that a non-blocking ``run_investigation``
+    returns — for its per-study ``items`` and their statuses. With no ``job_id``, returns
+    the recent jobs. This is the missing half of "no black box": launch the run
+    (``run_investigation`` returns a ``job_id`` at once), then poll ``job_status`` +
+    ``discovery_progress`` as it proceeds, instead of blocking.
+
+    Reads the in-process run-job manager, so poll from the SAME connector session that
+    launched the run (an unknown id → ``{error: 'job not found'}``). The composite runs
+    the job launches are detached and complete regardless; for progress that survives
+    across sessions, read ``discovery_progress`` (it polls the durable ``runs.db``)."""
+    from vivarium_workbench.lib import job_status_views, run_jobs
+
+    body, status = job_status_views.job_status(run_jobs.manager, job_id or "")
+    if status == 404:
+        return {"error": (body or {}).get("error", "job not found"), "job_id": job_id, "status": 404}
+    return body
 
 
 # --------------------------------------------------------------------------- #
