@@ -263,6 +263,9 @@ def test_discovery_progress_is_render_ready(ws: Path):
         # the row verdict is the ENGINE's canonical value (knowledge.verdicts[slug]),
         # not the workbench's separate run-derived axis
         assert row["verdict"] == (p["engine_verdicts"].get(row["slug"]) or {}).get("verdict")
+        # arms: baseline + variants with their changed params + latest run status (2b-iii)
+        assert isinstance(row.get("arms"), list)
+        assert all({"name", "changed_params", "run_id", "status"} <= set(a) for a in row["arms"])
     # cheap-polling layer (2b-i): cursor + events + changed flag
     assert isinstance(p["cursor"], float)
     assert isinstance(p["events"], list)
@@ -450,6 +453,18 @@ def test_job_status_unknown_id_is_404(ws: Path):
 def test_job_status_on_the_surface_and_via_call_tool(ws: Path):
     assert "job_status" in mcp_server.TOOLS
     assert "jobs" in mcp_server.call_tool(ws, "job_status", {})
+
+
+def test_fetch_figure_unknown_study_and_key(ws: Path):
+    assert "error" in mcp_study.tool_fetch_figure(ws, "no-such-study", "k")
+    out = mcp_study.tool_fetch_figure(ws, "demo-study", "no-such-key")
+    assert "error" in out and "available" in out  # resolves the study, lists its figure keys
+
+
+def test_fetch_figure_on_the_surface(ws: Path):
+    assert "fetch_figure" in mcp_server.TOOLS
+    # no figures in the fixture study, but the tool resolves and reports available keys
+    assert "error" in mcp_server.call_tool(ws, "fetch_figure", {"study": "demo-study", "key": "x"})
 
 
 # --- I3.2: discovery_drive (chat-native loop, hermetic) ---------------------- #

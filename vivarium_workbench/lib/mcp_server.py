@@ -843,6 +843,7 @@ _TOOL_EXAMPLES: "dict[str, dict[str, Any]]" = {
     "study_results": {"slug": "<study-slug>"},
     "study_audit": {"slug": "<study-slug from list_studies>"},
     "study_figures": {"slug": "<study-slug>"},
+    "fetch_figure": {"study": "<study-slug>", "key": "<figure key from study_figures / latest_figure>"},
     "investigation_detail": {"slug": "<slug from list_investigations>"},
     "create_investigation": {"name": "glucose-limitation", "question": "Does growth rate track glucose availability?"},
     "create_study": {"name": "glucose-dose-response", "question": "How does growth rate depend on glucose?", "source": "pkg.composites.monod"},
@@ -931,6 +932,7 @@ TOOLS = {
     "study_results": (mcp_study.tool_study_results, "A study's results to visualize: verdict, key_metrics, graded tests, and numeric run series."),
     "study_audit": (mcp_study.tool_study_audit, "A study's assurance layer (the Audit tab): the rigor scorecard, the L0–L5 reproducibility contract, and test-sufficiency."),
     "study_figures": (mcp_study.tool_study_figures, "A study's figures as metadata (title, caption, interpretation, source) — the Visualizations tab, minus the heavy image bytes."),
+    "fetch_figure": (mcp_study.tool_fetch_figure, "One study figure by key — the full image bytes (SVG text or img) for display; study_figures/latest_figure give the key."),
     "study_sections": (mcp_study.tool_study_sections, "The Study-view section registry: section -> canonical label, the data it holds, and the MCP tool that serves it. The one taxonomy the tabs/bundle/tools share."),
     "list_investigations": (mcp_study.tool_list_investigations, "The investigations in this workspace with their status and verdict."),
     "investigation_detail": (mcp_study.tool_investigation_detail, "One investigation: members, acceptance roll-up, executive verdict, and machine-checked closure."),
@@ -1138,6 +1140,11 @@ def build_mcp(ws_root: Path):
     def study_figures(slug: str) -> dict:
         """A study's figures as structured metadata (the Visualizations tab): per figure its title, caption, interpretation, source, run_id, and whether an image/vector is attached. The heavy inline image bytes are omitted to keep the response small — view them in the dashboard/published bundle, or use render_movie for a spatial run's frames."""
         return mcp_study.tool_study_figures(ws_root, slug)
+
+    @mcp.tool()
+    def fetch_figure(study: str, key: str) -> dict:
+        """One study figure by its `key`, with the full image bytes for display (inline SVG text, or `img` for a raster chart) — study_figures and discovery_progress's latest_figure omit the bytes to stay small, so when a figure lands, fetch it here to show it full-resolution. An unknown key returns the available keys."""
+        return mcp_study.tool_fetch_figure(ws_root, study, key)
 
     @mcp.tool()
     def study_sections() -> dict:
