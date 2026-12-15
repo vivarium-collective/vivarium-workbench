@@ -82,22 +82,32 @@
 
   // The SPA top window builds the feedback button eagerly (its investigation
   // config is always active), so the pill would otherwise hover over EVERY page
-  // — including the mobile bottom nav — even where nothing is reviewable. Gate
-  // it on a review surface actually being on-screen. A `.page` that isn't active
-  // is `display:none`, so `offsetParent === null` reliably means "not visible"
-  // (covers an inactive tab, a closed embed panel, or a collapsed study dock).
-  // Scoped to the SPA: capability-dock.js only loads in index.html.j2, never in
-  // a standalone study page / report (those keep the ungated bottom-right button).
-  var SURFACES = [
-    ".inv-brief",           // the open investigation brief (top-window feedback)
-    "#study-detail-frame",  // the embedded study panel (Studies tab)
-    "#viv-study-frame",     // the dockable / page-mode study (Study tab)
-  ];
-  function onScreen(el) { return !!(el && el.offsetParent !== null); }
+  // — including the mobile bottom nav — even where nothing is reviewable. Gate it
+  // on a review surface actually being present.
+  //
+  // The study is a VivSurface/VivPanelDock (dock on desktop, full-screen sheet on
+  // phones), NOT a plain .page — so iframe geometry can't tell "viewing the study"
+  // from "the study is loaded but off-screen". The panel system's own state is the
+  // reliable signal: VivPanelDock.setOpen() toggles `body.viv-study-open`, and
+  // switching away on the phone bottom bar calls StudyPanel.hideSoft() →
+  // ctl.close() → setOpen(false), which CLEARS it (the study stays pinned/loaded,
+  // but the class drops). So the class tracks "the study is the shown surface" on
+  // both desktop and mobile. The investigation brief is plain inline content in an
+  // active .page, so for it offsetParent !== null is a fine visibility test.
+  //
+  // Scoped to the SPA: capability-dock.js only loads in index.html.j2, never in a
+  // standalone study page / report (those keep the ungated bottom-right button).
+  function onScreen(sel) {
+    var el = document.querySelector(sel);
+    return !!(el && el.offsetParent !== null);
+  }
   function reviewableVisible() {
-    for (var i = 0; i < SURFACES.length; i++) {
-      if (onScreen(document.querySelector(SURFACES[i]))) return true;
-    }
+    // Study surface shown (dock or phone sheet) — authoritative panel-system flag.
+    if (document.body && document.body.classList.contains("viv-study-open")) return true;
+    // An open investigation brief (the top-window feedback surface).
+    if (onScreen(".inv-brief")) return true;
+    // The legacy embedded study panel (hosts without the dockable Study window).
+    if (onScreen("#study-detail-frame")) return true;
     return false;
   }
   function gate() {
@@ -119,10 +129,14 @@
     try {
       new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
     } catch (e) {}
-    // Tab switches hide a `.page` by toggling a CLASS (no node add/remove), which
-    // the childList observer above can't see — so re-gate on the user gestures
-    // that drive navigation. The 80ms debounce lets the SPA's click handler flip
-    // the active page first, so offsetParent reads the post-navigation state.
+    // The study-open signal is a CLASS on <body>, and opening/closing the brief
+    // page toggles a class too — neither is a childList change the observer above
+    // sees. Watch <body>'s own class (shallow, cheap) so the pill re-gates the
+    // moment the study surface opens or closes.
+    try {
+      new MutationObserver(schedule).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    } catch (e) {}
+    // Belt-and-suspenders for navigation gestures (brief open, hash routing).
     try {
       document.addEventListener("click", schedule, true);
       window.addEventListener("hashchange", schedule);
