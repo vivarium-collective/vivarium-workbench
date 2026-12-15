@@ -376,6 +376,35 @@ def test_create_investigation_on_the_surface_and_via_call_tool(ws: Path):
     assert mcp_server.call_tool(ws, "create_investigation", {"name": "via-call"})["created"] is True
 
 
+def test_create_study_scaffolds_and_lists(ws: Path):
+    r = mcp_study.tool_create_study(ws, "new-study", question="How does growth depend on glucose?")
+    assert r["created"] is True and r["slug"] == "new-study"
+    slugs = [s["slug"] for s in mcp_study.tool_list_studies(ws)["studies"]]
+    assert "new-study" in slugs
+    # the research question is persisted on the scaffold (live top-level question:)
+    det = mcp_study.tool_study_detail(ws, "new-study")
+    assert "glucose" in (det.get("question") or "").lower()
+
+
+def test_create_study_rejects_duplicate_and_bad_name(ws: Path):
+    assert mcp_study.tool_create_study(ws, "dup-study")["created"] is True
+    assert mcp_study.tool_create_study(ws, "dup-study")["status"] == 409
+    assert mcp_study.tool_create_study(ws, "Bad Name!")["status"] == 400
+
+
+def test_create_study_joins_investigation_or_404(ws: Path):
+    r = mcp_study.tool_create_study(ws, "member-study", investigation="demo-inv")
+    assert r["created"] is True and r["investigation"] == "demo-inv"
+    assert "member-study" in mcp_study.tool_investigation_detail(ws, "demo-inv")["members"]
+    # an unknown investigation is a 404, not a silently-unassociated study
+    assert mcp_study.tool_create_study(ws, "orphan", investigation="nope")["status"] == 404
+
+
+def test_create_study_on_the_surface_and_via_call_tool(ws: Path):
+    assert "create_study" in mcp_server.TOOLS
+    assert mcp_server.call_tool(ws, "create_study", {"name": "via-call-study"})["created"] is True
+
+
 # --- I3.2: discovery_drive (chat-native loop, hermetic) ---------------------- #
 def test_discovery_drive_partitions_requests_by_gate(ws: Path, monkeypatch):
     monkeypatch.setattr(mcp_study, "tool_discovery_status",

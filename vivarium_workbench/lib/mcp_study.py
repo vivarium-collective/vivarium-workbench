@@ -518,6 +518,42 @@ def tool_create_investigation(
     }
 
 
+def tool_create_study(
+    ws_root: Path, name: str, *, question: str = "", source: str = "",
+    investigation: "str | None" = None,
+) -> dict[str, Any]:
+    """Create a new study directly — write a schema-valid ``studies/<name>/study.yaml``
+    via the canonical v4 scaffold (the same writer the workbench's own "+ Study" dialog
+    uses, so the shape matches what the engine's propose_study path applies). The direct
+    "make this study now" authoring tool, paired with ``create_investigation``.
+
+    ``name`` is a slug (``^[a-zA-Z0-9_-]+$``). ``question`` records the research question.
+    ``source`` optionally seeds a baseline composite — a ``pkg.composites.foo`` ref or a
+    ``@composite_generator`` ref; omitted, the study is created without a baseline (fill it
+    in later). ``investigation`` (slug) adds the study as a member of an existing
+    investigation. Errors: a bad ``name`` (400), an unknown ``investigation`` (404), or a
+    name that already exists (409)."""
+    from vivarium_workbench.lib import study_create_views
+
+    body: dict[str, Any] = {"name": name}
+    if question:
+        body["question"] = question
+    if source:
+        body["source"] = source
+    if investigation:
+        body["investigation"] = investigation
+    resp, status = study_create_views.study_create(ws_root, dict(body))
+    if status != 200:
+        return {"error": (resp or {}).get("error", "create failed"), "status": status}
+    return {
+        "created": True,
+        "slug": name,
+        "investigation": investigation or None,
+        "next": ("add a baseline composite / variants and pre-registered tests, "
+                 "then run it with run_study."),
+    }
+
+
 def tool_run_investigation(
     ws_root: Path, investigation: str, *, steps: "int | None" = None
 ) -> dict[str, Any]:
