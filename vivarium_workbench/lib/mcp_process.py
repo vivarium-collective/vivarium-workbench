@@ -258,6 +258,58 @@ def tool_test_process(ws_root: Path, process: str) -> dict[str, Any]:
 
 CONTRACT_REPORT_SCHEMA = "contract_report/v1"
 CHECK_WIRING_SCHEMA = "check_wiring/v1"
+CHECK_COMPOSITE_SCHEMA = "check_composite/v1"
+
+
+def tool_check_composite(ws_root: Path, composite: str, overrides: "dict | None" = None) -> dict[str, Any]:
+    """Type-check a whole **composite**'s wiring before you run it — the per-process
+    contract roll-up plus the inter-process wiring audit (ports that share a store
+    must resolve to compatible types). Builds the composite's core + a live
+    ``Composite`` in the isolated env-worker (so the wiring carries resolved
+    port-type schemas), then audits it. Returns ``{ok, status, wiring, issues}`` —
+    ``ok`` is false when the composite won't build or a wiring finding is raised, so
+    an agent can catch a bad edge at design time instead of after a long run.
+    ``composite`` is a composite id (full dotted id or short name) +
+    optional parameter ``overrides``."""
+    from vivarium_workbench.lib import cli_runs
+
+    # Resolve a short name (``lotka-volterra``) to its full dotted spec id — the
+    # audit needs the resolvable id. Lazy import avoids a module-level cycle
+    # (mcp_server imports this module).
+    from vivarium_workbench.lib import mcp_server
+
+    resolved, err = mcp_server._resolve_composite_id(Path(ws_root), composite)
+    if err is not None:
+        return {"schema": CHECK_COMPOSITE_SCHEMA, "ok": False, "error": err.get("error", err)}
+
+    body, code = cli_runs.check_composite(Path(ws_root), resolved, overrides=overrides)
+    if code != 200 or not isinstance(body, dict):
+        return {"schema": CHECK_COMPOSITE_SCHEMA, "ok": False,
+                "id": resolved, "error": (body or {}).get("error", body) if isinstance(body, dict) else body}
+
+    status = body.get("status")
+    if status == "unavailable":
+        return {"schema": CHECK_COMPOSITE_SCHEMA, "ok": False, "id": resolved,
+                "status": status, "error": body.get("notice") or "composite audit unavailable"}
+
+    wiring = body.get("wiring") if isinstance(body.get("wiring"), dict) else {}
+    findings = wiring.get("findings") if isinstance(wiring.get("findings"), list) else []
+    ok = status in ("pass", "ok") and wiring.get("status") in ("pass", "ok", None)
+    issues = []
+    for f in findings:
+        if isinstance(f, dict):
+            issues.append(f.get("detail") or f.get("message") or f.get("reason") or str(f))
+        else:
+            issues.append(str(f))
+    return {
+        "schema": CHECK_COMPOSITE_SCHEMA,
+        "id": resolved,
+        "ok": bool(ok),
+        "status": status,
+        "n_processes": body.get("n_processes"),
+        "wiring": wiring,
+        "issues": issues,
+    }
 
 
 def tool_check_wiring(ws_root: Path, process: str, provided: "dict | None" = None) -> dict[str, Any]:
