@@ -5843,7 +5843,7 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
 .viv-rail.viv-rail-collapsed .viv-rail-ext-add{ display:none; }
 
 /* ── EXTENSIONS rows: one per plugin (status dot · name · nested launchers) ── */
-.viv-plugin-row{ display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; padding:2px 0; }
+.viv-plugin-row{ display:flex; flex-direction:column; align-items:stretch; gap:1px; padding:0; }
 .viv-plugin-status{
   flex:0 0 auto; width:7px; height:7px; border-radius:50%; margin-left:16px;
   background:#35b57a; box-shadow:0 0 0 2px rgba(53,181,122,0.18);
@@ -5853,16 +5853,19 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
 :root[data-theme="dark"] .viv-plugin-row-name{ color:#aeb6c4; }
-/* A plugin's panels stack as full-width rows on their own line beneath the plugin
-   name (flex-basis:100% forces the wrap): a multi-panel plugin (e.g. viewers-bridge =
-   Viewers / Simularium / Saved) never overflows the rail, and each launcher is a
-   standard nav link with NO extra indent, so its icon lines up with the WORKSPACE /
-   STUDY TOOLS icons. A long title wraps to a second line instead of being clipped. */
-.viv-plugin-row-panels{ flex:1 1 100%; display:flex; flex-direction:column; gap:1px; }
-.viv-plugin-row-panels .viv-rail-link{ width:100%; box-sizing:border-box; align-items:flex-start; }
-.viv-plugin-row-panels .viv-rail-link-label{
-  white-space:normal; overflow:visible; text-overflow:clip; line-height:1.15;
-}
+/* When a plugin contributes panel launchers, the launchers ARE the rail entries —
+   each a standard nav link whose icon lines up with the WORKSPACE / STUDY TOOLS
+   icons. The slug-name header + status dot above them are then redundant and cost a
+   whole extra line, so we drop them: every EXTENSIONS row is the SAME HEIGHT as a
+   core rail link (the same treatment the flat viewer_rows below already use). A
+   panel-LESS plugin keeps its name + dot (the :has guard); browsers without :has
+   degrade to the old stacked look rather than breaking. A plugin's panels still
+   stack as full-width rows, so a multi-panel plugin (e.g. viewers-bridge =
+   Viewers / Simularium / Saved) never overflows horizontally. */
+.viv-plugin-row:has(.viv-plugin-row-panels .viv-rail-link) > .viv-plugin-status,
+.viv-plugin-row:has(.viv-plugin-row-panels .viv-rail-link) > .viv-plugin-row-name{ display:none; }
+.viv-plugin-row-panels{ flex:1 1 auto; display:flex; flex-direction:column; gap:1px; }
+.viv-plugin-row-panels .viv-rail-link{ width:100%; box-sizing:border-box; }
 .viv-rail.viv-rail-collapsed .viv-plugin-row{ justify-content:center; padding:2px 4px; }
 .viv-rail.viv-rail-collapsed .viv-plugin-row-name{ display:none; }
 .viv-rail.viv-rail-collapsed .viv-plugin-status{ display:none; }

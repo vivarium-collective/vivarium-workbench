@@ -19,10 +19,17 @@
   var OVERFLOWED = 'viv-rail-overflowed';
   var HIDDEN = 'viv-rail-hidden';            // customize-hidden: not measured, not listed
   var MORE_RESERVE = 44;                     // px kept for the "⋯ More" button itself
+  // Rail group (data-rail-group) that is KEPT preferentially: when the rail is too
+  // short, lower-priority tabs spill into "More" BEFORE any EXTENSIONS entry, so an
+  // installed plugin stays pinned on a laptop-height window instead of being the
+  // first thing sacrificed (it sits in the bottom group, so a naive tail-overflow
+  // dropped it first).
+  var PRIORITY_GROUP = 'extensions';
 
   // How many leading entries fit in `available` px (greedy, in order). available <= 0
   // is the zero-height guard (rail not laid out / hidden tab): keep everything, never
-  // hide the whole rail.
+  // hide the whole rail. Kept (exported, unit-tested) for back-compat; apply() uses
+  // the priority-aware planFit below.
   function computeFit(entryHeights, available) {
     entryHeights = entryHeights || [];
     if (!(available > 0)) return { visibleCount: entryHeights.length };
@@ -35,11 +42,56 @@
     return { visibleCount: n };
   }
 
+  // Priority-aware fit: given each entry's height and whether it is a KEEP-priority
+  // (EXTENSIONS) entry, return a boolean[] of which entries overflow. Priority entries
+  // are fitted first (in order), then the budget is filled with the rest (in order);
+  // whatever is left over spills. DOM order is untouched — only the flags move — so a
+  // kept entry never jumps position. available <= 0 keeps everything (zero-height guard).
+  function planFit(heights, keep, available) {
+    heights = heights || [];
+    var n = heights.length;
+    var over = new Array(n);
+    for (var z = 0; z < n; z++) over[z] = false;
+    if (!(available > 0)) return over;
+    var used = 0;
+    // Two passes, each in DOM order: priority (EXTENSIONS) entries first so they claim
+    // the budget, then everyone else fills what remains and the tail spills.
+    for (var pass = 0; pass < 2; pass++) {
+      var wantKeep = pass === 0;
+      for (var i = 0; i < n; i++) {
+        if (!!keep[i] !== wantKeep) continue;
+        if (used + (heights[i] || 0) <= available) used += heights[i] || 0;
+        else over[i] = true;
+      }
+    }
+    return over;
+  }
+
   function doc() { return global.document || null; }
   function railEl() {
     var d = doc(); if (!d) return null;
     return (d.querySelector && (d.querySelector('.viv-rail') || d.getElementById('viv-rail'))) || null;
   }
+  // A measured "unit" is a top-level rail entry — NOT one nested inside another entry.
+  // A plugin row (.viv-plugin-row) wraps its panel launchers (.viv-rail-link), whose
+  // height is already part of the row's offsetHeight; counting the nested links too
+  // would double-count that plugin's height. So skip any ENTRY_SEL element that has an
+  // ENTRY_SEL ancestor within the scroll container.
+  function isTopLevel(e, scrollEl) {
+    var p = e.parentElement;
+    while (p && p !== scrollEl) {
+      if (p.matches && p.matches(ENTRY_SEL)) return false;
+      p = p.parentElement;
+    }
+    return true;
+  }
+
+  // The rail group an entry belongs to ('workspace' | 'study-tools' | 'extensions').
+  function groupOf(e) {
+    var g = e.closest && e.closest('[data-rail-group]');
+    return (g && g.getAttribute && g.getAttribute('data-rail-group')) || '';
+  }
+
   function visibleEntries(scrollEl) {
     var all = (scrollEl.querySelectorAll && scrollEl.querySelectorAll(ENTRY_SEL)) || [];
     var out = [];
@@ -47,6 +99,7 @@
       var e = all[i];
       if (e.classList && e.classList.contains(HIDDEN)) continue;   // customize-hidden
       if (e.hidden) continue;
+      if (!isTopLevel(e, scrollEl)) continue;                      // nested panel → counted via its row
       out.push(e);
     }
     return out;
@@ -116,7 +169,7 @@
     var all = (scrollEl.querySelectorAll && scrollEl.querySelectorAll(ENTRY_SEL)) || [];
     var out = [];
     for (var i = 0; i < all.length; i++) {
-      if (all[i].classList && all[i].classList.contains(HIDDEN)) out.push(all[i]);
+      if (all[i].classList && all[i].classList.contains(HIDDEN) && isTopLevel(all[i], scrollEl)) out.push(all[i]);
     }
     return out;
   }
@@ -166,12 +219,15 @@
     }
     var avail = (scrollEl.clientHeight || 0) - headerAllowance(scrollEl);
     var heights = entries.map(function (e) { return e.offsetHeight || 0; });
+    var keep = entries.map(function (e) { return groupOf(e) === PRIORITY_GROUP; });
     var total = heights.reduce(function (a, b) { return a + b; }, 0);
     var overflowing = avail > 0 && total > avail;
-    var fit = computeFit(heights, overflowing ? avail - MORE_RESERVE : avail);
-    var hidden = entries.slice(fit.visibleCount);
-    for (var j = 0; j < hidden.length; j++) {
-      if (hidden[j].classList) hidden[j].classList.add(OVERFLOWED);
+    // Priority-aware split: EXTENSIONS entries claim the budget first, so the tail that
+    // spills comes from the lower-priority groups before any plugin.
+    var over = planFit(heights, keep, overflowing ? avail - MORE_RESERVE : avail);
+    var hidden = [];
+    for (var j = 0; j < entries.length; j++) {
+      if (over[j]) { if (entries[j].classList) entries[j].classList.add(OVERFLOWED); hidden.push(entries[j]); }
     }
     // The More popover lists BOTH height-overflowed entries AND customize-hidden
     // ones, so every off-rail tab is reachable from one place. The button shows
@@ -209,7 +265,7 @@
     }
   }
 
-  var api = { computeFit: computeFit, apply: apply, init: init };
+  var api = { computeFit: computeFit, planFit: planFit, apply: apply, init: init };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.VivRailOverflow = api;
 
