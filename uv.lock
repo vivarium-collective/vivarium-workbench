@@ -4106,7 +4106,7 @@ dependencies = [
 
 [[package]]
 name = "vivarium-workbench"
-version = "0.6.24"
+version = "0.6.25"
 source = { editable = "." }
 default-groups = ["plugins"]
 dependencies = [
@@ -4239,7 +4239,7 @@ plugins = [{ name = "vivarium-workbench-vivaapi", editable = "packages/vivarium-
 
 [[package]]
 name = "vivarium-workbench-vivaapi"
-version = "0.6.24"
+version = "0.6.25"
 source = { editable = "packages/vivarium-workbench-vivaapi" }
 dependencies = [
     { name = "boto3" },
