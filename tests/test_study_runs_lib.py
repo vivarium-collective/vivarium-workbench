@@ -127,6 +127,47 @@ def test_run_study_baseline_steps_override_wins(tmp_path, hermetic_engine):
     assert hermetic_engine["run"][0]["steps"] == 99
 
 
+def test_run_study_baseline_falls_back_to_composite_default_n_steps(tmp_path, hermetic_engine, monkeypatch):
+    # No steps override, no params n_steps, no workspace runtime default: the run must
+    # use the COMPOSITE's own default_n_steps, not the legacy 5-tick smoke (#13).
+    from viva_core import composite_lookup
+    ws = tmp_path / "ws"
+    _write_workspace(ws)
+    _write_study(ws, "s1", [{"name": "core", "composite": "demo_pkg.composites.cell"}])
+    monkeypatch.setattr(composite_lookup, "composite_steps_index",
+                        lambda ws_root, package_path=None: {"demo_pkg.composites.cell": 300})
+    study_runs.run_study_baseline(ws, {"study": "s1"})
+    assert hermetic_engine["run"][0]["steps"] == 300
+
+
+def test_run_study_baseline_workspace_default_beats_composite_default(tmp_path, hermetic_engine, monkeypatch):
+    # The workspace runtime default still wins over the composite default, so the
+    # XArray-empty-zarr safeguard is never regressed.
+    from viva_core import composite_lookup
+    ws = tmp_path / "ws"
+    ws.mkdir(parents=True, exist_ok=True)
+    (ws / "workspace.yaml").write_text(
+        'schema_version: 2\nname: demo\ncreated: "2026-06-26"\n'
+        'package_path: demo_pkg\nruntime:\n  default_n_steps: 150\n', encoding="utf-8")
+    _write_study(ws, "s1", [{"name": "core", "composite": "demo_pkg.composites.cell"}])
+    monkeypatch.setattr(composite_lookup, "composite_steps_index",
+                        lambda ws_root, package_path=None: {"demo_pkg.composites.cell": 300})
+    study_runs.run_study_baseline(ws, {"study": "s1"})
+    assert hermetic_engine["run"][0]["steps"] == 150
+
+
+def test_run_study_baseline_last_resort_five(tmp_path, hermetic_engine, monkeypatch):
+    # Only when none of caller / workspace / composite specifies one do we fall to 5.
+    from viva_core import composite_lookup
+    ws = tmp_path / "ws"
+    _write_workspace(ws)
+    _write_study(ws, "s1", [{"name": "core", "composite": "demo_pkg.composites.cell"}])
+    monkeypatch.setattr(composite_lookup, "composite_steps_index",
+                        lambda ws_root, package_path=None: {})
+    study_runs.run_study_baseline(ws, {"study": "s1"})
+    assert hermetic_engine["run"][0]["steps"] == 5
+
+
 def test_run_study_baseline_missing_study_404(tmp_path, hermetic_engine):
     ws = tmp_path / "ws"
     _write_workspace(ws)
