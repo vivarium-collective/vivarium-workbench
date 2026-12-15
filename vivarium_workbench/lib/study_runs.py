@@ -398,6 +398,21 @@ def _run_post_run_flush(ws_root, study_dir, spec, spec_id, run_id, full_params,
     return response
 
 
+def _composite_default_n_steps(ws_root, spec_id) -> "int | None":
+    """The composite's own declared ``default_n_steps`` (a positive int) or ``None``.
+
+    Best-effort: any lookup failure returns ``None`` and never blocks a run. Lets a
+    study that declares no ``n_steps`` of its own run its composite's intended length
+    instead of the legacy 5-tick smoke."""
+    if not spec_id:
+        return None
+    try:
+        from viva_core import composite_lookup as _cl
+        return _cl.composite_steps_index(ws_root).get(str(spec_id))
+    except Exception:  # noqa: BLE001 — a steps-hint lookup must never block a run
+        return None
+
+
 def _launch_run_and_flush(ws_root, study_dir, spec_id, params, n_steps, *,
                           plan, pkg, ws_data, manifest, emitter, emit_paths,
                           runtime, label, db_file, dry_run=False, reran_from=None,
@@ -423,12 +438,14 @@ def _launch_run_and_flush(ws_root, study_dir, spec_id, params, n_steps, *,
 
     # XArrayEmitter buffers ~hundreds of ticks before flushing, so the legacy
     # 5-tick default produces empty zarr stores. Workspaces declare a sensible
-    # baseline run length via runtime.default_n_steps; we fall back to 5 only
-    # if neither the caller nor the workspace specifies one (preserves the
-    # legacy quick-smoke behaviour for SQLite workspaces).
+    # baseline run length via runtime.default_n_steps; failing that we use the
+    # composite's OWN default_n_steps (its author's intended length), and fall back
+    # to 5 only if none of the caller, the workspace, or the composite specifies one
+    # (preserves the legacy quick-smoke behaviour for SQLite workspaces, and the
+    # workspace default still wins so the XArray fix above is never regressed).
     ws_runtime = (ws_data.get("runtime") or {}) if isinstance(ws_data, dict) else {}
     ws_default_n_steps = ws_runtime.get("default_n_steps")
-    steps = int(n_steps or ws_default_n_steps or 5)
+    steps = int(n_steps or ws_default_n_steps or _composite_default_n_steps(ws_root, spec_id) or 5)
 
     if dry_run:
         return {
@@ -1179,7 +1196,8 @@ def run_study_variant(ws_root, body):
     # Same workspace-level default as the baseline path — see comment there.
     _runtime = (ws_data.get("runtime") or {}) if isinstance(ws_data, dict) else {}
     ws_default_n_steps = _runtime.get("default_n_steps")
-    steps = int(body.get("steps") or params_n_steps or ws_default_n_steps or 5)
+    steps = int(body.get("steps") or params_n_steps or ws_default_n_steps
+                or _composite_default_n_steps(ws_root, spec_id) or 5)
 
     # Hoisted dry-run guard: fires before the if/else branch split and before any
     # invoke_run / workflow call so there are zero side effects (no DB write, no
