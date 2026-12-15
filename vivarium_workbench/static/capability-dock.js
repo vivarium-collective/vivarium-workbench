@@ -80,16 +80,53 @@
     });
   }
 
+  // The SPA top window builds the feedback button eagerly (its investigation
+  // config is always active), so the pill would otherwise hover over EVERY page
+  // — including the mobile bottom nav — even where nothing is reviewable. Gate
+  // it on a review surface actually being on-screen. A `.page` that isn't active
+  // is `display:none`, so `offsetParent === null` reliably means "not visible"
+  // (covers an inactive tab, a closed embed panel, or a collapsed study dock).
+  // Scoped to the SPA: capability-dock.js only loads in index.html.j2, never in
+  // a standalone study page / report (those keep the ungated bottom-right button).
+  var SURFACES = [
+    ".inv-brief",           // the open investigation brief (top-window feedback)
+    "#study-detail-frame",  // the embedded study panel (Studies tab)
+    "#viv-study-frame",     // the dockable / page-mode study (Study tab)
+  ];
+  function onScreen(el) { return !!(el && el.offsetParent !== null); }
+  function reviewableVisible() {
+    for (var i = 0; i < SURFACES.length; i++) {
+      if (onScreen(document.querySelector(SURFACES[i]))) return true;
+    }
+    return false;
+  }
+  function gate() {
+    var d = document.getElementById("viva-cap-dock");
+    if (!d) return;                                // nothing built yet → nothing to hide
+    var want = reviewableVisible() ? "" : "none";  // "" lets the CSS inline-flex win
+    if (d.style.display !== want) d.style.display = want;
+  }
+
   // Engines create their buttons asynchronously (and may recreate the tray), so
   // sweep now and keep watching. adopt() is idempotent, so the moves it triggers
   // settle in one pass without a mutation loop; debounce to coalesce bursts.
   var tmr = null;
-  function schedule() { if (tmr) return; tmr = setTimeout(function () { tmr = null; adopt(); }, 80); }
+  function sweep() { adopt(); gate(); }
+  function schedule() { if (tmr) return; tmr = setTimeout(function () { tmr = null; sweep(); }, 80); }
 
   function init() {
-    adopt();
+    sweep();
     try {
       new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+    } catch (e) {}
+    // Tab switches hide a `.page` by toggling a CLASS (no node add/remove), which
+    // the childList observer above can't see — so re-gate on the user gestures
+    // that drive navigation. The 80ms debounce lets the SPA's click handler flip
+    // the active page first, so offsetParent reads the post-navigation state.
+    try {
+      document.addEventListener("click", schedule, true);
+      window.addEventListener("hashchange", schedule);
+      window.addEventListener("popstate", schedule);
     } catch (e) {}
   }
 
