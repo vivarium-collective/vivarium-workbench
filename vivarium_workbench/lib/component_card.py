@@ -104,13 +104,32 @@ def _port_json_schema(core, ports):
 
 
 def _config_json_schema(core, config_schema):
-    """Project a config schema (a record of typed params) to a JSON Schema object."""
+    """Project a config schema (a record of typed params) to a JSON Schema object.
+
+    A single-call projection of the whole record throws when any one field carries
+    a wildcard type (``any``) — a legitimate declaration (e.g. an opaque fitted-model
+    object), not a malformed schema, and the exact analogue of an ``any`` PORT, which
+    ``_port_json_schema`` already tolerates. So when the whole-record projection
+    fails and the schema is a record, project per-field best-effort: keep the fields
+    that project and skip the wildcard ones. A well-formed record thus still projects
+    (to an object with the projectable fields as ``properties``), and only a config
+    that is neither a record nor projectable as a whole returns ``None``.
+    """
     if config_schema is None:
         return None
     try:
         return core.to_json_schema(config_schema)
     except Exception:  # noqa: BLE001
-        return None
+        pass
+    if isinstance(config_schema, dict):
+        props = {}
+        for name, field_schema in config_schema.items():
+            try:
+                props[name] = core.to_json_schema(field_schema)
+            except Exception:  # noqa: BLE001 — wildcard/custom field type → skip it
+                continue
+        return {"type": "object", "properties": props}
+    return None
 
 
 def build_component_card(
