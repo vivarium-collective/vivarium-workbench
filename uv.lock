@@ -3982,8 +3982,8 @@ wheels = [
 
 [[package]]
 name = "viva-basic-processes"
-version = "0.2.0"
-source = { git = "https://github.com/vivarium-collective/viva-basic-processes.git?branch=main#3f7d64ee06337c8887d8db6d47b0bdfc6dea0093" }
+version = "0.4.1"
+source = { git = "https://github.com/vivarium-collective/viva-basic-processes.git?branch=main#a60487454840f18e4c562a21f9527be7e0b9143b" }
 dependencies = [
     { name = "bigraph-schema" },
     { name = "numpy" },

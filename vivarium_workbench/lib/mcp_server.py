@@ -387,6 +387,62 @@ def tool_run_composite(
     return _await_terminal(ws_root, run_id, started, timeout=timeout, poll=poll)
 
 
+def tool_run_ensemble(
+    ws_root: Path,
+    generator: str,
+    sweep: dict[str, list] | None = None,
+    observable: str = "",
+    *,
+    reduce: str = "final",
+    steps: int = 100,
+    interval: float = 1.0,
+    executor: str = "serial",
+    max_concurrency: int | None = None,
+) -> dict[str, Any]:
+    """Sweep a composite over a parameter grid and gather the result.
+
+    A thin wrapper over ``viva_basic_processes.ensemble.run_ensemble``: expand
+    ``sweep`` (``{axis: [values]}``) into the cartesian grid of cells, run the
+    registered ``@composite_generator`` ``generator`` once per cell with that
+    cell's overrides, reduce each cell's ``observable`` series to one value
+    (``reduce`` ∈ final/last/first/min/max/mean/sum), and return the grid plus
+    its ``value_min``/``value_max``/``value_spread``. ``executor="serial"`` runs
+    the cells in-process; ``executor="ray"`` fans them across Ray workers
+    (``max_concurrency`` in flight). The primitive is a normal process-bigraph
+    entity, so the same sweep also runs as a composite or distributes via Ray
+    unchanged — this tool just drives it over MCP.
+
+    ``generator`` is a registered composite-generator id — a full dotted id
+    (``pkg.mod.name``) or a unique short name (``list_composites`` short names
+    resolve). ``observable`` is a dotted emitter path (e.g. ``parameters.PB``).
+    For a SINGLE run with no sweep, use :func:`tool_run_composite`. Returns the
+    grid dict, or ``{"error": ...}`` for a missing package, a bad argument, or a
+    missing Ray runtime.
+    """
+    if not generator:
+        return {"error": "missing generator (a registered composite-generator id or short name)"}
+    if not observable:
+        return {"error": "missing observable (a dotted emitter path, e.g. 'parameters.PB')"}
+    if not sweep:
+        return {
+            "error": 'missing or empty sweep; run_ensemble sweeps a composite over a grid '
+                     '— pass e.g. {"severity": [0, 1, 3]}. For a single run use run_simulation.'
+        }
+    try:
+        from viva_basic_processes.ensemble import run_ensemble
+    except ImportError:
+        return {"error": "run_ensemble needs the viva-basic-processes package "
+                         "(pip install viva-basic-processes)"}
+    try:
+        return run_ensemble(
+            generator, dict(sweep), observable,
+            reduce=reduce, steps=int(steps), interval=float(interval),
+            executor=executor, max_concurrency=max_concurrency,
+        )
+    except (ValueError, RuntimeError) as e:  # bad executor/generator/override, or Ray missing
+        return {"error": str(e)}
+
+
 def tool_rerun(
     ws_root: Path,
     run_id: str,
@@ -834,6 +890,7 @@ _TOOL_EXAMPLES: "dict[str, dict[str, Any]]" = {
     "check_composite": {"composite": "lotka-volterra"},
     "install_module": {"name": "viva-cobra"},
     "run_simulation": {"composite_id": "repressilator", "steps": 60, "params": {"hill_n": 3.0}},
+    "run_ensemble": {"generator": "repressilator", "sweep": {"hill_n": [1.0, 2.0, 3.0]}, "observable": "TF1", "reduce": "max", "steps": 60, "interval": 1.0},
     "rerun": {"run_id": "<id from list_simulations>", "params": {"hill_n": 1.0}},
     "simulation_status": {"run_id": "<id from run_simulation>"},
     "fetch_results": {"run_id": "<a completed run id>"},
@@ -919,6 +976,7 @@ TOOLS = {
     "check_composite": (mcp_process.tool_check_composite, "Type-check a whole composite's wiring before running it: the per-process contract roll-up + the inter-process wiring audit (ports sharing a store must resolve). Returns {ok, status, wiring, issues}."),
     "install_module": (tool_install_module, "Install a curated simulator module (PyPI-only) into the workspace environment."),
     "run_simulation": (tool_run_composite, "Run a composite by full id or short name, with optional params overrides (wait=True to block)."),
+    "run_ensemble": (tool_run_ensemble, "Sweep a composite over a parameter grid (serial or Ray) and gather the reduced observable per cell + min/max/spread."),
     "rerun": (tool_rerun, "Rerun a previous run, optionally changing parameters."),
     "simulation_status": (tool_run_status, "Poll a composite run's status."),
     "list_simulations": (tool_list_runs, "Recent local runs in this workspace."),
@@ -962,6 +1020,7 @@ def tool_names() -> list[str]:
 _TOOL_PARAM_ALIASES: dict[str, dict[str, str]] = {
     "run_simulation": {"composite": "composite_id", "id": "composite_id",
                        "n_steps": "steps", "default_n_steps": "steps"},
+    "run_ensemble": {"composite_id": "generator", "composite": "generator", "id": "generator"},
     "install_module": {"key": "name", "module": "name"},
 }
 
@@ -1093,6 +1152,26 @@ def build_mcp(ws_root: Path):
         return tool_run_composite(
             ws_root, composite_id or composite or id,
             steps=(n_steps if n_steps is not None else steps), params=params, wait=wait)
+
+    @mcp.tool()
+    def run_ensemble(
+        generator: str = "",
+        sweep: dict | None = None,
+        observable: str = "",
+        reduce: str = "final",
+        steps: int = 100,
+        interval: float = 1.0,
+        executor: str = "serial",
+        max_concurrency: int | None = None,
+        composite_id: str = "",
+        composite: str = "",
+        id: str = "",
+    ) -> dict:
+        """Sweep a composite over a parameter grid and gather the result. `sweep` is `{axis: [values]}` (cartesian grid of cells); `generator` is a registered composite-generator id (full dotted id or a `list_composites` short name); `observable` is a dotted emitter path (e.g. `parameters.PB`); `reduce` collapses each cell's series (final/last/first/min/max/mean/sum). `executor="serial"` runs the cells in-process, `executor="ray"` fans them across Ray workers (`max_concurrency` in flight). Returns the grid (per-cell value + `value_min`/`value_max`/`value_spread`). For a single run with no sweep, use run_simulation. (`composite_id`/`composite`/`id` are accepted as aliases for `generator`, since list_composites outputs `id`.)"""
+        return tool_run_ensemble(
+            ws_root, generator or composite_id or composite or id,
+            sweep=sweep, observable=observable, reduce=reduce, steps=steps,
+            interval=interval, executor=executor, max_concurrency=max_concurrency)
 
     @mcp.tool()
     def rerun(run_id: str, steps: int | None = None, params: dict | None = None, wait: bool = False) -> dict:
