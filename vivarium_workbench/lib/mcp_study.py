@@ -638,22 +638,29 @@ def tool_discovery_progress(ws_root: Path, investigation: str) -> dict[str, Any]
     except Exception:  # noqa: BLE001 — the ready/review split is best-effort
         pass
 
+    # The per-study verdict is the ENGINE's canonical value (knowledge.verdicts[slug] —
+    # keyed by study slug; the authored study.yaml verdict when present, else derived),
+    # i.e. exactly what closure/#333 gate on. The workbench's run-derived verdict is a
+    # separate axis and can diverge, so for a "progress vs what closure sees" table we
+    # read the engine's.
+    engine_verdicts = (cyc.get("knowledge") or {}).get("verdicts") or {}
     members = sorted(studies) if studies else []
     rows: list[dict] = []
     planned = running = done = total_runs = 0
     for slug in members:
         spec = _load_study_yaml(ws_root, slug) or {}
-        dv = _safe(sd.run_derived_verdict, spec) or {}
-        verdict = dv.get("verdict") or _safe(sd.verdict, spec) or spec.get("verdict")
+        ev = engine_verdicts.get(slug) or {}
+        verdict = ev.get("verdict")
         status = spec.get("execution_status") or spec.get("status") or "planned"
         kms = _safe(sd.key_metrics, spec) or []
         n_runs = _study_runs_count(ws_root, slug)
         total_runs += n_runs
         figs = _safe(tool_study_figures, ws_root, slug) or {}
         fig_list = figs.get("figures") or []
+        assessed = bool(verdict) and str(verdict).lower() not in ("unassessed", "planning", "none", "")
         if str(status).lower() in ("running", "in_progress", "in-progress"):
             running += 1
-        elif dv.get("source") == "run" or (verdict and str(verdict).lower() not in ("unassessed", "planning", "none")):
+        elif assessed:
             done += 1
         else:
             planned += 1
@@ -662,7 +669,7 @@ def tool_discovery_progress(ws_root: Path, investigation: str) -> dict[str, Any]
             "title": spec.get("title") or spec.get("name") or slug,
             "status": status,
             "verdict": verdict,
-            "verdict_source": dv.get("source"),
+            "verdict_source": ev.get("verdict_source"),
             "has_testable_claim": _has_testable_claim(spec) or _has_testable_claim(inv_spec),
             "key_metric": kms[0] if kms else None,
             "runs": n_runs,
@@ -679,6 +686,10 @@ def tool_discovery_progress(ws_root: Path, investigation: str) -> dict[str, Any]
             "open_gaps": closure.get("open_gaps"),
             "open_challenges": closure.get("open_challenges"),
             "unaddressed_criteria": closure.get("unaddressed_criteria") or [],
+            # The engine's human-readable "why still open" list (incl. #333's "no
+            # hypothesis or acceptance criterion" when no testable claim was formed) —
+            # the one-line reason a graded-but-unframed investigation isn't resolved.
+            "missing_content": closure.get("missing_content") or [],
             "has_testable_claim": _has_testable_claim(inv_spec),
         },
         "next_action": ({"kind": na.get("kind"), "op": na.get("op"), "target": na.get("target"),
@@ -689,7 +700,7 @@ def tool_discovery_progress(ws_root: Path, investigation: str) -> dict[str, Any]
         "frontier_by_stage": frontier_by_stage,
         "frontier_ready_to_fill": ready,
         "frontier_needs_human_sanction": review,
-        "engine_verdicts": (cyc.get("knowledge") or {}).get("verdicts") or {},
+        "engine_verdicts": engine_verdicts,
         "how_to": (
             "Call after each bounded discovery_drive step: render the `studies` table "
             "(status · verdict · key_metric), surface any new `latest_figure`, and show "

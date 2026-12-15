@@ -211,6 +211,8 @@ def test_discovery_progress_is_render_ready(ws: Path):
     assert "error" not in p, p
     # engine half: closure (incl. the #333 testable-claim signal), counts, frontier
     assert "closed" in p["closure"] and "has_testable_claim" in p["closure"]
+    # the engine's human-readable "why still open" list (incl. #333's no-testable-claim)
+    assert "missing_content" in p["closure"]
     assert set(p["counts"]) == {"planned", "running", "done", "runs"}
     assert isinstance(p["frontier"], list)
     # every frontier item carries a stage slot (the engine's own, or the kind fallback)
@@ -230,6 +232,9 @@ def test_discovery_progress_is_render_ready(ws: Path):
         row = p["studies"][0]
         assert {"slug", "status", "verdict", "has_testable_claim",
                 "key_metric", "latest_figure"} <= set(row)
+        # the row verdict is the ENGINE's canonical value (knowledge.verdicts[slug]),
+        # not the workbench's separate run-derived axis
+        assert row["verdict"] == (p["engine_verdicts"].get(row["slug"]) or {}).get("verdict")
 
 
 def test_discovery_next_emits_requests_with_goal(ws: Path):
