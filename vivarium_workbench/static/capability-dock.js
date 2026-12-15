@@ -81,19 +81,32 @@
   }
 
   // The SPA top window builds the feedback button eagerly (its investigation
-  // config is always active), so the pill would otherwise hover over EVERY page
-  // — including the mobile bottom nav — even where nothing is reviewable. Gate it
-  // on a review surface actually being present.
+  // config is always active). On a PHONE that pill would hover over the bottom
+  // panel-switcher bar on every tab — including ones where nothing is reviewable
+  // — which is the bug we're fixing. On DESKTOP there is no bottom bar and the
+  // always-present bottom-right pill has never been a problem (it was the shipped
+  // behavior for a long time), so we leave it fully alone there. The gate is
+  // therefore scoped to the mobile layout ONLY.
   //
-  // The study is a VivSurface/VivPanelDock (dock on desktop, full-screen sheet on
-  // phones), NOT a plain .page — so iframe geometry can't tell "viewing the study"
-  // from "the study is loaded but off-screen". The panel system's own state is the
-  // reliable signal: VivPanelDock.setOpen() toggles `body.viv-study-open`, and
-  // switching away on the phone bottom bar calls StudyPanel.hideSoft() →
-  // ctl.close() → setOpen(false), which CLEARS it (the study stays pinned/loaded,
-  // but the class drops). So the class tracks "the study is the shown surface" on
-  // both desktop and mobile. The investigation brief is plain inline content in an
-  // active .page, so for it offsetParent !== null is a fine visibility test.
+  // Why not gate desktop too: the earlier attempt keyed desktop visibility on
+  // `body.viv-study-open` / `.inv-brief` being present in the TOP window. That
+  // holds on a same-origin local server, but the public hub
+  // (vivaworkbench.org) renders studies through a cross-origin ?data= snapshot /
+  // subdomain where those top-window signals don't fire — so the pill vanished
+  // everywhere on the hub. Keeping desktop ungated restores the known-good
+  // behavior independent of how the study surface is hosted.
+  //
+  // Mobile layout signal: mobile-panels.js renders #viv-mobile-panelbar, shown
+  // only inside `@media (max-width:640px)` AND only when a panel is relevant
+  // (it toggles body.viv-has-panelbar + the bar's [hidden]). The bar is
+  // position:fixed, so offsetParent is unreliable — read its *computed* display
+  // instead, which captures both the media-query gate and the [hidden] attr.
+  //
+  // Mobile "study is the shown surface" signal: the panel system toggles
+  // body.viv-study-open (VivPanelDock.setOpen; StudyPanel.hideSoft() clears it on
+  // tab-switch), and the bottom bar marks its study button `.active`. We accept
+  // any of those, plus a visible investigation brief / legacy study frame, so the
+  // pill still shows on the study/review surface but is hidden on other tabs.
   //
   // Scoped to the SPA: capability-dock.js only loads in index.html.j2, never in a
   // standalone study page / report (those keep the ungated bottom-right button).
@@ -101,9 +114,18 @@
     var el = document.querySelector(sel);
     return !!(el && el.offsetParent !== null);
   }
+  function mobileBarShowing() {
+    var b = document.getElementById("viv-mobile-panelbar");
+    if (!b) return false;
+    try { return window.getComputedStyle(b).display !== "none"; }
+    catch (e) { return !b.hidden; }
+  }
   function reviewableVisible() {
     // Study surface shown (dock or phone sheet) — authoritative panel-system flag.
     if (document.body && document.body.classList.contains("viv-study-open")) return true;
+    // The phone bottom bar's own highlight of the study tab (inline or in "More").
+    if (document.querySelector('#viv-mobile-panelbar .vpb-btn[data-key="study"].active')) return true;
+    if (document.querySelector('#viv-mobile-morelist .vpm-item[data-key="study"].active')) return true;
     // An open investigation brief (the top-window feedback surface).
     if (onScreen(".inv-brief")) return true;
     // The legacy embedded study panel (hosts without the dockable Study window).
@@ -113,8 +135,9 @@
   function gate() {
     var d = document.getElementById("viva-cap-dock");
     if (!d) return;                                // nothing built yet → nothing to hide
-    var want = reviewableVisible() ? "" : "none";  // "" lets the CSS inline-flex win
-    if (d.style.display !== want) d.style.display = want;
+    // Desktop (no bottom bar): always show. Mobile: show only on a review surface.
+    var want = (!mobileBarShowing() || reviewableVisible()) ? "" : "none";
+    if (d.style.display !== want) d.style.display = want;  // "" lets the CSS inline-flex win
   }
 
   // Engines create their buttons asynchronously (and may recreate the tray), so
