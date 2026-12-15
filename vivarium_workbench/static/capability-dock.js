@@ -96,11 +96,13 @@
   // everywhere on the hub. Keeping desktop ungated restores the known-good
   // behavior independent of how the study surface is hosted.
   //
-  // Mobile layout signal: mobile-panels.js renders #viv-mobile-panelbar, shown
-  // only inside `@media (max-width:640px)` AND only when a panel is relevant
-  // (it toggles body.viv-has-panelbar + the bar's [hidden]). The bar is
-  // position:fixed, so offsetParent is unreliable — read its *computed* display
-  // instead, which captures both the media-query gate and the [hidden] attr.
+  // Mobile layout signal: the phone breakpoint is a single authoritative
+  // `@media (max-width:640px)` (responsive.css) — all mobile chrome (top nav bar,
+  // panel-switcher bar) is hidden above it. Match that media query directly so the
+  // gate is the same on EVERY mobile page. (An earlier attempt keyed off the
+  // panel-switcher bar #viv-mobile-panelbar, but that bar only exists on pages with
+  // a relevant dockable panel — NOT on Discover / Studies — so the pill wrongly
+  // reappeared there.)
   //
   // Mobile "study is the shown surface" signal: the panel system toggles
   // body.viv-study-open (VivPanelDock.setOpen; StudyPanel.hideSoft() clears it on
@@ -114,11 +116,9 @@
     var el = document.querySelector(sel);
     return !!(el && el.offsetParent !== null);
   }
-  function mobileBarShowing() {
-    var b = document.getElementById("viv-mobile-panelbar");
-    if (!b) return false;
-    try { return window.getComputedStyle(b).display !== "none"; }
-    catch (e) { return !b.hidden; }
+  function isMobileLayout() {
+    try { return !!(window.matchMedia && window.matchMedia("(max-width: 640px)").matches); }
+    catch (e) { return false; }
   }
   function reviewableVisible() {
     // Study surface shown (dock or phone sheet) — authoritative panel-system flag.
@@ -135,8 +135,8 @@
   function gate() {
     var d = document.getElementById("viva-cap-dock");
     if (!d) return;                                // nothing built yet → nothing to hide
-    // Desktop (no bottom bar): always show. Mobile: show only on a review surface.
-    var want = (!mobileBarShowing() || reviewableVisible()) ? "" : "none";
+    // Desktop: always show. Mobile (phone breakpoint): show only on a review surface.
+    var want = (!isMobileLayout() || reviewableVisible()) ? "" : "none";
     if (d.style.display !== want) d.style.display = want;  // "" lets the CSS inline-flex win
   }
 
@@ -165,6 +165,14 @@
       window.addEventListener("hashchange", schedule);
       window.addEventListener("popstate", schedule);
     } catch (e) {}
+    // Crossing the phone breakpoint (rotate / resize) flips the desktop-vs-mobile
+    // decision, so re-gate on it.
+    try {
+      var mq = window.matchMedia("(max-width: 640px)");
+      (mq.addEventListener ? mq.addEventListener.bind(mq, "change")
+        : mq.addListener.bind(mq))(schedule);
+    } catch (e) {}
+    try { window.addEventListener("resize", schedule); } catch (e) {}
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
