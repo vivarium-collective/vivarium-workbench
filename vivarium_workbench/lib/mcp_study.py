@@ -716,11 +716,58 @@ def _study_runs_count(ws_root: Path, slug: str) -> int:
         return 0
 
 
-def tool_discovery_progress(ws_root: Path, investigation: str) -> dict[str, Any]:
+def _run_activity(ws_root: Path, members: list, since: float = 0.0) -> "tuple[float, list[dict]]":
+    """Scan each member study's ``runs_meta`` for the latest activity timestamp (the
+    progress *cursor*) and the run events after ``since`` — ``run_started`` (started_at)
+    and ``run_graded`` / ``run_failed`` (completed_at + status). Best-effort + read-only;
+    a missing or locked DB contributes nothing. Powers the cheap since-cursor polling."""
+    import sqlite3
+
+    since_f = float(since or 0.0)
+    cursor = since_f
+    events: list[dict] = []
+    for slug in members:
+        db = _study_runs_db(ws_root, slug)
+        if not db.exists():
+            continue
+        try:
+            con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+            try:
+                rows = con.execute(
+                    "SELECT run_id, label, started_at, completed_at, status FROM runs_meta"
+                ).fetchall()
+            finally:
+                con.close()
+        except Exception:  # noqa: BLE001
+            continue
+        for run_id, label, started_at, completed_at, status in rows:
+            s = float(started_at or 0.0)
+            c = float(completed_at or 0.0)
+            cursor = max(cursor, s, c)
+            if s and s > since_f:
+                events.append({"t": s, "type": "run_started", "study": slug,
+                               "run_id": run_id, "label": label})
+            if c and c > since_f:
+                typ = ("run_graded" if str(status) == "completed"
+                       else "run_failed" if str(status) == "failed" else "run_ended")
+                events.append({"t": c, "type": typ, "study": slug, "run_id": run_id,
+                               "label": label, "status": status})
+    events.sort(key=lambda e: e["t"])
+    return cursor, events[-50:]
+
+
+def tool_discovery_progress(ws_root: Path, investigation: str, *,
+                            since: "float | None" = None, wait_ms: int = 0) -> dict[str, Any]:
     """A render-ready progress readout for an investigation, in ONE call — for a chat
     checkpoint between bounded discovery steps and for a live panel to poll, so neither
     has to hand-assemble the status from list_studies + study_detail + study_figures
     per study.
+
+    Cheap polling: pass back the ``cursor`` from the previous call as ``since`` to learn
+    whether anything ran since (``changed_since_cursor``) and get just the new ``events``
+    (run_started / run_graded). With ``wait_ms`` the call long-polls — it blocks up to
+    that many milliseconds (capped) until run activity advances past ``since``, so a
+    watcher can check in every few seconds without recomputing the whole readout.
 
     Returns: the engine's ``closure`` + ``next_action`` + ``frontier`` (each item tagged
     with its 6-stage ``stage``, with a kind fallback) + ``frontier_by_stage`` + the
@@ -729,6 +776,22 @@ def tool_discovery_progress(ws_root: Path, investigation: str) -> dict[str, Any]
     counts. Mirrors the ``/api/discovery-cycle`` panel contract so a cycle panel renders
     it with no re-assembly. Call it after each bounded ``discovery_drive`` step."""
     from viva_core import study_derivations as sd
+
+    since_f = float(since or 0.0)
+    # Cheap long-poll: block (up to a cap) until run activity advances past `since`,
+    # polling only the lightweight runs_meta scan — not the full readout — each tick.
+    if wait_ms and since_f:
+        import time as _time
+        from discovery_engine.discover.cycle import load_cycle_inputs
+        try:
+            _members = sorted(load_cycle_inputs(ws_root, investigation)[2] or [])
+        except Exception:  # noqa: BLE001
+            _members = []
+        _deadline = _time.monotonic() + min(int(wait_ms), 25000) / 1000.0
+        while _time.monotonic() < _deadline:
+            if _run_activity(ws_root, _members, since_f)[0] > since_f:
+                break
+            _time.sleep(0.5)
 
     try:
         inv_spec, studies, cyc = _cycle(ws_root, investigation)
@@ -849,6 +912,9 @@ def tool_discovery_progress(ws_root: Path, investigation: str) -> dict[str, Any]
         _needs = "Nothing needs you — it's resolved." if closed else reason_plain
     summary_lines = [_ran, _stands, _needs]
 
+    # Since-cursor + the run events after it (cheap-polling / live-board signal).
+    cursor, events = _run_activity(ws_root, members, since_f)
+
     return {
         "investigation": investigation,
         "closure": {
@@ -875,6 +941,9 @@ def tool_discovery_progress(ws_root: Path, investigation: str) -> dict[str, Any]
         "frontier_ready_to_fill": ready,
         "frontier_needs_human_sanction": review,
         "engine_verdicts": engine_verdicts,
+        "cursor": cursor,
+        "changed_since_cursor": bool(events) or cursor > since_f,
+        "events": events,
         "how_to": (
             "Call after each bounded discovery_drive step. For a quick human report, post "
             "`summary_lines` (3 plain sentences: what ran · where verdicts stand · what needs you) "
@@ -883,7 +952,10 @@ def tool_discovery_progress(ws_root: Path, investigation: str) -> dict[str, Any]
             "failing metric is surfaced first), surface any new `latest_figure`, and show "
             "`frontier_by_stage` with the ready_to_fill / needs_human_sanction split. A live panel "
             "polls it on an interval. A graded study with has_testable_claim=false is why closure "
-            "stays open (discovery-engine #333)."
+            "stays open (discovery-engine #333). To watch a run live, poll with "
+            "since=<the previous cursor> (optionally wait_ms to long-poll) and render the "
+            "`events` (run_started / run_graded) as they arrive; changed_since_cursor is "
+            "false when nothing ran since."
         ),
     }
 
