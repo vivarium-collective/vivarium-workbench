@@ -70,6 +70,38 @@ def test_untyped_wildcard_port_does_not_fail_the_contract_test(ws: Path):
     assert out["completeness"] < 1.0
 
 
+def test_config_schema_with_wildcard_field_still_projects():
+    # A config field typed `any` (e.g. SurrogateProcess's `fitted` — an opaque
+    # fitted-model object) is a legitimate wildcard, exactly like an `any` PORT,
+    # not a malformed-schema bug. Projecting the whole config in one call throws on
+    # the `any`, so project per-field best-effort: the wildcard field is skipped and
+    # the projectable fields still project. A truthy result keeps `config_projects`
+    # (the one gating check) from hard-failing a process with a legitimate wildcard.
+    from bigraph_schema import allocate_core
+
+    from vivarium_workbench.lib.component_card import _config_json_schema
+
+    core = allocate_core()
+    js = _config_json_schema(core, {"observables": "list[string]", "fitted": "any"})
+    assert js  # truthy — the config projects despite the `any` field
+    props = js.get("properties", {})
+    assert "observables" in props            # the projectable field is kept
+    assert "fitted" not in props             # the wildcard field is skipped, not fatal
+
+
+def test_config_schema_none_and_empty_project_as_before():
+    from bigraph_schema import allocate_core
+
+    from vivarium_workbench.lib.component_card import _config_json_schema
+
+    core = allocate_core()
+    assert _config_json_schema(core, None) is None
+    # an all-wildcard record is well-formed (a record of wildcard fields), so it
+    # projects to an empty-properties object rather than failing the gate.
+    js = _config_json_schema(core, {"fitted": "any"})
+    assert js == {"type": "object", "properties": {}}
+
+
 def test_test_process_unknown_is_not_ok(ws: Path):
     out = mcp_process.tool_test_process(ws, "NoSuchProcess")
     assert out["ok"] is False
