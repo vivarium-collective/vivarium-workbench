@@ -437,6 +437,21 @@ def test_create_study_on_the_surface_and_via_call_tool(ws: Path):
     assert mcp_server.call_tool(ws, "create_study", {"name": "via-call-study"})["created"] is True
 
 
+def test_job_status_no_id_lists_recent(ws: Path):
+    out = mcp_study.tool_job_status(ws, "")
+    assert "jobs" in out and isinstance(out["jobs"], list)
+
+
+def test_job_status_unknown_id_is_404(ws: Path):
+    out = mcp_study.tool_job_status(ws, "no-such-job")
+    assert out.get("status") == 404 and "not found" in out.get("error", "").lower()
+
+
+def test_job_status_on_the_surface_and_via_call_tool(ws: Path):
+    assert "job_status" in mcp_server.TOOLS
+    assert "jobs" in mcp_server.call_tool(ws, "job_status", {})
+
+
 # --- I3.2: discovery_drive (chat-native loop, hermetic) ---------------------- #
 def test_discovery_drive_partitions_requests_by_gate(ws: Path, monkeypatch):
     monkeypatch.setattr(mcp_study, "tool_discovery_status",

@@ -848,6 +848,7 @@ _TOOL_EXAMPLES: "dict[str, dict[str, Any]]" = {
     "create_study": {"name": "glucose-dose-response", "question": "How does growth rate depend on glucose?", "source": "pkg.composites.monod"},
     "run_study": {"study": "<study-slug>", "steps": 100},
     "run_investigation": {"investigation": "<investigation-slug>"},
+    "job_status": {"job_id": "<the job_id run_investigation returned>"},
     "discovery_drive": {"investigation": "<slug from list_investigations>", "budget": {"generation_calls": 3}},
     "discovery_apply": {"result": {"<kind>": "a host-filled generation result from discovery_next"}},
 }
@@ -936,7 +937,8 @@ TOOLS = {
     "create_investigation": (mcp_study.tool_create_investigation, "Create a new investigation (scaffold investigations/<name>/investigation.yaml) — the connector's first authoring tool."),
     "create_study": (mcp_study.tool_create_study, "Create a new study directly (schema-valid studies/<name>/study.yaml via the v4 scaffold) — the direct 'make this study now' authoring tool."),
     "run_study": (mcp_study.tool_run_study, "Run a study's baseline or a variant (params/steps overrides); results land in the study's runs.db."),
-    "run_investigation": (mcp_study.tool_run_investigation, "Run every member study of an investigation (synchronous)."),
+    "run_investigation": (mcp_study.tool_run_investigation, "Run an investigation's member studies — async (returns a job_id to poll) for a v3 investigation, sync for legacy v2."),
+    "job_status": (mcp_study.tool_job_status, "Poll an async run job (the job_id run_investigation returns) — per-study items + statuses; no job_id lists recent jobs."),
     "discovery_status": (mcp_study.tool_discovery_status, "Read-only discovery readout: closure, next action, open frontier, suggestions."),
     "discovery_progress": (mcp_study.tool_discovery_progress, "Render-ready progress IN ONE CALL: closure + frontier (by stage) + ready/needs-OK split, and a per-study verdict/key-metric/latest-figure table with planned/running/done counts. For a chat checkpoint or a live panel."),
     "discovery_drive": (mcp_study.tool_discovery_drive, "Drive the discovery loop from chat: closure + the next requests to fill (ready vs human-sanction) + how to continue."),
@@ -1169,8 +1171,13 @@ def build_mcp(ws_root: Path):
 
     @mcp.tool()
     def run_investigation(investigation: str, steps: int | None = None) -> dict:
-        """Run every member study of an investigation (synchronous — can take a while). Returns the per-study run summary."""
+        """Run an investigation's member studies. For a v3 investigation this is ASYNC and non-blocking: it submits a background run job and returns immediately with a `job_id` + per-study `items` (so a long multi-study run is never a 24-minute blocking black box) — poll it with `job_status(job_id)` and watch per-study progress with `discovery_progress`. A legacy v2 spec.yaml investigation still runs synchronously. `steps` overrides each run's length."""
         return mcp_study.tool_run_investigation(ws_root, investigation, steps=steps)
+
+    @mcp.tool()
+    def job_status(job_id: str = "") -> dict:
+        """Poll an async run job — the `job_id` a non-blocking run_investigation returns — for its per-study `items` and their statuses; with no `job_id`, the recent jobs. The missing half of "no black box": launch the run (run_investigation returns a job_id at once), then poll job_status + discovery_progress as it proceeds instead of blocking. Reads the in-process run-job manager, so poll from the same connector session that launched the run (an unknown id → job not found); progress that survives across sessions is in discovery_progress (it reads the durable runs.db)."""
+        return mcp_study.tool_job_status(ws_root, job_id)
 
     @mcp.tool()
     def discovery_status(investigation: str) -> dict:
