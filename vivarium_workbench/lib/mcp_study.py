@@ -57,8 +57,26 @@ def _studies_dir(ws_root: Path) -> Path:
     return _layout_dir(ws_root, "studies", "studies")
 
 
+def _resolve_study_dir(ws_root: Path, slug: str) -> "Path | None":
+    """The study's directory, **nested-aware**: resolves ``studies/<slug>`` AND
+    ``investigations/*/studies/<slug>`` via ``WorkspacePaths.study_dir`` (the same
+    resolver the dashboard + pipeline use). Falls back to the top-level path when
+    viva_core is unavailable. ``None`` when the slug resolves to nothing — so a
+    workspace that nests all its studies under investigations (every member study
+    only reachable through its investigation) is no longer invisible to the study
+    tools, which previously looked only at the top-level ``studies/`` dir."""
+    try:
+        from viva_core.workspace_paths import WorkspacePaths
+
+        return WorkspacePaths.load(ws_root).study_dir(slug, must_exist=True)
+    except Exception:  # noqa: BLE001 — unknown slug / older viva_core: fall back
+        d = _studies_dir(ws_root) / slug
+        return d if d.is_dir() else None
+
+
 def _study_runs_db(ws_root: Path, slug: str) -> Path:
-    return _studies_dir(ws_root) / slug / "runs.db"
+    d = _resolve_study_dir(ws_root, slug)
+    return (d / "runs.db") if d is not None else (_studies_dir(ws_root) / slug / "runs.db")
 
 
 def _study_run_store(ws_root: Path, slug: str) -> "Path | None":
@@ -70,7 +88,9 @@ def _study_run_store(ws_root: Path, slug: str) -> "Path | None":
     reads both kinds — the only gap was discovery, so a zarr-only study reported
     ``has_runs: false`` and returned no series.
     """
-    study_dir = _studies_dir(ws_root) / slug
+    study_dir = _resolve_study_dir(ws_root, slug)
+    if study_dir is None:
+        return None
     db = study_dir / "runs.db"
     if db.is_file():
         return db
@@ -124,7 +144,8 @@ def _observable_pairs(obs: "dict | None", limit: int) -> list[tuple[str, "int | 
 
 
 def _load_study_yaml(ws_root: Path, slug: str) -> "dict | None":
-    p = _studies_dir(ws_root) / slug / "study.yaml"
+    d = _resolve_study_dir(ws_root, slug)
+    p = (d / "study.yaml") if d is not None else (_studies_dir(ws_root) / slug / "study.yaml")
     if not p.is_file():
         return None
     try:
@@ -145,10 +166,34 @@ def _safe(fn, *args, **kwargs):
 
 
 def _study_slugs(ws_root: Path) -> list[str]:
-    d = _studies_dir(ws_root)
-    if not d.is_dir():
-        return []
-    return sorted(p.name for p in d.iterdir() if (p / "study.yaml").is_file())
+    """Every study slug in the workspace — **top-level AND investigation-nested**.
+    A workspace may keep all its studies under ``investigations/<inv>/studies/<slug>``
+    (so a member study is only reachable through its investigation); those used to be
+    invisible to ``list_studies`` and unresolvable by ``study_detail``. On a bare-slug
+    collision the top-level study wins (it is listed first and dedup keeps the first),
+    matching ``WorkspacePaths`` resolution."""
+    slugs: list[str] = []
+    seen: set[str] = set()
+
+    def _add(name: str) -> None:
+        if name not in seen:
+            seen.add(name)
+            slugs.append(name)
+
+    top = _studies_dir(ws_root)
+    if top.is_dir():
+        for p in sorted(top.iterdir()):
+            if (p / "study.yaml").is_file():
+                _add(p.name)
+    inv_root = _layout_dir(ws_root, "investigations", "investigations")
+    if inv_root.is_dir():
+        for inv in sorted(inv_root.iterdir()):
+            studies_sub = inv / "studies"
+            if studies_sub.is_dir():
+                for p in sorted(studies_sub.iterdir()):
+                    if (p / "study.yaml").is_file():
+                        _add(p.name)
+    return slugs
 
 
 def _investigation_slugs(ws_root: Path) -> list[str]:

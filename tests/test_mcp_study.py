@@ -64,6 +64,24 @@ def test_science_tools_are_on_the_surface():
         assert callable(fn) and isinstance(desc, str) and desc
 
 
+def test_investigation_nested_studies_are_visible(ws: Path):
+    # inflect-sim-core's layout: a study lives ONLY under investigations/<inv>/studies/<slug>,
+    # not at the top level. It used to be invisible to list_studies and unresolvable by
+    # study_detail (available: []). Now the study tools resolve it nested-first.
+    nested = ws / "investigations" / "demo-inv" / "studies" / "02-ensembles"
+    nested.mkdir(parents=True)
+    (nested / "study.yaml").write_text(STUDY_YAML.replace("demo-study", "02-ensembles"))
+
+    slugs = [s["slug"] for s in mcp_study.tool_list_studies(ws)["studies"]]
+    assert "02-ensembles" in slugs                    # nested study now listed
+    assert "demo-study" in slugs                       # top-level still listed
+
+    det = mcp_study.tool_study_detail(ws, "02-ensembles")
+    assert det.get("error") is None
+    assert det["slug"] == "02-ensembles"
+    assert det["question"] == "Does the system oscillate?"
+
+
 # --- browse ----------------------------------------------------------------- #
 def test_list_studies_and_detail(ws: Path):
     studies = mcp_study.tool_list_studies(ws)["studies"]
