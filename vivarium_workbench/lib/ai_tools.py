@@ -35,8 +35,21 @@ from urllib.parse import quote
 import httpx
 from fastapi import FastAPI
 from pydantic import BeforeValidator
-from pydantic_ai import ApprovalRequired, RunContext
-from pydantic_ai.messages import ModelResponse, ToolCallPart
+# pydantic-ai is the optional [chat] extra. This module must still IMPORT cleanly without
+# it: the composite-generator discovery walk imports every lib submodule, and a plain
+# `local init` / dashboard start would otherwise die with ModuleNotFoundError: pydantic_ai
+# (field-report F2). Annotations are already deferred (from __future__), so RunContext only
+# appears in (stringified) signatures; the isinstance()/raise sites below run only inside the
+# chat agent loop, which requires the extra — so harmless placeholders keep them defined.
+try:
+    from pydantic_ai import ApprovalRequired, RunContext
+    from pydantic_ai.messages import ModelResponse, ToolCallPart
+except ImportError:  # noqa: F401 — the [chat] extra isn't installed
+    class _ChatExtraMissing(Exception):
+        """Placeholder for a pydantic-ai symbol when the [chat] extra is absent — never
+        reached (the chat tools below only run when chat is active, which needs the extra)."""
+
+    ApprovalRequired = RunContext = ModelResponse = ToolCallPart = _ChatExtraMissing  # type: ignore[assignment,misc]
 
 from vivarium_workbench.lib import ai_auth, ai_skills
 from viva_core.workspace_paths import WorkspacePaths
