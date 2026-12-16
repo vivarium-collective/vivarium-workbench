@@ -51,12 +51,15 @@
       // for the old solid-blue FAB background).
       "#viva-cap-dock .cap-seg #fb-count{background:#2d6cdf!important;color:#fff!important;border-radius:10px;",
       "  padding:0 7px;min-width:14px;text-align:center;font-size:12px;margin-left:5px;}",
-      // On a phone the 56px bottom nav bar owns the corner the pill defaults into
-      // (bottom:18px), so the pill overlaps it — and when a re-render shifts the
-      // pill it drops BEHIND the opaque nav and reads as \"disappeared\". Lift it to
-      // sit just above the nav (same calc the rest of the mobile chrome uses, e.g.
-      // responsive.css .viv-mobile-morelist), clear of the bar at every tab/state.
+      // On a phone the pill sits in the bottom-right corner, where the 56px
+      // panel-switcher bar lives — but ONLY on pages that have that bar. Lift the
+      // pill clear of the bar by the SAME calc .viv-content uses to reserve its
+      // bottom padding (body.viv-has-panelbar, responsive.css), so the pill tracks
+      // the bar: lifted where the bar is (investigation brief), and resting low on
+      // a full-screen sheet with no bar (an open study) instead of floating high.
       "@media (max-width:640px){#viva-cap-dock{right:8px!important;",
+      "  bottom:calc(env(safe-area-inset-bottom) + 18px)!important;}",
+      "  body.viv-has-panelbar #viva-cap-dock{",
       "  bottom:calc(56px + env(safe-area-inset-bottom) + 8px)!important;}}",
       "@media print{#viva-cap-dock{display:none!important;}}",
     ].join("\n");
@@ -89,16 +92,72 @@
     });
   }
 
+  // Mobile-only review-surface gate. The SPA top window builds the feedback
+  // button eagerly (its investigation config is always active), so without this
+  // the pill hovers over the bottom nav on EVERY phone tab — including Discover /
+  // Studies / Code where nothing is reviewable. On a PHONE "reviewing" belongs to
+  // exactly two surfaces — an open investigation's brief, and a study — so the
+  // pill shows only there and is hidden elsewhere. DESKTOP is never gated (no
+  // bottom bar; the always-present corner pill is the long-shipped behavior, and
+  // keying desktop visibility on these top-window signals broke the cross-origin
+  // hub — vivaworkbench.org renders studies through a ?data= snapshot where they
+  // don't fire). Match the single authoritative phone breakpoint directly.
+  function isMobileLayout() {
+    try { return !!(window.matchMedia && window.matchMedia("(max-width: 640px)").matches); }
+    catch (e) { return false; }
+  }
+  // Any dockable panel open as a phone sheet — body classes like viv-study-open,
+  // viv-studies-open, viv-code-open (single token before -open).
+  function anyPanelOpen() {
+    return /\bviv-[a-z0-9]+-open\b/.test((document.body && document.body.className) || "");
+  }
+  // Which surface is shown is read from the panel system's own body classes:
+  //   * body.viv-study-open — the study surface is open (VivPanelDock.setOpen;
+  //     StudyPanel.hideSoft() clears it on tab-switch). => a study is shown.
+  //   * .inv-brief exists (walkthrough.js renders it only when an investigation is
+  //     loaded) AND nothing covers it => the investigation brief is shown.
+  function reviewSurface() {
+    var b = document.body;
+    if (!b) return false;
+    if (b.classList.contains("viv-study-open")) return true;
+    if (document.querySelector(".inv-brief") && !anyPanelOpen()) return true;
+    return false;
+  }
+  function gate() {
+    var d = document.getElementById("viva-cap-dock");
+    if (!d) return;                                // nothing built yet → nothing to hide
+    var want = (!isMobileLayout() || reviewSurface()) ? "" : "none";
+    if (d.style.display !== want) d.style.display = want;  // "" lets the CSS inline-flex win
+  }
+
   // Engines create their buttons asynchronously (and may recreate the tray), so
-  // sweep now and keep watching. adopt() is idempotent, so the moves it triggers
-  // settle in one pass without a mutation loop; debounce to coalesce bursts.
+  // sweep now and keep watching. adopt()/gate() are idempotent and guarded, so the
+  // moves/writes settle in one pass without a mutation loop; debounce to coalesce.
   var tmr = null;
-  function schedule() { if (tmr) return; tmr = setTimeout(function () { tmr = null; adopt(); }, 80); }
+  function sweep() { adopt(); gate(); }
+  function schedule() { if (tmr) return; tmr = setTimeout(function () { tmr = null; sweep(); }, 80); }
 
   function init() {
-    adopt();
+    sweep();
     try {
       new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+    } catch (e) {}
+    // The study-open signal and the brief open/close are CLASS changes on <body>,
+    // not childList changes — watch <body>'s own class (shallow, cheap) so the pill
+    // re-gates the moment the study surface or brief opens or closes.
+    try {
+      new MutationObserver(schedule).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    } catch (e) {}
+    // Belt-and-suspenders for navigation gestures (brief open, hash routing) and
+    // crossing the phone breakpoint (rotate/resize flips the mobile decision).
+    try {
+      document.addEventListener("click", schedule, true);
+      window.addEventListener("hashchange", schedule);
+      window.addEventListener("popstate", schedule);
+      var mq = window.matchMedia("(max-width: 640px)");
+      (mq.addEventListener ? mq.addEventListener.bind(mq, "change")
+        : mq.addListener.bind(mq))(schedule);
+      window.addEventListener("resize", schedule);
     } catch (e) {}
   }
 
