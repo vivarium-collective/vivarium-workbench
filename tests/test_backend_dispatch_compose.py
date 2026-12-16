@@ -457,13 +457,52 @@ def test_the_paths_a_composites_own_sinks_read_are_what_they_record():
 
     state = {"global_time": 0.0,
              "emitter": node(PARQUET_SINK, {"global_time": ["global_time"], "mesh": ["cells", "mesh"],
-                                            "pair": {"a": ["x", "y"], "b": ["x", "y"]}, "up": ["..", "z"]}),
+                                            "pair": {"a": ["x", "y"], "b": ["x", "y"]}, "up": ["q", "..", "z"]}),
              "second": node(PARQUET_SINK, {"again": ["cells", "mesh"], "other": ["w"]}),
              "bare": node(PARQUET_SINK, {}),
              "engine": node("local:process_bigraph.emitter.RAMEmitter", {"engine_only": ["engine_path"]}),
              rc.STUDY_EMITTER: node("local:process_bigraph.emitter.RAMEmitter", {"study_only": ["study_path"]})}
-    assert rc.own_sink_paths({"state": state}) == ["global_time", "cells/mesh", "x/y", "w"]
+    assert rc.own_sink_paths({"state": state}) == ["global_time", "cells/mesh", "x/y", "z", "w"]
     assert rc.own_sink_paths(state) == rc.own_sink_paths({"state": state}), "a bare state tree reads as a {state}"
+
+
+@pytest.mark.parametrize("wire", [[], ["..", "z"], ["x", "*"], ["x", 0], ["x", "mg/L"], [""], "x", None])
+def test_a_wire_the_studys_emitter_cannot_be_given_keeps_every_sink(wire):
+    """Falsifies: one wire that cannot be a store path is skipped while the others are recorded, so the run drops the
+    sink and records less than it read, without saying so."""
+    def node(address, inputs):
+        return {"_type": "step", "address": address, "config": {}, "inputs": inputs}
+
+    state = {"emitter": node(PARQUET_SINK, {"good": ["a"]}), "second": node(PARQUET_SINK, {"odd": wire})}
+    assert rc.own_sink_paths({"state": state}) == []
+
+
+def test_a_sink_with_a_wire_the_study_cannot_record_is_sent_as_the_composite_declares_it(ws):
+    """Falsifies: the export of such a composite loses its sink, or gains a study emitter recording part of it."""
+    _own_sink_without_readouts(ws)
+    path = ws / "pbg_ws_increase_demo" / "composites" / "increase-demo.composite.yaml"
+    spec = yaml.safe_load(path.read_text())
+    spec["state"]["emitter"]["inputs"] = {"level": ["stores", "level"], "everything": []}
+    path.write_text(yaml.safe_dump(spec))
+    doc = rc.export_document(ws, COMPOSITE, {}, [], record_own_sinks=True)
+    assert rc.top_level_emitters(doc) == ["emitter"]
+    assert rc._state(doc)["emitter"]["inputs"] == {"level": ["stores", "level"], "everything": []}
+
+
+def test_the_second_export_runs_with_the_runs_parameters_and_keeps_every_path_the_sink_reads(ws):
+    """Falsifies: the export that adds the study's emitter drops the run's parameter overrides, or drops an
+    ``agents/0/`` path the sink is wired to because the same path without it is wired too (that rule is for the copies
+    a study's declared paths get, and this state has no ``agents`` map yet)."""
+    _own_sink_without_readouts(ws)
+    path = ws / "pbg_ws_increase_demo" / "composites" / "increase-demo.composite.yaml"
+    spec = yaml.safe_load(path.read_text())
+    spec["state"]["emitter"]["inputs"] = {"level": ["stores", "level"], "cell": ["agents", "0", "stores", "level"]}
+    path.write_text(yaml.safe_dump(spec))
+    doc = rc.export_document(ws, COMPOSITE, {"rate": 3.5}, [], record_own_sinks=True)
+    state = rc._state(doc)
+    assert state["increase"]["config"]["rate"] == 3.5
+    assert state[rc.STUDY_EMITTER]["inputs"]["stores"]["level"] == ["stores", "level"]
+    assert state[rc.STUDY_EMITTER]["inputs"]["agents"]["0"]["stores"]["level"] == ["agents", "0", "stores", "level"]
 
 
 @pytest.mark.parametrize("record_own_sinks, emitters", [(False, ["emitter"]), (True, ["emitter", rc.STUDY_EMITTER])])

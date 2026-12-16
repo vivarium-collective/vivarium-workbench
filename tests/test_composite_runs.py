@@ -1,4 +1,6 @@
 """Unit tests for vivarium_workbench.lib.composite_runs."""
+import pytest
+
 from vivarium_workbench.lib.composite_runs import (
     connect, save_metadata, complete_metadata, query_runs, query_run,
     query_run_meta, update_progress, set_pid, mark_orphaned, prune_runs,
@@ -721,3 +723,18 @@ def test_build_run_manifest_no_simulator_is_fine(tmp_path):
                               emit_paths=[], runtime={}, origin="local",
                               study="s", ws_root=tmp_path)
     assert isinstance(m["env"], dict)  # built fine, no crash
+
+
+@pytest.mark.parametrize("paths", [["other", "other/a"], ["other/a", "other"]])
+def test_a_path_and_a_path_under_it_record_the_whole_of_the_upper_one(paths):
+    """Falsified if wiring both let one replace the other: the run then records only ``other/a``, or only what came
+    last. Read back from a real run's RAM emitter, not from the wiring."""
+    from process_bigraph import Composite, allocate_core, gather_emitter_results
+
+    from vivarium_workbench.lib.composite_runs import inject_emitter_for_declared_paths
+
+    state = inject_emitter_for_declared_paths({"other": {"a": 7, "b": 9}}, paths)
+    composite = Composite({"state": state}, core=allocate_core())
+    composite.run(1.0)
+    [history] = gather_emitter_results(composite).values()
+    assert history[-1]["other"] == {"a": 7, "b": 9}

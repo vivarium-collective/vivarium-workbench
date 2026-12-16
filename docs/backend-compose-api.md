@@ -180,10 +180,13 @@ sends back, so it keeps the same record in its manifest (`compose.*`, and `code_
   no environment compose-api can make) no longer makes the run refused. A prebuilt environment is checked against its
   manifest as before and keeps the composite's own emitters.
 - For such a run whose study declares no observables, `user_emitter` records what the dropped emitters were wired to
-  read (`own_sink_paths`: the store paths of their `inputs`, as a study's observables would name them), so nothing the
-  composite records is lost, whoever declared it: the document is exported once to read those paths (its addresses are
+  read (`own_sink_paths`: the store paths of their `inputs`, as a study's observables would name them), so what those
+  emitters read is still recorded, whoever declared them. A wire that cannot be named so (the whole state, a path above
+  the root, a wildcard, a list index, a key holding `/`) keeps the composite's emitters as declared, and compose-api
+  answers for them. The document is exported once to read those paths (its addresses are
   the classes' own; the export rewrites the composite's link names only after its hook has run) and again with the
-  emitter at them. A composite whose only emitters are the engine's keeps them, with no second record.
+  emitter at them. A composite whose only emitters are the engine's keeps them, with no second record. Only top-level
+  emitters are replaced: one nested in a store is sent as declared, and compose-api refuses a class it cannot make.
 
 Numpy values export as the lists bigraph-schema realizes them from. Anything JSON cannot represent is refused
 rather than written as its `str`. Only the registry form is this strict. The import form (viva-api, SMS) writes

@@ -490,22 +490,38 @@ def _own_sinks(document: dict) -> list[str]:
             and _split_address(state[key]["address"])[1].split(".", 1)[0] != ENGINE_MODULE_ROOT]
 
 
-def _read_paths(wires: Any) -> list[str]:
-    """The ``/``-joined store paths an ``inputs`` wiring reads: a wire is a list of keys, and a port may nest wires."""
+def _read_paths(wires: Any) -> "list[str] | None":
+    """The ``/``-joined store paths an ``inputs`` wiring of a top-level node reads: a wire is a list of keys, relative
+    to the state's root, and a port may nest wires. None when a wire reads something the study's emitter cannot be
+    given as such a path: the whole state (``[]``), a path above the root, a wildcard, a list index, or a key that is
+    empty or holds a ``/``."""
+    from bigraph_schema.schema import resolve_path
+
     if isinstance(wires, dict):
-        return [p for wire in wires.values() for p in _read_paths(wire)]
-    if isinstance(wires, list) and wires and all(isinstance(seg, (str, int)) and seg != ".." for seg in wires):
-        return ["/".join(str(seg) for seg in wires)]
-    return []
+        found = [_read_paths(wire) for wire in wires.values()]
+        return None if None in found else [p for paths in found for p in paths]
+    if not isinstance(wires, list):
+        return None
+    try:
+        keys = resolve_path(wires)
+    except Exception:  # noqa: BLE001 - bigraph-schema's own refusal of a path that climbs above the root
+        return None
+    if not keys or not all(isinstance(k, str) and k not in ("", "*") and "/" not in k for k in keys):
+        return None
+    return ["/".join(keys)]
 
 
 def own_sink_paths(document: dict) -> list[str]:
     """The store paths the composite's own sinks (:func:`_own_sinks`) are wired to read, without repeats: what they
-    record, which a run that drops them records instead through the study's RAM emitter."""
+    record, which a run that drops them records instead through the study's RAM emitter. Empty when any of their wires
+    cannot be one of those paths (:func:`_read_paths`): the sinks are then kept, never replaced by less."""
     state = _state(document)
     paths: list[str] = []
     for key in _own_sinks(document):
-        paths.extend(p for p in _read_paths(state[key].get("inputs")) if p not in paths)
+        read = _read_paths(state[key].get("inputs") or {})
+        if read is None:
+            return []
+        paths.extend(p for p in read if p not in paths)
     return paths
 
 
@@ -522,12 +538,15 @@ def without_unread_emitters(document: dict) -> dict:
     return _with_state(document, {key: node for key, node in _state(document).items() if key not in unread})
 
 
-def _exported(ws_root: Path, composite_id: str, params: dict, emit_paths: "list[str]") -> dict:
-    """One export of the composite, with the study's RAM emitter (:data:`STUDY_EMITTER`) added at ``emit_paths``."""
+def _exported(ws_root: Path, composite_id: str, params: dict, emit_paths: "list[str]", *,
+              mirrored: bool = True) -> dict:
+    """One export of the composite, with the study's RAM emitter (:data:`STUDY_EMITTER`) added at ``emit_paths``
+    (``mirrored``: as :func:`composite_runs.inject_emitter_for_declared_paths` takes it)."""
     from vivarium_workbench.lib import composite_runs as cr
     from vivarium_workbench.lib.pbg_export import export_composite_pbg
 
-    hook = ((lambda doc: _with_state(doc, cr.inject_emitter_for_declared_paths(_state(doc), emit_paths)))
+    hook = ((lambda doc: _with_state(
+                doc, cr.inject_emitter_for_declared_paths(_state(doc), emit_paths, mirrored=mirrored)))
             if emit_paths else None)
     with tempfile.TemporaryDirectory() as td:
         out = Path(td) / "composite.pbg"
@@ -542,14 +561,15 @@ def export_document(ws_root: Path, composite_id: str, params: dict, emit_paths: 
     ``emit_paths`` (:data:`STUDY_EMITTER`), whose history landing reads. Without paths, the composite's own
     emitter is the record, if it has exactly one. With ``record_own_sinks`` (the run drops the composite's own
     emitters: see :func:`without_unread_emitters`) and no paths, the RAM emitter records what those sinks are wired to
-    read (:func:`own_sink_paths`), so nothing the composite records is lost, whoever declared it. The paths come from
+    read (:func:`own_sink_paths`), so what those sinks read is still recorded, whoever declared them; where that
+    cannot be done for every wire, the document keeps the composite's emitters as declared. The paths come from
     the exported document, whose addresses are the classes' own (the export rewrites the composite's link names after
     its hook has run), so the composite is exported again with the emitter at them, as for a study that declares them."""
     document = _exported(ws_root, composite_id, params, emit_paths)
     if not emit_paths and record_own_sinks:
         emit_paths = own_sink_paths(document)
         if emit_paths:
-            document = _exported(ws_root, composite_id, params, emit_paths)
+            document = _exported(ws_root, composite_id, params, emit_paths, mirrored=False)
     if not emit_paths and len(top_level_emitters(document)) != 1:
         raise ComposeDispatchError({
             "error": "the study declares nothing to record (no observables) and its composite has "
@@ -765,8 +785,9 @@ def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, param
                     "reason": "version-changed"}, 409)
             env = _pinned_mash_up(session, ws_root, env, int(env["version"]))
     # compose-api infers the environment from the classes the document names, and the entry's own mash-up (named, or
-    # the one the run goes back to when its version cannot run the document) is checked by the same classes: the
-    # composite's own sinks, whose classes are in no registry entry, are replaced by the study's emitter in both.
+    # the one the run goes back to when its version cannot run the document) is checked by the same classes: in both,
+    # the composite's own top-level sinks (every emitter outside process_bigraph, whether or not a registry entry has
+    # its class) are replaced by the study's emitter.
     infers = env["name"] is None or bool(env.get("own_mash_up"))
     try:
         document = export_document(ws_root, composite_id, params, emit_paths, record_own_sinks=infers)
