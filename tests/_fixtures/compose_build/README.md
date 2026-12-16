@@ -42,7 +42,7 @@ The test registry answers the same challenge.
 
 ## compose-api 0.7.124, an entry's own mash-up (compose.cam.uchc.edu, anonymous GETs, 2026-12-04)
 
-Used by `tests/test_compose_own_mash_up.py`. `vivarium-tyssue` has no prebuilt environment and a mash-up of its own,
+Used by `tests/test_compose_own_mash_up.py` and `tests/test_compose_build_source.py`. `vivarium-tyssue` has no prebuilt environment and a mash-up of its own,
 `mash-66ce760a00`, so it stands in for v2ecoli's (`mash-f3ae3f0e91`), which is private and absent from anonymous reads.
 The tests set a version's `number`, `state` and entry commit on copies of these answers where a test is about them.
 
@@ -52,6 +52,7 @@ The tests set a version's `number`, `state` and entry commit on copies of these 
 | `production_entries_0.7.124.json` | `GET /registry/entries` (65 entries); three `evidence` texts named a person: the names are removed |
 | `production_versions_mash_66ce760a00.json` | `GET /registry/environments/mash-66ce760a00/versions` (versions 1 and 2, both `ready`, default 2). `created_by`, an account id, is replaced by `google-oauth2\|<redacted>` |
 | `production_version_mash_66ce760a00_2.json` | `GET …/versions/2`, without `lock`, `installed`, and the `runner` and `pixi_toml` texts of `spec`; `entries` and `interfaces` (the read-back) are kept. `created_by` redacted as above |
+| `production_compliance_mash_66ce760a00_2.json` | `GET …/versions/2/compliance`, unmodified |
 
 ## What a run and its readiness check did before the source route (`own_mash_up_run_as_released.json`)
 
@@ -71,5 +72,4 @@ To record it again (only when the run itself is meant to change): `git archive <
 the workbench's dependencies (running from `<dir>` is what makes the reference code the one imported); copy the file it
 writes back.
 
-Recorded at: vivarium-workbench main `b6d9e4e7` (v0.6.29), 2026-12-16. `lib/remote_run_compose.py` and
-`lib/compose_build.py` are the same at `56d9d534` (v0.6.30), main when this was committed.
+Recorded at: vivarium-workbench main `b6d9e4e7` (v0.6.29), 2026-12-16.

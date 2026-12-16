@@ -272,6 +272,10 @@ def resolve_environment(session: "ComposeSession", ws_root: Path, *, version: bo
     HEAD's commit as the entry's, naming that version (:func:`compose_build.mash_up_version`); otherwise as above, with
     ``name`` None and ``own_mash_up`` the mash-up's name. :func:`_dispatch` goes back to ``name`` None when the
     document is not that version's to run (another entry's classes).
+    A registry entry with no prebuilt environment also has ``source`` True, and ``mash_up`` the name of its own mash-up
+    (None before the first version makes it), whether or not this run names it: Commit and build makes the entry's
+    commits versions of that mash-up (``compose_build._start_source``), which a run then names as above. Neither key
+    changes which environment a run names.
     Raises :class:`ComposeDispatchError` (409) for a named environment compose-api lacks.
     """
     from vivarium_workbench.lib.env_compat import get_env
@@ -302,9 +306,11 @@ def resolve_environment(session: "ComposeSession", ws_root: Path, *, version: bo
     prebuilt = [environments[b] for b in (entry.bundles or [])
                 if b in environments and environments[b].kind == "prebuilt" and environments[b].simulator] if entry else []
     if not prebuilt:
+        own = _own_mash_up(environments, entry)
         inferred = {"name": None, "simulator": None, "image": None, "entry": entry,
                     "module_roots": list(entry.module_roots or []) if entry else [], "stale": False, "version": None}
-        own = _own_mash_up(environments, entry)
+        if entry is not None:  # Commit and build's source route (above); a workspace no entry has is unchanged
+            inferred |= {"source": True, "mash_up": own.name if own else None}
         if own is None or head_matches_entry(ws_root, entry) is not False:
             return inferred  # at the registry's pin, the run already gets that commit's code
         inferred["own_mash_up"] = own.name
@@ -827,7 +833,9 @@ def dispatch_preflight(ws_root: Path) -> dict:
     """``/api/remote-dispatch-preflight`` on compose-api: ``{target, dispatch, ok, reason, message, environment?}``,
     ready when a prebuilt environment runs this workspace, or (``reason`` ``inferred``) when compose-api will choose or
     build one (:func:`resolve_environment`), whether or not a registry entry has the workspace's repository; its
-    reason when a named environment does not exist."""
+    reason when a named environment does not exist. An answer for an entry compose-api builds from source (no image of
+    its own) also carries ``head`` and ``build`` (:func:`compose_build.availability`), which draw the Commit and build
+    card; it is otherwise the answer it was before that card existed."""
     from compose_api_client.ext import CliError
 
     out: dict = {"target": "deployment", "dispatch": BACKEND}
@@ -839,6 +847,8 @@ def dispatch_preflight(ws_root: Path) -> dict:
         body, _ = _backend_error(e)
         return {**out, **body, "ok": False, "message": body["error"]}
     if env["name"] is None:
+        from vivarium_workbench.lib import compose_build
+
         entry, signed_in = env["entry"], env["signed_in"]
         level = getattr(entry.level, "value", entry.level) if entry else None
         which = (f"compose-api has no prebuilt environment for this workspace (registry entry {entry.id!r}, "
@@ -848,6 +858,8 @@ def dispatch_preflight(ws_root: Path) -> dict:
                  "entry's pinned code, not this checkout")
         return {**out, "ok": True, "reason": "inferred", "environment": None,
                 "registry_entry": entry.id if entry else None, "registry_level": level, "signed_in": signed_in,
+                **({"head": _head(Path(ws_root)) or None, "build": compose_build.availability(Path(ws_root), env)}
+                   if env.get("source") else {}),
                 "message": f"{which}. It runs the composite in an environment that covers its classes, or builds "
                            "one from their registry entries' pinned commits: a build needs a signed-in caller"
                            + ("" if signed_in else f" ({_sign_in_advice()})")
