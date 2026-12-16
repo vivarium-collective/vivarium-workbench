@@ -481,6 +481,34 @@ def top_level_emitters(document: dict) -> list[str]:
     return found
 
 
+def _own_sinks(document: dict) -> list[str]:
+    """The keys of the composite's own top-level emitters that are not the study's and not the engine's
+    (``process_bigraph.*``, which every core resolves): sinks that write to the author's own directory, in the classes
+    of whatever package declared them."""
+    state = _state(document)
+    return [key for key in top_level_emitters(document) if key != STUDY_EMITTER
+            and _split_address(state[key]["address"])[1].split(".", 1)[0] != ENGINE_MODULE_ROOT]
+
+
+def _read_paths(wires: Any) -> list[str]:
+    """The ``/``-joined store paths an ``inputs`` wiring reads: a wire is a list of keys, and a port may nest wires."""
+    if isinstance(wires, dict):
+        return [p for wire in wires.values() for p in _read_paths(wire)]
+    if isinstance(wires, list) and wires and all(isinstance(seg, (str, int)) and seg != ".." for seg in wires):
+        return ["/".join(str(seg) for seg in wires)]
+    return []
+
+
+def own_sink_paths(document: dict) -> list[str]:
+    """The store paths the composite's own sinks (:func:`_own_sinks`) are wired to read, without repeats: what they
+    record, which a run that drops them records instead through the study's RAM emitter."""
+    state = _state(document)
+    paths: list[str] = []
+    for key in _own_sinks(document):
+        paths.extend(p for p in _read_paths(state[key].get("inputs")) if p not in paths)
+    return paths
+
+
 def without_unread_emitters(document: dict) -> dict:
     """``document`` without the composite's own top-level emitters that nothing reads, when the study's RAM emitter
     (:data:`STUDY_EMITTER`) is its record. Landing takes that emitter by name and leaves the others alone
@@ -488,19 +516,14 @@ def without_unread_emitters(document: dict) -> dict:
     document names, and refuses the run when one of them (``viva_emitters.parquet_emitter.ParquetEmitter``, the
     composite's default sink, which also writes to the author's own directory) is in no environment it can make.
     An engine emitter (``process_bigraph.*``) is kept, as every core resolves it. Unchanged without the study's emitter."""
-    emitters = top_level_emitters(document)
-    if STUDY_EMITTER not in emitters:
+    if STUDY_EMITTER not in top_level_emitters(document):
         return document
-    state = _state(document)
-    unread = {key for key in emitters if key != STUDY_EMITTER
-              and _split_address(state[key]["address"])[1].split(".", 1)[0] != ENGINE_MODULE_ROOT}
-    return _with_state(document, {key: node for key, node in state.items() if key not in unread})
+    unread = set(_own_sinks(document))
+    return _with_state(document, {key: node for key, node in _state(document).items() if key not in unread})
 
 
-def export_document(ws_root: Path, composite_id: str, params: dict, emit_paths: "list[str]") -> dict:
-    """The composite as compose-api runs it: ``local:<module>.<Class>`` addresses, and a RAM emitter recording
-    ``emit_paths`` (:data:`STUDY_EMITTER`), whose history landing reads. Without paths, the composite's own
-    emitter is the record, if it has exactly one."""
+def _exported(ws_root: Path, composite_id: str, params: dict, emit_paths: "list[str]") -> dict:
+    """One export of the composite, with the study's RAM emitter (:data:`STUDY_EMITTER`) added at ``emit_paths``."""
     from vivarium_workbench.lib import composite_runs as cr
     from vivarium_workbench.lib.pbg_export import export_composite_pbg
 
@@ -510,7 +533,23 @@ def export_document(ws_root: Path, composite_id: str, params: dict, emit_paths: 
         out = Path(td) / "composite.pbg"
         export_composite_pbg(ws_root, composite_id, out, overrides=params, address_form="registry",
                              document_hook=hook)
-        document = json.loads(out.read_text(encoding="utf-8"))
+        return json.loads(out.read_text(encoding="utf-8"))
+
+
+def export_document(ws_root: Path, composite_id: str, params: dict, emit_paths: "list[str]", *,
+                    record_own_sinks: bool = False) -> dict:
+    """The composite as compose-api runs it: ``local:<module>.<Class>`` addresses, and a RAM emitter recording
+    ``emit_paths`` (:data:`STUDY_EMITTER`), whose history landing reads. Without paths, the composite's own
+    emitter is the record, if it has exactly one. With ``record_own_sinks`` (the run drops the composite's own
+    emitters: see :func:`without_unread_emitters`) and no paths, the RAM emitter records what those sinks are wired to
+    read (:func:`own_sink_paths`), so nothing the composite records is lost, whoever declared it. The paths come from
+    the exported document, whose addresses are the classes' own (the export rewrites the composite's link names after
+    its hook has run), so the composite is exported again with the emitter at them, as for a study that declares them."""
+    document = _exported(ws_root, composite_id, params, emit_paths)
+    if not emit_paths and record_own_sinks:
+        emit_paths = own_sink_paths(document)
+        if emit_paths:
+            document = _exported(ws_root, composite_id, params, emit_paths)
     if not emit_paths and len(top_level_emitters(document)) != 1:
         raise ComposeDispatchError({
             "error": "the study declares nothing to record (no observables) and its composite has "
@@ -725,14 +764,18 @@ def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, param
                     "error": "the environment the run was launched with no longer runs this checkout: launch it again",
                     "reason": "version-changed"}, 409)
             env = _pinned_mash_up(session, ws_root, env, int(env["version"]))
+    # compose-api infers the environment from the classes the document names, and the entry's own mash-up (named, or
+    # the one the run goes back to when its version cannot run the document) is checked by the same classes: the
+    # composite's own sinks, whose classes are in no registry entry, are replaced by the study's emitter in both.
+    infers = env["name"] is None or bool(env.get("own_mash_up"))
     try:
-        document = export_document(ws_root, composite_id, params, emit_paths)
+        document = export_document(ws_root, composite_id, params, emit_paths, record_own_sinks=infers)
     except ComposeDispatchError:
         raise
     except Exception as e:  # noqa: BLE001 - the export's own reason (an unregistered process) IS the answer
         raise ComposeDispatchError({"error": f"could not export composite {composite_id!r} as a document: {e}",
                                     "reason": "export-failed"}, 422) from e
-    if env["name"] is None:  # compose-api infers the environment from the classes the document names
+    if infers:
         document = without_unread_emitters(document)
     document, files = workspace_files(document, ws_root)
     if env["name"] is None:
