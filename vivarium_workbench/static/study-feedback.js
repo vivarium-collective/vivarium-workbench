@@ -347,16 +347,34 @@
   function ensureStore() {
     if (storeKey() !== _loadedKey) loadStore();
   }
+  function currentMeta() {
+    return {
+      investigation: metaInvestigation(),
+      study: metaStudy(),
+      title: val(CONFIG.title) || "",
+      context: CONFIG.context || "",
+      noSave: !!CONFIG.noSave,
+      storeId: storeId(),
+    };
+  }
   function persistMeta() {
     try {
-      localStorage.setItem(metaKey(), JSON.stringify({
-        investigation: metaInvestigation(),
-        study: metaStudy(),
-        title: val(CONFIG.title) || "",
-        context: CONFIG.context || "",
-        noSave: !!CONFIG.noSave,
+      localStorage.setItem(metaKey(), JSON.stringify(currentMeta()));
+    } catch (e) {}
+  }
+  // Cross-origin embed → shell: push THIS surface's store up so the shell's
+  // aggregate report + export include it. localStorage is per-origin, so the hub
+  // shell (vivaworkbench.org) can't see a study embed's items (served from
+  // viva-<ws>.vivaworkbench.org) via allStores() — this relay is the only path.
+  // Same-origin frames already share localStorage, so it is a no-op there.
+  function relayStoreToShell() {
+    if (!isCrossOriginEmbed() || !window.VivaShellBridge) return;
+    try {
+      window.VivaShellBridge.toParent("feedback:store", {
         storeId: storeId(),
-      }));
+        entries: FB,
+        meta: currentMeta(),
+      });
     } catch (e) {}
   }
   function saveStore() {
@@ -364,6 +382,7 @@
       localStorage.setItem(storeKey(), JSON.stringify(FB));
     } catch (e) {}
     persistMeta();
+    relayStoreToShell();
     refreshChrome();
   }
   function setFB(key, patch) {
@@ -727,15 +746,24 @@
   }
   function toggleReview() { setReview(!REVIEW); }
 
+  // Show/hide the shell's own feedback chrome (toggle + count FAB + tray). The
+  // cross-origin study embed shows its OWN pill while it is the visible surface,
+  // so the shell hides its duplicate then — and MUST restore it when you return to
+  // the investigation, else the pill is gone until a refresh. Reversible: the
+  // host-chrome watcher (init) drives this off body.viv-study-open.
+  function setHostChrome(hidden) {
+    var TD = topDoc();
+    ["fb-review-toggle", "fb-fab", "fb-tray"].forEach(function (id) {
+      var el = TD.getElementById(id);
+      if (el) el.style.display = hidden ? "none" : "";
+    });
+    if (!hidden) refreshChrome();   // re-apply count-based rules (FAB hidden at 0)
+  }
   // Shell side of the VivaShellBridge handshake: a cross-origin embedded study
   // owns feedback for its own content, so hide the shell's now-duplicate chrome
   // and leave the shell out of review mode. Idempotent.
   function hideHostFeedbackChrome() {
-    var TD = topDoc();
-    ["fb-review-toggle", "fb-fab", "fb-tray"].forEach(function (id) {
-      var el = TD.getElementById(id);
-      if (el) el.style.display = "none";
-    });
+    setHostChrome(true);
     REVIEW = false;
     try { localStorage.setItem(REVIEW_KEY, ""); } catch (e) {}
     applyReview();
@@ -1290,8 +1318,42 @@
     if (window.VivaShellBridge) {
       if (xOriginEmbed) {
         window.VivaShellBridge.toParent("feedback:owned", {});
+        // Push any feedback already saved in this embed up to the shell's
+        // aggregate (localStorage is per-origin), and keep it in sync on save.
+        relayStoreToShell();
       } else if (window.self === window.top) {
-        window.VivaShellBridge.on("feedback:owned", hideHostFeedbackChrome);
+        // Track whether a CROSS-ORIGIN embed has claimed feedback ownership. Only
+        // then may the host-chrome watcher hide the shell pill on viv-study-open —
+        // a SAME-ORIGIN study shares the top chrome (no separate embed pill), so
+        // hiding there would wrongly leave no pill at all.
+        var embedOwnsFeedback = false;
+        window.VivaShellBridge.on("feedback:owned", function () {
+          embedOwnsFeedback = true;
+          hideHostFeedbackChrome();
+        });
+        // Merge a cross-origin embed's feedback store into THIS window's
+        // localStorage so allStores() aggregates it into the one report + export.
+        window.VivaShellBridge.on("feedback:store", function (p) {
+          if (!p || !p.storeId) return;
+          try {
+            var sk = STORE_PREFIX + WS() + "." + p.storeId;
+            var mk = META_PREFIX + WS() + "." + p.storeId;
+            if (p.entries && Object.keys(p.entries).length) localStorage.setItem(sk, JSON.stringify(p.entries));
+            else localStorage.removeItem(sk);
+            if (p.meta) localStorage.setItem(mk, JSON.stringify(p.meta));
+          } catch (e) {}
+          refreshChrome();
+        });
+        // The embed hid the shell's duplicate chrome while the study was the
+        // visible surface; restore it the moment the study surface is no longer
+        // open (body.viv-study-open cleared by the dock), so the feedback pill
+        // returns on the investigation instead of staying gone until a refresh.
+        try {
+          var reHost = function () {
+            setHostChrome(embedOwnsFeedback && document.body.classList.contains("viv-study-open"));
+          };
+          new MutationObserver(reHost).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+        } catch (e) {}
       }
     }
 
