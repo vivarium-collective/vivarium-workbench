@@ -111,14 +111,23 @@
   function anyPanelOpen() {
     return /\bviv-[a-z0-9]+-open\b/.test((document.body && document.body.className) || "");
   }
-  // Which surface is shown is read from the panel system's own body classes:
-  //   * body.viv-study-open — the study surface is open (VivPanelDock.setOpen;
-  //     StudyPanel.hideSoft() clears it on tab-switch). => a study is shown.
+  // Which surface is shown is read from the panel system's own body classes —
+  // OR, when THIS document is itself a study page, from its own root:
+  //   * main.study-page exists — we ARE a study detail page. This copy may be the
+  //     one baked into a study bundle running in the hub's CROSS-ORIGIN embed
+  //     (viva-<ws>.vivaworkbench.org/studies/…): there it builds its OWN pill (the
+  //     shell hides its duplicate via the VivaShellBridge handshake), and the body
+  //     carries none of the shell's viv-*-open classes, so without this the gate
+  //     would hide the only feedback pill on a phone. Also covers a standalone
+  //     study page opened directly. Checked FIRST — it is the self-contained case.
+  //   * body.viv-study-open — the shell's study surface is open (VivPanelDock
+  //     .setOpen; StudyPanel.hideSoft() clears it on tab-switch). => a study shown.
   //   * .inv-brief exists (walkthrough.js renders it only when an investigation is
   //     loaded) AND nothing covers it => the investigation brief is shown.
   function reviewSurface() {
     var b = document.body;
     if (!b) return false;
+    if (document.querySelector("main.study-page")) return true;
     if (b.classList.contains("viv-study-open")) return true;
     if (document.querySelector(".inv-brief") && !anyPanelOpen()) return true;
     return false;
