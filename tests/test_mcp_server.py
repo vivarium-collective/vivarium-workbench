@@ -343,8 +343,12 @@ def test_run_with_params_then_fetch_figure_then_rerun(ws: Path):
     fetched = mcp_server.tool_fetch_results(ws, rid)
     assert fetched["status"] == "completed"
     assert fetched.get("series")  # #3: trajectory present
-    viz = fetched.get("viz_html")
-    assert viz, "fetch_results should carry the run's figure for a detached run"
+    # F5: viz_html (a full Plotly page) is OFF by default on the --json path — it
+    # dominated agent context; figures are drawn from `series` in a cell.
+    assert fetched.get("viz_html") is None
+    # ...but include_viz=True still embeds the detached run's figure for whoever wants it.
+    viz = mcp_server.tool_fetch_results(ws, rid, include_viz=True).get("viz_html")
+    assert viz, "include_viz=True should carry the run's figure for a detached run"
     blob = json.dumps(viz)
     assert "cdn.jsdelivr" in blob and "cdn.plot.ly" not in blob  # #2: portable CDN
 

@@ -641,6 +641,7 @@ def tool_fetch_results(
     *,
     max_series: int = 16,
     points: int = 50,
+    include_viz: bool = False,
 ) -> dict[str, Any]:
     """Fetch a run's emitted results: the observable catalog plus a bounded,
     downsampled trajectory for its scalar leaves.
@@ -660,7 +661,11 @@ def tool_fetch_results(
     out: dict[str, Any] = {"run_id": run_id, "status": status.get("status")}
     # Surface the run's figure(s) here too, so a DETACHED run (fetched later) gets
     # the chart that only wait=True used to return (feedback item 3).
-    if status.get("viz_html"):
+    # F5 (Claude-Science field report): viz_html is a full Plotly HTML page (CDN script +
+    # every point) that dominated a run's output and burns agent context. Off by default on
+    # the connector/--json path; figures are drawn from the numeric series in a recorded
+    # cell. Pass include_viz=true (or open the dashboard) to get the embedded chart.
+    if include_viz and status.get("viz_html"):
         out["viz_html"] = status["viz_html"]
     if "error" in status:
         return {**out, **status}
@@ -1021,6 +1026,11 @@ _TOOL_PARAM_ALIASES: dict[str, dict[str, str]] = {
     "run_simulation": {"composite": "composite_id", "id": "composite_id",
                        "n_steps": "steps", "default_n_steps": "steps"},
     "run_ensemble": {"composite_id": "generator", "composite": "generator", "id": "generator"},
+    # F4 (Claude-Science field report): check_composite's canonical is `composite`, so a
+    # caller guessing composite_id/id (what run_simulation + list_composites use) failed
+    # every time. Accept all three on every composite-taking tool — a consistency test
+    # (test_composite_arg_aliases_are_uniform) enforces it for any future tool.
+    "check_composite": {"composite_id": "composite", "id": "composite"},
     "install_module": {"key": "name", "module": "name"},
 }
 
@@ -1147,11 +1157,18 @@ def build_mcp(ws_root: Path):
         composite: str = "",
         id: str = "",
         n_steps: int | None = None,
+        include_viz: bool = False,
     ) -> dict:
-        """Run a composite by full id (pkg.composites.name) or short name. params overrides declared parameters (e.g. {"alpha": 1.5}); wait=True blocks for results. (`composite` and `id` are accepted as aliases for `composite_id`, and `n_steps` for `steps`, since list_composites outputs `id` and `default_n_steps`.)"""
-        return tool_run_composite(
+        """Run a composite by full id (pkg.composites.name) or short name. `steps` is the number of SIMULATED TIME UNITS to advance (at the composite's interval — NOT process updates: a 500-unit run at a 0.01 interval is 50,000 updates; the result reports `n_updates`). `params` overrides declared parameters (e.g. {"alpha": 1.5}); `wait=true` blocks for results. `include_viz=true` embeds the dashboard's (large) Plotly chart; by default figures are drawn from the numeric series in a recorded cell. (`composite`/`id` alias `composite_id`, `n_steps` aliases `steps`.)"""
+        res = tool_run_composite(
             ws_root, composite_id or composite or id,
             steps=(n_steps if n_steps is not None else steps), params=params, wait=wait)
+        if isinstance(res, dict):
+            if not include_viz:
+                res.pop("viz_html", None)  # F5: off by default on the --json path
+            if "n_updates" not in res and res.get("history_rows") is not None:
+                res["n_updates"] = res["history_rows"]  # F6: updates vs time units
+        return res
 
     @mcp.tool()
     def run_ensemble(
@@ -1189,9 +1206,9 @@ def build_mcp(ws_root: Path):
         return tool_list_runs(ws_root)
 
     @mcp.tool()
-    def fetch_results(run_id: str, max_series: int = 16, points: int = 50) -> dict:
-        """A completed run's emitted observables plus a bounded, downsampled trajectory."""
-        return tool_fetch_results(ws_root, run_id, max_series=max_series, points=points)
+    def fetch_results(run_id: str, max_series: int = 16, points: int = 50, include_viz: bool = False) -> dict:
+        """A completed run's emitted observables plus a bounded, downsampled trajectory. Draw figures from the numeric series in a recorded cell; `include_viz=true` additionally embeds the dashboard's Plotly HTML chart (large — a full CDN page with every point, off by default to keep the response small)."""
+        return tool_fetch_results(ws_root, run_id, max_series=max_series, points=points, include_viz=include_viz)
 
     # --- study / investigation / discovery (lib/mcp_study) ---
 

@@ -128,8 +128,11 @@ def build_plan(
     version = _running_version() if pypi else ""
     steps: list[Step] = []
 
-    # 1 — the self-contained venv.
-    venv_cmd = ["uv", "venv"]
+    # 1 — the self-contained venv. Prefer the system interpreter (F3: a sandboxed VM
+    # often blocks releases.astral.sh, so uv's default attempt to download a managed
+    # Python is denied; `system` uses an existing interpreter when one matches and only
+    # falls back to a managed download if none does).
+    venv_cmd = ["uv", "venv", "--python-preference", "system"]
     if python:
         venv_cmd += ["--python", python]
     venv_cmd.append(str(venv))

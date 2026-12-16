@@ -488,7 +488,16 @@ def _check_loom_endpoint(base: str) -> tuple[bool, str]:
 
 def _check_server(ws: Path, timeout_s: float = 45.0) -> tuple[bool, str]:
     """``serve`` boots and answers ``/health`` and ``/`` (then is torn down)."""
-    port = _free_port()
+    # F2b (Claude-Science field report): a sandboxed VM refuses a localhost bind, so the
+    # dashboard genuinely cannot run there — that is not a failure of the install. Report
+    # it as skipped (truthy, with a plain reason) rather than FAIL, and point at the
+    # connector path that does work in a sandbox.
+    try:
+        port = _free_port()
+    except OSError as e:
+        return True, (f"skipped: sandboxed — localhost bind refused ({type(e).__name__}); "
+                      "the dashboard needs a bindable localhost. Use the connector instead: "
+                      "`vivarium-workbench mcp call <tool>`.")
     proc = subprocess.Popen(
         [sys.executable, "-m", "vivarium_workbench.cli", "serve",
          "--workspace", str(ws), "--port", str(port)],
@@ -501,7 +510,12 @@ def _check_server(ws: Path, timeout_s: float = 45.0) -> tuple[bool, str]:
         while time.monotonic() < deadline:
             if proc.poll() is not None:
                 out = (proc.stdout.read() if proc.stdout else b"")[-400:]
-                return False, f"server exited rc={proc.returncode}: …{out.decode(errors='replace')}"
+                text = out.decode(errors="replace")
+                if any(s in text for s in ("Permission denied", "Cannot assign requested address",
+                                           "Operation not permitted", "errno 13", "EACCES", "EPERM")):
+                    return True, ("skipped: sandboxed — the server could not bind localhost; "
+                                  "use the connector: `vivarium-workbench mcp call <tool>`.")
+                return False, f"server exited rc={proc.returncode}: …{text}"
             try:
                 with urllib.request.urlopen(base + "/health", timeout=2) as r:
                     if r.status == 200:
