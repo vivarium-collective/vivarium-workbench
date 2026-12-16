@@ -51,6 +51,13 @@
       // for the old solid-blue FAB background).
       "#viva-cap-dock .cap-seg #fb-count{background:#2d6cdf!important;color:#fff!important;border-radius:10px;",
       "  padding:0 7px;min-width:14px;text-align:center;font-size:12px;margin-left:5px;}",
+      // On a phone the 56px bottom nav bar owns the corner the pill defaults into
+      // (bottom:18px), so the pill overlaps it — and when a re-render shifts the
+      // pill it drops BEHIND the opaque nav and reads as \"disappeared\". Lift it to
+      // sit just above the nav (same calc the rest of the mobile chrome uses, e.g.
+      // responsive.css .viv-mobile-morelist), clear of the bar at every tab/state.
+      "@media (max-width:640px){#viva-cap-dock{right:8px!important;",
+      "  bottom:calc(56px + env(safe-area-inset-bottom) + 8px)!important;}}",
       "@media print{#viva-cap-dock{display:none!important;}}",
     ].join("\n");
     var st = document.createElement("style");
