@@ -20,9 +20,11 @@
   if (window.__vivaCapDockLoaded) return;
   window.__vivaCapDockLoaded = true;
 
-  // id → flex order (left→right). The feedback tray (#fb-fab) hides itself at
-  // count 0, so it sits LAST: hiding the final segment never orphans a divider.
-  var SEGMENTS = { "ie-mode-toggle": 1, "fb-review-toggle": 2, "fb-fab": 3 };
+  // id → flex order (left→right). FEEDBACK ONLY: Edit mode now lives in each page's
+  // header (inline-edit.js, [data-ie-btn]), so the corner pill carries just the
+  // review toggle + the count/export tray. The FAB (#fb-fab) hides itself at count
+  // 0, so it sits LAST: hiding the final segment never orphans a divider.
+  var SEGMENTS = { "fb-review-toggle": 1, "fb-fab": 2 };
 
   function injectStyle() {
     if (document.getElementById("cap-dock-style")) return;

@@ -37,6 +37,11 @@
             aria-label="Back to all studies"
             style="display:none; margin-right:auto; align-items:center; gap:4px">&larr; Back</button>
     <span id="study-axis-markers" data-slug="{{ name }}" style="display:inline-flex; gap:8px; align-items:center; flex-wrap:wrap"></span>
+    {# Edit toggle in the header (inline-edit.js, via a capture-phase listener):
+       gates edit mode on/off; click any field to change it. Replaces the floating
+       "Edit fields" pill. Feedback stays the global bottom-right pill. #}
+    <button type="button" id="study-ie-btn" class="btn-mini viva-ie-btn" data-ie-btn=""
+            title="Turn on edit mode, then click any field to change it">✎ Edit</button>
     {# Shortcuts (report / notebook / figures) — outside-click dropdown wired by _wireStudyExportMenu. #}
     <span class="study-dl study-export-wrap" style="position:relative; display:inline-flex; align-self:center">
       <button type="button" id="study-export-btn" class="btn-mini" aria-haspopup="true" aria-expanded="false" title="Shortcuts — open in the browser or download (report, notebook, figures)">Shortcuts ▾</button>

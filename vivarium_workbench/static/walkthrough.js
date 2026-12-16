@@ -10946,6 +10946,12 @@
         '</div>' +
       '</span> ';
     actions.innerHTML =
+      // Edit toggle in the header (inline-edit.js, via a capture-phase listener),
+      // gating edit mode for the investigation brief — replaces the old always-on
+      // per-field pencils. (Feedback stays the global bottom-right pill.)
+      (isSnapshot ? '' :
+      '<button type="button" class="btn-mini viva-ie-btn" data-ie-btn="" ' +
+        'title="Turn on edit mode, then click any field to change it">✎ Edit</button> ') +
       _exportDd +
       (isSnapshot ? '' :
       ' <button class="btn-mini" onclick="_rerunInvestigation()" ' +
