@@ -1,0 +1,874 @@
+{
+ "HEAD is the registry's pin": {
+  "readiness": {
+   "answer": {
+    "dispatch": "compose-api",
+    "environment": null,
+    "message": "compose-api has no prebuilt environment for this workspace (registry entry 'vivarium-tyssue', level tested). It runs the composite in an environment that covers its classes, or builds one from their registry entries' pinned commits: a build needs a signed-in caller, and later runs reuse it. The checkout is not shipped, so nothing needs pushing.",
+    "ok": true,
+    "reason": "inferred",
+    "registry_entry": "vivarium-tyssue",
+    "registry_level": "tested",
+    "signed_in": true,
+    "target": "deployment"
+   },
+   "requests": [
+    [
+     "GET",
+     "/registry/environments",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/entries",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ]
+   ]
+  },
+  "run": {
+   "answer": {
+    "backend": "compose-api",
+    "environment": null,
+    "environment_version": null,
+    "phase": "running",
+    "run_id": "compose-4706"
+   },
+   "requests": [
+    [
+     "GET",
+     "/registry/environments",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/entries",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "POST",
+     "/simulation/run",
+     [
+      [
+       "batch_submission",
+       "false"
+      ],
+      [
+       "description",
+       "vivarium-workbench: study demo, pbg_ws_increase_demo.composites.increase-demo"
+      ],
+      [
+       "interval_time",
+       "1.0"
+      ],
+      [
+       "tags",
+       "study:demo"
+      ],
+      [
+       "tags",
+       "workbench"
+      ],
+      [
+       "tags",
+       "workbench:dispatch:<id>"
+      ]
+     ],
+     "e707a1668c238f1247a86da396c8e782d98ffced6ae5a95a0900378ed8c6147d"
+    ]
+   ],
+   "status": 202
+  }
+ },
+ "a ready version records HEAD": {
+  "readiness": {
+   "answer": {
+    "dispatch": "compose-api",
+    "environment": "mash-66ce760a00",
+    "environment_version": 3,
+    "head": "<HEAD>",
+    "message": "compose-api runs this workspace in mash-66ce760a00@3, the version built from this checkout's commit (HEAD).",
+    "ok": true,
+    "reason": "environment",
+    "target": "deployment"
+   },
+   "requests": [
+    [
+     "GET",
+     "/registry/environments",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/entries",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/environments/mash-66ce760a00/versions",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/environments/mash-66ce760a00/versions/3",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ]
+   ]
+  },
+  "run": {
+   "answer": {
+    "backend": "compose-api",
+    "environment": "mash-66ce760a00",
+    "environment_version": 3,
+    "phase": "running",
+    "run_id": "compose-4706"
+   },
+   "requests": [
+    [
+     "GET",
+     "/registry/environments",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/entries",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/environments/mash-66ce760a00/versions",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/environments/mash-66ce760a00/versions/3",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/environments/mash-66ce760a00/versions/3",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "POST",
+     "/simulation/run",
+     [
+      [
+       "batch_submission",
+       "false"
+      ],
+      [
+       "description",
+       "vivarium-workbench: study demo, pbg_ws_increase_demo.composites.increase-demo"
+      ],
+      [
+       "environment",
+       "mash-66ce760a00"
+      ],
+      [
+       "environment_version",
+       "3"
+      ],
+      [
+       "interval_time",
+       "1.0"
+      ],
+      [
+       "tags",
+       "study:demo"
+      ],
+      [
+       "tags",
+       "workbench"
+      ],
+      [
+       "tags",
+       "workbench:dispatch:<id>"
+      ]
+     ],
+     "e707a1668c238f1247a86da396c8e782d98ffced6ae5a95a0900378ed8c6147d"
+    ]
+   ],
+   "status": 202
+  }
+ },
+ "a version of HEAD failed": {
+  "readiness": {
+   "answer": {
+    "dispatch": "compose-api",
+    "environment": null,
+    "message": "compose-api has no prebuilt environment for this workspace (registry entry 'vivarium-tyssue', level tested). It runs the composite in an environment that covers its classes, or builds one from their registry entries' pinned commits: a build needs a signed-in caller, and later runs reuse it. The checkout is not shipped, so nothing needs pushing.",
+    "ok": true,
+    "reason": "inferred",
+    "registry_entry": "vivarium-tyssue",
+    "registry_level": "tested",
+    "signed_in": true,
+    "target": "deployment"
+   },
+   "requests": [
+    [
+     "GET",
+     "/registry/environments",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/entries",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/environments/mash-66ce760a00/versions",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ]
+   ]
+  },
+  "run": {
+   "answer": {
+    "backend": "compose-api",
+    "environment": null,
+    "environment_version": null,
+    "phase": "running",
+    "run_id": "compose-4706",
+    "warning": "this checkout's HEAD is not commit 5cd5cd9946d099e65dcfa0a5747b75589368b41f that compose-api's registry pins for vivarium-tyssue: the run uses the environment compose-api has for that commit, not this checkout"
+   },
+   "requests": [
+    [
+     "GET",
+     "/registry/environments",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/entries",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/environments/mash-66ce760a00/versions",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "POST",
+     "/simulation/run",
+     [
+      [
+       "batch_submission",
+       "false"
+      ],
+      [
+       "description",
+       "vivarium-workbench: study demo, pbg_ws_increase_demo.composites.increase-demo"
+      ],
+      [
+       "interval_time",
+       "1.0"
+      ],
+      [
+       "tags",
+       "study:demo"
+      ],
+      [
+       "tags",
+       "workbench"
+      ],
+      [
+       "tags",
+       "workbench:dispatch:<id>"
+      ]
+     ],
+     "e707a1668c238f1247a86da396c8e782d98ffced6ae5a95a0900378ed8c6147d"
+    ]
+   ],
+   "status": 202
+  }
+ },
+ "a version of HEAD is building": {
+  "readiness": {
+   "answer": {
+    "dispatch": "compose-api",
+    "environment": null,
+    "message": "compose-api has no prebuilt environment for this workspace (registry entry 'vivarium-tyssue', level tested). It runs the composite in an environment that covers its classes, or builds one from their registry entries' pinned commits: a build needs a signed-in caller, and later runs reuse it. The checkout is not shipped, so nothing needs pushing.",
+    "ok": true,
+    "reason": "inferred",
+    "registry_entry": "vivarium-tyssue",
+    "registry_level": "tested",
+    "signed_in": true,
+    "target": "deployment"
+   },
+   "requests": [
+    [
+     "GET",
+     "/registry/environments",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/entries",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/environments/mash-66ce760a00/versions",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ]
+   ]
+  },
+  "run": {
+   "answer": {
+    "backend": "compose-api",
+    "environment": null,
+    "environment_version": null,
+    "phase": "running",
+    "run_id": "compose-4706",
+    "warning": "this checkout's HEAD is not commit 5cd5cd9946d099e65dcfa0a5747b75589368b41f that compose-api's registry pins for vivarium-tyssue: the run uses the environment compose-api has for that commit, not this checkout"
+   },
+   "requests": [
+    [
+     "GET",
+     "/registry/environments",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/entries",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/environments/mash-66ce760a00/versions",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "POST",
+     "/simulation/run",
+     [
+      [
+       "batch_submission",
+       "false"
+      ],
+      [
+       "description",
+       "vivarium-workbench: study demo, pbg_ws_increase_demo.composites.increase-demo"
+      ],
+      [
+       "interval_time",
+       "1.0"
+      ],
+      [
+       "tags",
+       "study:demo"
+      ],
+      [
+       "tags",
+       "workbench"
+      ],
+      [
+       "tags",
+       "workbench:dispatch:<id>"
+      ]
+     ],
+     "e707a1668c238f1247a86da396c8e782d98ffced6ae5a95a0900378ed8c6147d"
+    ]
+   ],
+   "status": 202
+  }
+ },
+ "a version of HEAD is ready but not read back": {
+  "readiness": {
+   "answer": {
+    "dispatch": "compose-api",
+    "environment": null,
+    "message": "compose-api has no prebuilt environment for this workspace (registry entry 'vivarium-tyssue', level tested). It runs the composite in an environment that covers its classes, or builds one from their registry entries' pinned commits: a build needs a signed-in caller, and later runs reuse it. The checkout is not shipped, so nothing needs pushing.",
+    "ok": true,
+    "reason": "inferred",
+    "registry_entry": "vivarium-tyssue",
+    "registry_level": "tested",
+    "signed_in": true,
+    "target": "deployment"
+   },
+   "requests": [
+    [
+     "GET",
+     "/registry/environments",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/entries",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/environments/mash-66ce760a00/versions",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/environments/mash-66ce760a00/versions/3",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ]
+   ]
+  },
+  "run": {
+   "answer": {
+    "backend": "compose-api",
+    "environment": null,
+    "environment_version": null,
+    "phase": "running",
+    "run_id": "compose-4706",
+    "warning": "this checkout's HEAD is not commit 5cd5cd9946d099e65dcfa0a5747b75589368b41f that compose-api's registry pins for vivarium-tyssue: the run uses the environment compose-api has for that commit, not this checkout"
+   },
+   "requests": [
+    [
+     "GET",
+     "/registry/environments",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/entries",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/environments/mash-66ce760a00/versions",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/environments/mash-66ce760a00/versions/3",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "POST",
+     "/simulation/run",
+     [
+      [
+       "batch_submission",
+       "false"
+      ],
+      [
+       "description",
+       "vivarium-workbench: study demo, pbg_ws_increase_demo.composites.increase-demo"
+      ],
+      [
+       "interval_time",
+       "1.0"
+      ],
+      [
+       "tags",
+       "study:demo"
+      ],
+      [
+       "tags",
+       "workbench"
+      ],
+      [
+       "tags",
+       "workbench:dispatch:<id>"
+      ]
+     ],
+     "e707a1668c238f1247a86da396c8e782d98ffced6ae5a95a0900378ed8c6147d"
+    ]
+   ],
+   "status": 202
+  }
+ },
+ "a version of HEAD is resolving": {
+  "readiness": {
+   "answer": {
+    "dispatch": "compose-api",
+    "environment": null,
+    "message": "compose-api has no prebuilt environment for this workspace (registry entry 'vivarium-tyssue', level tested). It runs the composite in an environment that covers its classes, or builds one from their registry entries' pinned commits: a build needs a signed-in caller, and later runs reuse it. The checkout is not shipped, so nothing needs pushing.",
+    "ok": true,
+    "reason": "inferred",
+    "registry_entry": "vivarium-tyssue",
+    "registry_level": "tested",
+    "signed_in": true,
+    "target": "deployment"
+   },
+   "requests": [
+    [
+     "GET",
+     "/registry/environments",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/entries",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/environments/mash-66ce760a00/versions",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ]
+   ]
+  },
+  "run": {
+   "answer": {
+    "backend": "compose-api",
+    "environment": null,
+    "environment_version": null,
+    "phase": "running",
+    "run_id": "compose-4706",
+    "warning": "this checkout's HEAD is not commit 5cd5cd9946d099e65dcfa0a5747b75589368b41f that compose-api's registry pins for vivarium-tyssue: the run uses the environment compose-api has for that commit, not this checkout"
+   },
+   "requests": [
+    [
+     "GET",
+     "/registry/environments",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/entries",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/environments/mash-66ce760a00/versions",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "POST",
+     "/simulation/run",
+     [
+      [
+       "batch_submission",
+       "false"
+      ],
+      [
+       "description",
+       "vivarium-workbench: study demo, pbg_ws_increase_demo.composites.increase-demo"
+      ],
+      [
+       "interval_time",
+       "1.0"
+      ],
+      [
+       "tags",
+       "study:demo"
+      ],
+      [
+       "tags",
+       "workbench"
+      ],
+      [
+       "tags",
+       "workbench:dispatch:<id>"
+      ]
+     ],
+     "e707a1668c238f1247a86da396c8e782d98ffced6ae5a95a0900378ed8c6147d"
+    ]
+   ],
+   "status": 202
+  }
+ },
+ "no version records HEAD": {
+  "readiness": {
+   "answer": {
+    "dispatch": "compose-api",
+    "environment": null,
+    "message": "compose-api has no prebuilt environment for this workspace (registry entry 'vivarium-tyssue', level tested). It runs the composite in an environment that covers its classes, or builds one from their registry entries' pinned commits: a build needs a signed-in caller, and later runs reuse it. The checkout is not shipped, so nothing needs pushing.",
+    "ok": true,
+    "reason": "inferred",
+    "registry_entry": "vivarium-tyssue",
+    "registry_level": "tested",
+    "signed_in": true,
+    "target": "deployment"
+   },
+   "requests": [
+    [
+     "GET",
+     "/registry/environments",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/entries",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/environments/mash-66ce760a00/versions",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ]
+   ]
+  },
+  "run": {
+   "answer": {
+    "backend": "compose-api",
+    "environment": null,
+    "environment_version": null,
+    "phase": "running",
+    "run_id": "compose-4706",
+    "warning": "this checkout's HEAD is not commit 5cd5cd9946d099e65dcfa0a5747b75589368b41f that compose-api's registry pins for vivarium-tyssue: the run uses the environment compose-api has for that commit, not this checkout"
+   },
+   "requests": [
+    [
+     "GET",
+     "/registry/environments",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/entries",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/environments/mash-66ce760a00/versions",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "POST",
+     "/simulation/run",
+     [
+      [
+       "batch_submission",
+       "false"
+      ],
+      [
+       "description",
+       "vivarium-workbench: study demo, pbg_ws_increase_demo.composites.increase-demo"
+      ],
+      [
+       "interval_time",
+       "1.0"
+      ],
+      [
+       "tags",
+       "study:demo"
+      ],
+      [
+       "tags",
+       "workbench"
+      ],
+      [
+       "tags",
+       "workbench:dispatch:<id>"
+      ]
+     ],
+     "e707a1668c238f1247a86da396c8e782d98ffced6ae5a95a0900378ed8c6147d"
+    ]
+   ],
+   "status": 202
+  }
+ },
+ "the entry has no mash-up of its own": {
+  "readiness": {
+   "answer": {
+    "dispatch": "compose-api",
+    "environment": null,
+    "message": "compose-api has no prebuilt environment for this workspace (registry entry 'vivarium-tyssue', level tested). It runs the composite in an environment that covers its classes, or builds one from their registry entries' pinned commits: a build needs a signed-in caller, and later runs reuse it. The checkout is not shipped, so nothing needs pushing.",
+    "ok": true,
+    "reason": "inferred",
+    "registry_entry": "vivarium-tyssue",
+    "registry_level": "tested",
+    "signed_in": true,
+    "target": "deployment"
+   },
+   "requests": [
+    [
+     "GET",
+     "/registry/environments",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/entries",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ]
+   ]
+  },
+  "run": {
+   "answer": {
+    "backend": "compose-api",
+    "environment": null,
+    "environment_version": null,
+    "phase": "running",
+    "run_id": "compose-4706",
+    "warning": "this checkout's HEAD is not commit 5cd5cd9946d099e65dcfa0a5747b75589368b41f that compose-api's registry pins for vivarium-tyssue: the run uses the environment compose-api has for that commit, not this checkout"
+   },
+   "requests": [
+    [
+     "GET",
+     "/registry/environments",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/entries",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "POST",
+     "/simulation/run",
+     [
+      [
+       "batch_submission",
+       "false"
+      ],
+      [
+       "description",
+       "vivarium-workbench: study demo, pbg_ws_increase_demo.composites.increase-demo"
+      ],
+      [
+       "interval_time",
+       "1.0"
+      ],
+      [
+       "tags",
+       "study:demo"
+      ],
+      [
+       "tags",
+       "workbench"
+      ],
+      [
+       "tags",
+       "workbench:dispatch:<id>"
+      ]
+     ],
+     "e707a1668c238f1247a86da396c8e782d98ffced6ae5a95a0900378ed8c6147d"
+    ]
+   ],
+   "status": 202
+  }
+ },
+ "the version listing cannot be read": {
+  "readiness": {
+   "answer": {
+    "dispatch": "compose-api",
+    "environment": null,
+    "message": "compose-api has no prebuilt environment for this workspace (registry entry 'vivarium-tyssue', level tested). It runs the composite in an environment that covers its classes, or builds one from their registry entries' pinned commits: a build needs a signed-in caller, and later runs reuse it. The checkout is not shipped, so nothing needs pushing.",
+    "ok": true,
+    "reason": "inferred",
+    "registry_entry": "vivarium-tyssue",
+    "registry_level": "tested",
+    "signed_in": true,
+    "target": "deployment"
+   },
+   "requests": [
+    [
+     "GET",
+     "/registry/environments",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/entries",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ]
+   ]
+  },
+  "run": {
+   "answer": {
+    "backend": "compose-api",
+    "environment": null,
+    "environment_version": null,
+    "phase": "running",
+    "run_id": "compose-4706",
+    "warning": "this checkout's HEAD is not commit 5cd5cd9946d099e65dcfa0a5747b75589368b41f that compose-api's registry pins for vivarium-tyssue: the run uses the environment compose-api has for that commit, not this checkout"
+   },
+   "requests": [
+    [
+     "GET",
+     "/registry/environments",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "GET",
+     "/registry/entries",
+     [],
+     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    [
+     "POST",
+     "/simulation/run",
+     [
+      [
+       "batch_submission",
+       "false"
+      ],
+      [
+       "description",
+       "vivarium-workbench: study demo, pbg_ws_increase_demo.composites.increase-demo"
+      ],
+      [
+       "interval_time",
+       "1.0"
+      ],
+      [
+       "tags",
+       "study:demo"
+      ],
+      [
+       "tags",
+       "workbench"
+      ],
+      [
+       "tags",
+       "workbench:dispatch:<id>"
+      ]
+     ],
+     "e707a1668c238f1247a86da396c8e782d98ffced6ae5a95a0900378ed8c6147d"
+    ]
+   ],
+   "status": 202
+  }
+ }
+}

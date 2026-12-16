@@ -139,7 +139,11 @@ def _resolve_run_source(db, workspace=None):
                      *sorted(p.glob("*/*/store.zarr"))]:
             if cand.exists():
                 return "zarr", cand
-        # Parquet: directory with *.pq files (not a zarr store)
+        # Parquet: directory with *.pq files (not a zarr store). A run's folder holds the emitter's whole hive,
+        # ``configuration/``, ``history/`` and ``success/``; only ``history/`` has the trajectory (reading the three
+        # together fails on their different columns), so a run's folder resolves to its ``history/``.
+        if (p / "history").is_dir() and next((p / "history").rglob("*.pq"), None) is not None:
+            return "parquet", p / "history"
         if next(p.rglob("*.pq"), None) is not None:
             return "parquet", p
         return None, None
@@ -200,8 +204,11 @@ def _parquet_config_meta(part_dir):
     try:
         # Anchor the swap at the partition boundary so a workspace path that
         # happens to contain "/history/" isn't corrupted.
-        config_root = Path(str(part_dir).replace(
-            "/history/experiment_id=", "/configuration/experiment_id=", 1))
+        if Path(part_dir).name == "history":
+            config_root = Path(part_dir).with_name("configuration")
+        else:
+            config_root = Path(str(part_dir).replace(
+                "/history/experiment_id=", "/configuration/experiment_id=", 1))
         config_files = list(config_root.rglob("config.pq"))
         if not config_files:
             return {}

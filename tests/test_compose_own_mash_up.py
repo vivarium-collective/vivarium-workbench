@@ -17,14 +17,19 @@ Evidence, kept apart:
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
+from email.parser import BytesParser
+from email.policy import HTTP
 from pathlib import Path
 
 import httpx
 import pytest
+import yaml
 
 from vivarium_workbench.lib import compose_build as cb
 from vivarium_workbench.lib import github_auth
@@ -212,9 +217,9 @@ def _submitted(compose) -> tuple:
     return sent.get("environment"), sent.get("environment_version")
 
 
-def _dispatch(ws, **kw):
+def _dispatch(ws, *, emit_paths=(), **kw):
     with rc._session() as session:
-        return rc._dispatch(session, ws, COMPOSITE, {}, 2.0, [], tags=["t"], description="probe", **kw)
+        return rc._dispatch(session, ws, COMPOSITE, {}, 2.0, list(emit_paths), tags=["t"], description="probe", **kw)
 
 
 # -- the rule -------------------------------------------------------------------------------------------------------
@@ -315,6 +320,85 @@ def test_a_document_the_version_cannot_run_is_sent_as_before(ws, compose):
     compose.versions = [_version(3, _head(ws)), *compose.versions]
     sim, env = _dispatch(ws)
     assert sim == 4706 and _submitted(compose) == (None, None)
+
+
+PARQUET_SINK = "local:viva_emitters.parquet_emitter.ParquetEmitter"
+
+
+def _export_changed(monkeypatch, edit) -> None:
+    """The real export of the fixture composite, its document then changed by ``edit(state)``: the export, the
+    pruning and the check under test all run on a real document."""
+    from vivarium_workbench.lib import pbg_export
+
+    real = pbg_export.export_composite_pbg
+
+    def exported(ws_root, composite_id, out, **kw):
+        path = real(ws_root, composite_id, out, **kw)
+        doc = json.loads(path.read_text())
+        edit(rc._state(doc))
+        path.write_text(json.dumps(doc))
+        return path
+
+    monkeypatch.setattr(pbg_export, "export_composite_pbg", exported)
+
+
+def _sink_to_parquet(wires: "dict | None" = None):
+    """The composite's own emitter is viva-emitters' ParquetEmitter on a directory of the author's machine (as
+    v2ecoli's ecoli_baseline documents and vivarium-tyssue's composites declare theirs), wired to ``wires`` when given."""
+    def edit(state: dict) -> None:
+        state["emitter"]["address"] = PARQUET_SINK
+        state["emitter"]["config"] = {**state["emitter"].get("config", {}), "out_dir": "/Users/someone/ws/.pbg/x"}
+        if wires is not None:
+            state["emitter"]["inputs"] = wires
+
+    return edit
+
+
+def _sent_document(compose) -> dict:
+    """The document the run's upload carried."""
+    [run] = compose.asked("/simulation/run")
+    message = BytesParser(policy=HTTP).parsebytes(
+        f"Content-Type: {run.headers['content-type']}\r\n\r\n".encode() + run.content)
+    [part] = [p for p in message.iter_parts() if p.get_param("name", header="content-disposition") == "uploaded_file"]
+    return json.loads(part.get_payload(decode=True))
+
+
+def test_a_run_with_declared_observables_goes_to_the_version_without_the_composites_own_sink(ws, compose, monkeypatch):
+    """Falsified if the study's RAM emitter being the record does not take the composite's ParquetEmitter out of what
+    is checked against the version: its class (viva_emitters, in none of the entry's roots) then sent the run back to
+    naming no environment, with the sink on the author's own directory still in the document."""
+    compose.versions = [_version(3, _head(ws)), *compose.versions]
+    _export_changed(monkeypatch, _sink_to_parquet())
+    _dispatch(ws, emit_paths=["stores/level"])
+    assert _submitted(compose) == (MASH, "3")
+    assert rc.top_level_emitters(_sent_document(compose)) == [rc.STUDY_EMITTER]
+
+
+@pytest.mark.parametrize("wires, paths", [
+    (None, {"stores": {"level": ["stores", "level"]}, "global_time": ["global_time"]}),
+    ({"global_time": ["global_time"]}, {"global_time": ["global_time"]}),  # v2ecoli's batch document: the clock only
+])
+def test_a_run_with_no_observables_goes_to_the_version_recording_what_its_own_sink_read(
+        ws, compose, monkeypatch, wires, paths):
+    """Falsified if a study that declares nothing, whose composite's only emitter is a ParquetEmitter, is still sent
+    with that sink (compose-api refuses its class, which no registry entry provides, so no such run could start), or
+    is sent without any record: the study's emitter reads what the sink was wired to read."""
+    compose.versions = [_version(3, _head(ws)), *compose.versions]
+    _export_changed(monkeypatch, _sink_to_parquet(wires))
+    _dispatch(ws)
+    assert _submitted(compose) == (MASH, "3")
+    sent = _sent_document(compose)
+    assert rc.top_level_emitters(sent) == [rc.STUDY_EMITTER]
+    assert rc._state(sent)[rc.STUDY_EMITTER]["inputs"] == paths
+
+
+def test_a_composite_whose_emitter_is_the_engines_keeps_it_and_gets_no_second_record(ws, compose):
+    """Falsified if a composite that records through process_bigraph's own emitter (which every core resolves) is
+    given a study emitter beside it, or loses it: nothing about such a run changes."""
+    compose.versions = [_version(3, _head(ws)), *compose.versions]
+    _dispatch(ws)
+    assert _submitted(compose) == (MASH, "3")
+    assert rc.top_level_emitters(_sent_document(compose)) == ["emitter"]
 
 
 def test_the_class_rule_takes_a_root_and_what_is_under_it_and_nothing_beside_it():
@@ -436,3 +520,129 @@ def test_a_launch_with_a_version_but_no_mash_up_of_its_own_any_more_is_refused(w
         _dispatch(ws, pinned={"commit": _head(ws), "environment_version": 3})
     assert (e.value.status, e.value.body["reason"]) == (409, "version-changed")
     assert not compose.asked("/simulation/run")
+
+
+# -- Commit and build's source route changes nothing about how such a workspace runs ----------------------------------
+#
+# ``tests/test_compose_build_source.py`` adds Commit and build for an entry with no image of its own. It is additive: a
+# run, and the readiness check that precedes it, ask compose-api the same things and get the same answers as in the
+# release before it. ``own_mash_up_run_as_released.json`` holds what that release sent and answered in each situation
+# below; it was written by running this module's tests at that release's commit (tests/_fixtures/compose_build/
+# README.md says how), so the expected values are not this code's own.
+
+
+GOLDEN = FIX / "own_mash_up_run_as_released.json"
+GOLDEN_WRITE = "OWN_MASH_UP_GOLDEN_WRITE"
+
+
+def _fake(ws, monkeypatch, **kw) -> FakeCompose:
+    fake = FakeCompose(ws, **kw)
+    monkeypatch.setattr(rc, "_session", lambda timeout=rc.SESSION_TIMEOUT: fake.session())
+    return fake
+
+
+def _built(state: str = "ready", *, read_back: bool = True):
+    def scenario(ws, monkeypatch) -> FakeCompose:
+        fake = _fake(ws, monkeypatch)
+        fake.versions = [_version(3, _head(ws), state), *fake.versions]
+        if not read_back:
+            fake.not_read_back.add(3)
+        return fake
+    return scenario
+
+
+def _at_the_pin(ws, monkeypatch) -> FakeCompose:
+    fake = _fake(ws, monkeypatch)
+    fake.pin(_head(ws))
+    fake.versions = [_version(3, _head(ws)), *fake.versions]
+    return fake
+
+
+def _listing_unreadable(ws, monkeypatch) -> FakeCompose:
+    from compose_api_client.ext import ComposeSession
+
+    def broken(self, environment):
+        raise RuntimeError("compose-api answered 500")
+
+    monkeypatch.setattr(ComposeSession, "environment_versions", broken)
+    return _fake(ws, monkeypatch)
+
+
+SCENARIOS = {
+    "no version records HEAD": lambda ws, monkeypatch: _fake(ws, monkeypatch),
+    "a ready version records HEAD": _built(),
+    "a version of HEAD is resolving": _built("resolving"),
+    "a version of HEAD is building": _built("building"),
+    "a version of HEAD failed": _built("failed"),
+    "a version of HEAD is ready but not read back": _built(read_back=False),
+    "HEAD is the registry's pin": _at_the_pin,
+    "the version listing cannot be read": _listing_unreadable,
+    "the entry has no mash-up of its own": lambda ws, monkeypatch: _fake(ws, monkeypatch, own_mash_up=False),
+}
+
+
+def _study(ws: Path) -> None:
+    study = ws / "studies" / "demo"
+    study.mkdir(parents=True)
+    (study / "study.yaml").write_text(yaml.safe_dump({
+        "name": "demo", "schema_version": 3,
+        "baseline": [{"name": "core", "composite": COMPOSITE, "params": {}}],
+        "readouts": [{"name": "level", "store_path": "stores/level"}]}))
+
+
+def _asked(fake: FakeCompose) -> list:
+    """Every request compose-api got since the last call, in order: method, path, query, and the body's digest."""
+    asked = [[c.method, c.url.path, sorted(map(list, c.url.params.multi_items())), hashlib.sha256(c.content).hexdigest()]
+             for c in fake.calls]
+    fake.calls.clear()
+    return asked
+
+
+def _transcript(ws: Path, fake: FakeCompose) -> dict:
+    """A study run, then the readiness check, of ``ws``: what each asked of compose-api and what each answered, as plain
+    data. The readiness check's ``build`` (and, for an environment it names none of, ``head``) is what the Commit and
+    build card adds, so it is left out on both sides; nothing else of the answer may differ."""
+    _study(ws)
+    fake.calls.clear()
+    body, status = rc.submit(ws, {"study": "demo"})
+    run = {"requests": _asked(fake), "status": status, "answer": body}
+    answer = rc.dispatch_preflight(ws)
+    answer.pop("build", None)
+    if answer.get("reason") == "inferred":
+        answer.pop("head", None)
+    text = json.dumps({"run": run, "readiness": {"requests": _asked(fake), "answer": answer}}, default=str,
+                      sort_keys=True)
+    head = _head(ws)  # a checkout's own commit and path differ with every test directory, a run's dispatch tag every run
+    text = text.replace(head, "<HEAD>").replace(head[:7], "<head7>").replace(str(ws), "<workspace>")
+    return json.loads(re.sub(r"workbench:dispatch:[0-9a-f]{32}", "workbench:dispatch:<id>", text))
+
+
+@pytest.mark.parametrize("scenario", SCENARIOS)
+def test_the_run_and_the_readiness_check_ask_and_answer_what_they_did_before_the_source_route(ws, monkeypatch, scenario):
+    """Falsified if, for a workspace whose entry has a mash-up of its own, a run or the readiness check sends compose-api
+    any other request (path, query or body), or answers differently, than the release before Commit and build's source
+    route did in this situation (``own_mash_up_run_as_released.json``, recorded at that release): the source route
+    would then not be additive."""
+    got = _transcript(ws, SCENARIOS[scenario](ws, monkeypatch))
+    if os.environ.get(GOLDEN_WRITE):  # recording the release: run this module there, see the fixtures' README
+        recorded = json.loads(GOLDEN.read_text()) if GOLDEN.exists() else {}
+        GOLDEN.write_text(json.dumps({**recorded, scenario: got}, indent=1, sort_keys=True) + "\n")
+        return
+    assert got == json.loads(GOLDEN.read_text())[scenario]
+
+
+@pytest.mark.parametrize("state", [None, "resolving", "building", "failed"])
+def test_a_run_before_the_build_is_ready_still_goes_and_says_it_does_not_run_this_checkout(ws, monkeypatch, state):
+    """Falsified if a run of a checkout no ready version records is refused or held back until Commit and build has made
+    one, or is sent naming a version that is not ready, or goes without the warning that it runs the environment
+    compose-api has for the registry's pinned commit and not this checkout (as released)."""
+    fake = _fake(ws, monkeypatch)
+    if state:
+        fake.versions = [_version(3, _head(ws), state), *fake.versions]
+    _study(ws)
+    body, status = rc.submit(ws, {"study": "demo"})
+    pin = next(e["commit"] for e in fake.entries if e["id"] == ENTRY)
+    assert (status, body["phase"], body["environment"], body["environment_version"]) == (202, "running", None, None)
+    assert body["warning"] == (f"this checkout's HEAD is not commit {pin} that compose-api's registry pins for {ENTRY}: "
+                               "the run uses the environment compose-api has for that commit, not this checkout")
+    assert _submitted(fake) == (None, None)

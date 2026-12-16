@@ -1,0 +1,40 @@
+{
+  "config": {
+    "experiment_id": "baseline",
+    "out_dir": "/tmp/tmp51ew5f6_/results/batch_baseline",
+    "cache_dir": "/tmp/v2ecoli-packaged-cache-q3coa1do/cache",
+    "n_init_sims": 1,
+    "generations": 1,
+    "lineage_seed": 0,
+    "single_daughters": true,
+    "time_step": 1.0,
+    "max_duration_per_gen": 60.0,
+    "emitter": "parquet",
+    "parallel": "ray",
+    "variants": {},
+    "variant": 0,
+    "analysis_options": {
+      "single": {
+        "mass_fraction_summary": {},
+        "ptools_rna": {},
+        "ptools_rxns": {},
+        "ptools_proteins": {},
+        "mass_fraction_voronoi": {},
+        "ptools_overview": {},
+        "mass_fraction_summary_view": {},
+        "chromosome_state_view": {}
+      }
+    },
+    "exchange_flux_basis": "counts"
+  },
+  "argv": [
+    "/opt/compose-api/runner.py",
+    "run",
+    "/experiment/0badc0a23532a3fdea7eee0f94ff373a_A0902eC.omex",
+    "-o",
+    "/experiment/output",
+    "-n",
+    "2.0"
+  ],
+  "code_snapshot": {}
+}

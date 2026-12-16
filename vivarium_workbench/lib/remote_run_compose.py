@@ -272,6 +272,10 @@ def resolve_environment(session: "ComposeSession", ws_root: Path, *, version: bo
     HEAD's commit as the entry's, naming that version (:func:`compose_build.mash_up_version`); otherwise as above, with
     ``name`` None and ``own_mash_up`` the mash-up's name. :func:`_dispatch` goes back to ``name`` None when the
     document is not that version's to run (another entry's classes).
+    A registry entry with no prebuilt environment also has ``source`` True, and ``mash_up`` the name of its own mash-up
+    (None before the first version makes it), whether or not this run names it: Commit and build makes the entry's
+    commits versions of that mash-up (``compose_build._start_source``), which a run then names as above. Neither key
+    changes which environment a run names.
     Raises :class:`ComposeDispatchError` (409) for a named environment compose-api lacks.
     """
     from vivarium_workbench.lib.env_compat import get_env
@@ -302,9 +306,11 @@ def resolve_environment(session: "ComposeSession", ws_root: Path, *, version: bo
     prebuilt = [environments[b] for b in (entry.bundles or [])
                 if b in environments and environments[b].kind == "prebuilt" and environments[b].simulator] if entry else []
     if not prebuilt:
+        own = _own_mash_up(environments, entry)
         inferred = {"name": None, "simulator": None, "image": None, "entry": entry,
                     "module_roots": list(entry.module_roots or []) if entry else [], "stale": False, "version": None}
-        own = _own_mash_up(environments, entry)
+        if entry is not None:  # Commit and build's source route (above); a workspace no entry has is unchanged
+            inferred |= {"source": True, "mash_up": own.name if own else None}
         if own is None or head_matches_entry(ws_root, entry) is not False:
             return inferred  # at the registry's pin, the run already gets that commit's code
         inferred["own_mash_up"] = own.name
@@ -481,6 +487,50 @@ def top_level_emitters(document: dict) -> list[str]:
     return found
 
 
+def _own_sinks(document: dict) -> list[str]:
+    """The keys of the composite's own top-level emitters that are not the study's and not the engine's
+    (``process_bigraph.*``, which every core resolves): sinks that write to the author's own directory, in the classes
+    of whatever package declared them."""
+    state = _state(document)
+    return [key for key in top_level_emitters(document) if key != STUDY_EMITTER
+            and _split_address(state[key]["address"])[1].split(".", 1)[0] != ENGINE_MODULE_ROOT]
+
+
+def _read_paths(wires: Any) -> "list[str] | None":
+    """The ``/``-joined store paths an ``inputs`` wiring of a top-level node reads: a wire is a list of keys, relative
+    to the state's root, and a port may nest wires. None when a wire reads something the study's emitter cannot be
+    given as such a path: the whole state (``[]``), a path above the root, a wildcard, a list index, or a key that is
+    empty or holds a ``/``."""
+    from bigraph_schema.schema import resolve_path
+
+    if isinstance(wires, dict):
+        found = [_read_paths(wire) for wire in wires.values()]
+        return None if None in found else [p for paths in found for p in paths]
+    if not isinstance(wires, list):
+        return None
+    try:
+        keys = resolve_path(wires)
+    except Exception:  # noqa: BLE001 - bigraph-schema's own refusal of a path that climbs above the root
+        return None
+    if not keys or not all(isinstance(k, str) and k not in ("", "*") and "/" not in k for k in keys):
+        return None
+    return ["/".join(keys)]
+
+
+def own_sink_paths(document: dict) -> list[str]:
+    """The store paths the composite's own sinks (:func:`_own_sinks`) are wired to read, without repeats: what they
+    record, which a run that drops them records instead through the study's RAM emitter. Empty when any of their wires
+    cannot be one of those paths (:func:`_read_paths`): the sinks are then kept, never replaced by less."""
+    state = _state(document)
+    paths: list[str] = []
+    for key in _own_sinks(document):
+        read = _read_paths(state[key].get("inputs") or {})
+        if read is None:
+            return []
+        paths.extend(p for p in read if p not in paths)
+    return paths
+
+
 def without_unread_emitters(document: dict) -> dict:
     """``document`` without the composite's own top-level emitters that nothing reads, when the study's RAM emitter
     (:data:`STUDY_EMITTER`) is its record. Landing takes that emitter by name and leaves the others alone
@@ -488,29 +538,44 @@ def without_unread_emitters(document: dict) -> dict:
     document names, and refuses the run when one of them (``viva_emitters.parquet_emitter.ParquetEmitter``, the
     composite's default sink, which also writes to the author's own directory) is in no environment it can make.
     An engine emitter (``process_bigraph.*``) is kept, as every core resolves it. Unchanged without the study's emitter."""
-    emitters = top_level_emitters(document)
-    if STUDY_EMITTER not in emitters:
+    if STUDY_EMITTER not in top_level_emitters(document):
         return document
-    state = _state(document)
-    unread = {key for key in emitters if key != STUDY_EMITTER
-              and _split_address(state[key]["address"])[1].split(".", 1)[0] != ENGINE_MODULE_ROOT}
-    return _with_state(document, {key: node for key, node in state.items() if key not in unread})
+    unread = set(_own_sinks(document))
+    return _with_state(document, {key: node for key, node in _state(document).items() if key not in unread})
 
 
-def export_document(ws_root: Path, composite_id: str, params: dict, emit_paths: "list[str]") -> dict:
-    """The composite as compose-api runs it: ``local:<module>.<Class>`` addresses, and a RAM emitter recording
-    ``emit_paths`` (:data:`STUDY_EMITTER`), whose history landing reads. Without paths, the composite's own
-    emitter is the record, if it has exactly one."""
+def _exported(ws_root: Path, composite_id: str, params: dict, emit_paths: "list[str]", *,
+              mirrored: bool = True) -> dict:
+    """One export of the composite, with the study's RAM emitter (:data:`STUDY_EMITTER`) added at ``emit_paths``
+    (``mirrored``: as :func:`composite_runs.inject_emitter_for_declared_paths` takes it)."""
     from vivarium_workbench.lib import composite_runs as cr
     from vivarium_workbench.lib.pbg_export import export_composite_pbg
 
-    hook = ((lambda doc: _with_state(doc, cr.inject_emitter_for_declared_paths(_state(doc), emit_paths)))
+    hook = ((lambda doc: _with_state(
+                doc, cr.inject_emitter_for_declared_paths(_state(doc), emit_paths, mirrored=mirrored)))
             if emit_paths else None)
     with tempfile.TemporaryDirectory() as td:
         out = Path(td) / "composite.pbg"
         export_composite_pbg(ws_root, composite_id, out, overrides=params, address_form="registry",
                              document_hook=hook)
-        document = json.loads(out.read_text(encoding="utf-8"))
+        return json.loads(out.read_text(encoding="utf-8"))
+
+
+def export_document(ws_root: Path, composite_id: str, params: dict, emit_paths: "list[str]", *,
+                    record_own_sinks: bool = False) -> dict:
+    """The composite as compose-api runs it: ``local:<module>.<Class>`` addresses, and a RAM emitter recording
+    ``emit_paths`` (:data:`STUDY_EMITTER`), whose history landing reads. Without paths, the composite's own
+    emitter is the record, if it has exactly one. With ``record_own_sinks`` (the run drops the composite's own
+    emitters: see :func:`without_unread_emitters`) and no paths, the RAM emitter records what those sinks are wired to
+    read (:func:`own_sink_paths`), so what those sinks read is still recorded, whoever declared them; where that
+    cannot be done for every wire, the document keeps the composite's emitters as declared. The paths come from
+    the exported document, whose addresses are the classes' own (the export rewrites the composite's link names after
+    its hook has run), so the composite is exported again with the emitter at them, as for a study that declares them."""
+    document = _exported(ws_root, composite_id, params, emit_paths)
+    if not emit_paths and record_own_sinks:
+        emit_paths = own_sink_paths(document)
+        if emit_paths:
+            document = _exported(ws_root, composite_id, params, emit_paths, mirrored=False)
     if not emit_paths and len(top_level_emitters(document)) != 1:
         raise ComposeDispatchError({
             "error": "the study declares nothing to record (no observables) and its composite has "
@@ -739,14 +804,19 @@ def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, param
                     "error": "the environment the run was launched with no longer runs this checkout: launch it again",
                     "reason": "version-changed"}, 409)
             env = _pinned_mash_up(session, ws_root, env, int(env["version"]))
+    # compose-api infers the environment from the classes the document names, and the entry's own mash-up (named, or
+    # the one the run goes back to when its version cannot run the document) is checked by the same classes: in both,
+    # the composite's own top-level sinks (every emitter outside process_bigraph, whether or not a registry entry has
+    # its class) are replaced by the study's emitter.
+    infers = env["name"] is None or bool(env.get("own_mash_up"))
     try:
-        document = export_document(ws_root, composite_id, params, emit_paths)
+        document = export_document(ws_root, composite_id, params, emit_paths, record_own_sinks=infers)
     except ComposeDispatchError:
         raise
     except Exception as e:  # noqa: BLE001 - the export's own reason (an unregistered process) IS the answer
         raise ComposeDispatchError({"error": f"could not export composite {composite_id!r} as a document: {e}",
                                     "reason": "export-failed"}, 422) from e
-    if env["name"] is None:  # compose-api infers the environment from the classes the document names
+    if infers:
         document = without_unread_emitters(document)
     document, files = workspace_files(document, ws_root)
     if env["name"] is None:
@@ -833,7 +903,9 @@ def dispatch_preflight(ws_root: Path) -> dict:
     """``/api/remote-dispatch-preflight`` on compose-api: ``{target, dispatch, ok, reason, message, environment?}``,
     ready when a prebuilt environment runs this workspace, or (``reason`` ``inferred``) when compose-api will choose or
     build one (:func:`resolve_environment`), whether or not a registry entry has the workspace's repository; its
-    reason when a named environment does not exist."""
+    reason when a named environment does not exist. An answer for an entry compose-api builds from source (no image of
+    its own) also carries ``head`` and ``build`` (:func:`compose_build.availability`), which draw the Commit and build
+    card; it is otherwise the answer it was before that card existed."""
     from compose_api_client.ext import CliError
 
     out: dict = {"target": "deployment", "dispatch": BACKEND}
@@ -845,6 +917,8 @@ def dispatch_preflight(ws_root: Path) -> dict:
         body, _ = _backend_error(e)
         return {**out, **body, "ok": False, "message": body["error"]}
     if env["name"] is None:
+        from vivarium_workbench.lib import compose_build
+
         entry, signed_in = env["entry"], env["signed_in"]
         level = getattr(entry.level, "value", entry.level) if entry else None
         which = (f"compose-api has no prebuilt environment for this workspace (registry entry {entry.id!r}, "
@@ -854,6 +928,8 @@ def dispatch_preflight(ws_root: Path) -> dict:
                  "entry's pinned code, not this checkout")
         return {**out, "ok": True, "reason": "inferred", "environment": None,
                 "registry_entry": entry.id if entry else None, "registry_level": level, "signed_in": signed_in,
+                **({"head": _head(Path(ws_root)) or None, "build": compose_build.availability(Path(ws_root), env)}
+                   if env.get("source") else {}),
                 "message": f"{which}. It runs the composite in an environment that covers its classes, or builds "
                            "one from their registry entries' pinned commits: a build needs a signed-in caller"
                            + ("" if signed_in else f" ({_sign_in_advice()})")
@@ -1166,10 +1242,15 @@ def land(ws_root: Path, body: dict) -> tuple[dict, int]:
     not know it, 422 for
     an archive that is not one emitter's history, 502 when compose-api cannot be reached. Provenance is the
     backend's record of the run (its simulation, image and the registry entry's commit), never the checkout.
+
+    A run that lists a parquet store (a batch run) is copied file by file instead (:func:`_land_store`): until the
+    copy is complete the answer is ``({landing: true, files, files_done, bytes, bytes_done}, 202)``, and the same
+    request asked again carries it on.
     """
     from compose_api_client.ext import CliError, NotFoundError
 
     from vivarium_workbench.lib import composite_runs as cr
+    from vivarium_workbench.lib import remote_run_store_landing as store
     from vivarium_workbench.lib.remote_run_landing import land_composite_results
 
     study = (body.get("study") or "").strip()
@@ -1183,19 +1264,10 @@ def land(ws_root: Path, body: dict) -> tuple[dict, int]:
     spec_id = baseline.get("composite") or study
     simulation_id = simulation_id_of(run_id)
 
-    study_dir = study_spec.study_dir(ws_root, study)
-    db_file = study_dir / "runs.db"
-    if db_file.is_file():
-        # Landing is idempotent: this run is landed once per study, and asking again answers that landing.
-        conn = cr.connect(db_file)
-        try:
-            found = conn.execute(
-                "SELECT run_id FROM runs_meta WHERE json_extract(params_json, '$.compose.run_id') = ?",
-                (run_id,)).fetchone()
-        finally:
-            conn.close()
-        if found is not None:
-            return {"run_id": found[0], "already_landed": True}, 200
+    db_file = study_spec.study_dir(ws_root, study) / "runs.db"
+    if (already := _landed_as(db_file, run_id)) is not None:
+        _settle_pending(ws_root, db_file, run_id)
+        return {"run_id": already, "already_landed": True}, 200
 
     try:
         with _session() as session:
@@ -1203,6 +1275,8 @@ def land(ws_root: Path, body: dict) -> tuple[dict, int]:
             if not state.terminal:
                 return {"error": f"run {run_id!r} is {state.status}; it has not finished",
                         "phase": _phase(state.status), "run_id": run_id}, 409
+            if (plan := store.plan_store(store.list_run_files(session, simulation_id), ok=state.ok)) is not None:
+                return _land_store(session, ws_root, study, run_id, spec_id, state, plan)
             with tempfile.TemporaryDirectory() as td:
                 archive = Path(td) / "results.zip"
                 if state.ok:
@@ -1214,7 +1288,6 @@ def land(ws_root: Path, body: dict) -> tuple[dict, int]:
                 if not zipfile.is_zipfile(archive):
                     return {"error": f"simulation {simulation_id} served something other than a results archive",
                             "run_id": run_id}, 422
-                deployment = _deployment_name()
                 landed = cr.generate_run_id(spec_id, params=provenance)
                 # step 1c: where the run went, kept out of the id's hash (added after it is derived)
                 provenance["remote"] = _remote_record("compose-api", run_id, _named_base())
@@ -1225,32 +1298,154 @@ def land(ws_root: Path, body: dict) -> tuple[dict, int]:
                             "run_id": run_id}, 422
     except ComposeDispatchError as e:
         return {**e.body, "run_id": run_id}, e.status
+    except store.StoreLandingError as e:
+        return {"error": f"simulation {simulation_id}'s results cannot be landed: {e}", "run_id": run_id}, e.status
     except NotFoundError as e:
         return {"error": str(e), "run_id": run_id}, 404
     except CliError as e:
         return {**_backend_error(e)[0], "run_id": run_id}, _backend_error(e)[1]
 
+    _record_landed(ws_root, db_file, spec_id=spec_id, run_id=run_id, landed=landed, provenance=provenance,
+                   image=image, built=built, n_steps=n_steps, state=state, emitter="sqlite")
+    return _landed_answer(landed, state), 200
+
+
+def _landed_as(db_file: Path, run_id: str) -> "str | None":
+    """The local run id compose run ``run_id`` is landed as in this study, or None. Landing is idempotent: a run is
+    landed once per study, and asking again answers that landing."""
+    from vivarium_workbench.lib import composite_runs as cr
+
+    if not db_file.is_file():
+        return None
+    conn = cr.connect(db_file)
+    try:
+        found = conn.execute(
+            "SELECT run_id FROM runs_meta WHERE json_extract(params_json, '$.compose.run_id') = ?",
+            (run_id,)).fetchone()
+    finally:
+        conn.close()
+    return found[0] if found is not None else None
+
+
+def _landed_answer(landed: str, state: Any) -> dict:
+    return {"run_id": landed} if state.ok else {"run_id": landed, "partial": True, "status": state.status}
+
+
+def _record_landed(ws_root: Path, db_file: Path, *, spec_id: str, run_id: str, landed: str, provenance: dict,
+                   image: "str | None", built: "tuple[str, str] | None", n_steps: int, state: Any, emitter: str,
+                   label: str = "") -> None:
+    """Record a landed compose run in the study's run store, replacing its pending row. When the record fails, the
+    history rows landed for it go too."""
+    from vivarium_workbench.lib import composite_runs as cr
+
     manifest = cr.build_run_manifest(
-        spec_id=spec_id, params=provenance, n_steps=n_steps, emitter="sqlite", emit_paths=[], runtime={},
+        spec_id=spec_id, params=provenance, n_steps=n_steps, emitter=emitter, emit_paths=[], runtime={},
         origin="remote", study=None, generation_id=None, ws_root=None)
     stamp_manifest(manifest, image, built)
     conn = cr.connect(db_file)
     try:
         try:
             cr.save_metadata(conn, spec_id=spec_id, run_id=landed, params=provenance,
-                             label=f"Remote run ({deployment})", started_at=time.time(), n_steps=n_steps,
-                             workspace=ws_root, manifest=manifest)
+                             label=f"Remote run ({_deployment_name()})" + (f", {label}" if label else ""),
+                             started_at=time.time(), n_steps=n_steps, workspace=ws_root, manifest=manifest)
             cr.complete_metadata(conn, run_id=landed, n_steps=n_steps, status="completed" if state.ok
                                  else "cancelled" if state.status == "cancelled" else "failed", workspace=ws_root)
         except Exception:
-            # No history rows without the run they belong to.
+            # No history rows without the run they belong to, and no half-written row to answer "already landed".
             with conn:
+                cr.ensure_history_table(conn)
                 conn.execute("DELETE FROM history WHERE simulation_id = ?", (landed,))
+            cr.delete_run(conn, run_id=landed, workspace=ws_root)
             raise
-        cr.delete_run(conn, run_id=f"remote-pending-{run_id}", workspace=ws_root)
     finally:
         conn.close()
-    return ({"run_id": landed} if state.ok else {"run_id": landed, "partial": True, "status": state.status}), 200
+    _settle_pending(ws_root, db_file, run_id)
+
+
+def _settle_pending(ws_root: Path, db_file: Path, run_id: str) -> None:
+    """Remove the Runs-tab placeholder of a run that is landed. A stop after the landing was recorded can leave it
+    behind, so asking again settles it."""
+    from vivarium_workbench.lib import composite_runs as cr
+
+    pending = f"remote-pending-{run_id}"
+    conn = cr.connect(db_file)
+    try:
+        if conn.execute("SELECT 1 FROM runs_meta WHERE run_id = ?", (pending,)).fetchone() is not None:
+            cr.delete_run(conn, run_id=pending, workspace=ws_root)
+    finally:
+        conn.close()
+
+
+def _land_store(session: "ComposeSession", ws_root: Path, study: str, run_id: str, spec_id: str, state: Any,
+                plan: Any) -> "tuple[dict, int]":
+    """Copy a run's parquet store into ``<study>/parquet-runs/<landed run>/`` and record it
+    (:mod:`remote_run_store_landing`). The folder name is the run's id, so the Runs table shows one row for it. The
+    files are staged under ``.pbg/`` and the folder moves into the study only when every file is there."""
+    from viva_core.workspace_paths import WorkspacePaths
+
+    from vivarium_workbench.lib import composite_runs as cr
+    from vivarium_workbench.lib import remote_run_landing
+    from vivarium_workbench.lib import remote_run_store_landing as store
+
+    study_dir = study_spec.study_dir(ws_root, study)
+    db_file = study_dir / "runs.db"
+    stage = WorkspacePaths.load(ws_root).pbg / "landing" / study / run_id
+    parquet_runs = study_dir / "parquet-runs"
+
+    def progress(files_done: int, bytes_done: int) -> "tuple[dict, int]":
+        return {"landing": True, "run_id": run_id, "files": len(plan.files), "files_done": files_done,
+                "bytes": plan.bytes, "bytes_done": bytes_done}, 202
+
+    lock = store.lock_for(stage)
+    if not lock.acquire(blocking=False):
+        return progress(*store.staged(stage, plan))
+    try:
+        if (already := _landed_as(db_file, run_id)) is not None:
+            _settle_pending(ws_root, db_file, run_id)
+            return {"run_id": already, "already_landed": True}, 200
+        # A try that stopped after the folder moved, and before the run was recorded, left it in the study: it is
+        # checked against the run's files like any other, and what is missing is fetched.
+        folder = store.moved_folder(parquet_runs, run_id) or stage
+        files_done, bytes_done = store.fetch(session, plan, folder, seconds=store.SLICE_SECONDS)
+        if files_done < len(plan.files):
+            return progress(files_done, bytes_done)
+        found = store.read_store(folder, complete=state.ok)
+        provenance, image, built = _provenance(session, simulation_id_of(run_id), run_id, state)
+        provenance["compose"].update(found.batch)
+        if left_out := [*plan.not_copied, *found.unreadable]:
+            provenance["compose"]["not_copied"] = left_out
+        # The name an earlier try chose stays the name: one folder and one row for a run, however often it stopped.
+        landed = store.chosen_name(folder) or cr.generate_run_id(spec_id, params=provenance)
+        dest = parquet_runs / landed
+        provenance["remote"] = _remote_record("compose-api", run_id, _named_base())
+        provenance["store_path"] = str(dest)
+        store.write_marker(folder, run_id, landed)
+        if (states := store.emitter_states(folder)) is not None:
+            with tempfile.TemporaryDirectory() as td:
+                archive = Path(td) / "results.zip"
+                with zipfile.ZipFile(archive, "w") as z:
+                    z.write(states, states.name)
+                try:
+                    remote_run_landing.land_composite_results(archive, db_file, landed, emitter=STUDY_EMITTER)
+                except ValueError as e:
+                    provenance["compose"]["history_error"] = str(e)
+        if folder != dest:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(folder, dest)
+        try:
+            _record_landed(ws_root, db_file, spec_id=spec_id, run_id=run_id, landed=landed, provenance=provenance,
+                           image=image, built=built, n_steps=found.rows, state=state, emitter="parquet",
+                           label=store.seed_label(found.seeds))
+        except Exception:
+            if folder != dest and _landed_as(db_file, run_id) is None:
+                os.replace(dest, folder)  # nothing was recorded: keep the files out of sight for the next try
+            raise
+    finally:
+        lock.release()
+    answer = _landed_answer(landed, state)
+    if left_out:
+        answer["not_copied"] = left_out
+    return answer, 200
 
 
 def _provenance(session: "ComposeSession", simulation_id: int, run_id: str,

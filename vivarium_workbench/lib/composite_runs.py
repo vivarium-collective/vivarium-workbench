@@ -1127,10 +1127,18 @@ def _nested_emit_from_paths(
 
     A degenerate empty path (the whole-root blob) keeps the historical
     ``"root"`` top-level key wired to ``[]``.
+
+    A path under another of the paths is not wired on its own: the one above it
+    is recorded whole and holds it. (Wiring both would let the second replace the
+    first, and record less than either asked.)
     """
     emit_schema: dict = {}
     inputs: dict = {}
-    for path_parts, leaf_type in path_specs:
+    specs = list(path_specs)
+    asked = {tuple(parts) for parts, _ in specs if parts}
+    for path_parts, leaf_type in specs:
+        if any(tuple(path_parts[:i]) in asked for i in range(1, len(path_parts))):
+            continue
         if not path_parts:
             emit_schema["root"] = leaf_type
             inputs["root"] = []
@@ -1432,7 +1440,8 @@ def collect_emit_paths_from_spec(spec: dict) -> list[str]:
 
 
 def inject_emitter_for_declared_paths(state: dict,
-                                      declared_paths: list[str]) -> dict:
+                                      declared_paths: list[str],
+                                      *, mirrored: bool = True) -> dict:
     """Like :func:`inject_emitter_for_paths` but does NOT pre-validate paths
     against the initial state tree, and writes the captured state as a NESTED
     tree (mirroring the wire structure) rather than flat underscore keys.
@@ -1457,6 +1466,10 @@ def inject_emitter_for_declared_paths(state: dict,
     history.global_time x-axis column.
 
     Idempotent on re-call with the same declared paths.
+
+    ``mirrored``: the paths may hold the ``agents/0/`` copies
+    ``collect_emit_paths_from_spec`` adds to every declared path. ``False`` when
+    each path is one something is actually wired to read, and is kept as it is.
     """
     if not declared_paths:
         return state
@@ -1471,7 +1484,7 @@ def inject_emitter_for_declared_paths(state: dict,
     # precisely targets the spurious duplicates while preserving a standalone
     # ``agents/...`` path (e.g. an ``agents`` map created at run time by a
     # process output, whose only declared path is the agent-scoped one).
-    if not isinstance(state.get("agents"), dict):
+    if mirrored and not isinstance(state.get("agents"), dict):
         declared_set = set(paths)
         kept = []
         for p in paths:

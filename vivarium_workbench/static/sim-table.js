@@ -639,9 +639,12 @@
 
   // Land a /viva/v1 run's results into its study (POST /api/remote-run-land {study, simulation_id: <run id>}),
   // then refresh so the landed run replaces its pending row. Same delegated, read-from-<tr> idiom as ⬇ Land.
-  function _landVivaRun(studySlug, vivaRunId, btn) {
+  // A run whose results are copied file by file (a parquet store, gigabytes) answers 202 with its progress until the
+  // copy is complete: the same request is sent again, and the button shows how far it is.
+  var LAND_AGAIN_MS = 1000;
+  function _landVivaRun(studySlug, vivaRunId, btn, label) {
     if (!studySlug || !vivaRunId) return;
-    var orig = btn ? btn.textContent : "";
+    var orig = label || (btn ? btn.textContent : "");
     if (btn) { btn.disabled = true; btn.textContent = "… landing"; btn.title = ""; }
     // Never a blocking dialog (this file has no toast to fall back on): success refreshes the table, where the
     // landed run replaces its pending row; a refusal stays on the button, with the reason as its tooltip.
@@ -657,7 +660,17 @@
         .catch(function () { return { ok: r.ok, status: r.status, body: {} }; });
     }).then(function (res) {
       if (!res.ok) { _refused((res.body || {}).error || ("HTTP " + res.status)); return; }
-      if (btn) { btn.disabled = false; btn.textContent = orig || "⬇ Land results"; }
+      if (res.status === 202) {
+        var p = res.body || {};
+        if (btn) {
+          btn.textContent = "… " + ((p.bytes_done || 0) / 1e9).toFixed(1) + " of " +
+            ((p.bytes || 0) / 1e9).toFixed(1) + " GB";
+          btn.title = (p.files_done || 0) + " of " + (p.files || 0) + " files copied";
+        }
+        setTimeout(function () { _landVivaRun(studySlug, vivaRunId, btn, orig); }, LAND_AGAIN_MS);
+        return;
+      }
+      if (btn) { btn.disabled = false; btn.textContent = orig || "⬇ Land results"; btn.title = ""; }
       if (typeof window._initSimulations === "function") window._initSimulations(true);
       if (typeof window._loadStudySims === "function") window._loadStudySims(true);
     }).catch(function (err) { _refused("network error — " + err); });
