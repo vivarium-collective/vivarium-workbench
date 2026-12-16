@@ -637,6 +637,20 @@ def workspace_files(document: dict, ws_root: Path) -> "tuple[dict, dict[str, Pat
     return visit(document), files
 
 
+def write_upload(target: Path, document: dict, files: "dict[str, Path]") -> Path:
+    """Write what compose-api is sent for a document: ``target`` (a ``.pbg``) itself, or, when the document names
+    workspace files (:func:`workspace_files`), ``<target>.omex`` holding it beside them. Returns the path written."""
+    if not files:
+        target.write_text(json.dumps(document), encoding="utf-8")
+        return target
+    archive = target.with_suffix(".omex")
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as omex:
+        omex.writestr(target.name, json.dumps(document))
+        for name, path in sorted(files.items()):
+            omex.write(path, name)
+    return archive
+
+
 # -- the routes ----------------------------------------------------------------------------------------------------
 
 
@@ -839,15 +853,7 @@ def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, param
     dispatch_tag = f"{DISPATCH_TAG_PREFIX}{uuid.uuid4().hex}"
     with tempfile.TemporaryDirectory() as td:
         stem = re.sub(r"[^A-Za-z0-9_.-]", "_", composite_id)
-        if files:  # the document and the workspace files it names, in one archive
-            upload = Path(td) / f"{stem}.omex"
-            with zipfile.ZipFile(upload, "w", zipfile.ZIP_DEFLATED) as omex:
-                omex.writestr(f"{stem}.pbg", json.dumps(document))
-                for name, path in sorted(files.items()):
-                    omex.write(path, name)
-        else:
-            upload = Path(td) / f"{stem}.pbg"
-            upload.write_text(json.dumps(document), encoding="utf-8")
+        upload = write_upload(Path(td) / f"{stem}.pbg", document, files)
         try:
             experiment = session.submit(upload, environment=env["name"], environment_version=env.get("version"),
                                         interval=steps, tags=[*tags, dispatch_tag], description=description)

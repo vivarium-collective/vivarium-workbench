@@ -89,6 +89,7 @@ CATALOG_CLASS_METHODS = frozenset({
     "composites_full",      # GET /api/composites
     "discover_composites",  # generator discovery for the Composites tab
     "composite_addresses",  # builds one composite (the generator walk) to read its process addresses
+    "composite_export",     # the same build, returning the whole compose-api document (MCP export_composite)
 })
 
 
