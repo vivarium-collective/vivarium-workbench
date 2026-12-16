@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -4106,9 +4106,8 @@ dependencies = [
 
 [[package]]
 name = "vivarium-workbench"
-version = "0.6.32"
+version = "0.6.33"
 source = { editable = "." }
-default-groups = ["plugins"]
 dependencies = [
     { name = "bigraph-schema" },
     { name = "compose-api-client" },
@@ -4239,7 +4238,7 @@ plugins = [{ name = "vivarium-workbench-vivaapi", editable = "packages/vivarium-
 
 [[package]]
 name = "vivarium-workbench-vivaapi"
-version = "0.6.32"
+version = "0.6.33"
 source = { editable = "packages/vivarium-workbench-vivaapi" }
 dependencies = [
     { name = "boto3" },
