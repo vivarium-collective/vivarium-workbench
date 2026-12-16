@@ -1160,10 +1160,15 @@ def land(ws_root: Path, body: dict) -> tuple[dict, int]:
     not know it, 422 for
     an archive that is not one emitter's history, 502 when compose-api cannot be reached. Provenance is the
     backend's record of the run (its simulation, image and the registry entry's commit), never the checkout.
+
+    A run that lists a parquet store (a batch run) is copied file by file instead (:func:`_land_store`): until the
+    copy is complete the answer is ``({landing: true, files, files_done, bytes, bytes_done}, 202)``, and the same
+    request asked again carries it on.
     """
     from compose_api_client.ext import CliError, NotFoundError
 
     from vivarium_workbench.lib import composite_runs as cr
+    from vivarium_workbench.lib import remote_run_store_landing as store
     from vivarium_workbench.lib.remote_run_landing import land_composite_results
 
     study = (body.get("study") or "").strip()
@@ -1177,19 +1182,10 @@ def land(ws_root: Path, body: dict) -> tuple[dict, int]:
     spec_id = baseline.get("composite") or study
     simulation_id = simulation_id_of(run_id)
 
-    study_dir = study_spec.study_dir(ws_root, study)
-    db_file = study_dir / "runs.db"
-    if db_file.is_file():
-        # Landing is idempotent: this run is landed once per study, and asking again answers that landing.
-        conn = cr.connect(db_file)
-        try:
-            found = conn.execute(
-                "SELECT run_id FROM runs_meta WHERE json_extract(params_json, '$.compose.run_id') = ?",
-                (run_id,)).fetchone()
-        finally:
-            conn.close()
-        if found is not None:
-            return {"run_id": found[0], "already_landed": True}, 200
+    db_file = study_spec.study_dir(ws_root, study) / "runs.db"
+    if (already := _landed_as(db_file, run_id)) is not None:
+        _settle_pending(ws_root, db_file, run_id)
+        return {"run_id": already, "already_landed": True}, 200
 
     try:
         with _session() as session:
@@ -1197,6 +1193,8 @@ def land(ws_root: Path, body: dict) -> tuple[dict, int]:
             if not state.terminal:
                 return {"error": f"run {run_id!r} is {state.status}; it has not finished",
                         "phase": _phase(state.status), "run_id": run_id}, 409
+            if (plan := store.plan_store(store.list_run_files(session, simulation_id))) is not None:
+                return _land_store(session, ws_root, study, run_id, spec_id, state, plan)
             with tempfile.TemporaryDirectory() as td:
                 archive = Path(td) / "results.zip"
                 if state.ok:
@@ -1208,7 +1206,10 @@ def land(ws_root: Path, body: dict) -> tuple[dict, int]:
                 if not zipfile.is_zipfile(archive):
                     return {"error": f"simulation {simulation_id} served something other than a results archive",
                             "run_id": run_id}, 422
-                deployment = _deployment_name()
+                if _holds_parquet_history(archive):
+                    # Its history list alone would record the run without its data.
+                    return {"error": f"simulation {simulation_id} wrote a parquet store that compose-api does not "
+                                     "list yet; ask again shortly", "run_id": run_id}, 409
                 landed = cr.generate_run_id(spec_id, params=provenance)
                 # step 1c: where the run went, kept out of the id's hash (added after it is derived)
                 provenance["remote"] = _remote_record("compose-api", run_id, _named_base())
@@ -1219,32 +1220,160 @@ def land(ws_root: Path, body: dict) -> tuple[dict, int]:
                             "run_id": run_id}, 422
     except ComposeDispatchError as e:
         return {**e.body, "run_id": run_id}, e.status
+    except store.StoreLandingError as e:
+        return {"error": f"simulation {simulation_id}'s results cannot be landed: {e}", "run_id": run_id}, e.status
     except NotFoundError as e:
         return {"error": str(e), "run_id": run_id}, 404
     except CliError as e:
         return {**_backend_error(e)[0], "run_id": run_id}, _backend_error(e)[1]
 
+    _record_landed(ws_root, db_file, spec_id=spec_id, run_id=run_id, landed=landed, provenance=provenance,
+                   image=image, built=built, n_steps=n_steps, state=state, emitter="sqlite")
+    return _landed_answer(landed, state), 200
+
+
+def _landed_as(db_file: Path, run_id: str) -> "str | None":
+    """The local run id compose run ``run_id`` is landed as in this study, or None. Landing is idempotent: a run is
+    landed once per study, and asking again answers that landing."""
+    from vivarium_workbench.lib import composite_runs as cr
+
+    if not db_file.is_file():
+        return None
+    conn = cr.connect(db_file)
+    try:
+        found = conn.execute(
+            "SELECT run_id FROM runs_meta WHERE json_extract(params_json, '$.compose.run_id') = ?",
+            (run_id,)).fetchone()
+    finally:
+        conn.close()
+    return found[0] if found is not None else None
+
+
+def _landed_answer(landed: str, state: Any) -> dict:
+    return {"run_id": landed} if state.ok else {"run_id": landed, "partial": True, "status": state.status}
+
+
+def _record_landed(ws_root: Path, db_file: Path, *, spec_id: str, run_id: str, landed: str, provenance: dict,
+                   image: "str | None", built: "tuple[str, str] | None", n_steps: int, state: Any, emitter: str,
+                   label: str = "") -> None:
+    """Record a landed compose run in the study's run store, replacing its pending row. When the record fails, the
+    history rows landed for it go too."""
+    from vivarium_workbench.lib import composite_runs as cr
+
     manifest = cr.build_run_manifest(
-        spec_id=spec_id, params=provenance, n_steps=n_steps, emitter="sqlite", emit_paths=[], runtime={},
+        spec_id=spec_id, params=provenance, n_steps=n_steps, emitter=emitter, emit_paths=[], runtime={},
         origin="remote", study=None, generation_id=None, ws_root=None)
     stamp_manifest(manifest, image, built)
     conn = cr.connect(db_file)
     try:
         try:
             cr.save_metadata(conn, spec_id=spec_id, run_id=landed, params=provenance,
-                             label=f"Remote run ({deployment})", started_at=time.time(), n_steps=n_steps,
-                             workspace=ws_root, manifest=manifest)
+                             label=f"Remote run ({_deployment_name()})" + (f", {label}" if label else ""),
+                             started_at=time.time(), n_steps=n_steps, workspace=ws_root, manifest=manifest)
             cr.complete_metadata(conn, run_id=landed, n_steps=n_steps, status="completed" if state.ok
                                  else "cancelled" if state.status == "cancelled" else "failed", workspace=ws_root)
         except Exception:
-            # No history rows without the run they belong to.
+            # No history rows without the run they belong to, and no half-written row to answer "already landed".
             with conn:
+                cr.ensure_history_table(conn)
                 conn.execute("DELETE FROM history WHERE simulation_id = ?", (landed,))
+            cr.delete_run(conn, run_id=landed, workspace=ws_root)
             raise
-        cr.delete_run(conn, run_id=f"remote-pending-{run_id}", workspace=ws_root)
     finally:
         conn.close()
-    return ({"run_id": landed} if state.ok else {"run_id": landed, "partial": True, "status": state.status}), 200
+    _settle_pending(ws_root, db_file, run_id)
+
+
+def _settle_pending(ws_root: Path, db_file: Path, run_id: str) -> None:
+    """Remove the Runs-tab placeholder of a run that is landed. A stop after the landing was recorded can leave it
+    behind, so asking again settles it."""
+    from vivarium_workbench.lib import composite_runs as cr
+
+    pending = f"remote-pending-{run_id}"
+    conn = cr.connect(db_file)
+    try:
+        if conn.execute("SELECT 1 FROM runs_meta WHERE run_id = ?", (pending,)).fetchone() is not None:
+            cr.delete_run(conn, run_id=pending, workspace=ws_root)
+    finally:
+        conn.close()
+
+
+def _holds_parquet_history(archive: Path) -> bool:
+    with zipfile.ZipFile(archive) as z:
+        return any("history/experiment_id=" in n and n.endswith(".pq") for n in z.namelist())
+
+
+def _land_store(session: "ComposeSession", ws_root: Path, study: str, run_id: str, spec_id: str, state: Any,
+                plan: Any) -> "tuple[dict, int]":
+    """Copy a run's parquet store into ``<study>/parquet-runs/<landed run>/`` and record it
+    (:mod:`remote_run_store_landing`). The folder name is the run's id, so the Runs table shows one row for it. The
+    files are staged under ``.pbg/`` and the folder moves into the study only when every file is there."""
+    from viva_core.workspace_paths import WorkspacePaths
+
+    from vivarium_workbench.lib import composite_runs as cr
+    from vivarium_workbench.lib import remote_run_landing
+    from vivarium_workbench.lib import remote_run_store_landing as store
+
+    study_dir = study_spec.study_dir(ws_root, study)
+    db_file = study_dir / "runs.db"
+    stage = WorkspacePaths.load(ws_root).pbg / "landing" / study / run_id
+    parquet_runs = study_dir / "parquet-runs"
+
+    def progress(files_done: int, bytes_done: int) -> "tuple[dict, int]":
+        return {"landing": True, "run_id": run_id, "files": len(plan.files), "files_done": files_done,
+                "bytes": plan.bytes, "bytes_done": bytes_done}, 202
+
+    lock = store.lock_for(stage)
+    if not lock.acquire(blocking=False):
+        return progress(*store.staged(stage, plan))
+    try:
+        if (already := _landed_as(db_file, run_id)) is not None:
+            _settle_pending(ws_root, db_file, run_id)
+            return {"run_id": already, "already_landed": True}, 200
+        # A try that stopped after the folder moved, and before the run was recorded, left it in the study.
+        folder = store.moved_folder(parquet_runs, run_id)
+        if folder is None:
+            files_done, bytes_done = store.fetch(session, plan, stage, seconds=store.SLICE_SECONDS)
+            if files_done < len(plan.files):
+                return progress(files_done, bytes_done)
+            folder = stage
+        found = store.read_store(folder, complete=state.ok)
+        provenance, image, built = _provenance(session, simulation_id_of(run_id), run_id, state)
+        provenance["compose"].update(found.batch)
+        if left_out := [*plan.not_copied, *found.unreadable]:
+            provenance["compose"]["not_copied"] = left_out
+        # The name an earlier try chose stays the name: one folder and one row for a run, however often it stopped.
+        landed = store.chosen_name(folder) or cr.generate_run_id(spec_id, params=provenance)
+        dest = parquet_runs / landed
+        provenance["remote"] = _remote_record("compose-api", run_id, _named_base())
+        provenance["store_path"] = str(dest)
+        store.write_marker(folder, run_id, landed)
+        if (states := store.emitter_states(folder)) is not None:
+            with tempfile.TemporaryDirectory() as td:
+                archive = Path(td) / "results.zip"
+                with zipfile.ZipFile(archive, "w") as z:
+                    z.write(states, states.name)
+                try:
+                    remote_run_landing.land_composite_results(archive, db_file, landed, emitter=STUDY_EMITTER)
+                except ValueError as e:
+                    provenance["compose"]["history_error"] = str(e)
+        if folder != dest:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(folder, dest)
+        try:
+            _record_landed(ws_root, db_file, spec_id=spec_id, run_id=run_id, landed=landed, provenance=provenance,
+                           image=image, built=built, n_steps=found.rows, state=state, emitter="parquet",
+                           label=store.seed_label(found.seeds))
+        except Exception:
+            if folder != dest and _landed_as(db_file, run_id) is None:
+                os.replace(dest, folder)  # nothing was recorded: keep the files out of sight for the next try
+            raise
+    finally:
+        lock.release()
+    answer = _landed_answer(landed, state)
+    if left_out:
+        answer["not_copied"] = left_out
+    return answer, 200
 
 
 def _provenance(session: "ComposeSession", simulation_id: int, run_id: str,
