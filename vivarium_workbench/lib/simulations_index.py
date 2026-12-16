@@ -1391,6 +1391,29 @@ def _find_db_for_run(workspace: Path, run_id: str) -> tuple[Path, str] | None:
     return None
 
 
+def _own_parquet_folder(db_path: Path, run_id: str) -> "Path | None":
+    """The ``<study>/parquet-runs/<run id>/`` folder a run recorded as its store, when that is exactly this study's own
+    folder for the run and no other run of this DB records it too; None otherwise (a run's data goes with the run,
+    a folder that is anyone else's stays)."""
+    conn = cr.connect(db_path)
+    try:
+        row = conn.execute("SELECT json_extract(params_json, '$.store_path') FROM runs_meta WHERE run_id=?",
+                           (run_id,)).fetchone()
+        recorded = row[0] if row else None
+        if not isinstance(recorded, str) or not recorded:
+            return None
+        shared = conn.execute("SELECT 1 FROM runs_meta WHERE run_id != ? AND json_extract(params_json, "
+                              "'$.store_path') = ? LIMIT 1", (run_id, recorded)).fetchone()
+    except sqlite3.OperationalError:
+        return None
+    finally:
+        conn.close()
+    own = Path(db_path).parent / "parquet-runs" / run_id
+    if shared or own.is_symlink() or not own.is_dir() or Path(recorded).resolve() != own.resolve():
+        return None
+    return own.resolve()
+
+
 def _delete_db_rows(db_path: Path, run_id: str) -> tuple[int, int]:
     """Delete a run's rows across EVERY table it may live in. One transaction.
 
@@ -1472,6 +1495,7 @@ def delete_simulation(workspace: Path, run_id: str) -> dict:
           "deleted_rows": int,            # 1 on success
           "deleted_history": int,         # rows removed from history
           "removed_dir": bool,            # True if .pbg/runs/<id>/ existed and was removed
+          "removed_store": bool,          # True if the run's own studies/<s>/parquet-runs/<run>/ was removed
           "unlinked_studies": [str],      # study names whose study.yaml lost a ref
           "errors": [str],                # one entry per per-file failure
         }
@@ -1486,7 +1510,15 @@ def delete_simulation(workspace: Path, run_id: str) -> dict:
 
     wp = WorkspacePaths.load(workspace)
     errors: list[str] = []
+    store_dir = _own_parquet_folder(db_path, run_id)
     deleted_rows, deleted_history = _delete_db_rows(db_path, run_id)
+
+    removed_store = False
+    if store_dir is not None:
+        shutil.rmtree(store_dir, ignore_errors=True)
+        removed_store = not store_dir.exists()
+        if not removed_store:
+            errors.append(f"parquet store {store_dir.relative_to(workspace.resolve())}: partial removal")
 
     run_dir = wp.pbg / "runs" / run_id
     removed_dir = run_dir.exists()
@@ -1525,6 +1557,7 @@ def delete_simulation(workspace: Path, run_id: str) -> dict:
         "deleted_rows": deleted_rows,
         "deleted_history": deleted_history,
         "removed_dir": removed_dir,
+        "removed_store": removed_store,
         "unlinked_studies": unlinked,
         "errors": errors,
     }

@@ -21,6 +21,7 @@ import sqlite3
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import yaml
@@ -297,6 +298,10 @@ def stub(ws):
     s.respond("GET", "/registry/environments/{name}/manifest", 200, manifest)
     s.respond("POST", "/simulation/run", 200, {"simulation_database_id": SIM_ID, "simulator_database_id": 282})
     s.respond("GET", "/results/simulation/status", 200, _hpcrun("running"))
+    # What a finished run lists once compose-api has its manifest (production run 12966's): the input, the log
+    # (announced last) and the results file. A test that wants another listing answers /datasets itself.
+    listed = _json("datasets_12966_cancelled.json")
+    s.respond("GET", "/datasets", 200, {"datasets": listed, "total": len(listed), "next_offset": None})
     yield s
     s.stop()
 
@@ -2566,6 +2571,20 @@ def test_a_cancelled_run_lands_in_a_study_as_partial(ws, stub, backend_env, dash
     _stopped(stub, "cancelled")
     stub.respond("GET", "/simulations/{simulation_id}", 200, _detail("cancelled"))
     _name(backend_env, stub.url)
+    # Landing lists all of the run's files (the page above is the one `kind=results` asks for): the run's own full
+    # listing, whose log is announced last.
+    every = _json("datasets_12966_cancelled.json")
+    handle = stub.handle
+
+    def listing(method, raw_path, raw_body, content_type=None):
+        if method == "GET" and raw_path.split("?")[0] == "/datasets":
+            query = parse_qs(urlsplit(raw_path).query)
+            rows = ([d for d in every if d["kind"] == "results"] if "kind" in query
+                    else [] if query.get("available") == ["false"] else every)
+            stub.respond("GET", "/datasets", 200, {"datasets": rows, "total": len(rows), "next_offset": None})
+        return handle(method, raw_path, raw_body, content_type)
+
+    stub.handle = listing
     res = dashboard_client(ws).post("/api/remote-run-land", json={"study": "demo", "simulation_id": RUN_ID})
     assert res.status_code == 200, res.text
     body = res.json()

@@ -283,12 +283,51 @@ mapping in an environment that declares none (`compose_api/environments/runner.p
 | preflight (`/api/remote-dispatch-preflight`) | the environment lookup alone: ready when one runs the workspace, otherwise its reason (the card's run-target badge then reads `Runs: Cloud · not ready ⚠`, with the reason in its tooltip) |
 | poll (`/api/remote-run-poll`) | `GET /results/simulation/status` (`submitting` until SLURM has the job) |
 | progress (`/api/remote-run-chain-progress`) | the same status, as a single job with no seeds |
-| land (`/api/remote-run-land`) | `GET /results/simulation/results/file`; its `results_*.pber` is read, landing `user_emitter` (`remote_run_landing.land_composite_results`). A stopped run: its `results` dataset ([Stopped runs](#stopped-runs)), answered with `partial: true` and the status; a 409 while the run has not finished, or when it stopped and kept nothing |
+| land (`/api/remote-run-land`) | `GET /results/simulation/results/file`; its `results_*.pber` is read, landing `user_emitter` (`remote_run_landing.land_composite_results`). A stopped run: its `results` dataset ([Stopped runs](#stopped-runs)), answered with `partial: true` and the status; a 409 while the run has not finished, or when it stopped and kept nothing. A run that lists a parquet store is copied file by file instead ([Runs that write a parquet store](#runs-that-write-a-parquet-store)) |
 | cancel (`/api/remote-run-cancel`) | `DELETE /simulations/{id}`, which needs a signed-in caller ([Signing in](#signing-in)). A 401 says so |
 | visibility (`/api/remote-run-visibility`, `{simulation_id, visibility}`) | `PATCH /simulations/{id}` (`ComposeApiRuns.change_visibility`, the optional `runs` method; the run feature `visibility`), which only the run's owner or an admin may call: 401 not signed in, 403 not the owner, 404 not readable, 409 compared with runs this caller may not change (compose-api's words), 400 a value other than `public` / `private` (nothing sent). Not in the read-only allow-list, and excluded from the chat's tools (`lib/ai_tools.EXCLUDED_PATHS`) |
 | trace (`/api/remote-run-trace?simulation_id=compose-<id>`, or `composite_run_id=`) | `GET /results/simulation/trace/chrome` (`ComposeApiRuns.trace`; the core routes a compose run there by its record or id form, under either key, with or without providers) |
 | build (`/api/compose-build/start`, `/changes`, `/status`, `/register`; [Building a commit](#building-a-commit)) | `GET /registry/environments/{name}/versions`, `GET …/versions/{n}` (a version's read-back, `interfaces`), `POST …/versions` (administrators), `GET /auth/me`; and GitHub Actions and the image registry, not compose-api. Start and register are CSRF-guarded, not in the read-only allow-list, and excluded from the chat's tools |
 | trace support (`/api/remote-run-trace-support`) | no request: when compose-api is the named backend the core answers `supported: true, capability: "get-simulation-trace-chrome"` itself (compose-api has no capabilities route); otherwise the `unrouted` backend answers, or `no-backend` with providers off (P2 Runs b2) |
+
+### Runs that write a parquet store
+
+A batch run records itself as a parquet hive, `output/…/{history,configuration,success}/experiment_id=…`, about 0.5 GB
+per generation per seed for a whole-cell model. Its `results.zip` cannot carry that here (the client returns an archive
+as bytes in memory), so land (`remote_run_compose._land_store`, `lib/remote_run_store_landing.py`) reads the run's
+datasets (`GET /datasets?simulation_id=<id>`, paged) and, when they list a history `.pq`, copies the files one at a
+time (`GET /datasets/{id}/content`):
+
+- **What.** Every file under `output/`: the hive as `<study>/parquet-runs/<landed run>/{history,configuration,success}/`,
+  everything else under `outputs/` there. `results.zip` (the same files again), the input and the log are not copied.
+  A directory store (`*.zarr`, `*.fenics`) is one dataset with no single file to fetch: it is named in the answer's and
+  the record's `not_copied`.
+- **Complete listings only.** compose-api lists a run's files as its manifest arrives, the job's log (`job.out`) last,
+  after the run has ended. A completed run whose listing lacks `job.out` is not listed yet: answered 409, to ask
+  again, and its `results.zip` is never read to find out. A stopped run is held the same way when it has listed
+  files but no log, and in any case until its listing has been quiet for 300 s (the job script writes its manifest
+  at the trap and again after the simulator exits).
+- **Checked.** Each file must match the listed size and sha256 before it gets its name; a path that could leave the run's
+  folder refuses the run. The disk must have 110% of the bytes still to copy free, or the answer is 409 with both
+  numbers, before anything is fetched.
+- **In slices.** Files are staged under `.pbg/landing/<study>/<run id>/`, which ignores itself in git from its first
+  file (`.gitignore` of `*`). One request fetches for 20 s and answers 202
+  `{landing, files, files_done, bytes, bytes_done}`; the same request again carries on (the **Land results** button does
+  this and shows the bytes copied). A file already staged is not fetched again, so a copy that stopped resumes.
+- **All or nothing in the study.** The folder moves into the study only when it is whole, with its `runs.db` row
+  (emitter `parquet`; steps = history rows; `compose.seed`, `n_seeds`, `n_generations` from the batch's
+  `workflow_config.json`; the label names the seed). The folder names its run and the name it was given in
+  `.landing.json` before it moves, so a copy that stopped at any point (a kill included) is picked up by the next
+  request: one folder and one row for a run. A folder found that way is checked against the run's files, and what is missing is fetched. Deleting the run from the Runs table deletes its folder, when the run's recorded store is exactly its own `parquet-runs/<run id>/` in its study and no other run records it.
+- **One lineage per store.** The charts read a store as one lineage, so a run whose store holds several
+  `lineage_seed=` or `variant=` partitions, or several `agent_id=` cells in one generation, is refused (422) before
+  anything is copied; run each seed as its own job, and each lands as its own run.
+- **Stopped runs** land the same way, marked `partial`; a parquet file the stop left unreadable is removed and named.
+- **Generation numbers** are the run's own (a batch counts from 0).
+- **Reading.** A parquet file that cannot be parsed is refused (completed run) or removed and named (stopped run); a
+  read error of the disk itself deletes nothing and is answered 503.
+
+The Composites-tab route does not do this: it downloads the archive.
 
 ### Stopped runs
 
