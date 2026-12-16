@@ -7,7 +7,7 @@ Two kinds of evidence, kept apart:
   production run's results, and the environment's real interface manifest. Address form, the manifest check and
   landing are tested against these, so they check the workbench against what compose-api and its runners produce.
 * **Transport** over a real workbench server, against ``VivaV1Stub`` generated from compose-api's OpenAPI
-  (``tests/_contracts/compose_api_openapi_0.7.100.json``, the spec shipped in the locked client). These prove the
+  (``tests/_contracts/compose_api_openapi_0.7.133.json``, the spec shipped in the locked client). These prove the
   requests the workbench sends are ones the contract accepts and that the UI routes wire through. They do NOT
   prove a deployment runs the document: only a real run does (the PR's live run against compose.cam.uchc.edu).
 """
@@ -33,7 +33,7 @@ from vivarium_workbench.lib.remote_run_landing import land_composite_results
 
 HERE = Path(__file__).parent
 FIX = HERE / "_fixtures" / "compose_api"
-SPEC_PATH = HERE / "_contracts" / "compose_api_openapi_0.7.100.json"
+SPEC_PATH = HERE / "_contracts" / "compose_api_openapi_0.7.133.json"
 FIXTURE_WS = HERE / "_fixtures" / "ws_increase_demo"
 COMPOSITE = "pbg_ws_increase_demo.composites.increase-demo"
 SIM_ID = 4706
@@ -316,7 +316,8 @@ def test_a_named_compose_api_is_detected_and_reported(ws, stub, backend_env, das
     _name(backend_env, stub.url)
     cfg = dashboard_client(ws).get("/api/remote-run-config").json()
     assert cfg["backend"]["dispatch"] == "compose-api"
-    assert cfg["backend"]["version"] == "0.7.100"
+    # the version the service's own /openapi.json states (the stub serves the snapshot), whichever release it is
+    assert cfg["backend"]["version"] == json.loads(SPEC_PATH.read_text(encoding="utf-8"))["info"]["version"]
 
 
 # The alias variant needs a provider to claim the alias: with none installed, serve refuses it (step P4b2).
@@ -3445,10 +3446,12 @@ def test_start_commits_the_confirmed_changes_pushes_the_workstream_branch_and_di
                           text=True).stdout == ""
 
 
-def test_start_refuses_a_workspace_without_an_image_environment_before_committing(ws, stub, backend_env,
-                                                                                  inproc_client, monkeypatch):
-    """Falsified if "Commit and build" commits and pushes for a workspace compose-api runs in an environment
-    it composes from registry entries (no image of its own), where no build could make it runnable."""
+def test_start_for_an_entry_without_an_image_takes_the_source_route_and_commits_nothing_signed_out(
+        ws, stub, backend_env, inproc_client, monkeypatch):
+    """Falsified if "Commit and build", for a workspace whose registry entry has no image of its own, takes the image
+    route (it has no image to build: compose-api builds the entry's commit as a version of its own mash-up,
+    lib/compose_build.py's source route), or commits and pushes before refusing a caller compose-api sees as signed
+    out (the source route needs a compose-api sign-in, not GitHub's)."""
     from vivarium_workbench.lib import github_auth
 
     _live_registry(stub)
@@ -3464,7 +3467,8 @@ def test_start_refuses_a_workspace_without_an_image_environment_before_committin
         res = inproc_client(ws).post("/api/compose-build/start", json={"message": "x"})
     finally:
         github_auth._set_cached_session(None)
-    assert (res.status_code, res.json()["reason"]) == (409, "no-image-environment")
+    assert (res.status_code, res.json()["reason"]) == (401, "unauthenticated")
+    assert "sign in to compose-api" in res.json()["error"]
     assert subprocess.run(["git", "-C", str(ws), "rev-parse", "HEAD"], capture_output=True, text=True).stdout == before
 
 

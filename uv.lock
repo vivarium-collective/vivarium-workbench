@@ -613,16 +613,16 @@ wheels = [
 
 [[package]]
 name = "compose-api-client"
-version = "0.7.100"
+version = "0.7.133"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "attrs" },
     { name = "httpx" },
     { name = "python-dateutil" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/dd/ee/2a41c10755effbf003dd60c043182ad1d295546f87fb2615bdd980e987df/compose_api_client-0.7.100.tar.gz", hash = "sha256:4373902438892041be45bc1b72be6ada0461172f9b0c8fb1cb10c442dee5764f", size = 196022, upload-time = "2026-11-24T10:37:04.767Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/80/7e/ac7b77de9f38b7f4d60176bd2d159897954462c78b224608e33561a527d8/compose_api_client-0.7.133.tar.gz", hash = "sha256:b9199a3582e4748f06a1fe86259dc74cbc7678245fdc174647b3e5573a24554f", size = 206827, upload-time = "2026-12-16T00:33:08.606Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b8/15/8deb272db4d5a1b6d7b9c1337942e573eb6afef2889287385bf48c247c23/compose_api_client-0.7.100-py3-none-any.whl", hash = "sha256:b1d5cf009c7229e4ffaf3e4b71fc672426080c61a6d9c52c72aa632b9cc5185d", size = 388929, upload-time = "2026-11-24T10:37:03.485Z" },
+    { url = "https://files.pythonhosted.org/packages/cc/2d/12fa816212f9e469ec60718a4f51f89417866627d533b9d5f57e228399fa/compose_api_client-0.7.133-py3-none-any.whl", hash = "sha256:2197f86701d5e75dd7c2d5eef693edabbd7ccbbb3cc12ad021ef896190bb388a", size = 406467, upload-time = "2026-12-16T00:33:06.855Z" },
 ]
 
 [package.optional-dependencies]
@@ -4106,7 +4106,7 @@ dependencies = [
 
 [[package]]
 name = "vivarium-workbench"
-version = "0.6.31"
+version = "0.6.32"
 source = { editable = "." }
 default-groups = ["plugins"]
 dependencies = [
@@ -4184,7 +4184,7 @@ plugins = [
 [package.metadata]
 requires-dist = [
     { name = "bigraph-schema", specifier = ">=1.9.1" },
-    { name = "compose-api-client", specifier = ">=0.7.72" },
+    { name = "compose-api-client", specifier = ">=0.7.133" },
     { name = "compose-api-client", extras = ["auth"], marker = "extra == 'compose-api-signin'", specifier = ">=0.7.100" },
     { name = "fastapi", specifier = ">=0.110" },
     { name = "fastmcp", marker = "extra == 'mcp'", specifier = ">=4.0" },
@@ -4239,7 +4239,7 @@ plugins = [{ name = "vivarium-workbench-vivaapi", editable = "packages/vivarium-
 
 [[package]]
 name = "vivarium-workbench-vivaapi"
-version = "0.6.31"
+version = "0.6.32"
 source = { editable = "packages/vivarium-workbench-vivaapi" }
 dependencies = [
     { name = "boto3" },
