@@ -7,7 +7,7 @@ Two kinds of evidence, kept apart:
   production run's results, and the environment's real interface manifest. Address form, the manifest check and
   landing are tested against these, so they check the workbench against what compose-api and its runners produce.
 * **Transport** over a real workbench server, against ``VivaV1Stub`` generated from compose-api's OpenAPI
-  (``tests/_contracts/compose_api_openapi_0.7.100.json``, the spec shipped in the locked client). These prove the
+  (``tests/_contracts/compose_api_openapi_0.7.133.json``, the spec shipped in the locked client). These prove the
   requests the workbench sends are ones the contract accepts and that the UI routes wire through. They do NOT
   prove a deployment runs the document: only a real run does (the PR's live run against compose.cam.uchc.edu).
 """
@@ -32,7 +32,7 @@ from vivarium_workbench.lib.remote_run_landing import land_composite_results
 
 HERE = Path(__file__).parent
 FIX = HERE / "_fixtures" / "compose_api"
-SPEC_PATH = HERE / "_contracts" / "compose_api_openapi_0.7.100.json"
+SPEC_PATH = HERE / "_contracts" / "compose_api_openapi_0.7.133.json"
 FIXTURE_WS = HERE / "_fixtures" / "ws_increase_demo"
 COMPOSITE = "pbg_ws_increase_demo.composites.increase-demo"
 SIM_ID = 4706
@@ -311,7 +311,8 @@ def test_a_named_compose_api_is_detected_and_reported(ws, stub, backend_env, das
     _name(backend_env, stub.url)
     cfg = dashboard_client(ws).get("/api/remote-run-config").json()
     assert cfg["backend"]["dispatch"] == "compose-api"
-    assert cfg["backend"]["version"] == "0.7.100"
+    # the version the service's own /openapi.json states (the stub serves the snapshot), whichever release it is
+    assert cfg["backend"]["version"] == json.loads(SPEC_PATH.read_text(encoding="utf-8"))["info"]["version"]
 
 
 # The alias variant needs a provider to claim the alias: with none installed, serve refuses it (step P4b2).

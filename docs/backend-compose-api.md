@@ -12,7 +12,7 @@ advertises `/viva/v1`.
 
 | Claim | Source |
 |---|---|
-| Routes, parameters, schemas | compose-api 0.7.100's OpenAPI, the `openapi.json` shipped in the locked `compose-api-client` (PyPI `compose-api-client` 0.7.100); snapshot at `tests/_contracts/compose_api_openapi_0.7.100.json`, which a test keeps equal to the shipped one. It equals compose.cam.uchc.edu's live `/openapi.json` (0.7.100 on 2026-11-24) except that file uploads read `format: binary` instead of `contentMediaType`, compose-api's deliberate rewrite for its client generator (`compose_api/api/openapi_spec.py`) |
+| Routes, parameters, schemas | compose-api 0.7.133's OpenAPI, the `openapi.json` shipped in the locked `compose-api-client` (PyPI `compose-api-client` 0.7.133); snapshot at `tests/_contracts/compose_api_openapi_0.7.133.json`, which a test keeps equal to the shipped one. It equals compose.cam.uchc.edu's live `/openapi.json` (0.7.133 on 2026-12-16) except that file uploads read `format: binary` instead of `contentMediaType`, compose-api's deliberate rewrite for its client generator (`compose_api/api/openapi_spec.py`) |
 | Signing in as the CLI's user | compose-api-client 0.7.100, `compose_api_client.auth.signed_in_session` and `profiles.py` (biosimulations/compose-api#561) |
 | Environments, registry entries, the pilot's interface manifest | `GET /registry/environments`, `/registry/entries`, `/registry/environments/viva-pde-particle/manifest` on compose.cam.uchc.edu 0.7.33, 2026-10-22 (`tests/_fixtures/compose_api/`; the live registry has since moved, see that README) |
 | What a run's archive holds | a real export run by viva-pde-particle's real runner in its own image, and production simulation 4706 (`tests/_fixtures/compose_api/README.md`) |

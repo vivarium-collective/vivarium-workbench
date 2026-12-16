@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "compose-api",
-    "version": "0.7.100"
+    "version": "0.7.133"
   },
   "paths": {
     "/curated/copasi": {
@@ -2108,7 +2108,7 @@
           "Registry"
         ],
         "summary": "Make a new version: a composed environment's entries at a date, or a prebuilt one's image by digest",
-        "description": "The new version is `building` until its image is built or pulled, then `ready` (or `failed`). It does not\nbecome the default: runs get it once an administrator makes it so (`PUT \u2026/default`). A composed environment's\nversion is `resolving` first, while its entries are locked together in a Job of their own; one that does not\nresolve is `failed`, with pixi's explanation in `failure` (docs/plan-environment-composition.md, step 4).",
+        "description": "The new version is `building` until its image is built or pulled, then `ready` (or `failed`). It does not\nbecome the default: runs get it once an administrator makes it so (`PUT \u2026/default`). A composed environment's\nversion is `resolving` first, while its entries are locked together in a Job of their own; one that does not\nresolve is `failed`, with pixi's explanation in `failure` (docs/plan-environment-composition.md, step 4).\n`entries` moves a flagged entry to another commit (docs/plan-entry-updates.md): the default branch's, or a tag's,\nfor `updates: main|tags`; `{branch, commit}`, a full commit on that branch of the entry's own repository (its head\nor behind it; never a fork's), for `updates: branches`, which makes a version **runnable only by you and the other\nenvironment administrators** until one makes it the default.\n\nAn environment administrator makes any version. A builder (`environment_builder_role`) may make a **user version**\nof a prebuilt environment that declares `user_builds`: an image that\nenvironment's repository's CI built, as its signed build provenance and its revision label both prove. It is\nrunnable, and visible, by its creator alone (and administrators) until an administrator makes it the default\n(docs/plan-environment-versions.md, \"User versions\").",
         "operationId": "create-environment-version",
         "parameters": [
           {
@@ -2173,7 +2173,17 @@
             }
           },
           "403": {
-            "description": "Not an environment administrator, or environment administration is not configured",
+            "description": "Not an environment administrator; or, for an environment that takes user versions, not a builder (or the service has no builder role)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A user version: the image is another user's version already",
             "content": {
               "application/json": {
                 "schema": {
@@ -2183,11 +2193,31 @@
             }
           },
           "422": {
-            "description": "The request cannot make a version of this environment",
+            "description": "The request cannot make a version of this environment; for a user version, the image's provenance is not proven",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UnprocessableError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "A user version: too many of the caller's versions are building",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub, the image registry or Sigstore could not be asked (a user version's provenance, or a moved entry's commit); nothing was recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
                 }
               }
             }
@@ -2533,6 +2563,180 @@
         }
       }
     },
+    "/registry/mash-ups/versions": {
+      "post": {
+        "tags": [
+          "Registry"
+        ],
+        "summary": "Make a version of the mash-up of exactly these entries, some at a commit of a branch",
+        "description": "The mash-up of exactly `entries` and `with` (named by its set, made if it does not exist), with each of\n`entries` at its commit. This version is **runnable by you and the other environment administrators** until an\nadministrator makes it the default (`PUT \u2026/default`), whatever the flag of its entries: no run is given it before.\nA commit on a branch of an entry's repository needs `updates: branches` in the manifest and is given as `{branch,\ncommit}`: a full commit (the name `main` is not taken for it), that branch's head or behind it, checked with GitHub\nin the entry's own repository, so a fork's commit is refused. It is `resolving`, then `building`, then `ready`; it\nnever becomes the default by this call.\n\n**An administrator's is built here**, from code no one has reviewed, as root in the privileged build pod. A\nworkspace that installs from the mash-up's entries is built without rebuilding the shared environment\n(docs/plan-entry-updates.md, \"A commit on any branch\").\n\n**A builder's** (`environment_builder_role`, on a service with a builder repository) is a **builder version**,\nbuilt from the builder's own commits on GitHub's runners, never in this cluster (docs/plan-builder-versions.md):\nevery entry it moves is `{branch, commit}`, on a branch of the entry's own repository, whatever the entry's flag;\nat least one moves; a private entry is built in its access role's private builder repository, one role per\nversion (422 for one this service has none for). It is runnable, and visible, by its creator alone (and\nadministrators), is never made the default, and counts in its creator's versions being built (429 over the\nlimit; a private entry's, too, past the minutes this month's private builds may spend: 429). It is `resolving`\nwhile its run builds it, then `building` while its image is pulled, then `ready`.",
+        "operationId": "create-mash-up-version",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMashUpVersion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentVersion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an environment administrator, nor (on a service with a builder repository) a builder; or neither is configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The entries cannot be composed, or a commit is not one its entry may move to",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnprocessableError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "A builder version: too many of the caller's versions are resolving or building; or, of a private entry, this month's private builds have spent the minutes they may",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A commit could not be checked with GitHub; nothing was recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Its private repositories cannot be read now; nothing was recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/registry/mash-ups/versions/check": {
+      "post": {
+        "tags": [
+          "Registry"
+        ],
+        "summary": "Whether POST /registry/mash-ups/versions would make this version, asked before its commits are pushed",
+        "description": "The same request as `POST /registry/mash-ups/versions`, checked as it is, by the same rules, with the same\nanswers (401, 403, 422, 429, in the same words), but nothing is made and GitHub is not asked: so a client may ask\nbefore it pushes the commits it names. Only GitHub's answer is left to the request itself: that each commit is\non its branch of the entry's own repository (a commit that is not yet pushed is not).",
+        "operationId": "check-mash-up-version",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMashUpVersion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MashUpVersionCheck"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an environment administrator, nor (on a service with a builder repository) a builder; or neither is configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The entries cannot be composed, or a commit is not one its entry may move to",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnprocessableError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "A builder version: too many of the caller's versions are resolving or building",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Its private repositories could not be read by this deployment, whatever GitHub answers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/registry/environments/{name}/versions/{number}/inspect": {
       "post": {
         "tags": [
@@ -2603,7 +2807,7 @@
             }
           },
           "409": {
-            "description": "A shared version whose image is not built yet, or no Kubernetes to run the Job on",
+            "description": "A shared version whose image is not built yet, a version whose image is a builder version's (only that version's run reads it back), or no Kubernetes to run the Job on",
             "content": {
               "application/json": {
                 "schema": {
@@ -2631,6 +2835,7 @@
           "Registry"
         ],
         "summary": "Make a ready version the one runs get when they name none",
+        "description": "A builder version is never made the default (docs/plan-builder-versions.md, B6): its code is unreviewed, and its\nread-back and compliance verdicts are its own run's claims. To make the change everyone's, review the commit, then\nmake a version at it here (POST .../versions, or POST /registry/mash-ups/versions as an administrator).",
         "operationId": "set-environment-default",
         "parameters": [
           {
@@ -2695,7 +2900,7 @@
             }
           },
           "409": {
-            "description": "The version is not ready",
+            "description": "The version is not ready, or its code is a builder's (a builder version, or its image)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2723,6 +2928,7 @@
           "Registry"
         ],
         "summary": "Retire a version: it refuses new runs, and its images are kept for the runs that used it",
+        "description": "An environment administrator retires any version but the default; the creator of a user version retires their\nown, once it is no longer building (docs/plan-environment-versions.md, \"User versions\").",
         "operationId": "retire-environment-version",
         "parameters": [
           {
@@ -2776,7 +2982,7 @@
             }
           },
           "403": {
-            "description": "Not an environment administrator, or environment administration is not configured",
+            "description": "Not an environment administrator, nor the creator of this user version",
             "content": {
               "application/json": {
                 "schema": {
@@ -2786,7 +2992,7 @@
             }
           },
           "409": {
-            "description": "It is the default; make another the default first",
+            "description": "It is the default (make another the default first); or a user or builder version its creator retires while it is resolving or building",
             "content": {
               "application/json": {
                 "schema": {
@@ -5722,6 +5928,28 @@
         ],
         "title": "Body_run-tellurium"
       },
+      "BranchCommit": {
+        "properties": {
+          "branch": {
+            "type": "string",
+            "title": "Branch",
+            "description": "The branch's name in the entry's repository, as git names it (never owner:branch)"
+          },
+          "commit": {
+            "type": "string",
+            "title": "Commit",
+            "description": "40 lowercase hexadecimal characters"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "branch",
+          "commit"
+        ],
+        "title": "BranchCommit",
+        "description": "A full commit on a branch of an entry's own repository: that branch's head or behind it, checked with GitHub\n(a fork's commit is refused, though GitHub serves it as the repository's own). In an administrator's version, only\nfor an entry flagged `updates: branches`; in a builder's, for any public entry installed from git\n(docs/plan-builder-versions.md, B2)."
+      },
       "CatalogEntry": {
         "properties": {
           "id": {
@@ -6476,6 +6704,17 @@
           },
           "level": {
             "$ref": "#/components/schemas/CurationLevel"
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
           }
         },
         "type": "object",
@@ -6484,7 +6723,7 @@
           "level"
         ],
         "title": "EntryRef",
-        "description": "The registry entry a component belongs to (by module root), and its curation level."
+        "description": "The registry entry a component belongs to (by module root), its curation level, and the commit its git install\nis at in the environment: the environment's pin, else the entry's own (None when it installs otherwise)."
       },
       "EnvironmentExport": {
         "properties": {
@@ -6847,6 +7086,18 @@
             ],
             "title": "Created By"
           },
+          "restricted_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restricted To",
+            "description": "A user version's creator, the only caller who may run it (and see it, besides administrators) until an administrator makes it the default (docs/plan-environment-versions.md, User versions)"
+          },
           "created_at": {
             "anyOf": [
               {
@@ -7018,6 +7269,18 @@
               }
             ],
             "title": "Created By"
+          },
+          "restricted_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restricted To",
+            "description": "A user version's creator, the only caller who may run it (and see it, besides administrators) until an administrator makes it the default (docs/plan-environment-versions.md, User versions)"
           },
           "created_at": {
             "anyOf": [
@@ -7902,6 +8165,31 @@
         "title": "KnownProblemMark",
         "description": "A known problem to record: the source and solver (none for the whole source), and why."
       },
+      "MashUpVersionCheck": {
+        "properties": {
+          "environment": {
+            "type": "string",
+            "title": "Environment",
+            "description": "The mash-up the version would be of (made with it, if new)"
+          },
+          "built_on": {
+            "type": "string",
+            "enum": [
+              "here",
+              "github"
+            ],
+            "title": "Built On",
+            "description": "here: an administrator's version, built in this cluster; github: a builder version, built on GitHub's runners (docs/plan-builder-versions.md)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "environment",
+          "built_on"
+        ],
+        "title": "MashUpVersionCheck",
+        "description": "What `POST /registry/mash-ups/versions` would do with the same request, as far as it can be told before its\ncommits are pushed: it would be accepted, as a version of this mash-up, built here or on GitHub's runners."
+      },
       "NewEnvironmentVersion": {
         "properties": {
           "resolved_at": {
@@ -7937,12 +8225,73 @@
               }
             ],
             "title": "Note"
+          },
+          "entries": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/BranchCommit"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Entries",
+            "description": "A composed environment's flagged entries (`updates` in the manifest) moved to another commit, by entry id: a full commit on the repository's default branch, or the branch's name for its head (`updates: main`); a release tag or its commit (`updates: tags`); {branch, commit}, a full commit on a branch of the repository (`updates: branches`, which makes a version only its maker and the other environment administrators run, until an administrator makes it the default). Checked with GitHub; docs/plan-entry-updates.md"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "NewEnvironmentVersion",
         "description": "What to make a version from. A composed environment (one that lists its registry entries): a date to resolve\nits entries at (default now); a mash-up is an environment of its own, never a version of another. A prebuilt one:\nits image by digest. (Library lists, the shared uv path's `custom` versions, are retired:\ndocs/plan-environment-composition.md, D8.5; versions made that way stay readable.)"
+      },
+      "NewMashUpVersion": {
+        "properties": {
+          "entries": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/BranchCommit"
+                }
+              ]
+            },
+            "type": "object",
+            "minProperties": 1,
+            "title": "Entries",
+            "description": "Entries to move, by id, as their `updates` flag in the manifest allows (as on POST .../environments/{name}/versions): {branch, commit} for `branches`; a builder gives {branch, commit} for any entry. The version is runnable by its maker and the environment administrators: an administrator's until one makes it the default, a builder's always. docs/plan-entry-updates.md, docs/plan-builder-versions.md"
+          },
+          "with": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "With",
+            "description": "More entries of the mash-up, at the manifest's commits"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "title": "NewMashUpVersion",
+        "description": "A version of the mash-up of exactly these registry entries (an environment administrator's, or a builder's\nbuilder version): some moved to another commit (on a branch of their repository, for an entry flagged `branches`,\nor for any entry of a builder's), the rest at the manifest's own."
       },
       "NoTaskAccepted": {
         "properties": {
