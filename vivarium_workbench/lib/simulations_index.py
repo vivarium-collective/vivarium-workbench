@@ -1391,9 +1391,10 @@ def _find_db_for_run(workspace: Path, run_id: str) -> tuple[Path, str] | None:
     return None
 
 
-def _own_parquet_folder(workspace: Path, db_path: Path, run_id: str) -> "Path | None":
-    """The ``<study>/parquet-runs/<run>/`` folder a run recorded as its store, when no other run of this DB records
-    it too; None otherwise (a run's data goes with the run, a folder that is anyone else's stays)."""
+def _own_parquet_folder(db_path: Path, run_id: str) -> "Path | None":
+    """The ``<study>/parquet-runs/<run id>/`` folder a run recorded as its store, when that is exactly this study's own
+    folder for the run and no other run of this DB records it too; None otherwise (a run's data goes with the run,
+    a folder that is anyone else's stays)."""
     conn = cr.connect(db_path)
     try:
         row = conn.execute("SELECT json_extract(params_json, '$.store_path') FROM runs_meta WHERE run_id=?",
@@ -1407,10 +1408,10 @@ def _own_parquet_folder(workspace: Path, db_path: Path, run_id: str) -> "Path | 
         return None
     finally:
         conn.close()
-    folder = Path(recorded).resolve()
-    if shared or folder.parent.name != "parquet-runs" or not folder.is_dir():
+    own = Path(db_path).parent / "parquet-runs" / run_id
+    if shared or own.is_symlink() or not own.is_dir() or Path(recorded).resolve() != own.resolve():
         return None
-    return folder if folder.is_relative_to(Path(workspace).resolve()) else None
+    return own.resolve()
 
 
 def _delete_db_rows(db_path: Path, run_id: str) -> tuple[int, int]:
@@ -1509,7 +1510,7 @@ def delete_simulation(workspace: Path, run_id: str) -> dict:
 
     wp = WorkspacePaths.load(workspace)
     errors: list[str] = []
-    store_dir = _own_parquet_folder(workspace, db_path, run_id)
+    store_dir = _own_parquet_folder(db_path, run_id)
     deleted_rows, deleted_history = _delete_db_rows(db_path, run_id)
 
     removed_store = False

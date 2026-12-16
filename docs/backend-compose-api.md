@@ -291,9 +291,11 @@ time (`GET /datasets/{id}/content`):
   everything else under `outputs/` there. `results.zip` (the same files again), the input and the log are not copied.
   A directory store (`*.zarr`, `*.fenics`) is one dataset with no single file to fetch: it is named in the answer's and
   the record's `not_copied`.
-- **Complete listings only.** The job announces its log after every file, so a finished run whose listing holds
-  files under `output/` (or `results.zip`) but not `job.out` is part-way through being listed: answered 409, to ask
-  again, before anything is copied or its archive is read.
+- **Complete listings only.** compose-api lists a run's files as its manifest arrives, the job's log (`job.out`) last,
+  after the run has ended. A completed run whose listing lacks `job.out` is not listed yet: answered 409, to ask
+  again, and its `results.zip` is never read to find out. A stopped run is held the same way when it has listed
+  files but no log, and in any case until its listing has been quiet for 300 s (the job script writes its manifest
+  at the trap and again after the simulator exits).
 - **Checked.** Each file must match the listed size and sha256 before it gets its name; a path that could leave the run's
   folder refuses the run. The disk must have 110% of the bytes still to copy free, or the answer is 409 with both
   numbers, before anything is fetched.
@@ -305,9 +307,10 @@ time (`GET /datasets/{id}/content`):
   (emitter `parquet`; steps = history rows; `compose.seed`, `n_seeds`, `n_generations` from the batch's
   `workflow_config.json`; the label names the seed). The folder names its run and the name it was given in
   `.landing.json` before it moves, so a copy that stopped at any point (a kill included) is picked up by the next
-  request: one folder and one row for a run. Deleting the run from the Runs table deletes its folder.
-- **One seed per store.** The charts read a store as one lineage, so a run whose store holds several `lineage_seed=`
-  partitions is refused (422) before anything is copied; run each seed as its own job, and each lands as its own run.
+  request: one folder and one row for a run. A folder found that way is checked against the run's files, and what is missing is fetched. Deleting the run from the Runs table deletes its folder, when the run's recorded store is exactly its own `parquet-runs/<run id>/` in its study and no other run records it.
+- **One lineage per store.** The charts read a store as one lineage, so a run whose store holds several
+  `lineage_seed=` or `variant=` partitions, or several `agent_id=` cells in one generation, is refused (422) before
+  anything is copied; run each seed as its own job, and each lands as its own run.
 - **Stopped runs** land the same way, marked `partial`; a parquet file the stop left unreadable is removed and named.
 - **Generation numbers** are the run's own (a batch counts from 0).
 - **Reading.** A parquet file that cannot be parsed is refused (completed run) or removed and named (stopped run); a

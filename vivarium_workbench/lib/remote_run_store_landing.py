@@ -14,6 +14,7 @@ before it moves, so a copy that stopped at any point finds its folder again and 
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import json
 import os
@@ -37,10 +38,14 @@ _HIVE_DIRS = ("history", "configuration", "success")
 #: One row file of a ParquetEmitter history; ``root`` is the folder that holds ``history/``.
 _HISTORY_FILE = re.compile(r"^(?P<root>output/(?:[^/]+/)*?)history/experiment_id=[^/]+/.+\.pq$")
 _SEED = re.compile(r"(?:^|/)lineage_seed=(\d+)/")
+_PARTITION = re.compile(r"/variant=([^/]+)/lineage_seed=([^/]+)/generation=([^/]+)/agent_id=([^/]+)/")
 #: compose-api announces a results folder it does not walk as ONE dataset, with no checksum (job_script ``manifest``).
 _DIRECTORY_STORES = (".zarr", ".fenics")
 #: The job announces its log after every file it left, so a listing that holds it is complete.
 _LAST_ANNOUNCED = "job.out"
+#: How long a stopped run's listing must have been quiet before it is landed: the job script writes its manifest at
+#: the trap and again after the simulator exits, and compose-api's ingester waits up to 300 s for a manifest.
+STOPPED_GRACE = 300.0
 #: Written into the run's folder: which compose run it holds and the name it was given. Git ignores the folder.
 MARKER = ".landing.json"
 
@@ -88,7 +93,20 @@ def list_run_files(session: "ComposeSession", simulation_id: int) -> "list[Any]"
     return rows
 
 
-def plan_store(datasets: "list[Any]") -> "Plan | None":
+def _quiet_for(datasets: "list[Any]") -> "float | None":
+    """Seconds since compose-api last changed the listing, or None when no row says."""
+    stamps = []
+    for d in datasets:
+        raw = getattr(d, "updated_at", None)
+        if isinstance(raw, str):
+            try:
+                stamps.append(datetime.datetime.fromisoformat(raw.replace("Z", "+00:00")).timestamp())
+            except ValueError:
+                continue
+    return time.time() - max(stamps) if stamps else None
+
+
+def plan_store(datasets: "list[Any]", *, ok: bool) -> "Plan | None":
     """What to copy, or None for a run that lists no parquet history (it lands from its archive).
 
     Everything the run wrote under ``output/`` is copied: the store itself as the run folder's ``history/``,
@@ -96,12 +114,15 @@ def plan_store(datasets: "list[Any]") -> "Plan | None":
     files and the input and the log are not results, so none of the three is copied. Raises
     :class:`StoreLandingError` for a listing that is not complete yet, or that cannot be copied safely.
 
-    The job announces what it left under ``output/`` (and ``results.zip``) and its log last, so a listing that holds
-    any of the files but not the log is part-way through: that is decided before anything is read, so a run still
-    being listed is never taken for one that wrote no store (and its archive is never read for it). A run that left
-    none of them (it was killed before it could announce anything) is not held up."""
-    if not any(d.path == _LAST_ANNOUNCED for d in datasets) and any(
-            d.path == "results.zip" or d.path.startswith("output/") for d in datasets):
+    The job announces its input first, what it left under ``output/`` (and ``results.zip``) next and its log last,
+    and compose-api lists them as its manifest arrives. So before the log is listed a completed run is not yet
+    listed (its archive is never read to find out: ``ok``), and a stopped run that has listed files is part-way
+    through. A stopped run's manifest is written twice, at the trap and after the simulator exits, so it is landed
+    only when its listing has been quiet for :data:`STOPPED_GRACE`."""
+    logged = any(d.path == _LAST_ANNOUNCED for d in datasets)
+    listed_files = any(d.path == "results.zip" or d.path.startswith("output/") for d in datasets)
+    quiet = _quiet_for(datasets)
+    if (not logged and (ok or listed_files)) or (not ok and datasets and quiet is not None and quiet < STOPPED_GRACE):
         raise StoreLandingError("compose-api is still listing this run's files; ask again shortly", 409)
     history = [d.path for d in datasets if _HISTORY_FILE.match(d.path)]
     roots = sorted({_HISTORY_FILE.match(path)["root"] for path in history})
@@ -113,6 +134,14 @@ def plan_store(datasets: "list[Any]") -> "Plan | None":
         raise StoreLandingError(
             f"this run holds seeds {', '.join(map(str, seeds))} in one store, and the charts read a store as one "
             "lineage, so the seeds would run together; run each seed as its own job", 422)
+    parts = [m.groups() for path in history if (m := _PARTITION.search(path))]
+    agents: "dict[tuple[str, str, str], set[str]]" = {}
+    for variant, seed, generation, agent in parts:
+        agents.setdefault((variant, seed, generation), set()).add(agent)
+    if len({v for v, *_ in parts}) > 1 or any(len(a) > 1 for a in agents.values()):
+        raise StoreLandingError(
+            "this run holds several variants, or several cells in one generation, in one store, and the charts read "
+            "a store as one lineage, so their rows would run together; run each variant as its own job", 422)
     (root,) = roots
     files: "dict[str, RunFile]" = {}
     not_copied: "list[str]" = []

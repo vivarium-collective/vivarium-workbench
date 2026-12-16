@@ -1193,7 +1193,7 @@ def land(ws_root: Path, body: dict) -> tuple[dict, int]:
             if not state.terminal:
                 return {"error": f"run {run_id!r} is {state.status}; it has not finished",
                         "phase": _phase(state.status), "run_id": run_id}, 409
-            if (plan := store.plan_store(store.list_run_files(session, simulation_id))) is not None:
+            if (plan := store.plan_store(store.list_run_files(session, simulation_id), ok=state.ok)) is not None:
                 return _land_store(session, ws_root, study, run_id, spec_id, state, plan)
             with tempfile.TemporaryDirectory() as td:
                 archive = Path(td) / "results.zip"
@@ -1206,10 +1206,6 @@ def land(ws_root: Path, body: dict) -> tuple[dict, int]:
                 if not zipfile.is_zipfile(archive):
                     return {"error": f"simulation {simulation_id} served something other than a results archive",
                             "run_id": run_id}, 422
-                if _holds_parquet_history(archive):
-                    # Its history list alone would record the run without its data.
-                    return {"error": f"simulation {simulation_id} wrote a parquet store that compose-api does not "
-                                     "list yet; ask again shortly", "run_id": run_id}, 409
                 landed = cr.generate_run_id(spec_id, params=provenance)
                 # step 1c: where the run went, kept out of the id's hash (added after it is derived)
                 provenance["remote"] = _remote_record("compose-api", run_id, _named_base())
@@ -1298,11 +1294,6 @@ def _settle_pending(ws_root: Path, db_file: Path, run_id: str) -> None:
         conn.close()
 
 
-def _holds_parquet_history(archive: Path) -> bool:
-    with zipfile.ZipFile(archive) as z:
-        return any("history/experiment_id=" in n and n.endswith(".pq") for n in z.namelist())
-
-
 def _land_store(session: "ComposeSession", ws_root: Path, study: str, run_id: str, spec_id: str, state: Any,
                 plan: Any) -> "tuple[dict, int]":
     """Copy a run's parquet store into ``<study>/parquet-runs/<landed run>/`` and record it
@@ -1330,13 +1321,12 @@ def _land_store(session: "ComposeSession", ws_root: Path, study: str, run_id: st
         if (already := _landed_as(db_file, run_id)) is not None:
             _settle_pending(ws_root, db_file, run_id)
             return {"run_id": already, "already_landed": True}, 200
-        # A try that stopped after the folder moved, and before the run was recorded, left it in the study.
-        folder = store.moved_folder(parquet_runs, run_id)
-        if folder is None:
-            files_done, bytes_done = store.fetch(session, plan, stage, seconds=store.SLICE_SECONDS)
-            if files_done < len(plan.files):
-                return progress(files_done, bytes_done)
-            folder = stage
+        # A try that stopped after the folder moved, and before the run was recorded, left it in the study: it is
+        # checked against the run's files like any other, and what is missing is fetched.
+        folder = store.moved_folder(parquet_runs, run_id) or stage
+        files_done, bytes_done = store.fetch(session, plan, folder, seconds=store.SLICE_SECONDS)
+        if files_done < len(plan.files):
+            return progress(files_done, bytes_done)
         found = store.read_store(folder, complete=state.ok)
         provenance, image, built = _provenance(session, simulation_id_of(run_id), run_id, state)
         provenance["compose"].update(found.batch)

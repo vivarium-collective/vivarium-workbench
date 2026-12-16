@@ -298,6 +298,10 @@ def stub(ws):
     s.respond("GET", "/registry/environments/{name}/manifest", 200, manifest)
     s.respond("POST", "/simulation/run", 200, {"simulation_database_id": SIM_ID, "simulator_database_id": 282})
     s.respond("GET", "/results/simulation/status", 200, _hpcrun("running"))
+    # What a finished run lists once compose-api has its manifest (production run 12966's): the input, the log
+    # (announced last) and the results file. A test that wants another listing answers /datasets itself.
+    listed = _json("datasets_12966_cancelled.json")
+    s.respond("GET", "/datasets", 200, {"datasets": listed, "total": len(listed), "next_offset": None})
     yield s
     s.stop()
 

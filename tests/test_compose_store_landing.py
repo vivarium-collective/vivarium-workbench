@@ -375,23 +375,134 @@ def test_a_record_that_fails_leaves_nothing_visible_and_keeps_the_files(compose,
     assert set(fetched.values()) == {1}
 
 
-def test_an_archive_holding_a_parquet_store_compose_api_does_not_list_is_not_recorded(compose):
-    """Falsifies: recording a batch run from its history list alone, without its data."""
+@pytest.mark.parametrize("listed", ["input-only", "nothing"])
+def test_a_completed_run_whose_log_is_not_listed_yet_never_has_its_archive_read(compose, listed):
+    """After a batch run ends, compose-api lists only its input until the run's manifest arrives (the gap was 49 s on
+    production run 14361). Falsifies: reading the whole results archive into memory to find that out."""
     ws, stub = compose
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w") as z:
-        z.writestr("results_x.pber", json.dumps({"emitter": [{"global_time": 0.0}]}))
-        z.writestr("batch_baseline/b/history/experiment_id=b/variant=0/lineage_seed=0/generation=0/agent_id=0/1.pq",
-                   _parquet(global_time=[0.0]))
-    stub.respond("GET", "/results/simulation/status", 200, _hpcrun("completed"))
-    stub.respond("GET", "/simulations/{simulation_id}", 200,
-                 {"simulation_id": SIM_ID, "experiment_id": "e", "simulator_id": 282, "container_def_hash": "h",
-                  "status": "completed", "simulator": "viva-pde-particle"})
-    stub.respond("GET", "/datasets", 200, {"datasets": [], "total": 0, "next_offset": None})
-    stub.respond_bytes("GET", "/results/simulation/results/file", 200, out.getvalue(), "application/octet-stream")
+    contents = _contents()
+    rows, _ = _rows(contents)
+    rows = [r for r in rows if r["kind"] == "input"] if listed == "input-only" else []
+    fetched = _serve(stub, contents, rows=rows)
     answer, status = _land(ws)
-    assert status == 409 and "does not list yet" in answer["error"], answer
+    assert status == 409 and "still listing" in answer["error"], answer
+    assert stub.calls_to("get-simulation-results-file") == [] and not fetched
     _nothing_is_landed(ws)
+
+
+def _announced(rows, when):
+    return [{**r, "created_at": when, "updated_at": when} for r in rows]
+
+
+@pytest.mark.parametrize("history", [True, False], ids=["history-listed", "history-not-yet"])
+def test_a_stopped_run_is_landed_only_once_its_listing_has_been_quiet_for_the_grace_period(compose, history):
+    """The job script writes its manifest at the trap and again after the simulator exits, so the first listing that
+    holds the log may not hold the history. Falsifies: landing a stopped run from the first manifest, for good."""
+    import datetime
+
+    ws, stub = compose
+    contents = _contents()
+    rows, _ = _rows(contents)
+    if not history:
+        rows = [r for r in rows if "/history/" not in r["path"]]
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    _serve(stub, contents, rows=_announced(rows, now), status="cancelled")
+    answer, status = _land(ws)
+    assert status == 409 and "still listing" in answer["error"], answer
+    _nothing_is_landed(ws)
+    quiet = (datetime.datetime.now(datetime.timezone.utc)
+             - datetime.timedelta(seconds=store.STOPPED_GRACE + 60)).isoformat()
+    _serve(stub, contents, rows=_announced(rows, quiet), status="cancelled")
+    answer, status = _land(ws)
+    assert "still listing" not in answer.get("error", ""), answer
+
+
+@pytest.mark.parametrize("partition", ["variant=0/lineage_seed=0/generation=0/agent_id=0",
+                                       "variant=1/lineage_seed=0/generation=0/agent_id=0",
+                                       "variant=0/lineage_seed=0/generation=0/agent_id=1"],
+                         ids=["control", "second-variant", "second-agent-in-a-generation"])
+def test_a_store_that_holds_several_variants_or_agents_in_one_generation_is_refused(compose, partition):
+    """The charts read a store as one lineage. Falsifies: rows of two cells run together under one seed."""
+    ws, stub = compose
+    contents = _contents()
+    rows, _ = _rows(contents)
+    if "variant=0/lineage_seed=0/generation=0/agent_id=0" not in partition:
+        twin = HISTORY.replace("variant=0/lineage_seed=0/generation=0/agent_id=0", partition)
+        rows.append({**next(r for r in rows if r["path"] == HISTORY), "id": str(uuid.uuid4()), "path": twin})
+    fetched = _serve(stub, contents, rows=rows)
+    answer, status = _land(ws)
+    if partition.endswith("agent_id=0") and partition.startswith("variant=0"):
+        assert status == 200, answer
+    else:
+        assert status == 422 and "one lineage" in answer["error"], answer
+        assert not fetched
+
+
+def test_a_folder_that_a_stop_left_in_the_study_is_checked_against_the_run_before_it_is_recorded(compose, monkeypatch):
+    """Falsifies: a recovered folder with files missing recorded as the whole run."""
+    ws, stub = compose
+    contents = _contents()
+    fetched = _serve(stub, contents)
+    stopped = _crash_once(monkeypatch, rc, "_record_landed")
+    with pytest.raises(stopped):
+        _land(ws)
+    (folder,) = (ws / "studies" / "demo" / "parquet-runs").iterdir()
+    gone = folder / "history" / HISTORY.removeprefix(ROOT + "history/")
+    gone.unlink()
+    answer, status = _land(ws)
+    assert status == 200, answer
+    assert gone.read_bytes() == contents[HISTORY]
+    assert fetched[str(uuid.uuid5(uuid.NAMESPACE_URL, HISTORY))] == 2
+    assert sum(1 for n in fetched.values() if n == 2) == 1, "only the missing file is fetched again"
+
+
+def _set_store_path(ws, run_id, path):
+    with sqlite3.connect(ws / "studies" / "demo" / "runs.db") as db:
+        params = json.loads(db.execute("SELECT params_json FROM runs_meta WHERE run_id = ?", (run_id,)).fetchone()[0])
+        params["store_path"] = str(path)
+        db.execute("UPDATE runs_meta SET params_json = ? WHERE run_id = ?", (json.dumps(params), run_id))
+
+
+@pytest.mark.parametrize("where", ["other-study", "other-folder-in-this-study", "the-workspace"])
+def test_deleting_a_run_only_removes_the_folder_that_is_its_own(compose, where):
+    """Falsifies: a recorded store path that names someone else's folder being deleted with the run."""
+    ws, stub = compose
+    _serve(stub, _contents())
+    landed = _land(ws)[0]["run_id"]
+    own = ws / "studies" / "demo" / "parquet-runs" / landed
+    elsewhere = {"other-study": ws / "studies" / "other" / "parquet-runs" / landed,
+                 "other-folder-in-this-study": ws / "studies" / "demo" / "parquet-runs" / "someone-elses",
+                 "the-workspace": ws / "keep" / "parquet-runs" / landed}[where]
+    shutil.copytree(own, elsewhere)
+    _set_store_path(ws, landed, elsewhere)
+    simulations_index.delete_simulation(ws, landed)
+    assert elsewhere.is_dir() and own.is_dir()
+
+
+def test_a_folder_that_another_run_records_too_is_not_deleted_with_this_one(compose):
+    """Falsifies: deleting a run taking the data of another run that records the same folder."""
+    from vivarium_workbench.lib import composite_runs as cr
+
+    ws, stub = compose
+    _serve(stub, _contents())
+    landed = _land(ws)[0]["run_id"]
+    own = ws / "studies" / "demo" / "parquet-runs" / landed
+    conn = cr.connect(ws / "studies" / "demo" / "runs.db")
+    cr.save_metadata(conn, spec_id="x", run_id="twin", params={"store_path": str(own)}, label="", started_at=0.0,
+                     n_steps=1)
+    conn.close()
+    simulations_index.delete_simulation(ws, landed)
+    assert own.is_dir()
+
+
+def test_the_explorer_finds_the_configuration_beside_a_history_folder(tmp_path):
+    """Falsifies: a run's observable ids lost when its folder is read through its history/."""
+    run = tmp_path / "run"
+    _hive_file(run)
+    config = run / "configuration" / "experiment_id=e" / "variant=0" / "lineage_seed=0" / "generation=0" / "agent_id=0"
+    config.mkdir(parents=True)
+    pl.DataFrame({"output_metadata__listeners__x": [["a", "b"]]}).write_parquet(config / "config.pq")
+    assert explorer_data._parquet_config_meta(run / "history") == {"listeners__x": ["a", "b"]}
 
 
 def test_the_route_answers_202_while_the_copy_runs(compose, monkeypatch, inproc_client):
