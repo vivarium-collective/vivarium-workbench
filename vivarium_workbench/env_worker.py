@@ -99,7 +99,7 @@ _CAPABILITIES = ["initialize", "ping", "list_generators", "registry_catalog",
                  "process_template", "process_source", "process_source_write",
                  "composite_source", "composite_source_write",
                  "scaffold_template", "authoring_validate", "authoring_create",
-                 "viz_classes", "resolve_composite_state", "composite_addresses", "config_to_composite", "observables",
+                 "viz_classes", "resolve_composite_state", "composite_addresses", "composite_export", "config_to_composite", "observables",
                  "study_readout_check", "attach_process_docs", "discover_composites", "composites_full",
                  "validate_generated_visualization", "study_precheck", "run_study_analyses", "run_study", "run_investigation_analysis", "viz_class_inputs", "render_viz_doc", "viz_preview", "report_core_snapshot", "reexport_map", "data_sources_provider", "analysis_viewers", "shutdown"]
 
@@ -1240,25 +1240,51 @@ def _resolve_composite_state(params: dict) -> dict:
     return out
 
 
-def _composite_addresses(params: dict) -> dict:
-    """The process addresses a run on compose-api would send for composite ``ref``, as ``local:<module>.<Class>`` text,
-    built on the workspace's own interpreter (the run itself exports there, ``remote_run_compose.export_document``).
-    Returns ``{addresses: [...]}``, or ``{__error__: str}`` when the composite does not build or export."""
-    ref = (params or {}).get("ref")
+def _export_for_compose(ref: str, overrides: "dict | None" = None) -> dict:
+    """Composite ``ref`` as compose-api runs it (``local:<module>.<Class>`` addresses), built on the workspace's own
+    interpreter. Raises when the composite does not build or export."""
     if _workspace and _workspace not in sys.path:
         sys.path.insert(0, _workspace)
     _import_workspace_package(_workspace)
-    try:
-        from pathlib import Path
+    from pathlib import Path
 
-        from vivarium_workbench.lib.pbg_export import export_composite_pbg
+    from vivarium_workbench.lib.pbg_export import export_composite_pbg
+
+    with tempfile.TemporaryDirectory() as td:
+        out = Path(td) / "composite.pbg"
+        export_composite_pbg(Path(_workspace), ref, out, overrides=overrides, address_form="registry")
+        return json.loads(out.read_text(encoding="utf-8"))
+
+
+def _composite_addresses(params: dict) -> dict:
+    """The process addresses a run on compose-api would send for composite ``ref``, as ``local:<module>.<Class>`` text
+    (the run itself exports the same way, ``remote_run_compose.export_document``).
+    Returns ``{addresses: [...]}``, or ``{__error__: str}`` when the composite does not build or export."""
+    try:
         from vivarium_workbench.lib.remote_run_compose import document_addresses
 
-        with tempfile.TemporaryDirectory() as td:
-            out = Path(td) / "composite.pbg"
-            export_composite_pbg(Path(_workspace), ref, out, address_form="registry")
-            return {"addresses": document_addresses(json.loads(out.read_text(encoding="utf-8")))}
+        return {"addresses": document_addresses(_export_for_compose((params or {}).get("ref")))}
     except Exception as e:  # noqa: BLE001 - the caller reads the reason; a composite that cannot export is the run's to report
+        return {"__error__": str(e)}
+
+
+def _composite_export(params: dict) -> dict:
+    """The compose-api document of composite ``ref`` with parameter ``overrides``, without running it.
+    Returns ``{document, addresses, emitters}``, or ``{__error__: str}``."""
+    params = params or {}
+    try:
+        from vivarium_workbench.lib.remote_run_compose import document_addresses, top_level_emitters
+
+        document = _export_for_compose(params.get("ref"), params.get("overrides") or None)
+        return {"document": document, "addresses": document_addresses(document),
+                "emitters": top_level_emitters(document)}
+    except ModuleNotFoundError as e:
+        if (e.name or "").split(".")[0] != "vivarium_workbench":
+            return {"__error__": str(e)}
+        return {"__error__": f"the workspace's own Python environment ({sys.executable}) does not have vivarium-workbench, "
+                             "which the export runs with: install it there, or export from a copy of the workspace that "
+                             "has no .venv"}
+    except Exception as e:  # noqa: BLE001 - the caller reads the reason
         return {"__error__": str(e)}
 
 
@@ -4564,6 +4590,8 @@ def _handle(method: str, params: dict) -> dict:
         return _config_to_composite(params)
     if method == "composite_addresses":
         return _composite_addresses(params)
+    if method == "composite_export":
+        return _composite_export(params)
     if method == "composite_contract_audit":
         return _composite_contract_audit(params)
     if method == "resolve_inner_composite_state":

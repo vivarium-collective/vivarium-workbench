@@ -156,6 +156,20 @@ def check_composite(ws_root, composite_id, *, overrides=None) -> tuple[dict, int
     return (r if isinstance(r, dict) else {"result": r}), 200
 
 
+def export_composite(ws_root, composite_id, *, overrides=None) -> tuple[dict, int]:
+    """``composite_id`` as the document compose-api runs, built in the warm env-worker; nothing is run.
+    Returns ``(payload, status)``: ``{document, addresses}`` on success, ``{error}`` otherwise."""
+    from vivarium_workbench.lib.env_worker_pool import get_pool, EnvWorkerUnavailable
+    params = {"ref": composite_id, "overrides": dict(overrides or {})}
+    try:
+        r = get_pool().call(Path(ws_root).resolve(), "composite_export", params)
+    except EnvWorkerUnavailable as e:
+        return {"error": f"environment worker unavailable: {e}"}, 503
+    if "document" not in r:
+        return {"error": r.get("__error__", r)}, 422
+    return r, 200
+
+
 def find_run(ws_root, run_id) -> tuple[str | None, dict | None]:
     wp = WorkspacePaths.load(ws_root)
     candidates = [str(wp.pbg / "composite-runs.db")]

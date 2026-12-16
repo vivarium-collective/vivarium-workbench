@@ -10,7 +10,7 @@ and dev work against editable checkouts.
 Tool names overlap viva-mcp where the semantics match (``whoami``, ``catalog``,
 ``list_simulators``, ``run_simulation``/``simulation_status``/``list_simulations``/
 ``fetch_results``), so a skill or client needs little or no change to fail over.
-``list_composites``, ``rerun`` and ``install_module`` are local extras: the hosted
+``list_composites``, ``rerun``, ``export_composite`` and ``install_module`` are local extras: the hosted
 service submits a document (so it has no fixed catalog of named composites to
 enumerate), and it installs nothing — locally, ``install_module`` adds a curated,
 PyPI-only simulator package to the workspace environment mid-session. Two honest
@@ -36,6 +36,7 @@ so the ``mcp`` extra is optional).
 """
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 from typing import Any
@@ -330,6 +331,70 @@ def _resolve_composite_id(ws_root: Path, composite_id: str) -> tuple[str | None,
         "error": f"ambiguous composite name {composite_id!r} — use the full id",
         "candidates": sorted(by_id),
     }
+
+
+EXPORT_COMPOSITE_SCHEMA = "export_composite/v1"
+
+
+def _export_target(ws_root: Path, resolved: str, path: "str | None") -> Path:
+    """Where ``export_composite`` writes: ``path`` or ``.pbg/exports/<name>.pbg``, a ``.pbg`` file inside the
+    workspace and outside its ``.git``. Only files under the exports folder are replaced. Raises ``ValueError``."""
+    from viva_core.workspace_paths import WorkspacePaths
+
+    exports = (WorkspacePaths.load(ws_root).pbg / "exports").resolve()
+    out = Path(path).expanduser() if path else exports / f"{resolved.rsplit('.', 1)[-1]}.pbg"
+    out = (out if out.is_absolute() else ws_root / out).resolve()
+    if (ws_root not in out.parents or out.suffix != ".pbg"
+            or ".git" in (part.lower() for part in out.relative_to(ws_root).parts)):
+        raise ValueError(f"path must be a .pbg file inside the workspace {ws_root}; got {out}")
+    taken = [p for p in (out, out.with_suffix(".omex")) if p.exists() and exports not in p.parents]
+    if taken:
+        raise ValueError(f"{taken[0]} already exists; choose another path (only files under {exports} are replaced)")
+    return out
+
+
+def tool_export_composite(
+    ws_root: Path, composite: str, path: "str | None" = None, overrides: "dict | None" = None,
+) -> dict[str, Any]:
+    """Write a composite as the document compose-api runs, without running it.
+
+    ``composite`` is a full dotted id or a unique short name; ``overrides`` are its parameters. ``path`` is a
+    ``.pbg`` file inside the workspace (default ``.pbg/exports/<name>.pbg``). Addresses come out as
+    ``local:<module>.<Class>``, the only form compose-api accepts. When the composite names files in the
+    workspace, they are packed with the document into an ``.omex`` beside it, as a remote run sends them.
+
+    Returns ``{ok, id, path, addresses, files}`` (plus ``warning`` if the run would record nothing). Run ``path``
+    with viva-mcp's ``run_simulation`` and the ``environment`` that provides those classes: as ``document_path``
+    on a viva-mcp running on this computer; a hosted one takes a ``.pbg``'s text as ``document``."""
+    from vivarium_workbench.lib import cli_runs
+    from vivarium_workbench.lib.env_worker_pool import get_pool
+    from vivarium_workbench.lib.remote_run_compose import ComposeDispatchError, workspace_files, write_upload
+
+    def failed(error: Any, **extra: Any) -> dict[str, Any]:
+        return {"schema": EXPORT_COMPOSITE_SCHEMA, "ok": False, "error": error, **extra}
+
+    ws_root = Path(ws_root).resolve()
+    get_pool().evict(ws_root)  # a warm worker keeps the composite as first imported; export what the source says now
+    resolved, err = _resolve_composite_id(ws_root, composite)
+    if err is not None:
+        return failed(err.get("error", err), available=err.get("available") or err.get("candidates"))
+    try:
+        out = _export_target(ws_root, resolved, path)
+        body, code = cli_runs.export_composite(ws_root, resolved, overrides=overrides)
+        if code != 200:
+            return failed(body.get("error", body), id=resolved)
+        document, files = workspace_files(body["document"], ws_root)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        written = write_upload(out, document, files)
+    except ComposeDispatchError as e:  # two workspace files one archive cannot hold
+        return failed(str(e), id=resolved)
+    except (OSError, RuntimeError, ValueError) as e:  # an unusable path: the caller picks another
+        return failed(str(e), id=resolved)
+    result = {"schema": EXPORT_COMPOSITE_SCHEMA, "ok": True, "id": resolved, "path": str(written),
+              "addresses": body["addresses"], "files": sorted(files)}
+    if not body["emitters"]:
+        result["warning"] = "this composite has no emitter, so a compose-api run of it would record no results"
+    return result
 
 
 def _await_terminal(
@@ -893,6 +958,7 @@ _TOOL_EXAMPLES: "dict[str, dict[str, Any]]" = {
     "run_process": {"process": "LotkaVolterraProcess", "inputs": {"prey": 10.0, "predator": 5.0}},
     "check_wiring": {"process": "LotkaVolterraProcess", "provided": {"inputs": {"prey": "float", "predator": "float"}, "outputs": {"prey": "float", "predator": "float"}}},
     "check_composite": {"composite": "lotka-volterra"},
+    "export_composite": {"composite": "lotka-volterra", "path": "exports/lotka-volterra.pbg"},
     "install_module": {"name": "viva-cobra"},
     "run_simulation": {"composite_id": "repressilator", "steps": 60, "params": {"hill_n": 3.0}},
     "run_ensemble": {"generator": "repressilator", "sweep": {"hill_n": [1.0, 2.0, 3.0]}, "observable": "TF1", "reduce": "max", "steps": 60, "interval": 1.0},
@@ -979,6 +1045,7 @@ TOOLS = {
     "contract_report": (mcp_process.tool_contract_report, "Run the contract test across EVERY process/step in the workspace and roll up to one pass/fail — the same check a workspace's CI gate (vwb test-contracts) runs."),
     "check_wiring": (mcp_process.tool_check_wiring, "Validate a proposed wiring of one process against its typed face (the composition law): every required port must be provided at a resolvable type. Returns a per-port report + overall ok."),
     "check_composite": (mcp_process.tool_check_composite, "Type-check a whole composite's wiring before running it: the per-process contract roll-up + the inter-process wiring audit (ports sharing a store must resolve). Returns {ok, status, wiring, issues}."),
+    "export_composite": (tool_export_composite, "Write a composite as the document compose-api runs, without running it (then run it with viva-mcp). Returns {ok, id, path, addresses, files}."),
     "install_module": (tool_install_module, "Install a curated simulator module (PyPI-only) into the workspace environment."),
     "run_simulation": (tool_run_composite, "Run a composite by full id or short name, with optional params overrides (wait=True to block)."),
     "run_ensemble": (tool_run_ensemble, "Sweep a composite over a parameter grid (serial or Ray) and gather the reduced observable per cell + min/max/spread."),
@@ -1031,6 +1098,7 @@ _TOOL_PARAM_ALIASES: dict[str, dict[str, str]] = {
     # every time. Accept all three on every composite-taking tool — a consistency test
     # (test_composite_arg_aliases_are_uniform) enforces it for any future tool.
     "check_composite": {"composite_id": "composite", "id": "composite"},
+    "export_composite": {"composite_id": "composite", "id": "composite"},
     "install_module": {"key": "name", "module": "name"},
 }
 
@@ -1142,6 +1210,15 @@ def build_mcp(ws_root: Path):
     def check_composite(composite: str, overrides: dict | None = None) -> dict:
         """Type-check a whole composite's wiring BEFORE you run it. Builds the composite's core + a live Composite in the isolated env-worker and audits it: the per-process contract roll-up plus the inter-process wiring check (ports that share a store must resolve to compatible types). Returns `{ok, status, wiring, issues}` — `ok` is false when the composite won't build or a wiring finding is raised, so you catch a bad edge at design time instead of after a long run. `composite` is a composite id (full dotted id or short name); `overrides` are optional parameter overrides. Use it right after composing (and before run_simulation) to verify the wiring holds."""
         return mcp_process.tool_check_composite(ws_root, composite, overrides)
+
+    @mcp.tool()
+    def export_composite(composite: str, path: str | None = None, overrides: dict | None = None) -> dict:
+        """Write a composite as the document compose-api runs, WITHOUT running it. `composite` is a full id or short
+        name from list_composites; `path` is a .pbg file inside the workspace (default .pbg/exports/<name>.pbg);
+        `overrides` are composite parameters. Workspace files the composite names are packed with it into an .omex.
+        Run the returned `path` with viva-mcp's run_simulation and an `environment`: as `document_path` on a viva-mcp
+        on this computer; a hosted viva-mcp takes a .pbg's text as `document`."""
+        return tool_export_composite(ws_root, composite, path=path, overrides=overrides)
 
     @mcp.tool()
     def install_module(name: str = "", key: str = "", module: str = "") -> dict:

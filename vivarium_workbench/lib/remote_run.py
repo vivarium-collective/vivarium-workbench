@@ -50,7 +50,7 @@ class RemoteRunStopped(RuntimeError):
 # workspace keeps its reports under `workspace/reports/`), never assumed to sit at the root.
 _GENERATED_IN_REPORTS = ("index.html", "assets")
 _GENERATED_IN_PBG = ("registry-catalog", "server", "runs.jsonl", "composite-state-cache", "loom-layouts",
-                     "ai-actions.jsonl")
+                     "ai-actions.jsonl", "exports")
 
 
 def _not_workspace_code(ws_root: Path) -> "tuple[str, ...]":
