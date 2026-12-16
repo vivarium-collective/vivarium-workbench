@@ -60,6 +60,11 @@ NOT_SMS_RECEIVERS = frozenset({
     ("plugins.base", None),                  # self._c.capabilities (PluginContributions field)
     ("plugins.loader", "c"),                 # c.capabilities (a PluginContributions)
     ("plugins.viewers_bridge.__init__", "reg"),  # reg.capabilities([...]) (PluginRegistry)
+    # The in-kernel Python API (vivarium_workbench.client): Run.refresh() calls
+    # self._wb.simulation_status(...) — Workbench's own run-status poll over the local
+    # viva-local tool (tool_run_status), a name collision with SmsApiClient.simulation_status;
+    # the client module touches no viva-api route.
+    ("client", None),
 })
 
 #: The SMS-specific prefixes. ``/viva/v1/compose`` is the interim home of ``/compose/v1``; ``/env-worker/v1`` is
