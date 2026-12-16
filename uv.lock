@@ -4106,7 +4106,7 @@ dependencies = [
 
 [[package]]
 name = "vivarium-workbench"
-version = "0.6.33"
+version = "0.6.34"
 source = { editable = "." }
 dependencies = [
     { name = "bigraph-schema" },
@@ -4238,7 +4238,7 @@ plugins = [{ name = "vivarium-workbench-vivaapi", editable = "packages/vivarium-
 
 [[package]]
 name = "vivarium-workbench-vivaapi"
-version = "0.6.33"
+version = "0.6.34"
 source = { editable = "packages/vivarium-workbench-vivaapi" }
 dependencies = [
     { name = "boto3" },
