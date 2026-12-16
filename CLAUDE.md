@@ -60,6 +60,13 @@ vivarium-workbench mcp call list_composites --workspace .
 vivarium-workbench mcp call run_simulation composite_id=lotka-volterra steps=20 params='{"alpha":1.5}' --workspace .
 # From Python (drives a workspace's viva-local connector over the real protocol):
 #   from vivarium_workbench.lib import mcp_client; mcp_client.describe_sync(ws)
+# IN-KERNEL (the Claude Science path): the viva-local tools as an in-process library — the
+# workspace is loaded ONCE, the run happens in the cell (in the notebook's record), nothing
+# shells out. Typed helpers for the run loop + `.call(tool, **kw)` for the whole surface:
+#   from vivarium_workbench.client import Workbench
+#   wb = Workbench(".")
+#   run = wb.run_simulation("grazed-chemostat", t_end=500, params={"glucose_feed": 3.0})
+#   df = wb.fetch_results(run.id, points=1001).to_pandas()   # tidy: time, observable, value
 
 # Run the dashboard against a workspace (renders HTML once, then serves)
 vivarium-workbench serve --workspace /path/to/workspace          # picks a free port
