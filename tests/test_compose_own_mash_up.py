@@ -17,14 +17,17 @@ Evidence, kept apart:
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
 import httpx
 import pytest
+import yaml
 
 from vivarium_workbench.lib import compose_build as cb
 from vivarium_workbench.lib import github_auth
@@ -436,3 +439,129 @@ def test_a_launch_with_a_version_but_no_mash_up_of_its_own_any_more_is_refused(w
         _dispatch(ws, pinned={"commit": _head(ws), "environment_version": 3})
     assert (e.value.status, e.value.body["reason"]) == (409, "version-changed")
     assert not compose.asked("/simulation/run")
+
+
+# -- Commit and build's source route changes nothing about how such a workspace runs ----------------------------------
+#
+# ``tests/test_compose_build_source.py`` adds Commit and build for an entry with no image of its own. It is additive: a
+# run, and the readiness check that precedes it, ask compose-api the same things and get the same answers as in the
+# release before it. ``own_mash_up_run_as_released.json`` holds what that release sent and answered in each situation
+# below; it was written by running this module's tests at that release's commit (tests/_fixtures/compose_build/
+# README.md says how), so the expected values are not this code's own.
+
+
+GOLDEN = FIX / "own_mash_up_run_as_released.json"
+GOLDEN_WRITE = "OWN_MASH_UP_GOLDEN_WRITE"
+
+
+def _fake(ws, monkeypatch, **kw) -> FakeCompose:
+    fake = FakeCompose(ws, **kw)
+    monkeypatch.setattr(rc, "_session", lambda timeout=rc.SESSION_TIMEOUT: fake.session())
+    return fake
+
+
+def _built(state: str = "ready", *, read_back: bool = True):
+    def scenario(ws, monkeypatch) -> FakeCompose:
+        fake = _fake(ws, monkeypatch)
+        fake.versions = [_version(3, _head(ws), state), *fake.versions]
+        if not read_back:
+            fake.not_read_back.add(3)
+        return fake
+    return scenario
+
+
+def _at_the_pin(ws, monkeypatch) -> FakeCompose:
+    fake = _fake(ws, monkeypatch)
+    fake.pin(_head(ws))
+    fake.versions = [_version(3, _head(ws)), *fake.versions]
+    return fake
+
+
+def _listing_unreadable(ws, monkeypatch) -> FakeCompose:
+    from compose_api_client.ext import ComposeSession
+
+    def broken(self, environment):
+        raise RuntimeError("compose-api answered 500")
+
+    monkeypatch.setattr(ComposeSession, "environment_versions", broken)
+    return _fake(ws, monkeypatch)
+
+
+SCENARIOS = {
+    "no version records HEAD": lambda ws, monkeypatch: _fake(ws, monkeypatch),
+    "a ready version records HEAD": _built(),
+    "a version of HEAD is resolving": _built("resolving"),
+    "a version of HEAD is building": _built("building"),
+    "a version of HEAD failed": _built("failed"),
+    "a version of HEAD is ready but not read back": _built(read_back=False),
+    "HEAD is the registry's pin": _at_the_pin,
+    "the version listing cannot be read": _listing_unreadable,
+    "the entry has no mash-up of its own": lambda ws, monkeypatch: _fake(ws, monkeypatch, own_mash_up=False),
+}
+
+
+def _study(ws: Path) -> None:
+    study = ws / "studies" / "demo"
+    study.mkdir(parents=True)
+    (study / "study.yaml").write_text(yaml.safe_dump({
+        "name": "demo", "schema_version": 3,
+        "baseline": [{"name": "core", "composite": COMPOSITE, "params": {}}],
+        "readouts": [{"name": "level", "store_path": "stores/level"}]}))
+
+
+def _asked(fake: FakeCompose) -> list:
+    """Every request compose-api got since the last call, in order: method, path, query, and the body's digest."""
+    asked = [[c.method, c.url.path, sorted(map(list, c.url.params.multi_items())), hashlib.sha256(c.content).hexdigest()]
+             for c in fake.calls]
+    fake.calls.clear()
+    return asked
+
+
+def _transcript(ws: Path, fake: FakeCompose) -> dict:
+    """A study run, then the readiness check, of ``ws``: what each asked of compose-api and what each answered, as plain
+    data. The readiness check's ``build`` (and, for an environment it names none of, ``head``) is what the Commit and
+    build card adds, so it is left out on both sides; nothing else of the answer may differ."""
+    _study(ws)
+    fake.calls.clear()
+    body, status = rc.submit(ws, {"study": "demo"})
+    run = {"requests": _asked(fake), "status": status, "answer": body}
+    answer = rc.dispatch_preflight(ws)
+    answer.pop("build", None)
+    if answer.get("reason") == "inferred":
+        answer.pop("head", None)
+    text = json.dumps({"run": run, "readiness": {"requests": _asked(fake), "answer": answer}}, default=str,
+                      sort_keys=True)
+    head = _head(ws)  # a checkout's own commit and path differ with every test directory, a run's dispatch tag every run
+    text = text.replace(head, "<HEAD>").replace(head[:7], "<head7>").replace(str(ws), "<workspace>")
+    return json.loads(re.sub(r"workbench:dispatch:[0-9a-f]{32}", "workbench:dispatch:<id>", text))
+
+
+@pytest.mark.parametrize("scenario", SCENARIOS)
+def test_the_run_and_the_readiness_check_ask_and_answer_what_they_did_before_the_source_route(ws, monkeypatch, scenario):
+    """Falsified if, for a workspace whose entry has a mash-up of its own, a run or the readiness check sends compose-api
+    any other request (path, query or body), or answers differently, than the release before Commit and build's source
+    route did in this situation (``own_mash_up_run_as_released.json``, recorded at that release): the source route
+    would then not be additive."""
+    got = _transcript(ws, SCENARIOS[scenario](ws, monkeypatch))
+    if os.environ.get(GOLDEN_WRITE):  # recording the release: run this module there, see the fixtures' README
+        recorded = json.loads(GOLDEN.read_text()) if GOLDEN.exists() else {}
+        GOLDEN.write_text(json.dumps({**recorded, scenario: got}, indent=1, sort_keys=True) + "\n")
+        return
+    assert got == json.loads(GOLDEN.read_text())[scenario]
+
+
+@pytest.mark.parametrize("state", [None, "resolving", "building", "failed"])
+def test_a_run_before_the_build_is_ready_still_goes_and_says_it_does_not_run_this_checkout(ws, monkeypatch, state):
+    """Falsified if a run of a checkout no ready version records is refused or held back until Commit and build has made
+    one, or is sent naming a version that is not ready, or goes without the warning that it runs the environment
+    compose-api has for the registry's pinned commit and not this checkout (as released)."""
+    fake = _fake(ws, monkeypatch)
+    if state:
+        fake.versions = [_version(3, _head(ws), state), *fake.versions]
+    _study(ws)
+    body, status = rc.submit(ws, {"study": "demo"})
+    pin = next(e["commit"] for e in fake.entries if e["id"] == ENTRY)
+    assert (status, body["phase"], body["environment"], body["environment_version"]) == (202, "running", None, None)
+    assert body["warning"] == (f"this checkout's HEAD is not commit {pin} that compose-api's registry pins for {ENTRY}: "
+                               "the run uses the environment compose-api has for that commit, not this checkout")
+    assert _submitted(fake) == (None, None)

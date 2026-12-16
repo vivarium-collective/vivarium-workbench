@@ -52,3 +52,24 @@ The tests set a version's `number`, `state` and entry commit on copies of these 
 | `production_entries_0.7.124.json` | `GET /registry/entries` (65 entries); three `evidence` texts named a person: the names are removed |
 | `production_versions_mash_66ce760a00.json` | `GET /registry/environments/mash-66ce760a00/versions` (versions 1 and 2, both `ready`, default 2). `created_by`, an account id, is replaced by `google-oauth2\|<redacted>` |
 | `production_version_mash_66ce760a00_2.json` | `GET …/versions/2`, without `lock`, `installed`, and the `runner` and `pixi_toml` texts of `spec`; `entries` and `interfaces` (the read-back) are kept. `created_by` redacted as above |
+
+## What a run and its readiness check did before the source route (`own_mash_up_run_as_released.json`)
+
+What a study run, then the readiness check, of the own-mash-up fixture workspace asked of compose-api (every request:
+method, path, query and a digest of the body) and answered, in nine situations: no version records HEAD, a ready one does,
+one is resolving, building, failed or not yet read back, HEAD is the registry's pin, the version listing cannot be read,
+the entry has no mash-up of its own. It is not a capture from a service: the answers are those of the stand-in compose-api
+in `tests/test_compose_own_mash_up.py`, which serves the production answers above. It was written by running that module's
+tests at the code of vivarium-workbench main before Commit and build's source route (see "Recorded at" below), so the
+expected values are not the source route's own; `test_the_run_and_the_readiness_check_ask_and_answer_what_they_did_before_the_source_route`
+holds every later change to the run to it (the readiness check's `build` and, for an answer that names no environment,
+`head` are the card's additions and are left out on both sides).
+
+To record it again (only when the run itself is meant to change): `git archive <reference commit> | tar -x -C <dir>`, copy
+`tests/test_compose_own_mash_up.py` over the one in `<dir>/tests`, and from `<dir>` run
+`OWN_MASH_UP_GOLDEN_WRITE=1 python -m pytest tests/test_compose_own_mash_up.py -k ask_and_answer` with a Python that has
+the workbench's dependencies (running from `<dir>` is what makes the reference code the one imported); copy the file it
+writes back.
+
+Recorded at: vivarium-workbench main `b6d9e4e7` (v0.6.29), 2026-12-16. `lib/remote_run_compose.py` and
+`lib/compose_build.py` are the same at `56d9d534` (v0.6.30), main when this was committed.
