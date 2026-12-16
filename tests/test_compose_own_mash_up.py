@@ -21,6 +21,8 @@ import json
 import os
 import shutil
 import subprocess
+from email.parser import BytesParser
+from email.policy import HTTP
 from pathlib import Path
 
 import httpx
@@ -212,9 +214,9 @@ def _submitted(compose) -> tuple:
     return sent.get("environment"), sent.get("environment_version")
 
 
-def _dispatch(ws, **kw):
+def _dispatch(ws, *, emit_paths=(), **kw):
     with rc._session() as session:
-        return rc._dispatch(session, ws, COMPOSITE, {}, 2.0, [], tags=["t"], description="probe", **kw)
+        return rc._dispatch(session, ws, COMPOSITE, {}, 2.0, list(emit_paths), tags=["t"], description="probe", **kw)
 
 
 # -- the rule -------------------------------------------------------------------------------------------------------
@@ -315,6 +317,85 @@ def test_a_document_the_version_cannot_run_is_sent_as_before(ws, compose):
     compose.versions = [_version(3, _head(ws)), *compose.versions]
     sim, env = _dispatch(ws)
     assert sim == 4706 and _submitted(compose) == (None, None)
+
+
+PARQUET_SINK = "local:viva_emitters.parquet_emitter.ParquetEmitter"
+
+
+def _export_changed(monkeypatch, edit) -> None:
+    """The real export of the fixture composite, its document then changed by ``edit(state)``: the export, the
+    pruning and the check under test all run on a real document."""
+    from vivarium_workbench.lib import pbg_export
+
+    real = pbg_export.export_composite_pbg
+
+    def exported(ws_root, composite_id, out, **kw):
+        path = real(ws_root, composite_id, out, **kw)
+        doc = json.loads(path.read_text())
+        edit(rc._state(doc))
+        path.write_text(json.dumps(doc))
+        return path
+
+    monkeypatch.setattr(pbg_export, "export_composite_pbg", exported)
+
+
+def _sink_to_parquet(wires: "dict | None" = None):
+    """The composite's own emitter is viva-emitters' ParquetEmitter on a directory of the author's machine (as
+    v2ecoli's ecoli_baseline documents and vivarium-tyssue's composites declare theirs), wired to ``wires`` when given."""
+    def edit(state: dict) -> None:
+        state["emitter"]["address"] = PARQUET_SINK
+        state["emitter"]["config"] = {**state["emitter"].get("config", {}), "out_dir": "/Users/someone/ws/.pbg/x"}
+        if wires is not None:
+            state["emitter"]["inputs"] = wires
+
+    return edit
+
+
+def _sent_document(compose) -> dict:
+    """The document the run's upload carried."""
+    [run] = compose.asked("/simulation/run")
+    message = BytesParser(policy=HTTP).parsebytes(
+        f"Content-Type: {run.headers['content-type']}\r\n\r\n".encode() + run.content)
+    [part] = [p for p in message.iter_parts() if p.get_param("name", header="content-disposition") == "uploaded_file"]
+    return json.loads(part.get_payload(decode=True))
+
+
+def test_a_run_with_declared_observables_goes_to_the_version_without_the_composites_own_sink(ws, compose, monkeypatch):
+    """Falsified if the study's RAM emitter being the record does not take the composite's ParquetEmitter out of what
+    is checked against the version: its class (viva_emitters, in none of the entry's roots) then sent the run back to
+    naming no environment, with the sink on the author's own directory still in the document."""
+    compose.versions = [_version(3, _head(ws)), *compose.versions]
+    _export_changed(monkeypatch, _sink_to_parquet())
+    _dispatch(ws, emit_paths=["stores/level"])
+    assert _submitted(compose) == (MASH, "3")
+    assert rc.top_level_emitters(_sent_document(compose)) == [rc.STUDY_EMITTER]
+
+
+@pytest.mark.parametrize("wires, paths", [
+    (None, {"stores": {"level": ["stores", "level"]}, "global_time": ["global_time"]}),
+    ({"global_time": ["global_time"]}, {"global_time": ["global_time"]}),  # v2ecoli's batch document: the clock only
+])
+def test_a_run_with_no_observables_goes_to_the_version_recording_what_its_own_sink_read(
+        ws, compose, monkeypatch, wires, paths):
+    """Falsified if a study that declares nothing, whose composite's only emitter is a ParquetEmitter, is still sent
+    with that sink (compose-api refuses its class, which no registry entry provides, so no such run could start), or
+    is sent without any record: the study's emitter reads what the sink was wired to read."""
+    compose.versions = [_version(3, _head(ws)), *compose.versions]
+    _export_changed(monkeypatch, _sink_to_parquet(wires))
+    _dispatch(ws)
+    assert _submitted(compose) == (MASH, "3")
+    sent = _sent_document(compose)
+    assert rc.top_level_emitters(sent) == [rc.STUDY_EMITTER]
+    assert rc._state(sent)[rc.STUDY_EMITTER]["inputs"] == paths
+
+
+def test_a_composite_whose_emitter_is_the_engines_keeps_it_and_gets_no_second_record(ws, compose):
+    """Falsified if a composite that records through process_bigraph's own emitter (which every core resolves) is
+    given a study emitter beside it, or loses it: nothing about such a run changes."""
+    compose.versions = [_version(3, _head(ws)), *compose.versions]
+    _dispatch(ws)
+    assert _submitted(compose) == (MASH, "3")
+    assert rc.top_level_emitters(_sent_document(compose)) == ["emitter"]
 
 
 def test_the_class_rule_takes_a_root_and_what_is_under_it_and_nothing_beside_it():

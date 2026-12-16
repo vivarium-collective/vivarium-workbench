@@ -169,13 +169,24 @@ sends back, so it keeps the same record in its manifest (`compose.*`, and `code_
   (`pbg_export.ADDRESS_FORMS`).
 - Adds one RAM emitter, `user_emitter`, recording what a local run of the study records
   (`study_runs.study_emit_paths`: the study's observables, else the composite's declared emitters).
-- With nothing to record, it requires the composite's own single emitter, and is otherwise a 422.
-- A run that names no environment (compose-api infers it from every class the document names) is sent without the
-  composite's own top-level emitters that nothing reads: the ones outside `process_bigraph`, when the study's
-  `user_emitter` is in the document. Landing takes `user_emitter` by name and leaves the others alone, so the record
-  is the same, and a composite's default sink (`viva_emitters.parquet_emitter.ParquetEmitter`, which writes to the
-  author's own directory and is in no environment compose-api can make) no longer makes the run refused. A prebuilt
-  environment is checked against its manifest as before and keeps the composite's own emitters.
+- With nothing to record, it requires the composite's own single emitter, and is otherwise a 422, except in the case
+  below.
+- A run that names no environment (compose-api infers it from every class the document names), or the entry's own
+  mash-up (the version a commit was built as, or the unnamed run it goes back to when that version cannot run the
+  document), is sent without the composite's own top-level emitters that nothing reads: the ones outside
+  `process_bigraph`, when the study's `user_emitter` is in the document. Landing takes `user_emitter` by name and leaves
+  the others alone, so the record is the same, and a composite's default sink (`viva_emitters.parquet_emitter.
+  ParquetEmitter`, or vivarium-tyssue's `DataFrameParquetEmitter`, which write to the author's own directory and are in
+  no environment compose-api can make) no longer makes the run refused. A prebuilt environment is checked against its
+  manifest as before and keeps the composite's own emitters.
+- For such a run whose study declares no observables, `user_emitter` records what the dropped emitters were wired to
+  read (`own_sink_paths`: the store paths of their `inputs`, as a study's observables would name them), so what those
+  emitters read is still recorded, whoever declared them. A wire that cannot be named so (the whole state, a path above
+  the root, a wildcard, a list index, a key holding `/`) keeps the composite's emitters as declared, and compose-api
+  answers for them. The document is exported once to read those paths (its addresses are
+  the classes' own; the export rewrites the composite's link names only after its hook has run) and again with the
+  emitter at them. A composite whose only emitters are the engine's keeps them, with no second record. Only top-level
+  emitters are replaced: one nested in a store is sent as declared, and compose-api refuses a class it cannot make.
 
 Numpy values export as the lists bigraph-schema realizes them from. Anything JSON cannot represent is refused
 rather than written as its `str`. Only the registry form is this strict. The import form (viva-api, SMS) writes

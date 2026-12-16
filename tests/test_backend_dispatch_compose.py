@@ -439,6 +439,148 @@ def test_only_an_emitter_nothing_reads_is_dropped():
     assert rc.without_unread_emitters({"state": own}) == {"state": own}
 
 
+def _own_sink_without_readouts(ws: Path) -> None:
+    """The study declares no observables, and the composite's only emitter is a ParquetEmitter on a directory of the
+    author's machine, as v2ecoli's ecoli_baseline batch document and the vivarium-tyssue composites have it."""
+    _composite_sinks_to_parquet(ws)
+    study = ws / "studies" / "demo" / "study.yaml"
+    spec = yaml.safe_load(study.read_text())
+    spec["readouts"] = []
+    study.write_text(yaml.safe_dump(spec))
+
+
+def test_the_paths_a_composites_own_sinks_read_are_what_they_record():
+    """Falsifies: the record is taken from an emitter the run keeps (the engine's, the study's), a path is repeated or
+    lost, or a port that nests wires reads nothing."""
+    def node(address, inputs):
+        return {"_type": "step", "address": address, "config": {}, "inputs": inputs}
+
+    state = {"global_time": 0.0,
+             "emitter": node(PARQUET_SINK, {"global_time": ["global_time"], "mesh": ["cells", "mesh"],
+                                            "pair": {"a": ["x", "y"], "b": ["x", "y"]}, "up": ["q", "..", "z"]}),
+             "second": node(PARQUET_SINK, {"again": ["cells", "mesh"], "other": ["w"]}),
+             "bare": node(PARQUET_SINK, {}),
+             "engine": node("local:process_bigraph.emitter.RAMEmitter", {"engine_only": ["engine_path"]}),
+             rc.STUDY_EMITTER: node("local:process_bigraph.emitter.RAMEmitter", {"study_only": ["study_path"]})}
+    assert rc.own_sink_paths({"state": state}) == ["global_time", "cells/mesh", "x/y", "z", "w"]
+    assert rc.own_sink_paths(state) == rc.own_sink_paths({"state": state}), "a bare state tree reads as a {state}"
+
+
+@pytest.mark.parametrize("wire", [[], ["..", "z"], ["x", "*"], ["x", 0], ["x", "mg/L"], [""], "x", None])
+def test_a_wire_the_studys_emitter_cannot_be_given_keeps_every_sink(wire):
+    """Falsifies: one wire that cannot be a store path is skipped while the others are recorded, so the run drops the
+    sink and records less than it read, without saying so."""
+    def node(address, inputs):
+        return {"_type": "step", "address": address, "config": {}, "inputs": inputs}
+
+    state = {"emitter": node(PARQUET_SINK, {"good": ["a"]}), "second": node(PARQUET_SINK, {"odd": wire})}
+    assert rc.own_sink_paths({"state": state}) == []
+
+
+def test_a_sink_with_a_wire_the_study_cannot_record_is_sent_as_the_composite_declares_it(ws):
+    """Falsifies: the export of such a composite loses its sink, or gains a study emitter recording part of it."""
+    _own_sink_without_readouts(ws)
+    path = ws / "pbg_ws_increase_demo" / "composites" / "increase-demo.composite.yaml"
+    spec = yaml.safe_load(path.read_text())
+    spec["state"]["emitter"]["inputs"] = {"level": ["stores", "level"], "everything": []}
+    path.write_text(yaml.safe_dump(spec))
+    doc = rc.export_document(ws, COMPOSITE, {}, [], record_own_sinks=True)
+    assert rc.top_level_emitters(doc) == ["emitter"]
+    assert rc._state(doc)["emitter"]["inputs"] == {"level": ["stores", "level"], "everything": []}
+
+
+def test_the_second_export_runs_with_the_runs_parameters_and_keeps_every_path_the_sink_reads(ws):
+    """Falsifies: the export that adds the study's emitter drops the run's parameter overrides, or drops an
+    ``agents/0/`` path the sink is wired to because the same path without it is wired too (that rule is for the copies
+    a study's declared paths get, and this state has no ``agents`` map yet)."""
+    _own_sink_without_readouts(ws)
+    path = ws / "pbg_ws_increase_demo" / "composites" / "increase-demo.composite.yaml"
+    spec = yaml.safe_load(path.read_text())
+    spec["state"]["emitter"]["inputs"] = {"level": ["stores", "level"], "cell": ["agents", "0", "stores", "level"]}
+    path.write_text(yaml.safe_dump(spec))
+    doc = rc.export_document(ws, COMPOSITE, {"rate": 3.5}, [], record_own_sinks=True)
+    state = rc._state(doc)
+    assert state["increase"]["config"]["rate"] == 3.5
+    assert state[rc.STUDY_EMITTER]["inputs"]["stores"]["level"] == ["stores", "level"]
+    assert state[rc.STUDY_EMITTER]["inputs"]["agents"]["0"]["stores"]["level"] == ["agents", "0", "stores", "level"]
+
+
+@pytest.mark.parametrize("record_own_sinks, emitters", [(False, ["emitter"]), (True, ["emitter", rc.STUDY_EMITTER])])
+def test_the_study_records_what_the_composites_own_sink_read_only_when_the_run_drops_the_sink(
+        ws, record_own_sinks, emitters):
+    """Falsifies: a study with no observables sends a composite whose only record is a sink it can never read back, or
+    (the other row) a run that keeps its composite's emitters, a prebuilt environment's, gets a second record
+    nobody asked for."""
+    _own_sink_without_readouts(ws)
+    doc = rc.export_document(ws, COMPOSITE, {}, [], record_own_sinks=record_own_sinks)
+    assert rc.top_level_emitters(doc) == emitters
+    if record_own_sinks:
+        assert rc._state(doc)[rc.STUDY_EMITTER]["inputs"]["stores"]["level"] == ["stores", "level"], "what the sink read"
+
+
+def test_what_a_real_composites_sink_read_is_what_compose_api_ran_when_it_was_declared_by_hand():
+    """vivarium-tyssue's anisotropic composite as the workbench exported it for a study declaring no observables (its
+    DataFrameParquetEmitter the only emitter: compose-api's pre-flight refused it), against the document of the same
+    composite compose-api accepted and ran five times when the study declared the mesh tables by hand. Falsifies:
+    reading the sink's wiring gives other paths than those (a table lost, global_time dropped, a path with a space in it
+    split), so that the study's emitter would record something else than what ran. The sink's class (not installed
+    here) is swapped for the one that is, a non-engine emitter; its wiring is the real one."""
+    from vivarium_workbench.lib import composite_runs as cr
+
+    bare = json.loads((FIX / "tyssue_anisotropic.export_no_readouts.pbg").read_text())
+    accepted = json.loads((FIX / "tyssue_anisotropic.export_with_readouts.pbg").read_text())
+    sink = rc._state(bare)["emitter"]
+    assert sink["address"].endswith("DataFrameParquetEmitter"), "the recorded sink"
+    sink["address"] = PARQUET_SINK
+    paths = rc.own_sink_paths(bare)
+    assert paths == ["Tissue State/vert_df", "Tissue State/face_df", "Tissue State/edge_df", "Tissue State/cell_df",
+                     "global_time"]
+    derived = cr.inject_emitter_for_declared_paths(rc._state(bare), paths)[rc.STUDY_EMITTER]
+    ran = rc._state(accepted)[rc.STUDY_EMITTER]
+    assert (derived["inputs"], derived["config"]) == (ran["inputs"], ran["config"])
+
+
+def test_an_inferred_environments_document_records_what_its_own_sink_read_and_has_no_other(ws, stub, backend_env,
+                                                                                         dashboard_client):
+    """The Launch of a study that declares no observables, whose composite's emitter is a ParquetEmitter in no
+    environment compose-api can make: it was refused (viva_emitters is under no registry entry) and now goes with the
+    study's RAM emitter on the paths the sink read, and no sink."""
+    _live_registry(stub)
+    _with_origin(ws, "git@github.com:someone/unregistered.git")
+    _name(backend_env, stub.url, environment=None)
+    _own_sink_without_readouts(ws)
+    res = dashboard_client(ws).post("/api/study-run-baseline", json={"study": "demo", "overrides": {}})
+    assert res.status_code == 202, res.text
+    (call,) = stub.calls_to("run-simulation")
+    doc = json.loads(call.body["uploaded_file"])
+    assert not any("viva_emitters" in a for a in rc.document_addresses(doc)), rc.document_addresses(doc)
+    assert rc.top_level_emitters(doc) == [rc.STUDY_EMITTER]
+    assert rc._state(doc)[rc.STUDY_EMITTER]["inputs"]["stores"]["level"] == ["stores", "level"]
+
+
+def test_a_run_dispatch_replaces_the_composites_sink_exactly_when_it_drops_it(ws, stub, backend_env, monkeypatch):
+    """Falsifies: the sink is replaced by the study's emitter for a named prebuilt environment (whose manifest answers
+    for the document it is sent, with the composite's own emitters), or is not for an inferred one."""
+    asked = []
+    real = rc.export_document
+
+    def spy(*a, **kw):
+        asked.append(kw.get("record_own_sinks"))
+        return real(*a, **kw)
+
+    monkeypatch.setattr(rc, "export_document", spy)
+    _live_registry(stub)
+    for origin, environment in (("git@github.com:someone/unregistered.git", None), (PILOT_REMOTE, None)):
+        _with_origin(ws, origin)
+        _name(backend_env, stub.url, environment=environment)
+        with rc._session() as session:
+            try:
+                rc._dispatch(session, ws, COMPOSITE, {}, 2.0, [], tags=["t"], description="probe")
+            except rc.ComposeDispatchError:
+                pass  # whether compose-api's pilot environment runs the fixture composite is not what is asked here
+    assert asked == [True, False], "inferred: replaced; the pilot's prebuilt environment: kept as it is"
+
+
 def test_the_registry_entry_is_found_from_the_workspaces_git_origin(ws, stub, backend_env):
     subprocess.run(["git", "init", "-q", str(ws)], check=True)
     subprocess.run(["git", "-C", str(ws), "remote", "add", "origin",

@@ -1,0 +1,348 @@
+{
+ "schema": {},
+ "state": {
+  "Tyssue": {
+   "_type": "process",
+   "address": "local:vivarium_tyssue.processes.eulersolver.EulerSolver",
+   "config": {
+    "name": "Test Square",
+    "eptm": "workspace/datasets/test_square.hf5",
+    "tissue_type": "Sheet",
+    "parameters": {
+     "face_df": {
+      "area_elasticity": 1.0,
+      "prefered_area": 1.0,
+      "perimeter_elasticity": 0.1,
+      "prefered_perimeter": 3.4,
+      "migration_strength": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.1,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "is_alive": 1.0,
+      "mx": 1.0,
+      "mz": 0.0,
+      "my": 1.0
+     },
+     "edge_df": {
+      "line_tension": 0.0,
+      "is_active": 1.0
+     },
+     "vert_df": {
+      "viscosity": 1.0,
+      "is_alive": 1.0
+     }
+    },
+    "geom": "SheetGeometry",
+    "effectors": [
+     "LineTension",
+     "FaceAreaElasticity",
+     "PerimeterElasticity"
+    ],
+    "ref_effector": "FaceAreaElasticity",
+    "factory": "model_factory",
+    "settings": {
+     "threshold_length": 0.03
+    },
+    "auto_reconnect": {
+     "enabled": true
+    },
+    "bounds": {},
+    "output_columns": {},
+    "history_columns": {},
+    "maps": {},
+    "backend": "rust",
+    "substeps": 1
+   },
+   "inputs": {
+    "behaviors": [
+     "Behaviors"
+    ],
+    "global_time": [
+     "global_time"
+    ]
+   },
+   "outputs": {
+    "datasets": [
+     "Tissue State"
+    ],
+    "network_changed": [
+     "Network Changed"
+    ],
+    "behaviors_update": [
+     "Behaviors"
+    ]
+   },
+   "interval": 0.1
+  },
+  "Anisotropic": {
+   "_type": "process",
+   "address": "local:vivarium_tyssue.processes.regulations.AnisotropicTension",
+   "config": {
+    "axes": [
+     "x",
+     "y"
+    ],
+    "tension_values": [
+     0.0,
+     0.2
+    ]
+   },
+   "inputs": {
+    "datasets": [
+     "Tissue State"
+    ]
+   },
+   "outputs": {
+    "behaviors": [
+     "Behaviors"
+    ],
+    "datasets": [
+     "Tissue State"
+    ]
+   },
+   "interval": 0.1
+  },
+  "Network Changed": false,
+  "Behaviors": {},
+  "emitter": {
+   "_type": "step",
+   "address": "local:vivarium_tyssue.emitters.dataframe_parquet.DataFrameParquetEmitter",
+   "config": {
+    "out_dir": "out/parquet",
+    "emit": {
+     "Tissue State_vert_df": "node",
+     "Tissue State_face_df": "node",
+     "Tissue State_edge_df": "node",
+     "Tissue State_cell_df": "node",
+     "global_time": "node"
+    }
+   },
+   "inputs": {
+    "Tissue State_vert_df": [
+     "Tissue State",
+     "vert_df"
+    ],
+    "Tissue State_face_df": [
+     "Tissue State",
+     "face_df"
+    ],
+    "Tissue State_edge_df": [
+     "Tissue State",
+     "edge_df"
+    ],
+    "Tissue State_cell_df": [
+     "Tissue State",
+     "cell_df"
+    ],
+    "global_time": [
+     "global_time"
+    ]
+   }
+  }
+ },
+ "global_time_precision": 1
+}
