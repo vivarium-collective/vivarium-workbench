@@ -1637,18 +1637,50 @@ def cli_auth():
     return pytest.importorskip("compose_api_client.auth", reason="needs the compose-api-signin extra (in [dev])")
 
 
+def _in_test_home(path: Path) -> Path:
+    """``path``, once it is shown to be under a HOME that is not the account's own: the compose-api CLI's config and
+    session files derive from HOME alone, so a test that writes them with the real HOME in effect writes the person's
+    own CLI config (a test collected without this module's autouse ``_no_ambient_logins``, e.g. imported into another
+    module with ``import *``, which skips underscored names, once filled it with ``[profiles.lab]`` tables and broke
+    their CLI). Raises before anything is written; checked against the password database, which HOME cannot move."""
+    import pwd
+
+    home = Path(os.environ.get("HOME") or "/").resolve()
+    real = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
+    if home == real or home == Path("/") or home not in path.resolve().parents:
+        raise RuntimeError(f"refusing to write {path}: HOME ({home}) is not an isolated test home")
+    return path
+
+
 def _cli_profile(name: str, api_base_url: str):
     """``[profiles.<name>]`` in the compose-api CLI's config file, read back through the client's profile resolution."""
     from compose_api_client.profiles import default_config_path, load_profile
 
-    path = default_config_path()
-    assert Path(os.environ["HOME"]) in path.parents, f"{path} is not under the test's HOME"
+    path = _in_test_home(default_config_path())
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as f:
         f.write(f'[profiles.{name}]\napi_base_url = "{api_base_url}"\nauth0_domain = "{AUTH0_NOWHERE}"\n'
                 f'auth0_audience = "https://{name}.workbench-test.invalid"\nauth0_client_id = "workbench-{name}"\n')
     path.chmod(0o600)  # the CLI refuses a config file others can write
     return load_profile(name).settings
+
+
+def test_the_cli_profile_helpers_refuse_the_accounts_own_home(monkeypatch, cli_auth):
+    """Falsifies: with the real HOME in effect (this module's HOME isolation not applied), the profile and login helpers
+    write the person's own compose-api CLI config or session state. They must refuse before writing anything."""
+    import pwd
+
+    from compose_api_client.auth.state import user_state_path
+    from compose_api_client.profiles import default_config_path
+
+    monkeypatch.setenv("HOME", pwd.getpwuid(os.getuid()).pw_dir)
+    config = default_config_path()
+    before = config.stat().st_mtime_ns if config.exists() else None
+    with pytest.raises(RuntimeError, match="not an isolated test home"):
+        _cli_profile("lab", "http://127.0.0.1:9")
+    with pytest.raises(RuntimeError, match="not an isolated test home"):
+        _in_test_home(user_state_path("compose-api"))
+    assert (config.stat().st_mtime_ns if config.exists() else None) == before, f"{config} was written"
 
 
 def _login(profile, store, *, renewable: bool = True) -> str:
@@ -1659,9 +1691,11 @@ def _login(profile, store, *, renewable: bool = True) -> str:
     from datetime import UTC, datetime, timedelta
 
     from compose_api_client.auth import AuthSession, Identity, TokenGrant
+    from compose_api_client.auth.state import user_state_path
     from compose_api_client.profiles import requested_scopes
     from pydantic import SecretStr
 
+    _in_test_home(user_state_path("compose-api"))  # the session state the commit writes on disk
     now = datetime.now(UTC)
     token = f"access-{profile.profile}-{secrets.token_hex(8)}"
     grant = TokenGrant(identity=Identity(issuer=profile.issuer, subject=f"auth0|{profile.profile}-tester"),
