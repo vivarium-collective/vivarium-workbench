@@ -798,8 +798,8 @@ def _invalidate_registry(ws_root: Path) -> None:
         pass
 
 
-def _pypi_requires_python(dist: str) -> "str | None":
-    """Best-effort: the ``Requires-Python`` of a dist's latest PyPI release, or None.
+def _pypi_requires_python(dist: str, version: str) -> "str | None":
+    """Best-effort: the ``Requires-Python`` of ``dist==version`` on PyPI, or None.
 
     Looked up only when an install already failed (no happy-path cost, and the
     connector could reach PyPI to attempt the install in the first place)."""
@@ -807,7 +807,7 @@ def _pypi_requires_python(dist: str) -> "str | None":
     import urllib.request
 
     try:
-        with urllib.request.urlopen(f"https://pypi.org/pypi/{dist}/json", timeout=15) as r:
+        with urllib.request.urlopen(f"https://pypi.org/pypi/{dist}/{version}/json", timeout=15) as r:
             return (json.load(r).get("info") or {}).get("requires_python") or None
     except Exception:  # noqa: BLE001 — best-effort; fall back to the raw install error
         return None
@@ -817,13 +817,16 @@ def tool_install_module(ws_root: Path, name: str, *, timeout: float = 600.0) -> 
     """Install a **curated** simulator module into the running workspace environment.
 
     Gated to the known PyPI-installable set (:mod:`curated_modules`): ``name`` is a
-    key (``cpm``) or a dist (``viva-cpm``); anything else is refused with the
-    available list, so this can never pip-install an arbitrary package. These modules
-    resolve from PyPI alone, so this works even in a sandbox where the git-based
-    ``viva:catalog`` install cannot reach a repo. On success the package's processes
-    and composites are importable in the environment (wrap/compose them with
-    ``/viva:model``); they appear in ``list_simulators`` / ``catalog`` once a
-    composite in this workspace imports the package."""
+    key (``cpm``) or a dist (``viva-cpm``), or ``all`` for every curated module;
+    anything else is refused with the available list. Each module installs at its
+    reviewed version from PyPI through :func:`curated_modules.install`, which ignores
+    uv config files and index environment variables, so neither the name nor the
+    workspace can choose what is downloaded. These modules resolve from PyPI alone,
+    so this works even in a sandbox where the git-based ``viva:catalog`` install
+    cannot reach a repo. On success the package's processes and composites are
+    importable in the environment (wrap/compose them with ``/viva:model``); they
+    appear in ``list_simulators`` / ``catalog`` once a composite in this workspace
+    imports the package."""
     import shutil
     import subprocess
     import sys
@@ -837,48 +840,53 @@ def tool_install_module(ws_root: Path, name: str, *, timeout: float = 600.0) -> 
             "error": f"not a curated, installable module: {name!r}",
             "installable": curated_modules.as_dicts(),
         }
-    mod = mods[0]
+    dists = ", ".join(m.dist for m in mods)
     if shutil.which("uv") is None:
         return {
             "ok": False,
-            "error": "uv is not on PATH — install manually: pip install " + mod.dist,
-            "module": mod.dist,
+            "error": "uv is not on PATH — install manually: pip install "
+            + " ".join(curated_modules.requirement(m) for m in mods),
+            "module": dists,
         }
-    cmd = ["uv", "pip", "install", "--python", sys.executable, mod.dist]
     try:
-        proc = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=timeout, check=False
-        )
+        proc = curated_modules.install(mods, sys.executable, timeout=timeout)
     except subprocess.TimeoutExpired:
-        return {"ok": False, "error": f"install timed out after {timeout:.0f}s", "module": mod.dist}
+        return {"ok": False, "error": f"install timed out after {timeout:.0f}s", "module": dists}
     if proc.returncode != 0:
         tail = "\n".join((proc.stderr or proc.stdout or "").strip().splitlines()[-8:])
-        out: dict[str, Any] = {"ok": False, "error": "install failed", "module": mod.dist, "detail": tail}
+        out: dict[str, Any] = {"ok": False, "error": "install failed", "module": dists, "detail": tail}
         # A Python-version incompatibility surfaces as an opaque "no matching
-        # distribution found" (the spatio-flux-on-3.13 case). Name the real cause so
-        # Claude can relay a next step instead of a dead-end pip error.
+        # distribution found" from pip, or uv's "the current Python version ... does
+        # not satisfy" (the spatio-flux-on-3.13 case). Name the real cause so Claude
+        # can relay a next step instead of a dead-end error. Only a module the error
+        # names is blamed (with `all`, the others may well fit this Python).
         low = tail.lower()
-        if "no matching distribution" in low or "requires-python" in low or "requires python" in low:
-            rp = _pypi_requires_python(mod.dist)
+        if any(k in low for k in (
+            "no matching distribution", "requires-python", "requires python", "current python version",
+        )):
             pyv = ".".join(map(str, sys.version_info[:3]))
-            if rp:
-                out["error"] = f"{mod.dist} needs Python {rp}, but this environment is Python {pyv}"
-                out["hint"] = (
-                    f"recreate the workspace venv with a Python that satisfies {rp} "
-                    f"(e.g. `uv venv --python <version>`), then install {mod.dist} there"
-                )
+            for m in (m for m in mods if m.dist in tail):
+                rp = _pypi_requires_python(m.dist, m.version)
+                if rp:
+                    out["error"] = f"{m.dist} needs Python {rp}, but this environment is Python {pyv}"
+                    out["hint"] = (
+                        f"recreate the workspace venv with a Python that satisfies {rp} "
+                        f"(e.g. `uv venv --python <version>`), then install {m.dist} there"
+                    )
+                    break
         return out
     _invalidate_registry(ws_root)
     result = {
         "ok": True,
-        "module": mod.dist,
-        "key": mod.key,
-        "summary": mod.summary,
+        "module": dists,
+        "key": ", ".join(m.key for m in mods),
+        "summary": "; ".join(m.summary for m in mods),
+        "installed": [curated_modules.requirement(m) for m in mods],
         "env": sys.prefix,
         "message": (
-            f"installed {mod.dist} into {sys.prefix} — its processes and composites "
+            f"installed {dists} into {sys.prefix} — their processes and composites "
             "are now importable (wrap/compose them with /viva:model). They appear in "
-            "list_simulators once a composite in this workspace imports the package."
+            "list_simulators once a composite in this workspace imports them."
         ),
     }
     # A connector launched via the portable `uv run --with` .mcp.json runs in a
@@ -890,7 +898,7 @@ def tool_install_module(ws_root: Path, name: str, *, timeout: float = 600.0) -> 
             "this connector is running in an ephemeral `uv run --with` environment, so "
             "this install will NOT persist across restarts. Point the workspace's "
             ".mcp.json at a persistent venv (as `vwb local init` does), or run "
-            f"`pip install {mod.dist}` into that venv."
+            "`pip install " + " ".join(result["installed"]) + "` into that venv."
         )
     return result
 
@@ -1219,9 +1227,11 @@ def build_mcp(ws_root: Path):
         on this computer; a hosted viva-mcp takes a .pbg's text as `document`."""
         return tool_export_composite(ws_root, composite, path=path, overrides=overrides)
 
-    @mcp.tool()
+    # Installs packages from PyPI into this environment: label it as destructive and
+    # open-world for the client (hints only; the client decides how to prompt).
+    @mcp.tool(annotations={"destructiveHint": True, "openWorldHint": True})
     def install_module(name: str = "", key: str = "", module: str = "") -> dict:
-        """Install a curated simulator module (by key like 'cpm' or dist 'viva-cpm') into the running workspace environment. Gated to the known PyPI-installable set — see catalog's 'installable'. PyPI-only, so it works in a sandbox. After install the package is importable and composable (wrap it with /viva:model); it lists in list_simulators once a workspace composite imports it. (`key` and `module` are accepted as aliases for `name`, since catalog outputs `key`.)"""
+        """Install a curated simulator module (by key like 'cpm' or dist 'viva-cpm', or 'all') at its reviewed version into the running workspace environment. Gated to the known PyPI-installable set — see catalog's 'installable'. PyPI-only, so it works in a sandbox. After install the package is importable and composable (wrap it with /viva:model); it lists in list_simulators once a workspace composite imports it. (`key` and `module` are accepted as aliases for `name`, since catalog outputs `key`.)"""
         return tool_install_module(ws_root, name or key or module)
 
     @mcp.tool()
