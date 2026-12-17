@@ -5159,7 +5159,9 @@
     if (!roll) {
       tests.forEach(function (t) {
         var o = t && t.name ? outcomes[t.name] : null;
-        if (o && o.result === 'PASS') passed++;
+        // Control-aware: a negative control counts as passed when it FAILED as
+        // designed (#2092).
+        if (o && _effectiveResult(t, o.result) === 'PASS') passed++;
       });
     }
 
@@ -5224,6 +5226,44 @@
     SKIP: ['var(--warn-bg, #fef3c7)', 'var(--warn-fg, #92400e)', '⏭ SKIP'],
     PARTIAL: ['var(--warn-border, #fde68a)', 'var(--warn-fg, #92400e)', '◐ PARTIAL']
   };
+
+  // A negative/diagnostic control is DESIGNED to fail: its FAIL is the desired
+  // behaviour. Mirrors discovery_engine.study.verdict.is_expected_fail (and
+  // lib/gate_rigor) — a test with expected_result: fail/failed, classification:
+  // diagnostic, or control: negative. (#2092)
+  function _isExpectedFail(test) {
+    if (!test || typeof test !== 'object') return false;
+    var er = String(test.expected_result || '').trim().toLowerCase();
+    if (er === 'fail' || er === 'failed') return true;
+    if (String(test.classification || '').trim().toLowerCase() === 'diagnostic') return true;
+    if (String(test.control || '').trim().toLowerCase() === 'negative') return true;
+    return false;
+  }
+
+  // The result pill for a test, control-aware. For a control, a FAIL reads amber
+  // "EXPECTED FAIL" (it behaved) and a PASS reads red "UNEXPECTED PASS" (it did
+  // not discriminate) — matching lib/behavior_test_card._result_pill, so the
+  // Tests tab never shows a behaving control as a plain red FAIL.
+  function _testResultPill(test, result) {
+    var res = String(result || '').toUpperCase();
+    if (_isExpectedFail(test)) {
+      if (res === 'FAIL') return ['var(--warn-bg, #fef3c7)', 'var(--warn-fg, #92400e)', '✓ EXPECTED FAIL'];
+      if (res === 'PASS') return ['var(--err-bg, #fee2e2)', 'var(--err-fg, #991b1b)', '✗ UNEXPECTED PASS'];
+      if (_TEST_RESULT_PILL[res]) return [_TEST_RESULT_PILL[res][0], _TEST_RESULT_PILL[res][1], 'EXPECTED FAIL · ' + res];
+    }
+    return _TEST_RESULT_PILL[res] || null;
+  }
+
+  // The result that counts toward pass/fail for a test, control-aware: a
+  // control's FAIL counts as PASS, its PASS counts as FAIL. (#2092)
+  function _effectiveResult(test, result) {
+    var res = String(result || '').toUpperCase();
+    if (_isExpectedFail(test)) {
+      if (res === 'FAIL') return 'PASS';
+      if (res === 'PASS') return 'FAIL';
+    }
+    return res;
+  }
 
   // Classification badge tint — mirrors the four-way border colour the
   // server template already uses for the <li> left border (primary/
@@ -5371,7 +5411,7 @@
     var vKey = (axis && axis.verdict) || 'ungraded';
     var vColor = (_RC_GL[vKey] || _RC_GL.ungraded)[0];
     var vLabel = _TEST_VERDICT_LABEL[vKey] || _TEST_VERDICT_LABEL.ungraded;
-    var resPill = outcome && _TEST_RESULT_PILL[outcome.result];
+    var resPill = outcome && _testResultPill(test, outcome.result);
 
     // 1. Header — name · classification badge · verdict chip · result pill.
     var header = '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
