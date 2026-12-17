@@ -1781,9 +1781,25 @@ def _latest_outcomes(spec: dict) -> tuple[dict, dict]:
             if isinstance(_oc, dict) and len(_oc) > len(best):
                 best = _oc
         latest = dict(best)
+    # Names of negative/diagnostic controls, so the COUNT is scored by design:
+    # a control that FAILED behaved (counts PASS), one that PASSED did not
+    # discriminate (counts FAIL). `latest` keeps the RAW result — the per-row
+    # pill renders "EXPECTED FAIL"/"UNEXPECTED PASS" from the raw result plus the
+    # control flag — only the rollup count is remapped. (#2092)
+    try:
+        from viva_core import gate_rigor as _gate_rigor
+        _controls = {
+            str(t.get("name") or "")
+            for t in (spec.get("behavior_tests") or spec.get("tests")
+                      or spec.get("expected_behavior") or [])
+            if isinstance(t, dict) and _gate_rigor.is_expected_fail(t)
+        }
+    except Exception:  # noqa: BLE001
+        _controls = set()
+
     rollup = {"PASS": 0, "FAIL": 0, "SKIP": 0, "PARTIAL": 0, "pending": 0,
               "total": 0, "runs": 1 if latest else 0}
-    for outcome in latest.values():
+    for name, outcome in latest.items():
         # A graded test outcome is a dict ({result, ...}) or a bare result
         # string ("PASS"/"FAIL"); a bare numeric/other value is a raw observable
         # (e.g. final_butyrate_mM: 8.4) that the computed-first merge carries
@@ -1795,6 +1811,8 @@ def _latest_outcomes(spec: dict) -> tuple[dict, dict]:
             res = outcome
         else:
             continue
+        if name in _controls and res in ("PASS", "FAIL"):
+            res = "PASS" if res == "FAIL" else "FAIL"
         key = res if res in ("PASS", "FAIL", "SKIP", "PARTIAL") else "pending"
         rollup[key] += 1
         rollup["total"] += 1
