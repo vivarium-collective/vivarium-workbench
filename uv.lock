@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -3998,7 +3998,7 @@ source = { git = "https://github.com/vivarium-collective/viva-marketplace.git?re
 
 [[package]]
 name = "viva-core"
-version = "0.0.16"
+version = "0.0.17"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "bigraph-schema" },
@@ -4007,9 +4007,9 @@ dependencies = [
     { name = "viva-discovery-engine" },
     { name = "viva-workspace" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/5f/e3/40df96d8c4ca8b589ce0aa1173b3e356cb26c246a0c7d9a2347c6cc5b18e/viva_core-0.0.16.tar.gz", hash = "sha256:cf4f86df1ad7c21298b148d355218e2aace68de6558003d7c08d49543e54a2e4", size = 151173, upload-time = "2026-12-14T22:41:23.342Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8c/35/fd2c4b173c79056b4d6275932b86be5e4e37b80c43d85e303fe1db1eef66/viva_core-0.0.17.tar.gz", hash = "sha256:4122de6e611fa05216a807d3fbc2123a02e4d06a48b81a52968977faec0de4c7", size = 152561, upload-time = "2026-12-17T02:39:36.005Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/00/34/25ccc2d6587ecf333aae3bb7059b77beed766f0b3bba808f59d648defbb6/viva_core-0.0.16-py3-none-any.whl", hash = "sha256:4797e07df0eea37ead756154cf0c03fb7ca0769a219a462c59ad3c16a3bc670f", size = 174653, upload-time = "2026-12-14T22:41:21.793Z" },
+    { url = "https://files.pythonhosted.org/packages/91/c0/1706767271758dd686bf248a0ba878bac30b1e8bd539bee1ecba7665b812/viva_core-0.0.17-py3-none-any.whl", hash = "sha256:a5c5d82183e8c33c558cbd6b4414c701280a7983af9de7bb90a64b412c31b2bd", size = 175291, upload-time = "2026-12-17T02:39:34.837Z" },
 ]
 
 [[package]]
@@ -4106,8 +4106,9 @@ dependencies = [
 
 [[package]]
 name = "vivarium-workbench"
-version = "0.6.34"
+version = "0.6.35"
 source = { editable = "." }
+default-groups = ["plugins"]
 dependencies = [
     { name = "bigraph-schema" },
     { name = "compose-api-client" },
@@ -4219,7 +4220,7 @@ requires-dist = [
     { name = "uvicorn", specifier = ">=0.29" },
     { name = "viva-basic-processes", git = "https://github.com/vivarium-collective/viva-basic-processes.git?branch=main" },
     { name = "viva-catalog", git = "https://github.com/vivarium-collective/viva-marketplace.git?rev=4e72e3b7f6c88d9683ae113a58e59bcafc5efb65" },
-    { name = "viva-core", specifier = ">=0.0.16" },
+    { name = "viva-core", specifier = ">=0.0.17" },
     { name = "viva-discovery-engine", specifier = ">=0.9.8,<0.10" },
     { name = "viva-emitters", extras = ["sqlite", "xarray", "parquet"], specifier = ">=0.4.8" },
     { name = "viva-superpowers", extras = ["evaluator"], git = "https://github.com/vivarium-collective/viva-superpowers.git?branch=main" },
@@ -4238,7 +4239,7 @@ plugins = [{ name = "vivarium-workbench-vivaapi", editable = "packages/vivarium-
 
 [[package]]
 name = "vivarium-workbench-vivaapi"
-version = "0.6.34"
+version = "0.6.35"
 source = { editable = "packages/vivarium-workbench-vivaapi" }
 dependencies = [
     { name = "boto3" },
