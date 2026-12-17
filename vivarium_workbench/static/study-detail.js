@@ -3092,6 +3092,41 @@
     }
   }
 
+  // Where this study's runs go: the composite card's run-target chip (composite-card.js _runTargetChipHtml), the
+  // same control, the same preflight and the same live updates as on every card, at the head of the launch bar,
+  // which a published snapshot hides. Every launch on this page then states that target (_withRunTarget); the
+  // server resolves the target itself and refuses a launch whose target changed since the chip was drawn.
+  // The switch itself (VivEnv: Local/Cloud, branch-source.js) and the sign-in flow (ComposeSignin) live in the
+  // dashboard page this study page is framed in (same origin): the chip here uses THOSE, so a choice made on any chip
+  // is the one choice, and the dashboard's viv:envchange re-applies this page's chip too. Opened on its own, the page
+  // has neither, and its chip shows where the server sends runs.
+  function _shareTheDashboardsSwitch(win) {
+    var parentWin;
+    try { parentWin = win.parent; if (!parentWin || parentWin === win || !parentWin.VivEnv) return false; }
+    catch (e) { return false; }   // a cross-origin frame: nothing to share
+    if (!win.VivEnv) win.VivEnv = parentWin.VivEnv;
+    if (!win.ComposeSignin && parentWin.ComposeSignin) win.ComposeSignin = parentWin.ComposeSignin;
+    parentWin.addEventListener('viv:envchange', function () {
+      try { win.dispatchEvent(new Event('viv:envchange')); } catch (e) { /* older browsers */ }
+    });
+    return true;
+  }
+  (function _mountRunTargetChip() {
+    var host = document.getElementById('sim-run-actions');
+    if (!host || _isSnapshot() || typeof window._runTargetChipHtml !== 'function') return;
+    _shareTheDashboardsSwitch(window);
+    var chip = document.createElement('span');
+    chip.id = 'study-run-target';
+    chip.innerHTML = window._runTargetChipHtml(host.getAttribute('data-composite') || '');
+    host.insertBefore(chip, host.firstChild);
+    if (typeof window._refreshRunTargetBadges === 'function') window._refreshRunTargetBadges();
+  })();
+  function _withRunTarget(body) {
+    var t = typeof window._expectedRunTarget === 'function' ? window._expectedRunTarget() : null;
+    if (t) body.run_target = t;
+    return body;
+  }
+
   function _dispatchCurrentSpecBaseline() {
     // The launch plugin answers first (it may dispatch remotely); null means
     // "not mine" and the study runs on the local engine as before.
@@ -3114,7 +3149,7 @@
           var n = parseInt(sv, 10);
           if (isFinite(n) && n > 0) body.steps = n;
         }
-        return api('POST', '/api/study-run-baseline', body);
+        return api('POST', '/api/study-run-baseline', _withRunTarget(body));
       });
     });
   }
@@ -3738,9 +3773,19 @@
     btn.disabled = true;
     var prev = btn.textContent;
     btn.textContent = 'Running…';
-    api('POST', '/api/study-run-variant', {study: studyName(), variant: variant})
+    api('POST', '/api/study-run-variant', _withRunTarget({study: studyName(), variant: variant}))
       .then(function (r) {
         if (r.status === 200) { location.reload(); return; }
+        if (r.status === 202) {
+          // Sent to the remote backend: it is tracked (and landed) from the Runs table, as a baseline's is.
+          btn.disabled = false; btn.textContent = prev;
+          var id = r.body && (r.body.run_id || r.body.simulation_id);
+          var warn = r.body && [r.body.warning, r.body.manifest_warning].filter(Boolean).join(' ');
+          var msg = 'Variant sent to the remote backend' + (id ? ' — run ' + id : '') + (warn ? '. ' + warn : '');
+          if (typeof _showToast === 'function') _showToast(msg);
+          if (typeof _loadStudySims === 'function') _loadStudySims(true);
+          return;
+        }
         btn.disabled = false; btn.textContent = prev;
         alert('Error: ' + (r.body && r.body.error || r.status));
       })

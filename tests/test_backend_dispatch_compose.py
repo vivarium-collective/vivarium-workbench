@@ -1516,11 +1516,18 @@ def test_a_head_that_is_not_the_pin_is_warned_about_for_a_prebuilt_image_exactly
 
 def test_a_head_that_is_not_the_pin_is_warned_about_for_an_inferred_environment_too(ws, stub, backend_env,
                                                                                    dashboard_client):
+    """Falsified if a study launch (which names its branch's build) runs a HEAD that is not the registry's pin when
+    Commit and build makes versions of the entry (it is refused, nothing sent), or if the released remote submit stops
+    sending such a run with its warning."""
     _live_registry(stub)
     _with_origin(ws, BASIC_REMOTE)
     _commit(ws)
     _name(backend_env, stub.url, environment=None)
-    res = dashboard_client(ws).post("/api/study-run-baseline", json={"study": "demo", "overrides": {}})
+    c = dashboard_client(ws)
+    refused = c.post("/api/study-run-baseline", json={"study": "demo", "overrides": {}})
+    assert (refused.status_code, refused.json()["reason"]) == (409, "no-build-for-head"), refused.text
+    assert stub.calls_to("run-simulation") == []
+    res = c.post("/api/remote-run-submit", json={"study": "demo"})
     assert res.status_code == 202, res.text
     pin = next(e for e in _json("entries_0.7.76.json") if e["id"] == BASIC)["commit"]
     assert res.json()["warning"] == (f"this checkout's HEAD is not commit {pin} that compose-api's registry pins for {BASIC}: "
@@ -1637,18 +1644,50 @@ def cli_auth():
     return pytest.importorskip("compose_api_client.auth", reason="needs the compose-api-signin extra (in [dev])")
 
 
+def _in_test_home(path: Path) -> Path:
+    """``path``, once it is shown to be under a HOME that is not the account's own: the compose-api CLI's config and
+    session files derive from HOME alone, so a test that writes them with the real HOME in effect writes the person's
+    own CLI config (a test collected without this module's autouse ``_no_ambient_logins``, e.g. imported into another
+    module with ``import *``, which skips underscored names, once filled it with ``[profiles.lab]`` tables and broke
+    their CLI). Raises before anything is written; checked against the password database, which HOME cannot move."""
+    import pwd
+
+    home = Path(os.environ.get("HOME") or "/").resolve()
+    real = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
+    if home == real or home == Path("/") or home not in path.resolve().parents:
+        raise RuntimeError(f"refusing to write {path}: HOME ({home}) is not an isolated test home")
+    return path
+
+
 def _cli_profile(name: str, api_base_url: str):
     """``[profiles.<name>]`` in the compose-api CLI's config file, read back through the client's profile resolution."""
     from compose_api_client.profiles import default_config_path, load_profile
 
-    path = default_config_path()
-    assert Path(os.environ["HOME"]) in path.parents, f"{path} is not under the test's HOME"
+    path = _in_test_home(default_config_path())
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as f:
         f.write(f'[profiles.{name}]\napi_base_url = "{api_base_url}"\nauth0_domain = "{AUTH0_NOWHERE}"\n'
                 f'auth0_audience = "https://{name}.workbench-test.invalid"\nauth0_client_id = "workbench-{name}"\n')
     path.chmod(0o600)  # the CLI refuses a config file others can write
     return load_profile(name).settings
+
+
+def test_the_cli_profile_helpers_refuse_the_accounts_own_home(monkeypatch, cli_auth):
+    """Falsifies: with the real HOME in effect (this module's HOME isolation not applied), the profile and login helpers
+    write the person's own compose-api CLI config or session state. They must refuse before writing anything."""
+    import pwd
+
+    from compose_api_client.auth.state import user_state_path
+    from compose_api_client.profiles import default_config_path
+
+    monkeypatch.setenv("HOME", pwd.getpwuid(os.getuid()).pw_dir)
+    config = default_config_path()
+    before = config.stat().st_mtime_ns if config.exists() else None
+    with pytest.raises(RuntimeError, match="not an isolated test home"):
+        _cli_profile("lab", "http://127.0.0.1:9")
+    with pytest.raises(RuntimeError, match="not an isolated test home"):
+        _in_test_home(user_state_path("compose-api"))
+    assert (config.stat().st_mtime_ns if config.exists() else None) == before, f"{config} was written"
 
 
 def _login(profile, store, *, renewable: bool = True) -> str:
@@ -1659,9 +1698,11 @@ def _login(profile, store, *, renewable: bool = True) -> str:
     from datetime import UTC, datetime, timedelta
 
     from compose_api_client.auth import AuthSession, Identity, TokenGrant
+    from compose_api_client.auth.state import user_state_path
     from compose_api_client.profiles import requested_scopes
     from pydantic import SecretStr
 
+    _in_test_home(user_state_path("compose-api"))  # the session state the commit writes on disk
     now = datetime.now(UTC)
     token = f"access-{profile.profile}-{secrets.token_hex(8)}"
     grant = TokenGrant(identity=Identity(issuer=profile.issuer, subject=f"auth0|{profile.profile}-tester"),
@@ -3187,7 +3228,11 @@ def test_a_version_whose_image_names_another_commit_is_never_used(ws, stub, back
     registry.add_manifest(manifest, "application/vnd.docker.distribution.manifest.v2+json", f"sha-{head}")
     registry.add_blob(config)
     _name(backend_env, stub.url)
-    res = dashboard_client(ws).post("/api/study-run-baseline", json={"study": "demo", "overrides": {}})
+    c = dashboard_client(ws)
+    # A study launch names HEAD's build, and there is none: refused, pointing to Commit and build.
+    refused = c.post("/api/study-run-baseline", json={"study": "demo", "overrides": {}})
+    assert (refused.status_code, refused.json()["reason"]) == (409, "no-build-for-head"), refused.text
+    res = c.post("/api/remote-run-submit", json={"study": "demo"})
     assert res.status_code == 409 and res.json()["reason"] == "not-in-environment", res.text
     assert stub.calls_to("run-simulation") == [] and stub.calls_to("get-environment-version") == []
 
@@ -3198,7 +3243,8 @@ def test_a_version_still_being_made_is_not_named_and_the_default_runs(ws, stub, 
                                                                      built_head, state, read_back):
     """Regression (review): a version still building, or ready a moment before compose-api read its classes back,
     was named, so every remote run of the workspace was refused (409 no-manifest) for the whole build. The default
-    runs instead until the version is ready with its classes."""
+    runs instead until the version is ready with its classes, on the released remote submit; a study launch, which
+    names its branch's build, is refused until then (``no-build-for-head``), never sent naming the unready version."""
     registry, head, ref = built_head
     stub.respond("GET", "/registry/environments/{name}/versions", 200, {
         "environment": PILOT, "kind": "prebuilt", "default": 2,
@@ -3207,7 +3253,11 @@ def test_a_version_still_being_made_is_not_named_and_the_default_runs(ws, stub, 
                  {**_version(3, ref, None, state=state), **({"interfaces": _classes_manifest(ws)} if read_back else {})})
     stub.respond("GET", "/registry/environments/{name}/manifest", 200, _classes_manifest(ws))  # the default runs it
     _name(backend_env, stub.url)
-    res = dashboard_client(ws).post("/api/study-run-baseline", json={"study": "demo", "overrides": {}})
+    c = dashboard_client(ws)
+    refused = c.post("/api/study-run-baseline", json={"study": "demo", "overrides": {}})
+    assert (refused.status_code, refused.json()["reason"]) == (409, "no-build-for-head"), refused.text
+    assert stub.calls_to("run-simulation") == []
+    res = c.post("/api/remote-run-submit", json={"study": "demo"})
     assert res.status_code == 202, res.text
     assert res.json()["environment_version"] is None
     (call,) = stub.calls_to("run-simulation")
@@ -3504,3 +3554,243 @@ def test_building_refuses_main_first_and_its_status_needs_a_github_sign_in(ws, s
     assert subprocess.run(["git", "-C", str(ws), "rev-parse", "HEAD"], capture_output=True, text=True).stdout == before
     res = inproc_client(ws).get("/api/compose-build/status")
     assert (res.status_code, res.json()["reason"]) == (401, "github-unauthenticated")
+
+
+# --- a study arm's run settings and run target: one switch for the cards and the study page --------------------------
+#
+# A study arm declares run settings (``run_settings``, lib/study_spec.arm_run_settings): the same values as the card's
+# "Run settings". Its runs go where every run of the workspace goes (backends.resolve_run_target): to compose-api as a
+# document carrying them as its ``environment``, or locally with them set in the run's own process. A launch states
+# the target its page showed (``run_target``) and is refused, never rerouted, when the runs go elsewhere.
+
+ARM_SETTINGS = {"V2ECOLI_DNAA_RIDA": True, "RIDA_RATE_MULTIPLIER": 0.5}
+
+
+def _study_with_arms(ws: Path, *, canonical: "str | None" = None) -> None:
+    """``demo``: the baseline ``core`` (run settings ARM_SETTINGS) and a variant ``no_rida`` on it that turns one off."""
+    spec = {
+        "name": "demo", "schema_version": 3,
+        "baseline": [{"name": "core", "composite": COMPOSITE, "params": {}, "run_settings": ARM_SETTINGS}],
+        "variants": [{"name": "no_rida", "base_composite": "core", "parameter_overrides": {},
+                      "run_settings": {"V2ECOLI_DNAA_RIDA": False}}],
+        "readouts": [{"name": "level", "store_path": "stores/level"}],
+    }
+    if canonical is not None:
+        spec["canonical_runs"] = [{"name": "reproduce", "script": canonical, "default": True}]
+    (ws / "studies" / "demo" / "study.yaml").write_text(yaml.safe_dump(spec))
+
+
+def _canonical_marker_script(ws: Path) -> Path:
+    """A canonical runner that leaves ``ran-here.txt`` (the arm's settings it saw) in the workspace when it runs."""
+    (ws / "runners").mkdir(exist_ok=True)
+    (ws / "runners" / "reproduce.py").write_text(
+        "import json, os, pathlib\n"
+        "pathlib.Path('ran-here.txt').write_text(json.dumps({k: os.environ.get(k) for k in "
+        "('V2ECOLI_DNAA_RIDA', 'RIDA_RATE_MULTIPLIER')}))\n")
+    return ws / "ran-here.txt"
+
+
+def test_a_variant_sent_to_compose_api_names_heads_version_and_carries_its_arms_settings(
+        ws, stub, backend_env, inproc_client, built_head, monkeypatch, tmp_path):
+    """Falsified if a study variant dispatched to compose-api runs in the environment's default version instead of the
+    one built from HEAD's commit (the card's resolution), or its document lacks the arm's run settings (the baseline's,
+    under the variant's own) where compose-api's runner reads them. Oracle: compose-api's own ``load_document`` and
+    ``apply_environment`` on the upload the stub validated against compose-api's contract."""
+    _study_with_arms(ws)
+    _name(backend_env, stub.url)
+    res = inproc_client(ws).post("/api/study-run-variant",
+                                 json={"study": "demo", "variant": "no_rida", "run_target": "deployment"})
+    assert res.status_code == 202, res.text
+    assert res.json()["environment_version"] == 3
+    (call,) = stub.calls_to("run-simulation")
+    assert call.status == 200 and call.query["environment"] == [PILOT] and call.query["environment_version"] == ["3"]
+    upload = call.body["uploaded_file"]
+    runner = _compose_runner()
+    monkeypatch.setenv(runner.ENV_PREFIXES_ENV, "V2ECOLI_DNAA_,RIDA_")
+    document = _as_compose_api_runs_it(runner, upload if isinstance(upload, bytes) else upload.encode(), tmp_path)
+    environ: dict[str, str] = {}
+    runner.apply_environment(document, environ)
+    assert environ == {"V2ECOLI_DNAA_RIDA": "0", "RIDA_RATE_MULTIPLIER": "0.5"}
+
+
+@pytest.mark.parametrize("route, body", [
+    ("/api/study-run-baseline", {"study": "demo"}),
+    ("/api/study-run-variant", {"study": "demo", "variant": "no_rida"}),
+], ids=["baseline", "variant"])
+def test_a_study_launch_of_a_head_with_no_ready_build_is_refused_pointing_to_commit_and_build(
+        ws, stub, backend_env, inproc_client, built_head, route, body):
+    """Falsified if a study launch sent to compose-api from a checkout whose HEAD has no ready build (Commit and build
+    applies: the workspace has its image workflow; only the commit before HEAD is built) runs anyway, in the
+    environment's default version, instead of being refused with Commit and build named and nothing sent."""
+    _study_with_arms(ws)
+    _commit(ws)  # HEAD moves past the built commit
+    head = subprocess.run(["git", "-C", str(ws), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    _name(backend_env, stub.url)
+    res = inproc_client(ws).post(route, json={**body, "run_target": "deployment"})
+    assert (res.status_code, res.json()["reason"], res.json()["head"]) == (409, "no-build-for-head", head), res.text
+    assert "Commit and build" in res.json()["error"] and head[:7] in res.json()["error"]
+    assert stub.calls_to("run-simulation") == []
+
+
+def test_a_study_launch_of_a_checkout_at_the_registry_pin_runs_without_a_build_of_its_own(
+        ws, stub, backend_env, inproc_client, built_head):
+    """Falsified if the HEAD-build refusal reaches a checkout at the commit the registry entry pins (a prebuilt image
+    environment with its image workflow, no version recording HEAD): the environment runs that commit's code, so the
+    launch is sent, as it was before."""
+    _study_with_arms(ws)
+    _commit(ws)
+    head = subprocess.run(["git", "-C", str(ws), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    entries = _json("entries.json")
+    for e in entries:
+        if PILOT in (e.get("bundles") or []):
+            e["module_roots"], e["commit"] = ["pbg_ws_increase_demo"], head
+    stub.respond("GET", "/registry/entries", 200, entries)
+    stub.respond("GET", "/registry/environments/{name}/manifest", 200, _classes_manifest(ws))  # the default runs it
+    _name(backend_env, stub.url)
+    res = inproc_client(ws).post("/api/study-run-baseline", json={"study": "demo", "run_target": "deployment"})
+    assert res.status_code == 202, res.text
+    assert len(stub.calls_to("run-simulation")) == 1
+
+
+def test_a_study_launch_from_a_workspace_that_is_no_registry_entry_still_runs_the_default(ws, stub, backend_env,
+                                                                                         inproc_client):
+    """Falsified if the HEAD-build refusal reaches a studies workspace that only uses registered entries' classes
+    (its repository is no entry's source, so Commit and build does not apply and there is no build of its own to
+    name): its study launch must still be sent, in the environment compose-api infers, as before."""
+    _study_with_arms(ws)
+    _live_registry(stub)
+    _with_origin(ws, "https://github.com/vivarium-collective/some-entrys-studies")
+    _commit(ws)
+    _name(backend_env, stub.url, environment=None)
+    res = inproc_client(ws).post("/api/study-run-baseline", json={"study": "demo", "run_target": "deployment"})
+    assert res.status_code == 202, res.text
+    assert res.json()["environment"] is None and res.json()["environment_version"] is None
+    assert len(stub.calls_to("run-simulation")) == 1
+
+
+def test_a_canonical_default_study_is_dispatched_never_run_on_this_machine_when_its_runs_go_to_compose_api(
+        ws, stub, backend_env, inproc_client):
+    """Falsified if "Run" on a study whose default run is a canonical script runs that script on this machine while the
+    workspace's runs go to compose-api (the script left a marker), instead of sending the baseline composite there; or
+    if the canonical route itself runs it there."""
+    marker = _canonical_marker_script(ws)
+    _study_with_arms(ws, canonical="runners/reproduce.py")
+    _register_fixture_workspace(stub)
+    _name(backend_env, stub.url)
+    c = inproc_client(ws)
+    res = c.post("/api/study-run-baseline", json={"study": "demo"})
+    assert res.status_code == 202, res.text
+    assert res.json()["canonical_skipped"] == "reproduce" and not marker.exists()
+    (call,) = stub.calls_to("run-simulation")
+    assert json.loads(call.body["uploaded_file"])["environment"] == {"V2ECOLI_DNAA_RIDA": "1",
+                                                                     "RIDA_RATE_MULTIPLIER": "0.5"}
+
+    res = c.post("/api/study-run-canonical", json={"study": "demo"})
+    assert (res.status_code, res.json()["reason"]) == (409, "canonical-runs-local") and not marker.exists()
+    assert len(stub.calls_to("run-simulation")) == 1
+
+
+def test_a_canonical_default_study_with_no_baseline_composite_is_refused_when_its_runs_go_to_compose_api(
+        ws, stub, backend_env, inproc_client):
+    """Falsified if a canonical-only study (nothing to send as a document) runs its script here instead."""
+    marker = _canonical_marker_script(ws)
+    (ws / "studies" / "demo" / "study.yaml").write_text(yaml.safe_dump({
+        "name": "demo", "schema_version": 3,
+        "canonical_runs": [{"name": "reproduce", "script": "runners/reproduce.py", "default": True}]}))
+    _name(backend_env, stub.url)
+    res = inproc_client(ws).post("/api/study-run-baseline", json={"study": "demo"})
+    assert (res.status_code, res.json()["reason"]) == (409, "canonical-runs-local"), res.text
+    assert not marker.exists() and stub.calls_to("run-simulation") == []
+
+
+@pytest.mark.parametrize("route, body", [
+    ("/api/study-run-baseline", {"study": "demo"}),
+    ("/api/study-run-variant", {"study": "demo", "variant": "no_rida"}),
+    ("/api/study-run-canonical", {"study": "demo"}),
+], ids=["baseline", "variant", "canonical"])
+def test_a_launch_stating_local_is_refused_when_the_runs_go_to_compose_api(ws, stub, backend_env, inproc_client,
+                                                                          route, body):
+    """Falsified if a launch whose page showed Local is sent to compose-api (or run here) once the workspace's runs go
+    to compose-api: it is refused and names where they go, and nothing runs anywhere."""
+    marker = _canonical_marker_script(ws)
+    _study_with_arms(ws, canonical="runners/reproduce.py")
+    _register_fixture_workspace(stub)
+    _name(backend_env, stub.url)
+    res = inproc_client(ws).post(route, json={**body, "run_target": "local"})
+    assert (res.status_code, res.json()["reason"], res.json()["run_target"]) == (409, "run-target-changed",
+                                                                               "deployment"), res.text
+    assert stub.calls_to("run-simulation") == [] and not marker.exists()
+
+
+def test_without_a_remote_backend_a_launch_stating_cloud_is_refused_and_nothing_runs(ws, backend_env, inproc_client):
+    """Falsified if, on a workbench with no remote backend (Cloud is not offered: the chip reads "Runs: Local"), a
+    launch stating the remote target runs locally anyway, or the investigation run-all queues anything."""
+    marker = _canonical_marker_script(ws)
+    _study_with_arms(ws, canonical="runners/reproduce.py")
+    c = inproc_client(ws)
+    for route, body in (("/api/study-run-baseline", {"study": "demo"}),
+                        ("/api/study-run-variant", {"study": "demo", "variant": "no_rida"})):
+        res = c.post(route, json={**body, "run_target": "deployment"})
+        assert (res.status_code, res.json()["reason"], res.json()["run_target"]) == (409, "run-target-changed",
+                                                                                   "local"), res.text
+    from viva_core.workspace_paths import WorkspacePaths
+
+    inv = WorkspacePaths.load(ws).investigations / "inv"
+    inv.mkdir(parents=True, exist_ok=True)
+    (inv / "investigation.yaml").write_text(yaml.safe_dump({"name": "inv", "studies": ["demo"]}))
+    res = c.post("/api/investigation-run-unblocked", json={"investigation": "inv", "run_target": "deployment"})
+    assert (res.status_code, res.json()["reason"]) == (409, "run-target-changed"), res.text
+    assert not marker.exists()
+    assert c.get("/api/remote-dispatch-preflight").json()["target"] == "local"
+
+
+def test_a_local_canonical_run_sets_the_baseline_arms_settings_in_its_process(ws, backend_env, inproc_client):
+    """Falsified if a study's runs are local and its canonical script runs without the baseline arm's run settings in
+    its environment (the oracle is what the real child process read), or a launch stating Local is refused."""
+    marker = _canonical_marker_script(ws)
+    _study_with_arms(ws, canonical="runners/reproduce.py")
+    res = inproc_client(ws).post("/api/study-run-baseline", json={"study": "demo", "run_target": "local"})
+    assert res.status_code == 200, res.text
+    assert json.loads(marker.read_text()) == {"V2ECOLI_DNAA_RIDA": "1", "RIDA_RATE_MULTIPLIER": "0.5"}
+
+
+def test_a_local_variant_run_sets_its_arms_settings_in_the_runs_own_process(ws, backend_env, inproc_client):
+    """Falsified if a local study variant's composite runs in a process without the arm's run settings (the baseline's,
+    under the variant's own), so the local run is not the run compose-api would make. The oracle is the real run
+    child: the workspace's own ``build_core``, which every run imports, records what its environment holds."""
+    seen = ws / "settings-seen.json"
+    core = ws / "pbg_ws_increase_demo" / "core.py"
+    core.write_text(core.read_text() + (
+        "\n\nimport json as _json, os as _os\n"
+        f"if _os.environ.get('V2ECOLI_DNAA_RIDA') is not None:\n"
+        f"    open({str(seen)!r}, 'w').write(_json.dumps({{k: _os.environ.get(k) for k in "
+        "('V2ECOLI_DNAA_RIDA', 'RIDA_RATE_MULTIPLIER')}))\n"))
+    _study_with_arms(ws)
+    res = inproc_client(ws).post("/api/study-run-variant",
+                                 json={"study": "demo", "variant": "no_rida", "steps": 1, "run_target": "local"})
+    assert res.status_code == 200, res.text
+    assert json.loads(seen.read_text()) == {"V2ECOLI_DNAA_RIDA": "0", "RIDA_RATE_MULTIPLIER": "0.5"}
+    # The run's manifest records them, so Reproduce never runs it without them: a variant run replays as a composite
+    # run, which takes no settings locally, so it is refused rather than run as another model.
+    from vivarium_workbench.lib import rerun
+
+    run_id = res.json()["simulation_id"]
+    assert rerun.resolve_rerun_target(ws, run_id)["environment"] == {"V2ECOLI_DNAA_RIDA": "0",
+                                                                     "RIDA_RATE_MULTIPLIER": "0.5"}
+    seen.unlink()
+    resp, status = rerun.run_rerun(ws, run_id)
+    assert (status, resp.get("reason")) == (409, "environment-unsupported"), resp
+    assert not seen.exists()
+
+
+def test_settings_compose_apis_runner_would_refuse_are_refused_before_anything_runs(ws, backend_env, inproc_client):
+    """Falsified if an arm declaring a setting compose-api's runner refuses (a lower-case name) is run without it, or
+    at all: the launch answers 400 ``invalid-environment`` naming the arm, as the card's does for its own."""
+    marker = _canonical_marker_script(ws)
+    _study_with_arms(ws, canonical="runners/reproduce.py")
+    spec = yaml.safe_load((ws / "studies" / "demo" / "study.yaml").read_text())
+    spec["baseline"][0]["run_settings"] = {"lower_case": "1"}
+    (ws / "studies" / "demo" / "study.yaml").write_text(yaml.safe_dump(spec))
+    res = inproc_client(ws).post("/api/study-run-baseline", json={"study": "demo"})
+    assert (res.status_code, res.json()["reason"]) == (400, "invalid-environment"), res.text
+    assert "the baseline" in res.json()["error"] and not marker.exists()

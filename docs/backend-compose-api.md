@@ -244,6 +244,35 @@ mapping in an environment that declares none (`compose_api/environments/runner.p
     `static/configure-run.js`), the walkthrough card's Run and Test run (`static/walkthrough.js`, `_runComposite` and
     `_ceTestRun`), and the composite card's Load initial state (`static/composite-card.js`, `_fetchInitialState`,
     one step). A compose-api run started from any of them goes without the saved settings.
+- **A study arm's settings:** an arm of a study declares them in `study.yaml` as `run_settings` (not `environment`,
+  which a v4 condition already uses for its dual-engine `{repo, ref}` pin): `conditions.baseline.run_settings` and
+  `conditions.variants[].run_settings` (v4), or `baseline[].run_settings` and `variants[].run_settings` (v3). A
+  variant on a baseline entry inherits that entry's settings under its own, as it inherits its params
+  (`lib/study_spec.arm_run_settings`, checked as above: **400** `invalid-environment` naming the arm). One declaration
+  serves both targets, so an arm runs the same model wherever its runs go: a study run sent to compose-api (baseline,
+  variant, investigation run-all) carries them as its document's `environment`; a local study run (a composite, an
+  ensemble, or a canonical script) has them set in its own process. That local case is not the request case above:
+  the values come from the workspace's own `study.yaml`, never from a request body, so no request can set a variable
+  in this machine's process. A remote backend other than compose-api refuses an arm with settings (**409**
+  `environment-unsupported`). A name that decides how a local process starts (`PATH`, `HOME`, `PYTHON*`, `LD_*`,
+  `DYLD_*`, ...; `study_spec._PROCESS_NAMES`) is refused (**400**). A local study run's manifest (baseline,
+  variant, ensemble) records them. **Reproduce** sends a baseline run's again; a variant run, which replays as a
+  composite run, is refused (**409** `environment-unsupported`) rather than reproduced without them. A compose-api
+  run's document carries them in compose-api's own record of the run.
+- **Where study runs go:** the study page shows the composite card's run-target chip (the same control), and every
+  study launch (`/api/study-run-baseline`, `-variant`, `-canonical`, `/api/investigation-run-unblocked`) states the
+  target it showed as `run_target` (`"local"` | `"deployment"`). The server resolves the target itself
+  (`backends.resolve_run_target`), as for every run, and refuses a launch whose target is not the one stated (**409**
+  `run-target-changed`), never running it elsewhere. A study whose default run is a canonical script (a local
+  program) has its baseline composite sent to compose-api instead when its runs go there (`canonical_skipped` in the
+  answer), or is refused when it has none (**409** `canonical-runs-local`); `/api/study-run-canonical` itself is
+  refused there. A study run sent to compose-api (from the study page, `vwb run study`, or an investigation run-all)
+  names the version built from HEAD's commit, resolved as the card's
+  launch resolves it; where Commit and build makes versions of the workspace and HEAD has none ready (none yet, or
+  one still building), it is refused (**409** `no-build-for-head`, naming the commit and Commit and build), never run
+  as the registry's pinned commit or the environment's default (`remote_run_compose.unbuilt_head`). A checkout at the
+  registry's pin, or a workspace Commit and build does not apply to, runs as before. `/api/remote-run-submit` itself
+  is unchanged.
 - **The request:** `POST /api/composite-test-run` takes `environment` (`{NAME: string | number | boolean}`).
   `lib/run_environment.checked` applies what the runner applies to each name and value, and refuses what it could not
   set: a name that is not an upper-case variable name, a value that is not a string, number or boolean (`null`, a

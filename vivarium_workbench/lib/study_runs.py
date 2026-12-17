@@ -60,6 +60,94 @@ def _named_backend_runs_documents(ws_root) -> bool:
     return True
 
 
+#: The run targets a launch may state (``backends.resolve_run_target``'s answers), and how a refusal names them.
+_TARGET_WORDS = {"local": "this machine (Local)", "deployment": "the remote backend (Cloud)"}
+
+
+def _refuse_another_target(ws_root, body) -> "tuple[dict, int] | None":
+    """Refuse a study launch whose stated ``run_target`` is not where it would run; ``None`` lets it go.
+
+    The page that launches a study shows where its runs go (the composite card's run-target chip, read from
+    ``/api/remote-dispatch-preflight``, which answers ``backends.resolve_run_target``) and sends that as
+    ``run_target``. The server resolves the target itself, as every run entrypoint does, and never trusts the page
+    for it: a launch whose target changed since the page drew its chip (a backend named or pinned meanwhile, say)
+    is refused, rather than run somewhere other than the place the person saw. Absent, the server's target stands,
+    as before. A named backend that cannot be reached raises ``APIError`` (502, wb#1630), as it does on every route.
+    """
+    asked = body.get("run_target")
+    if asked in (None, ""):
+        return None
+    if asked not in _TARGET_WORDS:
+        return {"error": f"run_target must be one of {sorted(_TARGET_WORDS)}, got {asked!r}",
+                "reason": "invalid-run-target"}, 400
+    from vivarium_workbench.lib import backends
+
+    actual = backends.resolve_run_target(ws_root)
+    if asked == actual:
+        return None
+    # Cloud stated where no backend runs this workspace's studies: the chip's Cloud scope picked a build for the
+    # cards' runs (an SMS build), which a study launch does not run; reloading would not change that.
+    fix = ("no remote backend runs this workspace's studies, so a build picked with the Cloud chip applies to "
+           "composite runs only: switch the Runs chip to Local, then launch again" if actual == "local" else
+           "reload the page (its Runs chip then shows where study runs go), then launch again")
+    return {"error": f"this study's runs go to {_TARGET_WORDS[actual]}, not {_TARGET_WORDS[asked]} as the page "
+                     f"showed: {fix}",
+            "reason": "run-target-changed", "run_target": actual}, 409
+
+
+def _arm_settings(spec, **arm) -> "tuple[dict, tuple[dict, int] | None]":
+    """``(settings, None)``: the arm's checked run settings (``study_spec.arm_run_settings``), or ``({}, (body,
+    400))`` for a declaration compose-api's runner would refuse (``invalid-environment``, the card's reason)."""
+    from viva_core import run_environment
+
+    try:
+        return study_spec.arm_run_settings(spec, **arm), None
+    except run_environment.InvalidEnvironment as e:
+        return {}, ({"error": str(e), "reason": "invalid-environment"}, 400)
+
+
+def _settings_unsupported(settings, chosen) -> "tuple[dict, int] | None":
+    """A remote run of an arm with run settings goes only to compose-api, which applies them (as the document's
+    ``environment``); any other backend would drop them, so the run is refused (409 ``environment-unsupported``, the
+    card's answer), never sent without them. ``None`` when there are none, or the backend is compose-api."""
+    from vivarium_workbench.lib import backends
+
+    if not settings or chosen is backends.COMPOSE:
+        return None
+    name = getattr(chosen, "name", None) or "the selected backend"
+    return {"error": f"this arm declares run settings, which are sent only to compose-api runs, and this run goes "
+                     f"to {name}", "reason": "environment-unsupported"}, 409
+
+
+def _noting_canonical_skipped(answer, skipped, spec_id):
+    """A remote baseline's ``(body, status)``, saying so when it stands in for the study's default canonical script
+    (``skipped``, its name), which runs only on this machine; unchanged otherwise, or when the dispatch failed."""
+    out, code = answer
+    if not skipped or not isinstance(out, dict) or code >= 400:
+        return answer
+    return {**out, "canonical_skipped": skipped,
+            "note": f"the canonical script {skipped!r} runs only on this machine, so the baseline composite "
+                    f"{spec_id!r} was sent to the remote backend instead"}, code
+
+
+def _settings_kw(settings) -> dict:
+    """``{"environment": settings}`` for a call that takes an arm's run settings, ``{}`` when there are none: a run
+    without settings makes exactly the calls it made before run settings existed."""
+    return {"environment": dict(settings)} if settings else {}
+
+
+def _with_settings(body: dict, settings: dict, chosen) -> dict:
+    """A study launch's remote submit body for the backend ``chosen``: on compose-api, ``require_head_build`` (a HEAD
+    with no ready build where Commit and build makes them is refused, ``remote_run_compose.unbuilt_head``, never run
+    as the registry's pin or the default); and the arm's run settings as ``environment`` when it has any (the key the
+    composite card's launch uses; ``_settings_unsupported`` has refused them for any other backend). Another backend
+    is sent exactly what it was sent before."""
+    from vivarium_workbench.lib import backends
+
+    extra = {"require_head_build": True} if chosen is backends.COMPOSE else {}
+    return {**body, **extra, **({"environment": settings} if settings else {})}
+
+
 def _study_runtime_emitter(runtime_cfg):
     """Resolve a study's own emitter override from its ``runtime:`` block.
 
@@ -416,7 +504,7 @@ def _composite_default_n_steps(ws_root, spec_id) -> "int | None":
 def _launch_run_and_flush(ws_root, study_dir, spec_id, params, n_steps, *,
                           plan, pkg, ws_data, manifest, emitter, emit_paths,
                           runtime, label, db_file, dry_run=False, reran_from=None,
-                          skip_analyses=False):
+                          skip_analyses=False, environment=None):
     """Run-launch + full 7-stage flush tail of ``launch_into_study``, split
     out so manifest-building (which must happen even when this seam is
     stubbed in tests) stays outside it. ``plan`` is the already-resolved
@@ -456,6 +544,7 @@ def _launch_run_and_flush(ws_root, study_dir, spec_id, params, n_steps, *,
                 "steps": steps,
                 "run_id": run_id,
                 "db_file": db_file,
+                **({"environment": dict(environment)} if environment else {}),
             },
         }, 200
 
@@ -486,7 +575,7 @@ def _launch_run_and_flush(ws_root, study_dir, spec_id, params, n_steps, *,
         emit_paths=emit_paths, study_emitter=emitter,
         study_max_generations=study_max_generations,
         study_single_daughters=study_single_daughters,
-        manifest=manifest, reran_from=reran_from,
+        manifest=manifest, reran_from=reran_from, **_settings_kw(environment),
     )
     if code == 200:
         # F2: do NOT append to study.yaml.runs[] — the runs_meta row
@@ -551,7 +640,7 @@ def _declared_scale_exceeds_budget(params) -> "tuple[int, int] | None":
 def launch_into_study(ws_root, study, spec_id, params, n_steps, *, seed=None,
                       emitter=None, emit_paths=None, runtime=None, label=None,
                       dry_run=False, reran_from=None, skip_analyses=False,
-                      declared_environment=None, environment_ref=None):
+                      declared_environment=None, environment_ref=None, environment=None):
     """Launch a run into a Study's ``runs.db`` from EXPLICIT replay inputs.
 
     Factored out of ``run_study_baseline`` (spec Part C) so a rerun can
@@ -584,6 +673,11 @@ def launch_into_study(ws_root, study, spec_id, params, n_steps, *, seed=None,
     True so the parquet post-flush doesn't double-run the analyses it already
     invoked directly). Default False — every other caller unaffected.
 
+    ``environment`` is the arm's run settings (``study_spec.arm_run_settings``):
+    part of the run id (as a card run's are), recorded in the manifest's
+    ``environment`` so a reproduction is launched with them, and set in the
+    run's process (``composite_subprocess.local_run_env``).
+
     ``run_study_baseline`` resolves ``spec_id``/``params``/``n_steps``/
     ``emitter``/``emit_paths``/``runtime`` from ``study.yaml`` then delegates
     here; ``rerun.run_rerun`` (Part C) calls this directly with a stored
@@ -612,7 +706,8 @@ def launch_into_study(ws_root, study, spec_id, params, n_steps, *, seed=None,
     try:
         plan = run_core.invoke_run(ws_root, spec_id=spec_id, config=full_params,
                                    db_path=db_file, label=label, n_steps=n_steps,
-                                   seed=effective_seed, target=target)
+                                   seed=effective_seed, target=target,
+                                   **_settings_kw(environment))
     except run_core.RunTargetUnavailable as e:
         return {"error": str(e)}, 409
     # Remote-build guard (item 18: unified with composite_test_run's target
@@ -678,6 +773,9 @@ def launch_into_study(ws_root, study, spec_id, params, n_steps, *, seed=None,
         declared_environment=declared_environment,
         environment_ref=environment_ref,
     )
+    if environment:
+        # As the card's launch records them (composite_test_run_views): rerun.resolve_rerun_target replays them.
+        manifest["environment"] = dict(environment)
 
     return _launch_run_and_flush(
         ws_root, study_dir, spec_id, params, n_steps,
@@ -685,6 +783,7 @@ def launch_into_study(ws_root, study, spec_id, params, n_steps, *, seed=None,
         emitter=emitter, emit_paths=emit_paths, runtime=runtime,
         label=label, db_file=db_file, dry_run=dry_run,
         reran_from=reran_from, skip_analyses=skip_analyses,
+        **_settings_kw(environment),
     )
 
 
@@ -755,6 +854,15 @@ def run_study_canonical(ws_root, body):
       canonical_run: <entry name>  (optional; default = the ``default: true``
                      entry, or the sole entry)
       dry_run:       <bool>  (optional; preview the command, run nothing)
+      run_target:    ``"local"`` | ``"deployment"`` (optional; the target the
+                     launching page showed, see ``_refuse_another_target``)
+
+    A canonical script is a local program, so it runs only where the study's
+    runs are local (``backends.resolve_run_target``): on a workbench whose runs
+    go to a remote backend it is refused (409 ``canonical-runs-local``), never
+    run on this machine in their place. ``run_study_baseline`` dispatches the
+    baseline composite there instead. The baseline arm's run settings
+    (``study_spec.arm_run_settings``) are set in the script's process.
 
     Security: the ``script`` is confined to the workspace with
     ``path_safety.resolve_inside`` (traversal / absolute paths / the control
@@ -774,6 +882,12 @@ def run_study_canonical(ws_root, body):
     name = _study_name_from_body(body)
     if not name:
         return {"error": "missing study"}, 400
+    if not body.get("dry_run"):
+        # Before anything is written (a federated study's copy, below): a launch whose runs no longer go where its
+        # page showed is refused, never run elsewhere.
+        refused = _refuse_another_target(ws_root, body)
+        if refused is not None:
+            return refused
     _materialize_federated_study(ws_root, name)
     study_dir = _resolve_study_dir(ws_root, name)
     sf = study_spec.study_spec_file(study_dir)
@@ -784,6 +898,16 @@ def run_study_canonical(ws_root, body):
     entry, err = _select_canonical_entry(spec, body)
     if err is not None:
         return err
+    settings, err = _arm_settings(spec)
+    if err is not None:
+        return err
+    if not body.get("dry_run"):
+        from vivarium_workbench.lib import backends
+
+        if backends.resolve_run_target(ws_root) == "deployment":
+            return {"error": "a canonical run is a script that runs on this machine, and this study's runs go to "
+                             "the remote backend: run the study's baseline instead, which is sent there as a "
+                             "document", "reason": "canonical-runs-local", "run_target": "deployment"}, 409
 
     # Confine the script path to the workspace: reject ``..`` traversal, an
     # absolute path that escapes, or a path through .git/.pbg. The returned path
@@ -819,6 +943,7 @@ def run_study_canonical(ws_root, body):
                               if str(script_path).startswith(str(Path(ws_root).resolve()))
                               else script_path),
                 "args": args, "label": label, "interpreter": py,
+                **({"environment": settings} if settings else {}),
             },
         }, 200
 
@@ -839,7 +964,8 @@ def run_study_canonical(ws_root, body):
 
     try:
         result = subprocess.run(
-            cmd, cwd=str(ws_root), capture_output=True, text=True, timeout=timeout_s,
+            cmd, cwd=str(ws_root), env=composite_subprocess.local_run_env(settings),
+            capture_output=True, text=True, timeout=timeout_s,
         )
     except subprocess.TimeoutExpired:
         _record_canonical_completion(ws_root, run_id, status="failed", store_path=None)
@@ -970,6 +1096,12 @@ def run_study_baseline(ws_root, body):
         return {"error": "missing study"}, 400
     # A read-only federated study (from an installed module / external/<repo>/) is
     # copied into the host workspace so the run can write its outputs there.
+    if not body.get("dry_run"):
+        # Before anything is written (a federated study's copy, below): a launch whose runs no longer go where its
+        # page showed is refused, never run elsewhere.
+        refused = _refuse_another_target(ws_root, body)
+        if refused is not None:
+            return refused
     _materialize_federated_study(ws_root, name)
     # Resolve study dir from ws_root so _for_test callers don't need WORKSPACE patched.
     study_dir = _resolve_study_dir(ws_root, name)
@@ -1006,10 +1138,26 @@ def run_study_baseline(ws_root, body):
     # with ``prefer_baseline`` or an explicit ``composite=`` selection. Placed
     # before the baseline-empty / emit-path resolution so a canonical study never
     # touches the generic path's registry/emit-path machinery.
+    #
+    # A canonical script runs on this machine, so it is the default only where
+    # the study's runs are local. Where they go to a remote backend, the baseline
+    # composite is dispatched there as a document instead (never the script run
+    # locally in its place), and a study with no baseline composite is refused.
+    dry_run = bool(body.get("dry_run"))
+    canonical_skipped = None
     if (not body.get("prefer_baseline")
             and not (body.get("composite") or "").strip()
             and _default_canonical_entry(spec) is not None):
-        return run_study_canonical(ws_root, body)
+        from vivarium_workbench.lib import backends
+
+        if dry_run or backends.resolve_run_target(ws_root) == "local":
+            return run_study_canonical(ws_root, body)
+        canonical_skipped = _default_canonical_entry(spec).get("name") or "canonical"
+        if not (spec.get("baseline") or []):
+            return {"error": f"this study's default run is the canonical script {canonical_skipped!r}, which runs "
+                             "on this machine, and its runs go to the remote backend; it declares no baseline "
+                             "composite to send there instead",
+                    "reason": "canonical-runs-local", "run_target": "deployment"}, 409
 
     baseline = spec.get("baseline") or []
     if not isinstance(baseline, list) or not baseline:
@@ -1033,6 +1181,9 @@ def run_study_baseline(ws_root, body):
     if not spec_id:
         return {"error": f"baseline entry {entry.get('name')!r} has no composite or step"}, 400
 
+    settings, err = _arm_settings(spec, baseline=entry.get("name"))
+    if err is not None:
+        return err
     params = dict(entry.get("params") or {})
     params_n_steps = params.pop("n_steps", None)
     generator_overrides = params
@@ -1065,17 +1216,22 @@ def run_study_baseline(ws_root, body):
         "single_daughters": study_single_daughters,
         "emitter": study_emitter,
     }
-    dry_run = bool(body.get("dry_run"))
 
     # A backend the operator NAMED (serve --backend-base-url) that runs documents (POST
     # /viva/v1/composites, or compose-api's POST /simulation/run): ANY baseline composite runs there, keyed by the workspace's
     # composite (no simulator id exists to pin, and none is needed).
     if not dry_run and _named_backend_runs_documents(ws_root):
+        from vivarium_workbench.lib import backends
         from vivarium_workbench.lib.remote_run_views import remote_run_submit
-        return remote_run_submit(ws_root, {
+
+        chosen = backends.select(ws_root)
+        refused = _settings_unsupported(settings, chosen)
+        if refused is not None:
+            return refused
+        return _noting_canonical_skipped(remote_run_submit(ws_root, _with_settings({
             "study": name, "composite": spec_id,
             "params": generator_overrides, "n_steps": params_n_steps,
-        })
+        }, settings, chosen)), canonical_skipped, spec_id)
 
     # item 83: on a backend that runs this workspace as one of its own builds (a session build or the deployment's
     # pin), delegate to that backend's study run (``builds.run_study``: SMS's real POST /api/v1/simulations, the same
@@ -1091,7 +1247,12 @@ def run_study_baseline(ws_root, body):
 
         chosen = backends.active(ws_root)
         if chosen is not None and chosen.builds is not None:
-            return chosen.builds.run_study(ws_root, study=name, params=generator_overrides, request=body)
+            refused = _settings_unsupported(settings, chosen)
+            if refused is not None:
+                return refused
+            return _noting_canonical_skipped(
+                chosen.builds.run_study(ws_root, study=name, params=generator_overrides, request=body),
+                canonical_skipped, spec_id)
 
     return launch_into_study(
         ws_root, name, spec_id, generator_overrides, params_n_steps,
@@ -1101,6 +1262,7 @@ def run_study_baseline(ws_root, body):
         skip_analyses=skip_analyses,
         declared_environment=declared_env,
         environment_ref=env_ref,
+        **_settings_kw(settings),
     )
 
 
@@ -1131,6 +1293,12 @@ def run_study_variant(ws_root, body):
         return {"error": "missing study or variant"}, 400
     # A read-only federated study is copied into the host workspace so the run
     # can write its outputs there (see run_study_baseline).
+    if not body.get("dry_run"):
+        # Before anything is written (a federated study's copy, below): a launch whose runs no longer go where its
+        # page showed is refused, never run elsewhere.
+        refused = _refuse_another_target(ws_root, body)
+        if refused is not None:
+            return refused
     _materialize_federated_study(ws_root, name)
     # Resolve study dir from ws_root (honors layout:; supports standalone tests
     # without monkeypatching WORKSPACE).
@@ -1164,7 +1332,11 @@ def run_study_variant(ws_root, body):
     #   (b) reference a baseline entry by name via ``base_composite``,
     #       inheriting its composite + params (legacy v3 shape).
     # Direct composite wins when present.
+    # Run settings (study_spec.arm_run_settings) follow the params: a variant on
+    # a baseline entry inherits that entry's settings under its own, a variant
+    # with its own composite has only its own.
     direct_composite = (variant.get("composite") or "").strip()
+    inherited: dict = {}
     if direct_composite:
         spec_id = direct_composite
         params: dict = {}  # no baseline params inheritance — variant is standalone
@@ -1184,6 +1356,13 @@ def run_study_variant(ws_root, body):
         if not spec_id:
             return {"error": f"baseline entry {entry.get('name')!r} has no composite or step"}, 400
         params = dict(entry.get("params") or {})
+        inherited, err = _arm_settings(spec, baseline=entry.get("name"))
+        if err is not None:
+            return err
+    own, err = _arm_settings(spec, variant=variant_name)
+    if err is not None:
+        return err
+    settings = {**inherited, **own}
 
     overrides = variant.get("parameter_overrides") or variant.get("params") or {}
     params.update(overrides)
@@ -1216,6 +1395,7 @@ def run_study_variant(ws_root, body):
                 "steps": steps,
                 "run_id": run_id,
                 "db_file": str(study_dir / "runs.db"),
+                **({"environment": settings} if settings else {}),
             },
         }, 200
 
@@ -1254,7 +1434,8 @@ def run_study_variant(ws_root, body):
             plan = run_core.invoke_run(ws_root, spec_id=spec_id, config=full_params,
                                        db_path=study_dir / "runs.db", label=variant_name,
                                        n_steps=params_n_steps,
-                                       target=backends.resolve_run_target(ws_root))
+                                       target=backends.resolve_run_target(ws_root),
+                                       **_settings_kw(settings))
         except run_core.RunTargetUnavailable as e:
             return {"error": str(e)}, 409
         # Remote-build guard — same as the baseline path above (SP-D2/G1, item
@@ -1297,13 +1478,14 @@ def run_study_variant(ws_root, body):
                 cr.save_metadata(conn, spec_id=spec_id, run_id=run_id,
                                  params=full_params, label=variant_name,
                                  started_at=time.time(), n_steps=params_n_steps or 0,
-                                 workspace=ws_root, study_slug=spec.get("name"))
+                                 workspace=ws_root, study_slug=spec.get("name"),
+                                 environment=settings or None)
             finally:
                 conn.close()
         except Exception as exc:  # never block a real run on a bookkeeping row
             print(f"[runs_meta] ensemble pre-record failed: {exc}", file=sys.stderr)
         response, code = composite_subprocess.invoke_v2ecoli_workflow(
-            str(cfg_path), out_dir, ws_root, timeout_s)
+            str(cfg_path), out_dir, ws_root, timeout_s, **_settings_kw(settings))
         # emitter_path is the packed store v2ecoli-workflow just wrote; recording
         # it is what makes study_outcomes fold this into ONE ensemble runs[]
         # entry whose emitter.store points at out/<run_id>.
@@ -1329,17 +1511,23 @@ def run_study_variant(ws_root, body):
         try:
             plan = run_core.invoke_run(ws_root, spec_id=spec_id, config=full_params,
                                        db_path=db_file, label=variant_name, n_steps=params_n_steps,
-                                       target=backends.resolve_run_target(ws_root))
+                                       target=backends.resolve_run_target(ws_root),
+                                       **_settings_kw(settings))
         except run_core.RunTargetUnavailable as e:
             return {"error": str(e)}, 409
         # Remote-build guard — same as the baseline path above (SP-D2/G1, item 18).
         if plan.target == "deployment":
             if _named_backend_runs_documents(ws_root):
                 from vivarium_workbench.lib.remote_run_views import remote_run_submit
-                return remote_run_submit(ws_root, {
+
+                chosen = backends.select(ws_root)
+                refused = _settings_unsupported(settings, chosen)
+                if refused is not None:
+                    return refused
+                return remote_run_submit(ws_root, _with_settings({
                     "study": name, "composite": spec_id,
                     "params": generator_overrides, "n_steps": params_n_steps,
-                })
+                }, settings, chosen))
             return {"error": "Study variant runs on a remote build are not available "
                              "on this path yet (SP-D/G1)."}, 409
         run_id = plan.run_id
@@ -1367,6 +1555,7 @@ def run_study_variant(ws_root, body):
             study_emitter=study_emitter,
             study_max_generations=study_max_generations,
             study_single_daughters=study_single_daughters,
+            **_settings_kw(settings),
         )
     # F2: no _append_study_run — the runs_meta row is the canonical record;
     # see the matching note in run-baseline above.

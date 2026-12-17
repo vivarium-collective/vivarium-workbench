@@ -18042,6 +18042,21 @@
           ],
           "title": "Name"
         },
+        "run_target": {
+          "anyOf": [
+            {
+              "enum": [
+                "local",
+                "deployment"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Run Target"
+        },
         "study": {
           "anyOf": [
             {
@@ -18065,6 +18080,21 @@
           "default": "",
           "title": "Investigation",
           "type": "string"
+        },
+        "run_target": {
+          "anyOf": [
+            {
+              "enum": [
+                "local",
+                "deployment"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Run Target"
         },
         "studies": {
           "anyOf": [
@@ -22005,6 +22035,21 @@
       "additionalProperties": true,
       "description": "POST /api/study-run-baseline request body \u2014 ``{\"study\", \"steps\"?}``.\n\nRuns a study's baseline composite. A missing study is rejected with HTTP 400\nby ``lib.study_runs.run_study_baseline``.",
       "properties": {
+        "run_target": {
+          "anyOf": [
+            {
+              "enum": [
+                "local",
+                "deployment"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Run Target"
+        },
         "steps": {
           "anyOf": [
             {
@@ -22039,6 +22084,21 @@
             }
           ],
           "title": "Canonical Run"
+        },
+        "run_target": {
+          "anyOf": [
+            {
+              "enum": [
+                "local",
+                "deployment"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Run Target"
         },
         "study": {
           "default": "",
@@ -22105,6 +22165,21 @@
       "additionalProperties": true,
       "description": "POST /api/study-run-variant request body \u2014 ``{\"study\", \"variant\", \"steps\"?}``.\n\nRuns a study variant (single run) or delegates an ensemble sweep. A missing\nstudy/variant is rejected with HTTP 400 by ``lib.study_runs.run_study_variant``.",
       "properties": {
+        "run_target": {
+          "anyOf": [
+            {
+              "enum": [
+                "local",
+                "deployment"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Run Target"
+        },
         "steps": {
           "anyOf": [
             {

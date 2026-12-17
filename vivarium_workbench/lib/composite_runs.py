@@ -501,7 +501,7 @@ def save_metadata(conn, *, spec_id, run_id, params, label, started_at,
                   n_steps, log_path=None, generation_id=None,
                   workspace=None, emitter=None, study_slug=None,
                   investigation_slug=None, origin="local", manifest=None,
-                  pkg=None):
+                  pkg=None, environment=None):
     """Insert a run row (status='running') and, if ``workspace`` is given,
     append a 'started' event to the JSONL run log (durable metadata).
 
@@ -532,6 +532,10 @@ def save_metadata(conn, *, spec_id, run_id, params, label, started_at,
             )
         except Exception:  # noqa: BLE001 — best-effort, never block a run
             manifest = None
+    if environment and isinstance(manifest, dict) and "environment" not in manifest:
+        # The run settings it ran with (a study arm's ``run_settings``): ``rerun.resolve_rerun_target`` replays them,
+        # so a reproduction runs the same model.
+        manifest = {**manifest, "environment": dict(environment)}
     env_id_val = None
     if manifest and manifest.get("env") is not None:
         try:

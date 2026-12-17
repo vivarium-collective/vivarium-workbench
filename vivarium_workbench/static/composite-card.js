@@ -1115,6 +1115,30 @@
         });
     });
   }
+  // The run-target chip (and its sign-in offer): ONE control wherever a Run is launched -- each composite card, and the
+  // study page's launch bar (study-detail.js) -- so every place shows the same target, from the same preflight, and
+  // reflects a change of it at once (viv:envchange re-applies every chip). `compositeId` (optional) lets the chip
+  // carry that composite's own answer (_checkCompositeRunTargets). Draw it, then call _refreshRunTargetBadges().
+  function _runTargetChipHtml(compositeId) {
+    return '<span class="pcard-runtarget" data-role="runtarget"' +
+        (compositeId ? ' data-composite="' + _esc(compositeId) + '"' : '') + ' title="checking where a Run will execute…" ' +
+        'style="display:inline-block;margin-left:8px;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:600;' +
+        'background:#eef1f4;color:#8a97a4;vertical-align:middle">Runs: …</span>' +
+      '<a href="#" class="pcard-signin" data-role="signin" style="display:none;margin-left:6px;font-size:11px;' +
+        'font-weight:600;vertical-align:middle" title="Sign in to compose-api: your runs then go there as you">' +
+        'Sign in</a>';
+  }
+  window._runTargetChipHtml = _runTargetChipHtml;
+  // Where the chips say a Run goes ("local" | "deployment"), or null before the preflight has answered. A study
+  // launch sends it as `run_target`; the server resolves the target itself and refuses a launch whose target is no
+  // longer the one shown (lib/study_runs._refuse_another_target), never running it somewhere else.
+  // A Cloud scope chosen on the chip (VivEnv, where the page has it) is what the chip shows, so it is what a launch
+  // states (_computeRunTarget reads it first, too).
+  window._expectedRunTarget = function () {
+    try { if (window.VivEnv && window.VivEnv.isCloud()) return 'deployment'; } catch (e) { /* VivEnv gone */ }
+    var pf = window._lastRunTargetPreflight;
+    return pf && (pf.target === 'local' || pf.target === 'deployment') ? pf.target : null;
+  };
   var _runTargetScheduled = false;
   // Re-fetch the preflight and re-apply every badge (compose-signin.js calls it once a sign-in finishes).
   window._refreshRunTargetBadges = function () { window._compositePreflight = {}; window._compositePreflightAsked = {}; _scheduleRunTargetBadges(); };
@@ -1187,12 +1211,7 @@
             // "workspace" tag were removed as redundant/obvious here; the process count
             // now sits next to the param count in the meta line below.
             '<span class="loom-name">' + _esc(c.name) + '</span>' + roPill +
-            '<span class="pcard-runtarget" data-role="runtarget" data-composite="' + _esc(c.id) + '" title="checking where a Run will execute…" ' +
-              'style="display:inline-block;margin-left:8px;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:600;' +
-              'background:#eef1f4;color:#8a97a4;vertical-align:middle">Runs: …</span>' +
-            '<a href="#" class="pcard-signin" data-role="signin" style="display:none;margin-left:6px;font-size:11px;' +
-              'font-weight:600;vertical-align:middle" title="Sign in to compose-api: your runs then go there as you">' +
-              'Sign in</a>' +
+            _runTargetChipHtml(c.id) +
             '<code class="loom-addr">' + _esc(addr) + '</code>' +
             // Build-error warning chip (PR #1111 degrade). Hidden until a
             // composite-state fetch reports the shown wiring is stale/degraded

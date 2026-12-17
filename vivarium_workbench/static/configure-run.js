@@ -269,7 +269,13 @@
     // Study context: the study's baseline composite + this config = the variant run.
     // (Local pipeline runs sync; reload the Runs tab on done.)
     function _reenableBtn() { var b = el.querySelector(".cfg-run-btn"); if (b) b.disabled = false; }
-    _post("/api/study-run-baseline", { study: ctxState.study, overrides: overrides, steps: steps }).then(function (res) {
+    var body = { study: ctxState.study, overrides: overrides, steps: steps };
+    // The target the run-target chip shows (composite-card.js), when this page drew one: the server refuses the
+    // launch if its runs no longer go there (lib/study_runs._refuse_another_target).
+    var rt = (typeof window !== "undefined" && typeof window._expectedRunTarget === "function")
+      ? window._expectedRunTarget() : null;
+    if (rt) body.run_target = rt;
+    _post("/api/study-run-baseline", body).then(function (res) {
       if (res.status === 202 && res.body && res.body.run_id) {
         // Dispatched to the named backend: the run is tracked (and landed) from the Runs tab.
         var warning = [res.body.warning, res.body.manifest_warning].filter(Boolean).join(' ');
