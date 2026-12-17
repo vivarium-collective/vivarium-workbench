@@ -55,7 +55,8 @@ class _Viewer(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(n)
         return self._send(200, json.dumps({"path": self.path, "body": body.decode(),
-                                           "ctype": self.headers.get("content-type")}))
+                                           "ctype": self.headers.get("content-type"),
+                                           "origin": self.headers.get("origin")}))
 
 
 @pytest.fixture
@@ -147,7 +148,17 @@ def test_page_and_api_are_forwarded(client, monkeypatch, viewer):
 def test_post_body_is_forwarded(client, monkeypatch, viewer):
     p = _hosted_prefix(client, monkeypatch, viewer)
     r = client.post(p + "api/replay", json={"generation": 3})
-    assert r.json() == {"path": "/api/replay", "body": '{"generation":3}', "ctype": "application/json"}
+    assert r.json() == {"path": "/api/replay", "body": '{"generation":3}', "ctype": "application/json", "origin": None}
+
+
+def test_the_pages_origin_is_forwarded(client, monkeypatch, viewer):
+    # the viewer sees the page that sent the request (the workbench's own), so it can make the same check behind the
+    # proxy as on its own address; another site's page never reaches it (the workbench refuses it first)
+    p = _hosted_prefix(client, monkeypatch, viewer)
+    r = client.post(p + "api/chat/turn", json={}, headers={"Origin": "http://127.0.0.1"})
+    assert r.status_code == 200 and r.json()["origin"] == "http://127.0.0.1"
+    r = client.post(p + "api/chat/turn", json={}, headers={"Origin": "https://elsewhere.example"})
+    assert r.status_code == 403 and "origin" not in r.json()
 
 
 def test_viewer_errors_and_redirects_pass_through(client, monkeypatch, viewer):
