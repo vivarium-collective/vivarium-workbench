@@ -444,6 +444,20 @@
     if (rec.ctl && rec.ctl.open) rec.ctl.open();
   }
 
+  // The same panel, for callers outside the rail (a run row's tool chip in the Simulations DB and a study's runs
+  // table): keyed by the viewer's id, so a chip and the viewer's rail entry share one panel, and opening another run
+  // re-points it. The rail entry, when the viewer has one, is the panel's launcher (it shows the panel open).
+  global.VivViewerPanel = {
+    available: function () { return !!(global.VivPanelDock && typeof global.VivPanelDock.make === 'function'); },
+    open: function (viewer, url) {
+      if (!viewer || !viewer.id || !url || !global.VivViewerPanel.available()) return false;
+      var rail = null;
+      try { rail = document.querySelector('[data-plugin-panel="viewer-' + String(viewer.id).replace(/["\\]/g, '') + '"]'); } catch (e) { rail = null; }
+      openViewerInPanel(null, viewer, url, rail);
+      return !!_viewerPanels[viewer.id];
+    },
+  };
+
   function openViewerInTab(url) {
     if (url && global.open) global.open(url, '_blank', 'noopener');
   }

@@ -227,6 +227,14 @@
   //     `_launchViewer`).
   //   - everything else (embed-explorer, embed-3d, deep-links): launch_url
   //     is already the concrete page to open — a plain new-tab link.
+  // A launcher tool's chip for one run (the study's Tools column and the Runs page's Actions menu): it carries the
+  // tool's id and name, so _onToolLaunchClick can open it in the tool's own panel as well as in a new tab.
+  function _toolLaunchButton(t) {
+    var label = esc(t.label || t.id || "Tool");
+    return '<button type="button" class="action-btn js-authoring tool-launch-btn" ' +
+      'data-launch-url="' + esc(t.launch_url || "") + '" data-tool-id="' + esc(t.id || "") + '" data-tool-label="' + label + '" ' +
+      'title="Open ' + label + ' for this run: in a panel here, or in a new tab">' + label + " &#8599;</button>";
+  }
   function toolsCell(row) {
     var tools = (row && row.matched_tools) || [];
     if (!tools.length) return "";
@@ -235,8 +243,7 @@
       var label = esc(t.label || t.id || "Tool");
       var url = t.launch_url || "";
       if (t.kind === "launcher") {
-        return '<button type="button" class="action-btn js-authoring tool-launch-btn" ' +
-          'data-launch-url="' + esc(url) + '" title="Launch ' + label + '">' + label + " &#8599;</button>";
+        return _toolLaunchButton(t);
       }
       // Direct deep-link (embed-explorer, embed-3d, static viewer page). It's
       // plain markup the base-path shim never sees, so prefix the workspace-root
@@ -252,12 +259,105 @@
   // works for both the global Sim-DB tbody and the per-study renderTable()
   // mount, and so it can stopPropagation before the row's own click-to-open
   // handler fires — same pattern as `_onRerunButtonClick` below.
+  //
+  // Where the workbench can dock a panel (VivViewerPanel, from plugin-loader.js), the chip first asks where to open
+  // it: "Open in panel" (the viewer's own dock panel, the one its rail entry opens) or "Open in new tab", as the
+  // rail's viewer picker does; the run is the row's, so there is no run list. Elsewhere it opens a new tab.
+  var _toolMenu = null;
+  // The workbench's viewer panels: this page's, or, for a study page the workbench shows in a frame (same origin),
+  // the workbench's around it, where the panel then opens. Null on a page with neither (a study opened on its own).
+  function _viewerPanels() {
+    var here = window.VivViewerPanel;
+    if (here && here.available && here.available()) return here;
+    try {
+      var up = window.parent !== window && window.parent.VivViewerPanel;
+      if (up && up.available && up.available()) return up;
+    } catch (e) { /* a cross-origin parent: none */ }
+    return null;
+  }
+  function _closeToolMenu() {
+    if (!_toolMenu) return;
+    if (_toolMenu.el.parentNode) _toolMenu.el.parentNode.removeChild(_toolMenu.el);
+    document.removeEventListener("mousedown", _toolMenu.onDoc, true);
+    document.removeEventListener("keydown", _toolMenu.onKey, true);
+    _toolMenu = null;
+  }
   function _onToolLaunchClick(e) {
     var btn = e.target.closest(".tool-launch-btn");
     if (!btn) return;
     e.stopPropagation();
     var url = btn.getAttribute("data-launch-url");
     if (!url) return;
+    if (!(_viewerPanels() && btn.getAttribute("data-tool-id"))) { _launchInTab(btn, url); return; }
+    var again = _toolMenu && _toolMenu.btn === btn;
+    _closeToolMenu();
+    if (again) return;                                  // a second click on the same chip closes its menu
+    var menu = document.createElement("div");
+    menu.className = "tool-open-menu";
+    menu.setAttribute("role", "menu");
+    menu.style.cssText = "position:fixed;z-index:10000;background:var(--panel-bg,#fff);border:1px solid #d1d5db;" +
+      "border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.14);padding:4px;display:flex;flex-direction:column;min-width:150px";
+    [["panel", "Open in panel"], ["tab", "Open in new tab"]].forEach(function (m) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "tool-open-menu-item";
+      b.setAttribute("role", "menuitem");
+      b.dataset.mode = m[0];
+      b.textContent = m[1];
+      b.style.cssText = "text-align:left;background:none;border:0;border-radius:6px;padding:6px 10px;font:inherit;font-size:12.5px;cursor:pointer";
+      b.addEventListener("mouseenter", function () { b.style.background = "rgba(0,0,0,.06)"; });
+      b.addEventListener("mouseleave", function () { b.style.background = "none"; });
+      b.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        _closeToolMenu();
+        if (m[0] === "tab") _launchInTab(btn, url);
+        else _launchInPanel(btn, url);
+      });
+      menu.appendChild(b);
+    });
+    document.body.appendChild(menu);
+    var r = btn.getBoundingClientRect(), mr = menu.getBoundingClientRect();
+    var vw = window.innerWidth || 1024, vh = window.innerHeight || 768;
+    menu.style.left = Math.round(Math.max(8, Math.min(r.left, vw - mr.width - 8))) + "px";
+    menu.style.top = Math.round(r.bottom + 4 + mr.height > vh - 8 ? Math.max(8, r.top - 4 - mr.height) : r.bottom + 4) + "px";
+    var onDoc = function (ev) { if (!menu.contains(ev.target) && ev.target !== btn && !btn.contains(ev.target)) _closeToolMenu(); };
+    var onKey = function (ev) { if (ev.key === "Escape") _closeToolMenu(); };
+    document.addEventListener("mousedown", onDoc, true);
+    document.addEventListener("keydown", onKey, true);
+    _toolMenu = { el: menu, btn: btn, onDoc: onDoc, onKey: onKey };
+  }
+
+  // Resolve the chip's launch url (which can start the viewer's server), then open it in the viewer's dock panel.
+  function _launchInPanel(btn, url) {
+    var origLabel = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Opening…";
+    function _fail(msg) {
+      btn.disabled = false;
+      btn.textContent = origLabel;
+      if (typeof _showToast === "function") _showToast(msg, { danger: true }); else alert(msg);
+    }
+    fetch(url).then(function (r) {
+      return r.text().then(function (t) {
+        var d = {};
+        try { d = t ? JSON.parse(t) : {}; } catch (e2) { d = { error: "server returned " + r.status }; }
+        return { status: r.status, body: d };
+      });
+    }).then(function (res) {
+      var b = res.body || {};
+      if (!(res.status === 200 && b.url)) { _fail("Launch failed: " + (b.error || res.status)); return; }
+      btn.disabled = false;
+      btn.textContent = origLabel;
+      var viewer = { id: btn.getAttribute("data-tool-id"), title: btn.getAttribute("data-tool-label") || origLabel };
+      var u = b.url;
+      try { u = new URL(b.url, window.location.href).href; } catch (e3) { /* keep as given */ }
+      var VP = _viewerPanels();
+      if (!(VP && VP.open(viewer, u))) window.open(u, "_blank", "noopener");   // no dock after all: a tab
+    }).catch(function (err) { _fail("Launch failed: " + err); });
+  }
+
+  // Resolve the chip's launch url and open it in a new tab.
+  function _launchInTab(btn, url) {
     var origLabel = btn.textContent;
     btn.disabled = true;
     btn.textContent = "Opening…";   // the launch can start the viewer's server: say so
@@ -457,11 +557,9 @@
   function _toolActions(row) {
     var tools = (row && row.matched_tools) || [];
     return tools.filter(function (t) { return t.kind === "launcher" && t.launch_url; }).map(function (t) {
-      var label = esc(t.label || t.id || "Tool");
       return {
         group: "VIEW",
-        html: '<button type="button" class="action-btn js-authoring tool-launch-btn" ' +
-          'data-launch-url="' + esc(t.launch_url) + '" title="Launch ' + label + '">' + label + " &#8599;</button>",
+        html: _toolLaunchButton(t),
         desc: "Open this run in " + (t.label || t.id || "this tool"),
       };
     });
