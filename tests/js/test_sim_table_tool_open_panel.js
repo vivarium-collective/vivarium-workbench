@@ -46,7 +46,7 @@ function setup({ panel = true, inParent = false, opened = true, tab = fakeTab() 
                      removeEventListener: (type, fn) => { if (doc[type]) doc[type] = doc[type].filter((f) => f !== fn); },
                      querySelectorAll: () => [], querySelector: () => null,
                      getElementById: () => null, createElement: el };
-  const VP = { available: () => panel, open: (viewer, url) => { panels.push([viewer, url]); return opened; } };
+  const VP = { available: () => panel, open: (viewer, url) => { panels.push([{ ...viewer }, url]); return opened; } };   // copied out of the sandbox's realm
   const window = { document, addEventListener: noop, confirm: () => true, innerWidth: 1200, innerHeight: 800,
                    location: { pathname: '/', search: '', hash: '', href: BASE },
                    open: (url, target, features) => { opens.push([url, target, features]); return url === '' ? tab : null; } };
