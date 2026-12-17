@@ -52,6 +52,7 @@ def investigation_run_unblocked(ws_root: Path, body: dict) -> tuple[dict, int]:
       * missing investigation   → ``({"error": "investigation is required"}, 400)``
       * investigation not found → ``({"error": f"investigation not found: {inv_slug}"}, 404)``
       * yaml parse failure       → ``({"error": f"yaml parse failed: {e}"}, 500)``
+      * ``run_target`` not where the runs go → ``409`` ``run-target-changed``
       * no variants to queue     → the breakdown ``400`` (Counter over statuses)
                                    with ``"items": items``
       * happy path               → ``({"job_id": job.job_id, "items": items}, 202)``
@@ -72,6 +73,11 @@ def investigation_run_unblocked(ws_root: Path, body: dict) -> tuple[dict, int]:
         iset = _yaml.safe_load(inv_yaml.read_text(encoding="utf-8")) or {}
     except _yaml.YAMLError as e:
         return {"error": f"yaml parse failed: {e}"}, 500
+    # The target the page showed (``run_target``), checked once before any run is queued, as each study launch
+    # checks it (``study_runs._refuse_another_target``): the job's runs then go where the server resolves them.
+    refused = study_runs._refuse_another_target(ws_root, body or {})
+    if refused is not None:
+        return refused
 
     # Optional studies filter: ``{"investigation": "...", "studies":
     # ["dnaa-05-itv2-comparison", ...]}`` runs only those member
@@ -196,6 +202,8 @@ def investigation_run_unblocked(ws_root: Path, body: dict) -> tuple[dict, int]:
             return WAITING, f"waiting on: {', '.join(sorted(pending))}"
         return None, None
 
+    _stated = {"run_target": body["run_target"]} if (body or {}).get("run_target") else {}
+
     def _worker(job):
         # `waiting` as well as `queued`: a redrive re-runs this same closure, and
         # the items it exists to release are the waiting ones.
@@ -217,13 +225,15 @@ def investigation_run_unblocked(ws_root: Path, body: dict) -> tuple[dict, int]:
             study_slug = item["study"]
             variant_name = item["variant"]
             try:
+                # Each launch states the target the page showed, as a single launch does: a backend named or
+                # pinned while the job runs refuses the rest (``run-target-changed``), never reroutes them.
                 if item["kind"] == "baseline":
                     resp, code = study_runs.run_study_baseline(
-                        ws_root, {"study": study_slug}
+                        ws_root, {"study": study_slug, **_stated}
                     )
                 else:
                     resp, code = study_runs.run_study_variant(
-                        ws_root, {"study": study_slug, "variant": variant_name}
+                        ws_root, {"study": study_slug, "variant": variant_name, **_stated}
                     )
                 if code == 200:
                     job.update_item(idx, status="done",

@@ -777,11 +777,13 @@ def _find_dispatched(session: "ComposeSession", dispatch_tag: str) -> "int | Non
 
 def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, params: dict, steps: float,
               emit_paths: "list[str]", *, tags: "list[str]", description: str,
-              pinned: "dict | None" = None) -> "tuple[int, dict]":
+              pinned: "dict | None" = None, settings: "dict | None" = None,
+              refuse_unbuilt: bool = False) -> "tuple[int, dict]":
     """Export, check and submit one composite: ``(simulation id, environment)``. The launch's ``settings`` (in
-    ``pinned``, when it had any) become the document's top-level ``environment``.
+    ``pinned``, when it had any; a study run, which launches and dispatches in one call, passes them as
+    ``settings``) become the document's top-level ``environment``.
 
-    Raises :class:`ComposeDispatchError` for a run that cannot be sent (409 no environment or a class not in it,
+    Raises :class:`ComposeDispatchError` for a run that cannot be sent (409 no environment, a class not in it, or with ``refuse_unbuilt`` a HEAD with no ready build (:func:`unbuilt_head`),
     422 a composite that cannot be exported) and for a submission whose answer was lost and whose run cannot be
     found by its dispatch tag (502, ``may_exist``). Other client errors propagate.
     """
@@ -789,6 +791,9 @@ def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, param
 
     if pinned is None:
         env = resolve_environment(session, ws_root)
+        refused = unbuilt_head(ws_root, env) if refuse_unbuilt else None
+        if refused is not None:  # a study run (``refuse_unbuilt``) of a HEAD with no ready build: never another commit
+            raise ComposeDispatchError(refused, 409)
     else:
         # The launch decided the version (the card's readiness check, in the server): send exactly that one. A checkout
         # that moved since then would export another commit's composite against that commit's version, so it is
@@ -839,7 +844,7 @@ def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, param
             "error": (f"environment {env['name']!r}" if env["name"] else "compose-api")
                      + f" cannot run composite {composite_id!r}: " + "; ".join(problems),
             "reason": "not-in-environment", "violations": problems, "environment": env["name"]}, 409)
-    settings = (pinned or {}).get("settings")
+    settings = settings or (pinned or {}).get("settings")
     if settings:
         # The launch's settings (lib.run_environment), as the document's top-level ``environment``, beside ``state``:
         # compose-api's runner sets them before the model is imported. A generator's bare state tree is wrapped as
@@ -1024,15 +1029,53 @@ def composite_preflight(ws_root: Path, composite_id: str) -> "dict | None":
     return answer
 
 
+def unbuilt_head(ws_root: Path, env: dict) -> "dict | None":
+    """The refusal of a study run on compose-api whose checkout's HEAD has no ready version where one is made for it:
+    ``{error, reason: "no-build-for-head", head}``, or ``None`` when the run may go. ``env`` is
+    :func:`resolve_environment`'s answer (``version``: the ready version built from HEAD, or None).
+
+    Refused only where Commit and build makes versions of this workspace (:func:`compose_build.availability`) and the
+    run would not run HEAD's commit: no ready version of it, and HEAD is not the commit the registry entry pins (at
+    the pin, the entry's own code is HEAD's). A workspace Commit and build does not apply to runs its environment's
+    image, as the composite card's ▶ Run does, with the warning :func:`submit` gives."""
+    from vivarium_workbench.lib import compose_build
+
+    if env.get("version") is not None or not compose_build.availability(ws_root, env, dirty=False)["available"]:
+        return None
+    entry = env.get("entry")
+    at_pin = head_matches_entry(ws_root, entry) if entry is not None else None
+    # At the registry's pin the entry's own code is HEAD's (either route); a source entry that pins nothing is run
+    # from its source as resolve_environment decides.
+    if at_pin is True or (env.get("source") and entry is not None and at_pin is None):
+        return None
+    head = _head(ws_root) or ""
+    return {"error": f"this checkout's commit {head[:7] or '(none)'} has no ready compose-api build, so the run would "
+                     "not run this branch's model: use Commit and build on the composite card (or wait for the build "
+                     "in progress to be ready), then run again",
+            "reason": "no-build-for-head", "head": head or None, "run_target": "deployment"}
+
+
 def submit(ws_root: Path, body: dict) -> tuple[dict, int]:
     """``POST /simulation/run`` for a study's composite. ``({run_id, phase: "running", backend}, 202)``; 400 for a
     step count that is not a positive number (how many compose-api runs is its to refuse: 409, below), 401 for a first run that needs a signed-in caller, 409 when a named
     environment does not exist, a class is not in its environment, or compose-api refuses the run (its words are
     shown), 422 for a composite that cannot be exported, 502 when compose-api cannot be reached or failed (never
     retried: a retry could submit twice, or start a second environment build; a submission whose answer was lost is
-    looked up by its dispatch tag)."""
+    looked up by its dispatch tag).
+
+    ``environment`` (optional) is the study arm's run settings (``study_spec.arm_run_settings``): checked as
+    compose-api's runner checks them (400 ``invalid-environment``) and sent as the document's ``environment``
+    (:func:`_dispatch`), as the composite card's are.
+
+    The run names the version built from HEAD's commit, resolved as the composite card's launch resolves it
+    (:func:`resolve_environment`, in :func:`_dispatch`'s one resolution). With ``require_head_build`` (a study
+    launch: ``study_runs`` sets it; it can only refuse more), where Commit and build makes versions for this
+    workspace and HEAD has none ready, the run is refused (409 ``no-build-for-head``, :func:`unbuilt_head`): it would
+    otherwise run the registry's pinned commit or the environment's default, not this branch's model. Without it, or
+    where Commit and build does not apply, the run goes as released, with its warning."""
     from compose_api_client.ext import CliError
 
+    from viva_core import run_environment
     from vivarium_workbench.lib.study_runs import study_emit_paths
 
     study = (body.get("study") or "").strip()
@@ -1049,6 +1092,10 @@ def submit(ws_root: Path, body: dict) -> tuple[dict, int]:
     params = dict(body["params"] if body.get("params") is not None else (baseline.get("params") or {}))
     n_steps = body.get("n_steps") or params.get("n_steps") or 1
     params.pop("n_steps", None)
+    try:
+        settings = run_environment.checked(body.get("environment"))
+    except run_environment.InvalidEnvironment as e:
+        return {"error": str(e), "reason": "invalid-environment"}, 400
 
     try:
         steps = checked_steps(n_steps)
@@ -1056,7 +1103,8 @@ def submit(ws_root: Path, body: dict) -> tuple[dict, int]:
             simulation_id, env = _dispatch(
                 session, ws_root, composite_id, params, steps, study_emit_paths(study_spec.study_dir(ws_root, study)),
                 tags=["workbench", _tag(f"study:{study}")],
-                description=f"vivarium-workbench: study {study}, {composite_id}")
+                description=f"vivarium-workbench: study {study}, {composite_id}", settings=settings,
+                refuse_unbuilt=bool(body.get("require_head_build")))
     except ComposeDispatchError as e:
         return e.body, e.status
     except CliError as e:

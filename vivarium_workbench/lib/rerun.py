@@ -56,7 +56,8 @@ def resolve_rerun_target(ws_root, run_id):
             "emit_paths": manifest.get("emit_paths"),
             "runtime": manifest.get("runtime"),
             "seed": seed,
-            # A compose-api run's settings (lib.run_environment): a reproduction is sent with them, never without.
+            # A run's settings (lib.run_environment: a card's compose-api run, or a study arm's run_settings): a
+            # reproduction is launched with them, never without.
             "environment": manifest.get("environment") or None,
         }
 
@@ -170,7 +171,7 @@ def run_rerun(ws_root, run_id):
             ws_root, t["study"], t["spec_id"], t["params"], t["n_steps"],
             seed=t.get("seed"),
             emitter=t.get("emitter"), emit_paths=t.get("emit_paths"), runtime=t.get("runtime"),
-            reran_from=run_id)
+            reran_from=run_id, **({"environment": t["environment"]} if t.get("environment") else {}))
     else:
         resp, status = cli_runs.run_composite(
             ws_root, t["spec_id"], steps=t["n_steps"], params=t["params"],

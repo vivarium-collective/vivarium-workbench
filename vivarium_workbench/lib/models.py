@@ -3034,6 +3034,9 @@ class StudyRunBaselineRequest(_Passthrough):
 
     study: str = ""
     steps: Optional[int] = None
+    # The run target the launching page showed (lib.study_runs._refuse_another_target): refused when it is not where
+    # the run goes. Absent: the server's target, as before.
+    run_target: Optional[Literal["local", "deployment"]] = None
 
 
 class StudyRunVariantRequest(_Passthrough):
@@ -3047,6 +3050,7 @@ class StudyRunVariantRequest(_Passthrough):
     study: str = ""
     variant: str = ""
     steps: Optional[int] = None
+    run_target: Optional[Literal["local", "deployment"]] = None  # as StudyRunBaselineRequest's
 
 
 class StudyRunCanonicalRequest(_Passthrough):
@@ -3060,6 +3064,7 @@ class StudyRunCanonicalRequest(_Passthrough):
 
     study: str = ""
     canonical_run: Optional[str] = None
+    run_target: Optional[Literal["local", "deployment"]] = None  # as StudyRunBaselineRequest's
 
 
 class StudyTestsRunRequest(_Passthrough):
@@ -3302,6 +3307,7 @@ class InvestigationRunRequest(_Passthrough):
     name: Optional[str] = None
     study: Optional[str] = None
     investigation: Optional[str] = None
+    run_target: Optional[Literal["local", "deployment"]] = None  # as StudyRunBaselineRequest's (v3: delegated)
 
 
 class StudyCreateRequest(_Passthrough):
@@ -3346,6 +3352,7 @@ class InvestigationRunUnblockedRequest(_Passthrough):
 
     investigation: str = ""
     studies: Optional[Union[list[str], str]] = None
+    run_target: Optional[Literal["local", "deployment"]] = None  # as StudyRunBaselineRequest's
 
 
 class VisualizationPreviewRequest(_Passthrough):

@@ -333,6 +333,71 @@ def condition_environment_ref(spec: dict, condition: str = "baseline") -> "str |
     return val.strip()
 
 
+#: The key under which a study arm declares its run settings (:func:`arm_run_settings`). Not ``environment``: a v4
+#: condition's ``environment`` is the dual-engine ``{repo, ref}`` pin (:func:`condition_environment`).
+RUN_SETTINGS_KEY = "run_settings"
+
+
+def arm_run_settings(spec: dict, *, variant: Optional[str] = None, baseline: Optional[str] = None) -> "dict[str, str]":
+    """The run settings a study arm DECLARES, checked: ``{}`` when it declares none.
+
+    Run settings are the environment variables a model reads when it is imported (``viva_core.run_environment``,
+    e.g. v2ecoli's DnaA switches): the same values as the composite card's "Run settings". One declaration serves
+    both run targets, so an arm runs the same model wherever it runs: a compose-api run carries them as its
+    document's ``environment``, and a local run sets them in the run's own process::
+
+        conditions:                       # v4
+          baseline: {composite: ..., run_settings: {V2ECOLI_DNAA_RIDA: true}}
+          variants:
+            - {name: no_rida, run_settings: {V2ECOLI_DNAA_RIDA: false}}
+        baseline:                         # v3
+          - {name: core, composite: ..., run_settings: {...}}
+        variants:
+          - {name: no_rida, base_composite: core, run_settings: {...}}
+
+    ``variant`` names a variant arm; otherwise the baseline arm (``baseline``: the v3 entry's name, default the
+    first; a v4 study's headline arm). A v4 ``conditions`` block is read when present, else the v3 lists, so this
+    takes the raw spec or its legacy projection alike. Raises ``run_environment.InvalidEnvironment`` (a
+    ``ValueError``) for a declaration compose-api's runner would refuse: a user who declared settings believes the
+    run uses them, so they are never dropped quietly."""
+    from viva_core import run_environment
+
+    conditions = spec.get("conditions")
+    if isinstance(conditions, dict) and (conditions.get("baseline") is not None or conditions.get("variants")):
+        if variant is None:
+            arm = baseline_head(conditions.get("baseline"))
+        else:
+            arm = next((v for v in (conditions.get("variants") or [])
+                        if isinstance(v, dict) and v.get("name") == variant), {})
+    else:
+        arms = spec.get("variants") if variant is not None else spec.get("baseline")
+        arms = [a for a in arms if isinstance(a, dict)] if isinstance(arms, list) else []
+        wanted = variant if variant is not None else baseline
+        if wanted:
+            arm = next((a for a in arms if a.get("name") == wanted), {})
+        else:
+            arm = arms[0] if (variant is None and arms) else {}
+    where = f"variant {variant!r}" if variant is not None else "the baseline"
+    try:
+        settings = run_environment.checked(arm.get(RUN_SETTINGS_KEY))
+    except run_environment.InvalidEnvironment as e:
+        raise run_environment.InvalidEnvironment(f"{RUN_SETTINGS_KEY} of {where}: {e}") from e
+    process = sorted(n for n in settings if n in _PROCESS_NAMES or n.startswith(_PROCESS_PREFIXES))
+    if process:
+        raise run_environment.InvalidEnvironment(
+            f"{RUN_SETTINGS_KEY} of {where}: {', '.join(process)} would change how the run's process starts (its "
+            "interpreter, loader or home), not a setting the model reads; compose-api's runner sets only the names "
+            "its environment declares")
+    return settings
+
+
+#: Names a run setting may not take (:func:`arm_run_settings`): they decide how a local run's process starts (which
+#: interpreter, what it imports first, which libraries the loader injects, where its home is), which no model setting
+#: needs, and which compose-api's runner, setting only the prefixes its environment declares, never sets either.
+_PROCESS_NAMES = frozenset({"PATH", "HOME", "SHELL", "TMPDIR", "VIRTUAL_ENV"})
+_PROCESS_PREFIXES = ("PYTHON", "LD_", "DYLD_", "UV_", "PIP_", "CONDA", "VIVARIUM_WORKBENCH_", "VIVARIUM_DASHBOARD_")
+
+
 # ---------------------------------------------------------------------------
 # runs.db reading (ws_root-parameterised)
 # ---------------------------------------------------------------------------

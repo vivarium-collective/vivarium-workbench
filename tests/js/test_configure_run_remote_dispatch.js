@@ -59,6 +59,14 @@ async function run(response) {
   assert.ok(bothLast.includes('HEAD is not the pinned commit'), 'the HEAD warning is shown: ' + bothLast);
   assert.ok(bothLast.includes('the manifest is from another image'), 'the manifest warning is shown: ' + bothLast);
 
+  // The page drew a run-target chip (composite-card.js _expectedRunTarget): the launch states that target, which the
+  // server checks against where the run goes (lib/study_runs._refuse_another_target).
+  global.window = { _expectedRunTarget: () => 'deployment' };
+  const stated = await run({ status: 202, body: { run_id: 'compose-4708', phase: 'running' } });
+  delete global.window;
+  assert.deepStrictEqual(stated.posted, [['/api/study-run-baseline',
+    { study: 'demo', overrides: { x: 1 }, steps: 3, run_target: 'deployment' }]]);
+
   const refused = await run({ status: 409, body: { error: 'no environment runs this workspace' } });
   assert.ok(refused.shown[refused.shown.length - 1].includes('inv-run-err'));
   console.log('ok test_configure_run_remote_dispatch');

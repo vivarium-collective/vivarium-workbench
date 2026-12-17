@@ -13487,7 +13487,7 @@
     var panel = document.getElementById('investigation-run-progress');
     if (btn) { btn.disabled = true; btn.textContent = '… queuing'; }
     if (panel) { panel.style.display = ''; panel.innerHTML = '<div class="inv-run-progress-banner">Queuing run-unblocked job…</div>'; }
-    apiFetch('POST', '/api/investigation-run-unblocked', {investigation: name}).then(function(r) {
+    apiFetch('POST', '/api/investigation-run-unblocked', (window._vivWithRunTarget || function (b) { return b; })({investigation: name})).then(function(r) {
       return r.json().then(function(j) { return {ok: r.ok, body: j, status: r.status}; });
     }).then(function(res) {
       if (!res.ok) {
@@ -16642,13 +16642,21 @@
       _notify('Figures download failed: ' + e, { danger: true });
     });
   };
+  // A study launch states where the run-target chip (composite-card.js) says runs go, when this page drew one: the
+  // server refuses it if they no longer go there (lib/study_runs._refuse_another_target).
+  function _vivWithRunTarget(body) {
+    var t = typeof window._expectedRunTarget === 'function' ? window._expectedRunTarget() : null;
+    if (t) body.run_target = t;
+    return body;
+  }
+  window._vivWithRunTarget = _vivWithRunTarget;
   // ▶ run — launch a study's CURRENT baseline spec as a new run (live only).
   window._vivRunStudyFromRow = function (ev, slug) {
     if (ev) ev.stopPropagation();
     if ((window.__DASH_CONFIG__ || {}).mode === 'snapshot') return;
     _confirmGate("Run this study's current baseline spec as a new run?").then(function (_ok) {
       if (!_ok) return;
-      apiFetch('POST', '/api/study-run-baseline', {study: slug}).then(function (r) { return r.json(); }).then(function (j) {
+      apiFetch('POST', '/api/study-run-baseline', _vivWithRunTarget({study: slug})).then(function (r) { return r.json(); }).then(function (j) {
         var id = j && (j.run_id || j.simulation_id);
         var msg = id ? ('Run launched — ' + id) : ('Run: ' + ((j && j.error) || 'done'));
         if (typeof _showToast === 'function') _showToast(msg); else alert(msg);
@@ -20365,7 +20373,7 @@
     var detail = document.getElementById('investigation-detail');
     var btn = detail.querySelector('button.action-btn');
     if (btn) { btn.disabled = true; btn.textContent = 'Running…'; }
-    apiFetch('POST', '/api/investigation-run', {name: name}).then(function(r) { return r.json().then(function(j) { return [r.ok, j, r.status]; }); })
+    apiFetch('POST', '/api/investigation-run', (window._vivWithRunTarget || function (b) { return b; })({name: name})).then(function(r) { return r.json().then(function(j) { return [r.ok, j, r.status]; }); })
       .then(function(parts) {
         var ok = parts[0], j = parts[1], code = parts[2];
         // §A5: a v3 investigation is now delegated server-side to the SAME

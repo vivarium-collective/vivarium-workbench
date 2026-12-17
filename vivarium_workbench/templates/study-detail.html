@@ -1515,7 +1515,11 @@ h1.study-title{font-size:1.35em;line-height:1.26;font-weight:700}
    top-right corner where the docked investigation graph parks, and they belong
    with the runs they produce). All element ids preserved so study-detail.js
    wires them unchanged; still live-backend only (hidden in the snapshot). #}
-<div id="sim-run-actions" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 16px 0">
+{# data-composite: the baseline composite, so the run-target chip study-detail.js draws here can carry that
+   composite's own answer, as its card's does. #}
+{% set _run_bl = study.baseline if (study.baseline is sequence and study.baseline is not string) else [] %}
+{% set _run_bl0 = _run_bl[0] if (_run_bl and _run_bl[0] is mapping) else {} %}
+<div id="sim-run-actions"{% if _run_bl0.composite %} data-composite="{{ _run_bl0.composite }}"{% endif %} style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 16px 0">
   <button type="button" id="study-run-current-spec" class="action-btn" title="Run this study's CURRENT baseline spec (POST /api/study-run-baseline) as a brand-new run">▶ Run current spec</button>
   {# Run-length control (#1618): "Run current spec" previously posted no length,
      so it silently used the composite default. This lets the user set how many

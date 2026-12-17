@@ -123,7 +123,10 @@ def investigation_run(ws_root: Path, body: dict) -> "tuple[dict, int]":
         from vivarium_workbench.lib.run_unblocked_views import (
             investigation_run_unblocked,
         )
-        return investigation_run_unblocked(ws_root, {"investigation": name})
+        # The target the page showed travels with the delegation, checked as "Run unblocked" checks it.
+        return investigation_run_unblocked(
+            ws_root, {"investigation": name,
+                      **({"run_target": body["run_target"]} if body.get("run_target") else {})})
 
     from vivarium_workbench.lib import backends
     if backends.resolve_run_target(Path(ws_root)) == "deployment":

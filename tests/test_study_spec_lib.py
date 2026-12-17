@@ -16,6 +16,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+import pytest
 import yaml
 
 from vivarium_workbench.lib import study_spec
@@ -422,3 +423,57 @@ def test_condition_environment_ref_malformed_raises():
     import pytest
     with pytest.raises(ValueError):
         condition_environment_ref({"environment_ref": 42}, "baseline")
+
+
+# --- a study arm's run settings (study_spec.arm_run_settings) ----------------------------------------------------------
+
+def test_arm_run_settings_reads_every_arm_shape_and_checks_it_as_compose_apis_runner_does():
+    """Falsified if an arm's ``run_settings`` is missed in either spec shape (a v4 ``conditions`` block, read first,
+    including from its legacy projection, or v3 lists), read from another arm, confused with the dual-engine
+    ``conditions.<c>.environment`` pin, or returned unchecked."""
+    import pytest
+    from viva_core import run_environment
+    from viva_core.spec_projection import _project_v4_redesign_to_legacy_view
+
+    from vivarium_workbench.lib.study_spec import arm_run_settings
+
+    v4 = {"name": "s", "schema_version": 4, "conditions": {
+        "baseline": {"composite": "pkg.c.x", "run_settings": {"A_FLAG": True},
+                     "environment": {"repo": "org/r", "ref": "abc"}},
+        "variants": [{"name": "v1", "run_settings": {"B_RATE": 0.5}}, {"name": "v2"}]}}
+    for spec in (v4, _project_v4_redesign_to_legacy_view(v4)):
+        assert arm_run_settings(spec) == {"A_FLAG": "1"}
+        assert arm_run_settings(spec, variant="v1") == {"B_RATE": "0.5"}
+        assert arm_run_settings(spec, variant="v2") == {} and arm_run_settings(spec, variant="nope") == {}
+    multi = {"conditions": {"baseline": [{"composite": "pkg.c.x", "run_settings": {"HEAD_ARM": 1}}, {"composite": "y"}]}}
+    assert arm_run_settings(multi) == {"HEAD_ARM": "1"}
+
+    v3 = {"baseline": [{"name": "a", "composite": "p.c.a", "run_settings": {"A_X": "on"}},
+                       {"name": "b", "composite": "p.c.b", "run_settings": {"B_X": False}}],
+          "variants": [{"name": "v", "base_composite": "b", "run_settings": {"V_X": 2}}]}
+    assert arm_run_settings(v3) == {"A_X": "on"}
+    assert arm_run_settings(v3, baseline="b") == {"B_X": "0"}
+    assert arm_run_settings(v3, baseline="missing") == {}
+    assert arm_run_settings(v3, variant="v") == {"V_X": "2"}
+    assert arm_run_settings({"name": "bare"}) == {}
+
+    with pytest.raises(run_environment.InvalidEnvironment, match="variant 'v'.*lower"):
+        arm_run_settings({"variants": [{"name": "v", "run_settings": {"lower": "1"}}]}, variant="v")
+    with pytest.raises(run_environment.InvalidEnvironment, match="the baseline.*mapping"):
+        arm_run_settings({"baseline": [{"name": "a", "run_settings": ["A_X"]}]})
+
+
+@pytest.mark.parametrize("name", ["PATH", "HOME", "PYTHONPATH", "PYTHONSTARTUP", "LD_PRELOAD",
+                                  "DYLD_INSERT_LIBRARIES", "VIRTUAL_ENV", "VIVARIUM_WORKBENCH_DISABLE_CSRF"])
+def test_a_run_setting_that_would_change_how_the_process_starts_is_refused(name):
+    """Falsified if an arm's run settings may name a variable that decides how a local run's process starts (its
+    interpreter, first import, injected libraries, home), which a local run would set in this machine's process while
+    compose-api's runner (only its environment's declared prefixes) never would: one declaration, two models."""
+    from viva_core import run_environment
+
+    from vivarium_workbench.lib.study_spec import arm_run_settings
+
+    with pytest.raises(run_environment.InvalidEnvironment, match=f"{name} would change how the run's process starts"):
+        arm_run_settings({"baseline": [{"name": "a", "run_settings": {"A_X": 1, name: "/tmp/x"}}]})
+    assert arm_run_settings({"baseline": [{"name": "a", "run_settings": {"HOMEOSTASIS_RATE": 1}}]}) == {
+        "HOMEOSTASIS_RATE": "1"}

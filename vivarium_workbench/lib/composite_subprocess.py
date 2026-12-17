@@ -122,7 +122,19 @@ def inject_run_emitters(
     return {"state": state, "emitter": declared_kind}
 
 
-def invoke_v2ecoli_workflow(cfg_path, out_dir, ws_root, timeout_s):
+def local_run_env(settings):
+    """The environment of a local study run's process: the workbench's own, with the arm's run settings set
+    (``study_spec.arm_run_settings``, already checked), or ``None`` (inherit it unchanged) when it declares none.
+
+    The settings come only from the study's own ``study.yaml``, never from a request body: that file is the
+    workspace author's, like the code the run imports, so setting them in the run's process gives a request no
+    variable to set (the composite card refuses request-supplied settings for a local run for exactly that reason)."""
+    if not settings:
+        return None
+    return {**os.environ, **settings}
+
+
+def invoke_v2ecoli_workflow(cfg_path, out_dir, ws_root, timeout_s, *, environment=None):
     """Run ``v2ecoli-workflow`` once for a delegated ensemble (SP2a).
 
     Mirrors :func:`run_composite_subprocess`'s timeout/return contract: runs
@@ -143,6 +155,7 @@ def invoke_v2ecoli_workflow(cfg_path, out_dir, ws_root, timeout_s):
         result = subprocess.run(
             cmd,
             cwd=str(ws),
+            env=local_run_env(environment),
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -257,6 +270,7 @@ def run_composite_subprocess(
     study_single_daughters=None,
     manifest=None,
     reran_from=None,
+    environment=None,
 ):
     """Run a resolved composite ``state`` for ``steps`` steps in a subprocess,
     persisting runs_meta + history (via an injected SQLiteEmitter) to
@@ -284,6 +298,9 @@ def run_composite_subprocess(
     run_id)`` — best-effort, mirroring ``run_runner.execute``'s tail: any
     failure there is swallowed so verification never fails an otherwise-
     successful run.
+
+    ``environment`` is the study arm's run settings (``study_spec.arm_run_settings``), set in the run's process
+    (:func:`local_run_env`); ``None`` or empty leaves it the workbench's own.
 
     Returns ``(response_dict, status_code)``.  ``response_dict`` always has
     ``"simulation_id"``; on success also ``"results"``, ``"viz_html"``,
@@ -790,6 +807,7 @@ def run_composite_subprocess(
                 # way the baseline path (which passes pkg to build_run_manifest)
                 # does. No-op when `manifest` is already built (baseline).
                 pkg=pkg,
+                environment=environment,
             )
             if sim_name is not None:
                 conn.execute(
@@ -853,6 +871,7 @@ def run_composite_subprocess(
                 result = subprocess.run(
                     [py, "-c", script],
                     cwd=ws_root,
+                    env=local_run_env(environment),
                     capture_output=True,
                     text=True,
                     # Decode the child's stdout/stderr as UTF-8, not the locale
