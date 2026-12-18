@@ -29,7 +29,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "plotly", "bigraph-viz2"]
+dev = ["pytest", "plotly"]
 
 [project.urls]
 Homepage = "https://github.com/vivarium-collective/viva-ketchup"
