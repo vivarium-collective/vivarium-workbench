@@ -614,7 +614,13 @@ def _transcript(ws: Path, fake: FakeCompose) -> dict:
                       sort_keys=True)
     head = _head(ws)  # a checkout's own commit and path differ with every test directory, a run's dispatch tag every run
     text = text.replace(head, "<HEAD>").replace(head[:7], "<head7>").replace(str(ws), "<workspace>")
-    return json.loads(re.sub(r"workbench:dispatch:[0-9a-f]{32}", "workbench:dispatch:<id>", text))
+    sent = json.loads(re.sub(r"workbench:dispatch:[0-9a-f]{32}", "workbench:dispatch:<id>", text))
+    # The one request difference since the release that was recorded: every run now carries a ``workspace-commit:<HEAD>``
+    # tag (its landing record says which commit's studies it used; tests/test_compose_build_content_only.py proves it).
+    # It is checked there, and set apart here so this proof stays about the source route being additive.
+    for request in sent["run"]["requests"]:
+        request[2] = [q for q in request[2] if not (q[0] == "tags" and q[1].startswith(rc.WORKSPACE_COMMIT_TAG))]
+    return sent
 
 
 @pytest.mark.parametrize("scenario", SCENARIOS)

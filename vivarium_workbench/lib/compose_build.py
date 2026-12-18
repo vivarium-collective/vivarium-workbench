@@ -68,7 +68,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from vivarium_workbench.lib import git_status, github_auth, work_state
+from vivarium_workbench.lib import build_inputs, git_status, github_auth, work_state
 from vivarium_workbench.lib.remote_run_compose import ComposeDispatchError
 
 log = logging.getLogger(__name__)
@@ -334,7 +334,8 @@ def lfs_findings(ws_root: Path, changed: list[str]) -> dict:
 def changes(ws_root: Path) -> tuple[dict, int]:
     """``GET /api/compose-build/changes``: what "Commit and build" would commit now, from git alone, for the
     confirmation the person sees (which is sent back to :func:`start`): ``{branch, workstream, reason, changed,
-    nested, operation, lfs}`` (``lfs``: :func:`lfs_findings`, shown for the source route, whose build has no LFS; None
+    build_inputs, nested, operation, lfs}`` (``build_inputs``: the ``changed`` files a build installs
+    (:func:`build_inputs.build_input_paths`); none means "Commit" alone can serve; ``lfs``: :func:`lfs_findings`, shown for the source route, whose build has no LFS; None
     when its scan did not finish)."""
     ws_root = Path(ws_root)
     try:
@@ -346,13 +347,18 @@ def changes(ws_root: Path) -> tuple[dict, int]:
             reason = e.body.get("reason")
         changed = sorted(p for _, p in entries)
         try:
+            inputs = build_inputs.build_input_paths(ws_root, changed)
+        except (OSError, subprocess.SubprocessError) as e:  # not knowing is "a build installs it": the safe answer
+            log.warning("could not tell which changed files a build installs: %s", e)
+            inputs = changed
+        try:
             lfs = lfs_findings(ws_root, changed)
         except ComposeDispatchError as e:  # advice, never a reason the confirmation (the image route's too) fails
             log.warning("the Git LFS scan did not finish, so the confirmation carries no LFS warning: %s", e.body.get("error"))
             lfs = None
         return {"branch": _branch(ws_root), "workstream": reason is None, "reason": reason,
-                "changed": changed, "nested": nested, "operation": _operation_in_progress(ws_root),
-                "lfs": lfs}, 200
+                "changed": changed, "build_inputs": inputs, "nested": nested,
+                "operation": _operation_in_progress(ws_root), "lfs": lfs}, 200
     except ComposeDispatchError as e:
         return e.body, e.status
 
@@ -764,15 +770,38 @@ def source_route_version(versions: Any, entry_id: str, commit: str) -> Any:
     return max(found, key=lambda v: (_value(v.state) == "ready", v.number), default=None)
 
 
+def running_source_version(versions: Any, entry_id: str, ws_root: Path, commit: str) -> Any:
+    """The ready version that runs ``commit``: one built from it, else the nearest ancestor's that differs from it in
+    content only (:func:`build_inputs.content_only_commits`), whose installed code is the same. THE rule for every
+    route's lookup, so the status, a run and a launch's pin cannot disagree."""
+    exact = source_version(versions, entry_id, commit)
+    if exact is not None:
+        return exact
+    built = {c for v in (getattr(versions, "versions", None) or []) if (c := entry_commit(v, entry_id))}
+    for ancestor in build_inputs.content_only_commits(ws_root, commit, among=built)[1:]:
+        version = source_version(versions, entry_id, ancestor)
+        if version is not None:
+            return version
+    return None
+
+
+def route_source_version(versions: Any, entry_id: str, ws_root: Path, commit: str) -> Any:
+    """The version the status shows for ``commit``: the ready one that runs it (:func:`running_source_version`), else
+    its own in whatever state (:func:`source_route_version`: building, failed). A ready version that runs the commit
+    wins over a failed or building one of the commit itself, as it does for a run."""
+    return running_source_version(versions, entry_id, ws_root, commit) or source_route_version(versions, entry_id, commit)
+
+
 def mash_up_version(session: "ComposeSession", ws_root: Path, environment: str, entry_id: str) -> int | None:
-    """The number of the version of ``environment`` (``entry_id``'s own mash-up) built from HEAD's commit, when a run
-    may name it: :func:`source_version` finds it and its classes are read back. Otherwise None, and the run names no
+    """The number of the version of ``environment`` (``entry_id``'s own mash-up) that runs HEAD's commit, when a run
+    may name it: :func:`running_source_version` finds it (built from HEAD, or from an ancestor that differs in content
+    only) and its classes are read back. Otherwise None, and the run names no
     environment, as before. Best-effort, as :func:`head_version` is: a listing that cannot be read is None."""
     try:
         commit = head(ws_root)
         if not _COMMIT_RE.match(commit):
             return None
-        version = source_version(session.environment_versions(environment), entry_id, commit)
+        version = running_source_version(session.environment_versions(environment), entry_id, ws_root, commit)
         if version is None or not read_back(session, environment, version.number):
             return None
     except Exception:  # noqa: BLE001 - see the docstring: the run goes as it did before
@@ -866,8 +895,11 @@ def _image_environment(env: dict) -> dict:
 
 def availability(ws_root: Path, env: dict, *, dirty: bool = True) -> dict:
     """Whether the button applies to this workspace, from compose-api's answer already in hand and the checkout alone
-    (no other request): ``{available, reason, dirty?}``. ``dirty`` (uncommitted changes a build would take) is read
-    only when asked, for the readiness check that draws the card. The source route (``env["source"]``: an entry with no
+    (no other request): ``{available, reason, dirty?, needs_build?}``. ``dirty`` (uncommitted changes a build would take) is read
+    only when asked, for the readiness check that draws the card; ``needs_build`` (source route, with changes) is whether
+    one of them is a file a build installs: false means "Commit" alone is enough (:func:`_start_commit_only`); ``at_pin``
+    (present, true, only when no changed file is a build input) says the checkout's code is the registry's pin, which
+    needs no version of its own to run. The source route (``env["source"]``: an entry with no
     image of its own) needs no workflow and says so (``route: "source"``); whether compose-api would build a commit for
     this caller is its check's to say (:func:`build_status`'s ``check``), never guessed here."""
     source = bool(env.get("source"))
@@ -878,10 +910,24 @@ def availability(ws_root: Path, env: dict, *, dirty: bool = True) -> dict:
     out: dict = {"available": True, "reason": None, **({"route": "source"} if source else {"workflow": WORKFLOW_PATH})}
     if dirty:
         try:
-            out["dirty"] = bool(changed_paths(Path(ws_root)))
-        except (ComposeDispatchError, OSError, ValueError):  # git failing, or a .gitmodules that cannot be read
-            out["dirty"] = None
+            changed = changed_paths(Path(ws_root))
+            out["dirty"] = bool(changed)
+            if source and changed:  # "Commit" alone serves when no changed file is one a build installs
+                out["needs_build"] = bool(build_inputs.build_input_paths(Path(ws_root), changed))
+            if source and not out.get("needs_build") and _at_pin(Path(ws_root), env):
+                out["at_pin"] = True
+        except (ComposeDispatchError, OSError, ValueError, subprocess.SubprocessError):
+            out["dirty"] = None  # git failing, or a .gitmodules that cannot be read
     return out
+
+
+def _at_pin(ws_root: Path, env: dict) -> bool:
+    """Whether the checkout's code is the commit the registry entry pins (:func:`remote_run_compose.head_matches_entry`):
+    a run there goes to the entry's own code, so no version of the workspace is needed for it."""
+    from vivarium_workbench.lib.remote_run_compose import head_matches_entry
+
+    entry = env.get("entry")
+    return entry is not None and head_matches_entry(ws_root, entry) is True
 
 
 def _paths(value: object) -> list[str] | None:
@@ -959,6 +1005,52 @@ def _source_refusal(e: Exception, entry_id: str, at: dict, *, pushed: bool,
     return {**other, **base}, status
 
 
+def _start_commit_only(ws_root: Path, env: dict, message: str, expected: list[str] | None) -> tuple[dict, int]:
+    """``start`` with ``build: false`` for the source route: commit and push the workspace's changes, ask compose-api
+    for no version. Allowed only when no changed file is one a build installs (:func:`build_inputs.build_input_paths`)
+    and a ready version already runs HEAD (:func:`running_source_version`: built from it, or from an ancestor that
+    differs in content only) or HEAD's code is the registry's pin (:func:`_at_pin`: runs go to the entry's own code,
+    ``at_pin`` true, no version); otherwise 409 ``build-needed``, with nothing committed, whatever the page sent.
+    ``({commit, branch, committed, run_id, run_url, dispatched, environment, number, state}, 202)`` as a build answers,
+    with ``dispatched`` False and the version that runs the commit."""
+    from compose_api_client.ext import CliError
+
+    from vivarium_workbench.lib.remote_run_compose import _backend_error, _carries_credential, _session, _sign_in_advice
+
+    try:
+        with _session() as session:
+            if not _carries_credential(session):
+                raise ComposeDispatchError({"error": "sign in to compose-api to commit: " + _sign_in_advice(),
+                                            "reason": "unauthenticated"}, 401)
+            workstream_branch(ws_root)
+            entries, _ = _status_entries(ws_root)
+            changed = sorted(p for _, p in entries)
+            try:
+                inputs = build_inputs.build_input_paths(ws_root, changed)
+            except (OSError, subprocess.SubprocessError) as e:  # not knowing is "a build installs it"
+                inputs = changed
+                log.warning("could not tell which changed files a build installs: %s", e)
+            if inputs:
+                raise ComposeDispatchError({
+                    "error": f"{_listed(inputs)}: a build installs these, so this commit needs one: use Commit and build",
+                    "reason": "build-needed", "build_inputs": inputs}, 409)
+            version = (running_source_version(session.environment_versions(env["mash_up"]), env["entry"].id,
+                                              ws_root, head(ws_root)) if env["mash_up"] else None)
+            if version is None and not _at_pin(ws_root, env):
+                raise ComposeDispatchError({
+                    "error": "no ready version runs this checkout's code (none was built from it or from an earlier "
+                             "commit that differs in studies and investigations only), and it is not the registry's "
+                             "pinned commit: use Commit and build",
+                    "reason": "build-needed", "build_inputs": []}, 409)
+            pushed = commit_and_push(ws_root, message, expected)
+    except CliError as e:
+        body, status = _backend_error(e)
+        raise ComposeDispatchError(body, status) from e
+    return {**pushed, "pushed": True, "run_id": None, "run_url": None, "dispatched": False, "build": False,
+            "environment": version.environment if version else None, "number": int(version.number) if version else None,
+            "state": _value(version.state) if version else None, "at_pin": version is None}, 202
+
+
 def _start_source(ws_root: Path, env: dict, message: str, expected: list[str] | None) -> tuple[dict, int]:
     """:func:`start` for the source route (module docstring), for the entry ``env`` (:func:`_route`) says compose-api
     builds from source. A caller compose-api sees as signed out is refused first (401), then, as for the image route,
@@ -1024,7 +1116,8 @@ def _start_source(ws_root: Path, env: dict, message: str, expected: list[str] | 
 
 
 def start(ws_root: Path, body: dict) -> tuple[dict, int]:
-    """``POST /api/compose-build/start {message?, paths?}``: commit, push, dispatch. ``paths`` is the list the person
+    """``POST /api/compose-build/start {message?, paths?, build?}``: commit, push, dispatch (``build: false``: commit and
+    push only, where no build is needed: :func:`_start_commit_only`). ``paths`` is the list the person
     confirmed (:func:`changes`); the commit is refused when the changes differ by now. ``({commit, branch, committed,
     run_id, run_url, dispatched}, 202)``; the browser then polls :func:`status`. Refused before anything is committed:
     no image workflow, main or a detached HEAD, an origin not on GitHub, no GitHub sign-in, and a workspace compose-api
@@ -1036,8 +1129,17 @@ def start(ws_root: Path, body: dict) -> tuple[dict, int]:
     try:
         expected = _paths((body or {}).get("paths"))
         env = _route(ws_root)
+        build = (body or {}).get("build", True)
+        if not isinstance(build, bool):
+            raise ComposeDispatchError({"error": "build must be true or false", "reason": "bad-build"}, 400)
+        if not build and expected is None:  # the files checked are the files committed: the confirmed list says which
+            raise ComposeDispatchError({"error": "a commit without a build needs the list of files to commit (paths)",
+                                        "reason": "paths-required"}, 400)
         if env.get("source"):
-            return _start_source(ws_root, env, message, expected)
+            return (_start_source if build else _start_commit_only)(ws_root, env, message, expected)
+        if not build:
+            raise ComposeDispatchError({"error": "this workspace's commits are built by its image workflow: "
+                                                 "use Commit and build", "reason": "build-needed"}, 409)
         if not (ws_root / WORKFLOW_PATH).is_file():
             raise ComposeDispatchError({"error": f"the workspace has no {WORKFLOW_PATH} to build its image with",
                                         "reason": "no-image-workflow"}, 409)
@@ -1155,7 +1257,7 @@ def _source_status(ws_root: Path, env: dict, commit: str, branch: str | None) ->
         with _session() as session:
             if env["mash_up"]:
                 versions = session.environment_versions(env["mash_up"])
-                version = source_route_version(versions, env["entry"].id, commit)
+                version = route_source_version(versions, env["entry"].id, ws_root, commit)
             if version is not None and _value(version.state) == "ready":
                 loaded = read_back(session, env["mash_up"], version.number)
                 compliance = _compliance_or_none(session, env["mash_up"], version.number)
@@ -1172,6 +1274,7 @@ def _source_status(ws_root: Path, env: dict, commit: str, branch: str | None) ->
         "age": _age_seconds(version) if version is not None else None,
         "version": None if version is None else {
             "number": int(version.number), "state": _value(version.state), "read_back": bool(loaded),
+            "commit": entry_commit(version, env["entry"].id),
             "locked": isinstance(version.lock_sha256, str) and bool(version.lock_sha256),
             "builder": _built_on_github(version),
             "restricted": isinstance(version.restricted_to, str),
@@ -1249,7 +1352,10 @@ def _source_phase(s: dict) -> dict:
         running = bool(s["compliance"] and s["compliance"]["pending"])
         phase, done, active = "ready", [k for k in order if not (running and k == "compliance")], (
             "compliance" if running else None)
-        message = f"{name} runs this commit{_compliance_note(s['compliance'])}"
+        built = version.get("commit")
+        since = (f": only studies and investigations changed since its build ({built[:7]})"
+                 if built and built != s["commit"] else "")
+        message = f"{name} runs this commit{since}{_compliance_note(s['compliance'])}"
     elif state in ("failed", "retired"):
         # compose-api starts a failed or retired version again when its maker asks for the same commit again; a version
         # that is nobody's own (the shared default) it answers as it is, so only a maker's own is offered again.

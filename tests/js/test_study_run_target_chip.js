@@ -65,6 +65,40 @@ assert.strictEqual(live.refreshed, 1, 'the chip is filled from the same prefligh
 const snap = mount({ snapshot: true, composite: 'pkg.composites.cell' });
 assert.deepStrictEqual([snap.inserted.length, snap.refreshed], [0, 0], 'a published snapshot has no chip');
 
+// "Commit and build" (compose-build.js, the card's own component) is mounted beside the chip, with no Run remotely button of
+// its own (this page has a run bar); where the component is not loaded (no script, a snapshot) nothing is added.
+function mountWithBuild(hasBuild) {
+  const inserted = [];
+  const host = { firstChild: 'steps', getAttribute: () => 'pkg.composites.cell',
+                 insertBefore: (el, before) => inserted.push(el) };
+  const make = () => { const attrs = {}; return { attrs, style: {}, setAttribute: (k, v) => { attrs[k] = v; } }; };
+  const document = { getElementById: () => host, createElement: make };
+  const window = { _runTargetChipHtml: chipHtml, _refreshRunTargetBadges: () => {} };
+  window.parent = window;
+  if (hasBuild) window.ComposeBuild = {};
+  // eslint-disable-next-line no-new-func
+  new Function('document', 'window', '_isSnapshot',
+    extract(STUDY, '_shareTheDashboardsSwitch') + '\n' +
+    extract(STUDY, '_mountRunTargetChip') + '\n_mountRunTargetChip();')(document, window, () => false);
+  return inserted;
+}
+const withBuild = mountWithBuild(true);
+assert.strictEqual(withBuild.length, 2, 'the chip and the build slot');
+assert.deepStrictEqual([withBuild[1].attrs['data-role'], withBuild[1].attrs['data-no-run']], ['compose-build', '1']);
+assert.strictEqual(mountWithBuild(false).length, 1, 'no component loaded: the chip alone');
+
+// The page loads the component after the card script (which calls it with each readiness check) and before its own.
+const PAGE = fs.readFileSync(path.join(__dirname, '..', '..', 'vivarium_workbench', 'templates', 'study-detail.html'), 'utf8');
+const at = (name) => PAGE.indexOf('<script src="/' + name);
+assert.ok(at('composite-card.js') !== -1 && at('composite-card.js') < at('compose-build.js')
+  && at('compose-build.js') < at('study-detail.js'), 'compose-build.js is loaded between composite-card.js and study-detail.js');
+// Falsifies: the Commit button on this page cannot ask for its commit message (compose-build.js asks with
+// window._promptModal, which only confirm-modal.js defines, and this page defined none): a click would only toast
+// "cannot ask for a commit message".
+assert.ok(at('confirm-modal.js') !== -1 && at('confirm-modal.js') < at('compose-build.js'),
+  'confirm-modal.js (_promptModal) is loaded before compose-build.js');
+assert.ok(!/window\._promptModal\s*=/.test(STUDY) && /_promptModal/.test(fs.readFileSync(path.join(STATIC, 'compose-build.js'), 'utf8')));
+
 // A launch states the chip's target, and nothing when the chip has not answered yet (the server's target stands).
 // eslint-disable-next-line no-new-func
 const expected = new Function('window', 'return function () {' +
