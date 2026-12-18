@@ -29,7 +29,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "matplotlib", "plotly", "bigraph-viz2"]
+dev = ["pytest", "matplotlib", "plotly"]
 
 [tool.uv.sources]
 # vivarium-workbench (the dashboard/publish CLI) isn't on PyPI — resolve it from
