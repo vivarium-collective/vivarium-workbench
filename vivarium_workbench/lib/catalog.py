@@ -470,9 +470,21 @@ def clear_catalog_probe_cache(ws_root: "Path | str | None" = None) -> None:
 
 
 def _batch_import_check(ws_root: Path, pkg_names) -> set[str]:
-    """Return the lowercased names in ``pkg_names`` that FAIL to import in the
+    """Return the lowercased names in ``pkg_names`` that are NOT importable in the
     workspace venv — in ONE subprocess (previously one per module). Each name is
-    tried as given and lowercased; a name importable under either is in sync.
+    tried as given and lowercased; a name locatable under either is in sync.
+
+    Presence is tested with ``importlib.util.find_spec`` (does the module resolve)
+    rather than ``import_module`` (actually execute it). For a heavy catalog the
+    old probe imported every curated sim engine — cobra, tellurium, the whole
+    workspace package — in one interpreter on every cold ``/api/catalog`` call:
+    seconds of work, large memory, and a 15 s timeout that silently degraded to
+    "everything in sync". ``find_spec`` resolves the same names without running any
+    module, so the probe is near-instant and can't OOM or time out on a big venv.
+    The one case this no longer flags is a module that is installed but whose own
+    import raises (a broken transitive dep) — that surfaces at run time instead
+    (the "composite not found / missing sim dep" path); the common drift case (a
+    module gone after a venv change) is still caught, since its spec won't resolve.
 
     Returns an empty set when there's nothing to check or the probe can't run
     (missing venv / timeout / bad output) — callers then treat every module as
@@ -489,13 +501,13 @@ def _batch_import_check(ws_root: Path, pkg_names) -> set[str]:
     if slot and slot.get("key") == key and (time.time() - slot["ts"]) < _catalog_probe_ttl():
         return set(slot["failed"])
     probe = (
-        "import importlib, json, sys\n"
+        "import importlib.util, json, sys\n"
         "failed = []\n"
         "for n in json.loads(sys.argv[1]):\n"
         "    ok = False\n"
         "    for c in (n, n.lower()):\n"
         "        try:\n"
-        "            importlib.import_module(c); ok = True; break\n"
+        "            if importlib.util.find_spec(c) is not None: ok = True; break\n"
         "        except Exception: pass\n"
         "    if not ok: failed.append(n.lower())\n"
         "json.dump(failed, sys.stdout)\n"
