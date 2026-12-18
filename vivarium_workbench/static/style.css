@@ -1360,11 +1360,15 @@ body.viv-rail-resizing-active #viv-rail-studies-section{ contain:layout; }
    broken sliver) and is one click away from expanding back. */
 .viv-main-bar{
   position:absolute; inset:0; z-index:40;
-  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px;
-  background:var(--bg); border-left:1px solid #e5e7eb; border-right:1px solid #e5e7eb;
-  color:#6b7280; cursor:pointer; user-select:none;
+  /* Hidden by default. JS flips inline display to flex only when the main surface
+     is collapsed — a bare `display:flex` here would beat the UA [hidden] rule
+     (author > UA regardless of specificity) and leave the bar always on top. */
+  display:none; flex-direction:column; align-items:center; justify-content:center; gap:10px;
+  background:#f1f3f7; border-left:1px solid #d1d5db; border-right:1px solid #d1d5db;
+  box-shadow:inset 2px 0 0 #c7cdd6, inset -2px 0 0 #c7cdd6;
+  color:#4b5563; cursor:pointer; user-select:none; transition:background .12s, color .12s;
 }
-.viv-main-bar:hover{ background:#f3f4f6; color:#111827; }
+.viv-main-bar:hover{ background:#e5e9f0; color:#111827; }
 .viv-main-bar:focus-visible{ outline:2px solid #6366f1; outline-offset:-2px; }
 .viv-main-bar .vmb-icon{ font-size:20px; line-height:1; }
 .viv-main-bar .vmb-label{
