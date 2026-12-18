@@ -72,7 +72,7 @@ def resolve_interpreter(workspace: Path | str) -> str:
             return str(cand)
     # A linked worktree (e.g. `<repo>--<task>`) rarely has its own `.venv`; use
     # the main checkout's so it builds under the workspace's real dependencies
-    # (e.g. viva_human_atlas needs pbg_biomodels, absent from the server's venv).
+    # (e.g. viva_human_atlas needs viva_biomodels, absent from the server's venv).
     main = _linked_worktree_main(ws)
     if main is not None:
         for rel in _VENV_INTERPRETERS:

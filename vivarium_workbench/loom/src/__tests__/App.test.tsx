@@ -156,11 +156,11 @@ describe('App top bar', () => {
   it('shows the composite name and library from composite:load metadata', async () => {
     render(<App />);
     postCompositeLoad({
-      id: 'pbg_biomodels.composites.compare-biomodel',
+      id: 'viva_biomodels.composites.compare-biomodel',
       name: 'compare-biomodel',
-      library: 'pbg_biomodels',
+      library: 'viva_biomodels',
     });
     expect(await screen.findByText('compare-biomodel')).toBeTruthy();
-    expect(screen.getByText('pbg_biomodels')).toBeTruthy();
+    expect(screen.getByText('viva_biomodels')).toBeTruthy();
   });
 });
