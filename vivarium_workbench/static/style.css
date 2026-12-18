@@ -1353,6 +1353,23 @@ body.viv-rail-resizing-active #viv-rail-studies-section{ contain:layout; }
   min-width:0;
   background:var(--bg);
   overflow:hidden;
+  position:relative;   /* positioning context for the collapsed .viv-main-bar */
+}
+/* Collapse bar: when opposing docks squeeze the main surface to a sliver, this
+   bar overlays what's left so it reads as a deliberate collapsed rail (not a
+   broken sliver) and is one click away from expanding back. */
+.viv-main-bar{
+  position:absolute; inset:0; z-index:40;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px;
+  background:var(--bg); border-left:1px solid #e5e7eb; border-right:1px solid #e5e7eb;
+  color:#6b7280; cursor:pointer; user-select:none;
+}
+.viv-main-bar:hover{ background:#f3f4f6; color:#111827; }
+.viv-main-bar:focus-visible{ outline:2px solid #6366f1; outline-offset:-2px; }
+.viv-main-bar .vmb-icon{ font-size:20px; line-height:1; }
+.viv-main-bar .vmb-label{
+  writing-mode:vertical-rl; transform:rotate(180deg);
+  font-size:11px; font-weight:600; letter-spacing:.12em; text-transform:uppercase;
 }
 /* The content pane must fill .viv-main's width. Without this it shrink-wrapped
    to the active page's content and read as centered — invisible on content-rich
