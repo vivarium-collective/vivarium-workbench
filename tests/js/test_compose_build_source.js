@@ -94,4 +94,59 @@ assert.strictEqual(CB.startedText(Object.assign({ dispatched: false }, started),
 assert.strictEqual(CB.startedText({ commit: COMMIT, branch: 'feature', dispatched: true }, 'image'),
   'Committed aaaaaaa to feature; the image build started');
 
+// Falsifies: uncommitted studies/investigations (no file a build installs) on top of a version that runs the code are
+// offered "Commit and build" (a build nobody needs); or code changes, or no version to ride, are offered a plain Commit.
+const commitOnly = (build, over) => CB.view(PF(Object.assign({}, BUILT, over), Object.assign({ dirty: true }, build)), null);
+const studyOnly = commitOnly({ needs_build: false });
+assert.deepStrictEqual([studyOnly.kind, studyOnly.commitOnly, studyOnly.start.enabled], ['build', true, true]);
+assert.ok(CB.markup(studyOnly, false).includes('>⬆ Commit<') && !CB.markup(studyOnly, false).includes('Commit and build'));
+assert.ok(studyOnly.start.title.includes('no build is made') && studyOnly.start.title.includes('mash-66ce760a00@3'));
+assert.strictEqual(commitOnly({ needs_build: true }).commitOnly, false);
+assert.strictEqual(commitOnly({}).commitOnly, false, 'needs_build unknown: a build');
+assert.strictEqual(commitOnly({ needs_build: false }, { environment_version: null }).commitOnly, false);
+assert.ok(CB.markup(commitOnly({ needs_build: true }), false).includes('⬆ Commit and build'));
+
+// Falsifies: the study page's slot (data-no-run) draws a second Run remotely button beside the page's own run bar;
+// or the card's slot loses its.
+assert.ok(!CB.markup(studyOnly, false, true).includes('compose-build-run'));
+assert.ok(CB.markup(studyOnly, false, false).includes('compose-build-run'));
+assert.ok(CB.markup(studyOnly, false, true).includes('compose-build-start'));
+
+// Falsifies: the confirmation for a commit with no build still says a build follows; or the toast says one started.
+const cText = CB.confirmText({ branch: 'feature', changed: ['studies/s1/study.yaml'], build_inputs: [] }, 'source', true);
+assert.ok(cText.includes('nothing is built') && !cText.includes('have compose-api build'), cText);
+assert.strictEqual(CB.startedText({ commit: COMMIT, branch: 'feature', environment: 'mash-66ce760a00', number: 3,
+  state: 'ready', dispatched: false, build: false }, 'source'),
+  'Committed aaaaaaa to feature; nothing was built: mash-66ce760a00@3 runs it (only studies and investigations changed)');
+
+// Falsifies: a status that is ready because an earlier build runs this commit hides that, or says it was built from it.
+const viaAncestor = CB.view(PF(BUILT), ST({ phase: 'ready', environment_version: 3, version: { number: 3 },
+  message: 'mash-66ce760a00@3 runs this commit: only studies and investigations changed since its build (bbbbbbb)',
+  stages: STAGES(['done', 'done', 'done', 'done', 'done']) }));
+assert.ok(viaAncestor.title.includes('only studies and investigations changed') && !viaAncestor.title.includes('built from'),
+  viaAncestor.title);
+
+// Falsifies: at the registry's pin (no version of the workspace, `build.at_pin`) a study edit is offered Commit and build;
+// or a code edit there, or an edit away from the pin with no version, is offered a plain Commit; or the toast names a
+// version that does not exist.
+const pinned = (build) => CB.view(PF({}, Object.assign({ dirty: true }, build)), null);
+assert.strictEqual(pinned({ needs_build: false, at_pin: true }).commitOnly, true);
+assert.ok(pinned({ needs_build: false, at_pin: true }).start.title.includes('registry\'s pinned commit'));
+assert.strictEqual(pinned({ needs_build: true, at_pin: true }).commitOnly, false);
+assert.strictEqual(pinned({ needs_build: false }).commitOnly, false);
+assert.strictEqual(CB.startedText({ commit: COMMIT, branch: 'feature', environment: null, number: null, state: null,
+  dispatched: false, build: false, at_pin: true }, 'source'),
+  'Committed aaaaaaa to feature; nothing was built: runs use the registry\'s pinned code (only studies and investigations changed)');
+
+// Falsifies: at the registry's pin (clean, no version of the workspace) the card invites a build nobody needs, or shows
+// the status "nothing is built for this commit yet" as a build in flight after a Commit made on this page.
+const atPin = PF({}, { at_pin: true });
+const idleStarted = ST({ phase: 'idle', message: 'nothing is built for this commit yet' });
+const pinnedView = CB.view(atPin, idleStarted, { started: { [COMMIT]: true } });
+assert.deepStrictEqual([pinnedView.kind, pinnedView.pinned, pinnedView.start.enabled, pinnedView.run.enabled],
+  ['ready', true, false, false]);
+assert.ok(pinnedView.title.includes('registry pins') && !CB.markup(pinnedView, false).includes('nothing is built'));
+assert.strictEqual(CB.view(PF({}, { at_pin: true, dirty: true, needs_build: false }), null).commitOnly, true,
+  'a dirty study edit at the pin is still a plain Commit');
+
 console.log('test_compose_build_source.js: all assertions passed');
