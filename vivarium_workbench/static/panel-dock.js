@@ -329,10 +329,31 @@
   function otherSide(side) {
     return side === 'left' ? 'right' : side === 'right' ? 'left' : side === 'top' ? 'bottom' : 'top';
   }
+  // Horizontal space the left dock + main + right dock actually SHARE: the layout row
+  // minus its other children (the nav rail, parked panels, …). Using window width here
+  // would ignore the ~190px rail and let main overflow to zero.
+  function layoutAvailWidth() {
+    var L = layoutEl(), M = mainElGet();
+    if (!L) return innerWidth || 0;
+    var total = L.clientWidth || innerWidth || 0;
+    var kids = L.children || [];
+    for (var i = 0; i < kids.length; i++) {
+      var c = kids[i];
+      if (c === M || c === STACKS.left || c === STACKS.right) continue;
+      var r = (c && c.getBoundingClientRect) ? (c.getBoundingClientRect().width || 0) : 0;
+      total -= r;
+    }
+    return Math.max(0, total);
+  }
+  // Vertical space top + main + bottom share — the top/bottom bands live inside main.
+  function layoutAvailHeight() {
+    var M = mainElGet();
+    return (M && M.clientHeight) ? M.clientHeight : (innerHeight || 0);
+  }
   // The most a side may take while the opposite side + the main floor still fit —
   // used to RESIST a resize drag at the point main would start to disappear.
   function maxSideSize(side) {
-    var total = isVertSide(side) ? (innerHeight || 0) : (innerWidth || 0);
+    var total = isVertSide(side) ? layoutAvailHeight() : layoutAvailWidth();
     var floorMin = isVertSide(side) ? MAIN_MIN_V : MAIN_MIN;
     return Math.max(0, total - appliedSize(otherSide(side)) - floorMin);
   }
@@ -340,10 +361,9 @@
   // Re-expand the main view: shrink the open side docks (proportionally) so the
   // surface gets ~half the window back, and persist so the change sticks.
   function expandMain() {
-    var vw = innerWidth || 0;
     var lw = appliedSize('left'), rw = appliedSize('right');
     var sum = lw + rw; if (sum <= 0) return;
-    var budget = Math.max(0, Math.floor(vw * 0.5));
+    var budget = Math.max(0, Math.floor(layoutAvailWidth() * 0.5));   // leave main ~half the shared space
     if (sum <= budget) return;
     var k = budget / sum;
     if (lw > 0 && STACKS.left) { var nl = Math.floor(lw * k); STACKS.left.style.width = nl + 'px'; lsSet(stackSizeKey('left'), String(nl)); }
@@ -355,7 +375,7 @@
     var M = mainElGet(); if (!M) return null;
     if (_mainBar && _mainBar.isConnected) return _mainBar;
     var b = document.createElement('div');
-    b.className = 'viv-main-bar'; b.hidden = true;
+    b.className = 'viv-main-bar'; b.hidden = true; b.style.display = 'none';
     b.setAttribute('role', 'button'); b.setAttribute('tabindex', '0');
     b.setAttribute('aria-label', 'Expand the main view');
     b.title = 'Expand the main view';
@@ -370,6 +390,9 @@
     var b = mainBarEl(); if (!b) return;
     var collapsed = mainW > 0 && mainW <= MAIN_COLLAPSE_AT;
     b.hidden = !collapsed;
+    // Drive display inline too: a stylesheet `.viv-main-bar{display:flex}` (author rule)
+    // beats the UA [hidden] rule, so relying on `hidden` alone left the bar always on.
+    b.style.display = collapsed ? 'flex' : 'none';
     var M = mainElGet(); if (M && M.classList) M.classList.toggle('viv-main-collapsed', collapsed);
   }
 
@@ -378,16 +401,17 @@
   function enforceMainFloor() {
     if (inPopoutOrMobile()) return;   // mobile docks are full-screen sheets, not sized stacks
     var M = mainElGet(); if (!M) return;
-    var vw = innerWidth || 0, vh = innerHeight || 0;
+    var availW = layoutAvailWidth();
     var lw = appliedSize('left'), rw = appliedSize('right');
-    var hf = fitDocks(lw, rw, vw, MAIN_MIN);
+    var hf = fitDocks(lw, rw, availW, MAIN_MIN);
     if (STACKS.left && lw > 0 && hf.a !== lw) STACKS.left.style.width = hf.a + 'px';
     if (STACKS.right && rw > 0 && hf.b !== rw) STACKS.right.style.width = hf.b + 'px';
+    var availH = layoutAvailHeight();
     var tw = appliedSize('top'), bw = appliedSize('bottom');
-    var vf = fitDocks(tw, bw, vh, MAIN_MIN_V);
+    var vf = fitDocks(tw, bw, availH, MAIN_MIN_V);
     if (STACKS.top && tw > 0 && vf.a !== tw) STACKS.top.style.height = vf.a + 'px';
     if (STACKS.bottom && bw > 0 && vf.b !== bw) STACKS.bottom.style.height = vf.b + 'px';
-    updateMainBar(vw - hf.a - hf.b);
+    updateMainBar(availW - hf.a - hf.b);
   }
 
   function ensureStack(side) {
