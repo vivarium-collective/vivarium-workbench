@@ -9140,6 +9140,26 @@
   var _CE_COMPARE_PALETTE = ['#6366f1', '#10b981', '#f43f5e', '#f59e0b',
                               '#8b5cf6', '#06b6d4', '#84cc16', '#ec4899'];
 
+  // Lazy-load Plotly (~3.5MB) on first chart instead of eagerly in the page
+  // shell — keeps a cold open light on slow machines / slow links. Mirrors
+  // _vivEnsureJSZip. The only consumer of the shell Plotly global is the
+  // Composite-Explorer compare chart below; study-detail charts are
+  // self-contained srcdoc iframes that bundle their own Plotly.
+  var _vivPlotlyLoading = null;
+  function _vivEnsurePlotly() {
+    if (window.Plotly) return Promise.resolve(window.Plotly);
+    if (_vivPlotlyLoading) return _vivPlotlyLoading;
+    _vivPlotlyLoading = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = 'https://cdn.plot.ly/plotly-2.27.0.min.js';
+      s.async = true;
+      s.onload = function () { window.Plotly ? resolve(window.Plotly) : reject(new Error('Plotly missing after load')); };
+      s.onerror = function () { _vivPlotlyLoading = null; reject(new Error('Plotly failed to load')); };
+      document.head.appendChild(s);
+    });
+    return _vivPlotlyLoading;
+  }
+
   function _ceRenderCompare() {
     var ids = Array.from(window._ceCompareSet);
     if (ids.length < 2) return;
@@ -9203,7 +9223,10 @@
 
       body.innerHTML = legend + chartContainers + diffTable;
 
-      // Plot each observable
+      // Plot each observable — Plotly is lazy-loaded on first chart (see
+      // _vivEnsurePlotly); the containers are already in the DOM above, so they
+      // simply fill in once the library arrives.
+      _vivEnsurePlotly().then(function() {
       obsList.forEach(function(k) {
         var traces = runs.map(function(run) {
           var times = run.trajectory.map(function(p) { return p.time; });
@@ -9217,6 +9240,12 @@
           margin: { l: 55, r: 15, t: 35, b: 40 },
           showlegend: false,
         }, { responsive: true, displayModeBar: false });
+      });
+      }).catch(function(perr) {
+        obsList.forEach(function(k) {
+          var _el = document.getElementById('ce-cmp-' + _esc(k));
+          if (_el) _el.innerHTML = '<span style="color:#c00">Chart library failed to load: ' + _esc(String(perr)) + '</span>';
+        });
       });
     }).catch(function(err) {
       body.innerHTML = '<span style="color:#c00">Failed to fetch runs: ' + _esc(String(err)) + '</span>';
