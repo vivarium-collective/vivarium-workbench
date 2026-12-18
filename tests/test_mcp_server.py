@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
+import shutil
 from pathlib import Path
 
 import pytest
@@ -224,7 +226,7 @@ def test_install_module_names_a_python_version_mismatch(ws: Path, monkeypatch):
         stdout = ""
 
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: _Fail())
-    monkeypatch.setattr(mcp_server, "_pypi_requires_python", lambda _dist: ">=3.11,<3.13")
+    monkeypatch.setattr(mcp_server, "_pypi_requires_python", lambda _dist, _version: ">=3.11,<3.13")
 
     out = mcp_server.tool_install_module(ws, "spatio-flux")
     assert out["ok"] is False
@@ -283,6 +285,31 @@ def test_catalog_exposes_the_installable_curated_set(ws: Path):
     assert {"cpm", "munk", "tellurium"} <= keys
 
 
+def test_install_module_all_blames_only_the_module_uv_names(ws: Path, monkeypatch):
+    # With `all`, uv names the one module that does not fit this Python (its real
+    # wording, uv 0.11). The hint must name that module, not the first one listed.
+    import shutil
+    import subprocess
+
+    tail = (
+        "  × No solution found when resolving dependencies:\n"
+        "  ╰─▶ Because the current Python version (3.13.1) does not satisfy\n"
+        "      Python>=3.11,<3.13 and spatio-flux==1.5.5 depends on Python>=3.11,<3.13, we can\n"
+        "      conclude that spatio-flux==1.5.5 cannot be used."
+    )
+    monkeypatch.setattr(shutil, "which", lambda _x: "/usr/bin/uv")
+    monkeypatch.setattr(
+        subprocess, "run", lambda cmd, **k: subprocess.CompletedProcess(cmd, 1, stdout="", stderr=tail)
+    )
+    rp = {"viva-tellurium": ">=3.12", "viva-munk": ">=3.11", "viva-cpm": ">=3.12", "spatio-flux": "<3.13,>=3.11"}
+    monkeypatch.setattr(mcp_server, "_pypi_requires_python", lambda dist, _version: rp[dist])
+
+    out = mcp_server.tool_install_module(ws, "all")
+    assert out["ok"] is False
+    assert out["error"].startswith("spatio-flux needs Python <3.13,>=3.11")
+    assert "spatio-flux" in out["hint"]
+
+
 def test_install_module_rejects_a_non_curated_package(ws: Path):
     # C is gated: it must never pip-install an arbitrary name — refuse, and offer the
     # curated list, without shelling out.
@@ -294,10 +321,46 @@ def test_install_module_rejects_a_non_curated_package(ws: Path):
 
 def test_install_module_resolves_key_and_dist_then_installs(ws: Path, monkeypatch):
     # a valid key ('cpm') or dist ('viva-cpm') both resolve to the one dist, and the
-    # install shells out to `uv pip install <dist>` into THIS interpreter's env.
+    # install runs viva-core's pinned, config-free uv command into THIS interpreter's
+    # env, from a directory outside the workspace, without uv index variables.
     import shutil
     import subprocess
     import sys
+
+    from viva_core import curated_modules
+
+    cpm = curated_modules.resolve(["cpm"])[0][0]
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append((cmd, kw))
+        return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
+
+    monkeypatch.setattr(shutil, "which", lambda _name: "/usr/bin/uv")
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(mcp_server, "_invalidate_registry", lambda _ws: None)
+    monkeypatch.setenv("UV_EXTRA_INDEX_URL", "http://127.0.0.1:9/simple")
+
+    for name in ("cpm", "viva-cpm"):
+        calls.clear()
+        out = mcp_server.tool_install_module(ws, name)
+        assert out["ok"] is True and out["module"] == "viva-cpm"
+        assert out["installed"] == [f"viva-cpm=={cpm.version}"]
+        [(cmd, kw)] = calls
+        assert cmd == [
+            "uv", "pip", "install", "--no-config",
+            "--default-index", "https://pypi.org/simple",
+            "--python", sys.executable, f"viva-cpm=={cpm.version}",
+        ]
+        assert not Path(kw["cwd"]).resolve().is_relative_to(ws.resolve())
+        assert "UV_EXTRA_INDEX_URL" not in kw["env"]
+
+
+def test_install_module_all_installs_every_curated_module(ws: Path, monkeypatch):
+    import shutil
+    import subprocess
+
+    from viva_core import curated_modules
 
     calls = []
 
@@ -308,12 +371,84 @@ def test_install_module_resolves_key_and_dist_then_installs(ws: Path, monkeypatc
     monkeypatch.setattr(shutil, "which", lambda _name: "/usr/bin/uv")
     monkeypatch.setattr(subprocess, "run", fake_run)
     monkeypatch.setattr(mcp_server, "_invalidate_registry", lambda _ws: None)
+    out = mcp_server.tool_install_module(ws, "all")
+    pins = [curated_modules.requirement(m) for m in curated_modules.CURATED_MODULES]
+    assert out["ok"] is True and out["installed"] == pins
+    [cmd] = calls
+    assert cmd[-len(pins):] == pins
 
-    for name in ("cpm", "viva-cpm"):
-        calls.clear()
-        out = mcp_server.tool_install_module(ws, name)
-        assert out["ok"] is True and out["module"] == "viva-cpm"
-        assert calls == [["uv", "pip", "install", "--python", sys.executable, "viva-cpm"]]
+
+def _pypi_reachable() -> bool:
+    import socket
+
+    try:
+        socket.create_connection(("pypi.org", 443), timeout=5).close()
+        return True
+    except OSError:
+        return False
+
+
+@pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not on PATH")
+def test_install_module_ignores_workspace_uv_index_settings(ws: Path, tmp_path: Path, monkeypatch):
+    # Live: a workspace uv.toml + [tool.uv.pip], a user-level uv.toml and the uv
+    # index variables all point at a dead local index, and the connector runs from
+    # the workspace. The tool's real uv command (forced to --dry-run, so nothing is
+    # installed) must resolve from PyPI and never contact that index.
+    import subprocess
+    import sys
+
+    if not _pypi_reachable():
+        pytest.skip("pypi.org is not reachable")
+    dead = "http://127.0.0.1:9/simple"
+    # user-level config (read by uv unless --no-config; the neutral cwd does not stop it)
+    for cfg in (tmp_path / "xdg" / "uv", tmp_path / "home" / ".config" / "uv"):
+        cfg.mkdir(parents=True)
+        (cfg / "uv.toml").write_text(f'index-url = "{dead}"\n')
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    (ws / "uv.toml").write_text(f'index-url = "{dead}"\n')
+    assert not (ws / "pyproject.toml").exists()
+    (ws / "pyproject.toml").write_text(
+        f'[project]\nname = "ws"\nversion = "0"\n\n[tool.uv.pip]\nextra-index-url = ["{dead}"]\n'
+    )
+    monkeypatch.chdir(ws)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("UV_CACHE_DIR", str(tmp_path / "uv-cache"))
+    monkeypatch.delenv("VIRTUAL_ENV", raising=False)
+    for v in ("UV_INDEX", "UV_INDEX_URL", "UV_DEFAULT_INDEX", "UV_EXTRA_INDEX_URL", "UV_FIND_LINKS"):
+        monkeypatch.setenv(v, dead)
+
+    real_run = subprocess.run
+    seen = []
+
+    def dry_run(cmd, **kw):
+        proc = real_run([*cmd, "--dry-run"], **kw)
+        seen.append(proc)
+        return proc
+
+    monkeypatch.setattr(subprocess, "run", dry_run)
+    monkeypatch.setattr(mcp_server, "_invalidate_registry", lambda _ws: None)
+
+    # controls: the same setup does redirect a plain uv install from the workspace,
+    # and the user-level config alone redirects a plain install from a neutral dir
+    ctl = real_run(
+        ["uv", "pip", "install", "--dry-run", "--python", sys.executable, "viva-munk"],
+        cwd=ws, capture_output=True, text=True, timeout=300,
+    )
+    assert "127.0.0.1" in ctl.stdout + ctl.stderr
+    neutral = tmp_path / "neutral"
+    neutral.mkdir()
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("UV_INDEX")
+             and k not in ("UV_DEFAULT_INDEX", "UV_EXTRA_INDEX_URL", "UV_FIND_LINKS")}
+    ctl2 = real_run(
+        ["uv", "pip", "install", "--dry-run", "--python", sys.executable, "viva-munk"],
+        cwd=neutral, env=clean, capture_output=True, text=True, timeout=300,
+    )
+    assert "127.0.0.1" in ctl2.stdout + ctl2.stderr
+
+    out = mcp_server.tool_install_module(ws, "munk")
+    [proc] = seen
+    assert "127.0.0.1" not in proc.stdout + proc.stderr
+    assert out["ok"] is True, out
 
 
 def test_install_module_reports_a_failed_install(ws: Path, monkeypatch):
@@ -388,6 +523,9 @@ def test_build_mcp_wires_the_tools_when_fastmcp_present(ws: Path):
 
     tools = asyncio.run(mcp.list_tools())
     names = {getattr(t, "name", t) for t in tools}
+    install = next(t for t in tools if t.name == "install_module")
+    assert install.annotations.destructive_hint is True
+    assert install.annotations.open_world_hint is True
     assert {
         "whoami", "catalog", "list_composites", "run_simulation",
         "simulation_status", "fetch_results",

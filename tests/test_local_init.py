@@ -6,6 +6,7 @@ the ``scaffold`` step writes a real, parseable workspace to a tmp dir.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -76,10 +77,45 @@ def test_with_modules_adds_a_pypi_install_step(tmp_path: Path):
     plan = local_init.build_plan(tmp_path / "viva", pypi=True, with_modules=["cpm", "viva-munk"])
     assert plan.with_modules == ["viva-cpm", "viva-munk"]
     installs = [s for s in plan.steps if s.kind == "shell" and "install" in s.argv]
-    # the main install, then the curated-modules install
-    assert installs[-1].argv[-2:] == ["viva-cpm", "viva-munk"]
-    assert not any("git+" in a for a in installs[-1].argv)  # PyPI-only
+    # the main install, then the curated-modules install: viva-core's pinned,
+    # config-free command (PyPI only), run from the venv dir with the curated env
+    from viva_core import curated_modules
+
+    mods, _ = curated_modules.resolve(["cpm", "munk"])
+    curated = installs[-1]
+    assert curated.argv == [
+        "uv", "pip", "install", "--no-config",
+        "--default-index", "https://pypi.org/simple",
+        "--python", str(local_init._venv_python(plan.venv)),
+        *[f"{m.dist}=={m.version}" for m in mods],
+    ]
+    assert curated.cwd == plan.venv and curated.curated_env is True
+    assert not any(s.curated_env for s in plan.steps if s is not curated)
     assert "with:" in local_init.render_plan(plan)
+
+
+def test_execute_runs_the_curated_install_without_uv_source_variables(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(local_init.shutil, "which", lambda _: "/usr/bin/uv")
+    monkeypatch.setenv("UV_EXTRA_INDEX_URL", "http://127.0.0.1:9/simple")
+    monkeypatch.setenv("UV_OVERRIDE", str(tmp_path / "override.txt"))
+    plan = local_init.build_plan(tmp_path / "viva", with_modules=["munk"], run_smoke=False)
+    envs: dict[str, "dict | None"] = {}
+
+    def runner(argv, cwd, env):
+        envs[argv[-1]] = env
+        return 0
+
+    rc = local_init.execute(plan, writer=lambda *_: None, runner=runner)
+    assert rc == 0
+    from viva_core import curated_modules
+
+    pin = curated_modules.requirement(curated_modules.resolve(["munk"])[0][0])
+    curated_env = envs[pin]
+    assert curated_env is not None
+    assert "UV_EXTRA_INDEX_URL" not in curated_env and "UV_OVERRIDE" not in curated_env
+    assert curated_env.get("PATH") == os.environ.get("PATH")
+    # every other step inherits the environment unchanged
+    assert all(env is None for a, env in envs.items() if a != pin)
 
 
 def test_with_modules_all_expands_to_every_curated_module(tmp_path: Path):
@@ -125,7 +161,7 @@ def test_dry_run_runs_nothing_and_prints_the_plan(tmp_path: Path):
 
     rc = local_init.execute(
         plan, dry_run=True, writer=out.append,
-        runner=lambda argv, cwd: calls.append(argv) or 0,
+        runner=lambda argv, cwd, env: calls.append(argv) or 0,
     )
     assert rc == 0
     assert calls == []  # nothing ran
@@ -143,7 +179,7 @@ def test_execute_scaffolds_a_parseable_starter_workspace(tmp_path: Path, monkeyp
 
     rc = local_init.execute(
         plan, writer=lambda *_: None,
-        runner=lambda argv, cwd: ran.append(argv) or 0,
+        runner=lambda argv, cwd, env: ran.append(argv) or 0,
     )
     assert rc == 0
     ws = tmp_path / "viva" / "workspaces" / "starter"
@@ -160,7 +196,7 @@ def test_execute_aborts_on_a_failing_step(tmp_path: Path, monkeypatch):
     plan = local_init.build_plan(tmp_path / "viva")
     rc = local_init.execute(
         plan, writer=lambda *_: None,
-        runner=lambda argv, cwd: 1,  # first shell step fails
+        runner=lambda argv, cwd, env: 1,  # first shell step fails
     )
     assert rc == 1
     # it stopped before scaffolding
@@ -172,7 +208,7 @@ def test_execute_requires_uv(tmp_path: Path, monkeypatch):
     out: list[str] = []
     rc = local_init.execute(
         local_init.build_plan(tmp_path / "viva"),
-        writer=out.append, runner=lambda argv, cwd: 0,
+        writer=out.append, runner=lambda argv, cwd, env: 0,
     )
     assert rc == 2
     assert "uv" in "\n".join(out)

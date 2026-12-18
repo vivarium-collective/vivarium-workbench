@@ -43,4 +43,4 @@ def test_resolve_handles_none():
 def test_as_dicts_round_trips_the_public_fields():
     ds = cm.as_dicts()
     assert {d["key"] for d in ds} == set(cm.known_names())
-    assert all(set(d) == {"key", "dist", "summary", "heavy"} for d in ds)
+    assert all(set(d) == {"key", "dist", "version", "summary", "heavy"} for d in ds)
