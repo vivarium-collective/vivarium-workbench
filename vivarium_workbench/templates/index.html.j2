@@ -8,7 +8,6 @@
      (non-render-blocking): a slow or unreachable CDN can no longer stall the
      page from painting. -->
 <link rel="preconnect" href="https://cdn.plot.ly" crossorigin>
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://unpkg.com" crossorigin>
 <title>{% if dashboard_name %}{{ dashboard_name }} dashboard{% else %}{{ workspace_name }}{% endif %}{% if active_investigation_name %}:{{ active_investigation_name }}{% endif %}</title>
 <!-- Vivarium mark (tab favicon). A real static file (not a data: URI) so
@@ -68,10 +67,6 @@ window.addEventListener('pageshow', function (e) {
 });
 </script>
 <script defer src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/d3@7"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/d3-weighted-voronoi@1"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/d3-voronoi-map@2"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/d3-voronoi-treemap@1"></script>
 <script defer src="https://unpkg.com/escher@1.7.3/dist/escher.min.js"></script>
 <style>
 /* item 41: workspace-spawn boot overlay. Shown only via the [data-ws-boot="1"]
