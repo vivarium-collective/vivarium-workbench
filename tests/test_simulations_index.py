@@ -672,6 +672,49 @@ def test_list_surfaces_parquet_runs_alongside_sqlite(tmp_path):
     assert p["db_path"].endswith("parquet-runs/parquet-exp-1")
 
 
+def test_slugs_only_matches_full_slug_set(tmp_path):
+    """The lightweight ``slugs_only`` index yields the SAME study-slug set as
+    the full build — including the metadata-slug override for a cross-
+    investigation parquet run whose path dir differs from its configured
+    study_slug (the config parquet is still read in slim mode). It just skips
+    the per-hive history row-count (n_steps stays 0) and the enrichment the
+    open-path doesn't read. Backs investigation_status.study_run_slugs."""
+    ws = tmp_path / "ws"
+    (ws / ".pbg").mkdir(parents=True)
+    _seed_run(ws / ".pbg" / "composite-runs.db",
+              spec_id="pkg.x", run_id="sqlite-r1", started_at=1.0)
+    # A per-study sqlite runs.db (slug derived from the path).
+    s1 = ws / "studies" / "study-alpha"
+    s1.mkdir(parents=True)
+    _seed_run(s1 / "runs.db", spec_id="pkg.y", run_id="alpha-r1", started_at=2.0)
+    # A parquet run whose CONFIG study_slug overrides its path dir — the
+    # cross-investigation pseudo-study case the metadata read exists for.
+    s2 = ws / "studies" / "path-dir-slug"
+    s2.mkdir(parents=True)
+    _write_parquet_hive(
+        s2, "pq-exp-1",
+        study_slug="canonical-slug",            # authoritative (config metadata)
+        investigation_slug="inv-x",
+        n_history_rows=333,
+    )
+
+    full = list_simulations(ws)
+    slim = list_simulations(ws, slugs_only=True)
+
+    full_slugs = {r.get("study_slug") for r in full if r.get("study_slug")}
+    slim_slugs = {r.get("study_slug") for r in slim if r.get("study_slug")}
+    assert slim_slugs == full_slugs
+    assert "canonical-slug" in slim_slugs          # metadata override survived
+    assert "study-alpha" in slim_slugs
+
+    # slim keeps the same run_ids (membership), just without the counts.
+    assert {r["run_id"] for r in slim} == {r["run_id"] for r in full}
+    pq_slim = next(r for r in slim if r.get("source") == "parquet")
+    assert pq_slim["n_steps"] == 0                 # history scan skipped
+    pq_full = next(r for r in full if r.get("source") == "parquet")
+    assert pq_full["n_steps"] == 333               # full build still counts
+
+
 def test_list_parquet_status_running_when_no_success_marker(tmp_path):
     """An in-progress parquet hive (no success/ subdir) surfaces as
     `status=running` so the dashboard's UI can render the spinner."""
