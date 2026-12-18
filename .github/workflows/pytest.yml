@@ -4,8 +4,12 @@ name: pytest
 #
 # Cost model (GitHub bills each JOB by wall-clock minutes, rounded up):
 #   * `suite` is the full suite (~50 min of tests). It MUST be sharded — a single
-#     xdist job exceeds the 20-min cap. 4 duration-balanced shards (~12-17 min
-#     each) are the irreducible cost of gating the whole suite on a PR.
+#     xdist job far exceeds any sane per-job timeout. 4 duration-balanced shards
+#     (~13-19 min each) gate the whole suite on a PR. The slowest shard now brushes
+#     18-19 min, so timeout-minutes is 30 (not 20) to leave headroom: a shard that
+#     only ever took ~19 min was being CANCELLED the moment it drifted past 20. A
+#     green shard still finishes well under 30, so the higher cap adds no routine
+#     spend — it only stops borderline shards from being killed mid-run.
 #   * `core-only` used to run the ENTIRE suite a SECOND time on every PR and push
 #     (same ~4x14 min), just with the plugin removed. That redundant second run
 #     was ~half of this workflow's spend. It is now a cheap packaging SMOKE on
@@ -100,7 +104,7 @@ jobs:
       fail-fast: false
       matrix:
         group: ${{ fromJSON(github.event_name == 'schedule' && '[1, 2, 3, 4]' || '[1]') }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       UV_PYTHON: "3.12.12"
     steps:
