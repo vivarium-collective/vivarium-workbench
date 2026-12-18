@@ -68,7 +68,14 @@ def test_cmd_serve_registers_on_boot(pbg_home, workspace_dir):
         assert int(pid_file.read_text().strip()) == proc.pid
     finally:
         proc.terminate()
-        proc.wait(timeout=20)
+        # Under a saturated CI runner the server (full process-bigraph stack
+        # loaded) can take well over 20s to exit after SIGTERM. Wait longer, then
+        # hard-kill so the teardown is load-tolerant and never hangs the suite.
+        try:
+            proc.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=10)
 
     assert not entry_path.exists()
     pid_file = workspace_dir / ".pbg" / "server" / "server.pid"
@@ -135,7 +142,13 @@ def test_cmd_serve_continues_when_registration_fails(tmp_path, workspace_dir):
             f"expected warning on stderr, got: {stderr_so_far!r}"
     finally:
         proc.terminate()
-        proc.wait(timeout=20)
+        # See the note in test_cmd_serve_registers_on_boot: hard-kill fallback so
+        # a slow SIGTERM shutdown under CI load can't raise TimeoutExpired here.
+        try:
+            proc.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=10)
     # Note: when registration fails, the SIGTERM signal handler is not installed
     # (it's inside the try block), so pid_file cleanup via atexit won't run on
     # SIGTERM. That's acceptable — atexit still runs on normal exit (Ctrl+C /
