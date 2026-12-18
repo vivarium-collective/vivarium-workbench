@@ -289,6 +289,107 @@
   function stackLaneGrows(side) { try { return JSON.parse(lsGet(stackLaneGrowKey(side), '{}')) || {}; } catch (e) { return {}; } }
   function defaultSideSize(side) { return isVertSide(side) ? 320 : 360; }
 
+  // ── Main-surface floor ─────────────────────────────────────────────────────
+  // Two panels docked on opposite sides (e.g. Studies left + Study right) can each
+  // take up to clampDock's 88%, summing past the window and collapsing the flex-grow
+  // .viv-main to zero — the main view (Investigate) vanishes with no way back. These
+  // keep it: the opposing docks are shrunk so main always keeps at least MAIN_MIN px,
+  // and when main is squeezed that thin it shows a click-to-expand bar.
+  var MAIN_MIN = 44;              // px the main column always keeps horizontally (the bar lives here)
+  var MAIN_MIN_V = 120;          // px the main content keeps vertically (top+bottom bands)
+  var MAIN_COLLAPSE_AT = 160;    // main this narrow (px) → show the expand bar over it
+  var _mainBar = null;
+
+  // Pure: given two opposing dock sizes and the window extent, return sizes that
+  // leave `mainMin` for the surface between them — proportional shrink when over,
+  // untouched when they already fit. Never negative.
+  function fitDocks(a, b, total, mainMin) {
+    a = Math.max(0, a || 0); b = Math.max(0, b || 0);
+    var budget = Math.max(0, (total || 0) - (mainMin || 0));
+    var sum = a + b;
+    if (sum <= budget || sum <= 0) return { a: a, b: b };
+    var k = budget / sum;
+    return { a: Math.floor(a * k), b: Math.floor(b * k) };
+  }
+
+  function sideHasOpen(side) {
+    for (var i = 0; i < REGISTRY.length; i++) {
+      var e = REGISTRY[i];
+      if (e.isOpen() && e.getDock() === side) return true;
+    }
+    return false;
+  }
+  // The size a side's stack currently occupies (0 when it has no open panel).
+  function appliedSize(side) {
+    if (!sideHasOpen(side)) return 0;
+    var s = STACKS[side]; if (!s || !s.style) return 0;
+    var v = parseFloat(isVertSide(side) ? s.style.height : s.style.width);
+    return v > 0 ? v : 0;
+  }
+  function otherSide(side) {
+    return side === 'left' ? 'right' : side === 'right' ? 'left' : side === 'top' ? 'bottom' : 'top';
+  }
+  // The most a side may take while the opposite side + the main floor still fit —
+  // used to RESIST a resize drag at the point main would start to disappear.
+  function maxSideSize(side) {
+    var total = isVertSide(side) ? (innerHeight || 0) : (innerWidth || 0);
+    var floorMin = isVertSide(side) ? MAIN_MIN_V : MAIN_MIN;
+    return Math.max(0, total - appliedSize(otherSide(side)) - floorMin);
+  }
+
+  // Re-expand the main view: shrink the open side docks (proportionally) so the
+  // surface gets ~half the window back, and persist so the change sticks.
+  function expandMain() {
+    var vw = innerWidth || 0;
+    var lw = appliedSize('left'), rw = appliedSize('right');
+    var sum = lw + rw; if (sum <= 0) return;
+    var budget = Math.max(0, Math.floor(vw * 0.5));
+    if (sum <= budget) return;
+    var k = budget / sum;
+    if (lw > 0 && STACKS.left) { var nl = Math.floor(lw * k); STACKS.left.style.width = nl + 'px'; lsSet(stackSizeKey('left'), String(nl)); }
+    if (rw > 0 && STACKS.right) { var nr = Math.floor(rw * k); STACKS.right.style.width = nr + 'px'; lsSet(stackSizeKey('right'), String(nr)); }
+    enforceMainFloor();
+  }
+
+  function mainBarEl() {
+    var M = mainElGet(); if (!M) return null;
+    if (_mainBar && _mainBar.isConnected) return _mainBar;
+    var b = document.createElement('div');
+    b.className = 'viv-main-bar'; b.hidden = true;
+    b.setAttribute('role', 'button'); b.setAttribute('tabindex', '0');
+    b.setAttribute('aria-label', 'Expand the main view');
+    b.title = 'Expand the main view';
+    b.innerHTML = '<span class="vmb-icon" aria-hidden="true">\u2922</span><span class="vmb-label">Main</span>';
+    b.addEventListener('click', function (e) { e.stopPropagation(); expandMain(); });
+    b.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); expandMain(); } });
+    M.appendChild(b);
+    _mainBar = b;
+    return b;
+  }
+  function updateMainBar(mainW) {
+    var b = mainBarEl(); if (!b) return;
+    var collapsed = mainW > 0 && mainW <= MAIN_COLLAPSE_AT;
+    b.hidden = !collapsed;
+    var M = mainElGet(); if (M && M.classList) M.classList.toggle('viv-main-collapsed', collapsed);
+  }
+
+  // Shrink opposing docks so the main surface keeps its floor, both axes; then
+  // reflect the horizontal result in the collapse bar. Idempotent and cheap.
+  function enforceMainFloor() {
+    if (inPopoutOrMobile()) return;   // mobile docks are full-screen sheets, not sized stacks
+    var M = mainElGet(); if (!M) return;
+    var vw = innerWidth || 0, vh = innerHeight || 0;
+    var lw = appliedSize('left'), rw = appliedSize('right');
+    var hf = fitDocks(lw, rw, vw, MAIN_MIN);
+    if (STACKS.left && lw > 0 && hf.a !== lw) STACKS.left.style.width = hf.a + 'px';
+    if (STACKS.right && rw > 0 && hf.b !== rw) STACKS.right.style.width = hf.b + 'px';
+    var tw = appliedSize('top'), bw = appliedSize('bottom');
+    var vf = fitDocks(tw, bw, vh, MAIN_MIN_V);
+    if (STACKS.top && tw > 0 && vf.a !== tw) STACKS.top.style.height = vf.a + 'px';
+    if (STACKS.bottom && bw > 0 && vf.b !== bw) STACKS.bottom.style.height = vf.b + 'px';
+    updateMainBar(vw - hf.a - hf.b);
+  }
+
   function ensureStack(side) {
     var s = STACKS[side];
     if (!s || !s.isConnected) {
@@ -304,6 +405,7 @@
     var n = parseInt(lsGet(stackSizeKey(side), ''), 10);
     var sz = C.clampDock(side, (n > 0 ? n : defaultSideSize(side)), innerWidth, innerHeight);
     s.style.setProperty(isVertSide(side) ? 'height' : 'width', sz + 'px');
+    enforceMainFloor();   // never let this (or the opposite) dock cover the main surface
     return s;
   }
 
@@ -886,7 +988,8 @@
           if (collapsed) setCollapsed(false);
           var MIN_OPEN = isVertical(dock) ? 120 : 160;   // below this we resist, not sliver
           var px = C.clampDock(dock, raw < MIN_OPEN ? MIN_OPEN : raw, innerWidth, innerHeight);
-          if (STACKS[dock]) STACKS[dock].style.setProperty(isVertical(dock) ? 'height' : 'width', px + 'px');
+          px = Math.min(px, maxSideSize(dock));          // and never past the main-surface floor
+          if (STACKS[dock]) { STACKS[dock].style.setProperty(isVertical(dock) ? 'height' : 'width', px + 'px'); enforceMainFloor(); }
         }
         function up() {
           h.classList.remove('dragging'); document.body.classList.remove('vp-dragging');
@@ -910,8 +1013,10 @@
         if (collapsed) setCollapsed(false);
         var MIN_OPEN = isVertical(dock) ? 120 : 160;
         var px = C.clampDock(dock, Math.max(MIN_OPEN, Math.round(raw)), innerWidth, innerHeight);
+        px = Math.min(px, maxSideSize(dock));            // never past the main-surface floor
         STACKS[dock].style.setProperty(isVertical(dock) ? 'height' : 'width', px + 'px');
         lsSet(K.collapsed, '0'); lsSet(stackSizeKey(dock), String(px));
+        enforceMainFloor();
         syncVars(); if (opts.onResize) opts.onResize();
       }
       h.addEventListener('dblclick', function (ev) {
@@ -1168,6 +1273,7 @@
     _dropFromAllSides: dropFromAllSides,
     _activeAfterClose: activeAfterClose, _laneItemIndex: laneItemIndex, _insertKeyRelative: insertKeyRelative,
     _detachFromTab: detachFromTab, _setActiveTab: setActiveTab, _removeFromSide: removeFromSide,
+    _fitDocks: fitDocks, _enforceMainFloor: enforceMainFloor, _expandMain: expandMain,
   };
 
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
