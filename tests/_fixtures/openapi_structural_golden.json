@@ -12590,6 +12590,82 @@
         ]
       }
     },
+    "/api/study/{slug}/diff": {
+      "get": {
+        "operationId": "study_diff_route_api_study__slug__diff_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "a",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "A",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "b",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "B"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unified diff of a tracked study file between two commits (read-only)",
+        "tags": [
+          "Studies"
+        ]
+      }
+    },
     "/api/study/{slug}/figures.html": {
       "get": {
         "operationId": "study_figures_gallery_route_api_study__slug__figures_html_get",
@@ -12657,6 +12733,50 @@
         "summary": "Zip of a single study's figures (panels + its composite)",
         "tags": [
           "Downloads"
+        ]
+      }
+    },
+    "/api/study/{slug}/history": {
+      "get": {
+        "operationId": "study_history_route_api_study__slug__history_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Study History Route Api Study  Slug  History Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read-only version record for a study (git commits + runs)",
+        "tags": [
+          "Studies"
         ]
       }
     },
@@ -12747,6 +12867,66 @@
         "summary": "Zip of a single study's outputs (figures + embedded HTML reports)",
         "tags": [
           "Downloads"
+        ]
+      }
+    },
+    "/api/study/{slug}/version": {
+      "get": {
+        "operationId": "study_version_route_api_study__slug__version_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ref",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "A tracked study file's text as of a commit (read-only)",
+        "tags": [
+          "Studies"
         ]
       }
     },
