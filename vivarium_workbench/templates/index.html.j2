@@ -2588,7 +2588,20 @@ a.viv-bs-commit:hover { text-decoration: underline; }
       <div class="viv-study-title">
         <strong id="viv-study-name">Study</strong>
       </div>
+      {# Study controls promoted into the panel title bar (study-panel.js relocates
+         them into the generated .vp-titlebar and syncs visibility for the open
+         study). Back sits on the left; Edit / Shortcuts / Archive on the right.
+         Edit + Shortcuts proxy the study iframe's own controls. #}
+      <button class="btn-mini" type="button" id="viv-study-back"
+              style="display:none" title="Back to all studies"
+              onclick="window.StudyPanel&&StudyPanel.backToList()">&larr; Back</button>
       <span class="vp-spacer"></span>
+      <button class="btn-mini" type="button" id="viv-study-edit"
+              style="display:none" title="Turn on edit mode, then click any field to change it"
+              onclick="window.StudyPanel&&StudyPanel.proxyClick('study-ie-btn')">&#9998; Edit</button>
+      <button class="btn-mini" type="button" id="viv-study-shortcuts"
+              style="display:none" title="Shortcuts — report, notebook, figures"
+              onclick="window.StudyPanel&&StudyPanel.proxyClick('study-export-btn')">Shortcuts &#9662;</button>
       {# Per-investigation archive/restore for the open study. Shown only when the
          study is a member of the currently-open investigation (archiving is a
          membership act); study-panel.js syncs its label + visibility. #}

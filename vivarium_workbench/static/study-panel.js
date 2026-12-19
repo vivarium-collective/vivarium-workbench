@@ -90,10 +90,18 @@
   // backend is live (POST). walkthrough.js owns the state + the action; this just
   // reflects it for the open study.
   function syncArchiveBtn() {
+    var isSnap = (global.__DASH_CONFIG__ || {}).mode === 'snapshot';
+    var open = !!current;
+    // Back / Edit / Shortcuts apply to any open study. Edit is live-only
+    // (inline-edit writes to the workspace); Back + Shortcuts work in both modes.
+    var back = el('viv-study-back'); if (back) back.style.display = open ? '' : 'none';
+    var edit = el('viv-study-edit'); if (edit) edit.style.display = (open && !isSnap) ? '' : 'none';
+    var sc = el('viv-study-shortcuts'); if (sc) sc.style.display = open ? '' : 'none';
+    // Archive/Restore: only when the open study is a member of the current
+    // investigation and the backend is live.
     var btn = el('viv-study-archive');
     if (!btn) return;
-    var isSnap = (global.__DASH_CONFIG__ || {}).mode === 'snapshot';
-    var state = (!isSnap && current && typeof global._invArchiveStateFor === 'function')
+    var state = (!isSnap && open && typeof global._invArchiveStateFor === 'function')
       ? global._invArchiveStateFor(current) : null;
     if (!state) { btn.style.display = 'none'; return; }
     btn.style.display = '';
@@ -190,20 +198,26 @@
 
     // In dock/window mode VivPanelDock inserts its own slim .vp-titlebar and hides
     // the panel's own .vp-head (chat.css: .vp-has-titlebar .vp-head{display:none}).
-    // Our Archive/Restore button lives in that head, so move it into the generated
-    // titlebar (just before the close/pop-out cluster) where it stays visible. In
-    // page mode there is no titlebar and the head shows, so the button stays put.
-    (function relocateArchiveBtn() {
-      var btn = el('viv-study-archive');
+    // Our study-action buttons live in that head, so move them into the generated
+    // titlebar where they stay visible: Back on the left (before the spacer),
+    // Edit / Shortcuts / Archive on the right (before the pop-out/close cluster).
+    // In page mode there is no titlebar and the head shows, so they stay put.
+    (function relocateStudyActions() {
       var tb = panel.querySelector('.vp-titlebar');
-      if (!btn || !tb) return;
-      btn.classList.add('vp-tb-archive');
-      btn.style.cssText = 'display:none;margin:0 2px 0 0;font:inherit;font-size:11px;'
-        + 'line-height:1;padding:3px 9px;border-radius:5px;border:1px solid #cbd5e1;'
-        + 'background:#f8fafc;color:#475569;cursor:pointer;white-space:nowrap';
+      if (!tb) return;
+      var compact = 'display:none;margin:0 2px;font:inherit;font-size:11px;line-height:1;'
+        + 'padding:3px 9px;border-radius:5px;border:1px solid #cbd5e1;background:#f8fafc;'
+        + 'color:#475569;cursor:pointer;white-space:nowrap';
+      var spacer = tb.querySelector('.vp-tb-spacer');
+      var back = el('viv-study-back');
+      if (back) { back.style.cssText = compact; tb.insertBefore(back, spacer || null); }
       var pop = tb.querySelector('.vp-tb-pop');
       var close = tb.querySelector('.vp-tb-close');
-      tb.insertBefore(btn, pop || close || null);
+      var anchor = pop || close || null;
+      ['viv-study-edit', 'viv-study-shortcuts', 'viv-study-archive'].forEach(function (id) {
+        var b = el(id);
+        if (b) { b.style.cssText = compact; tb.insertBefore(b, anchor); }
+      });
     })();
 
     global.StudyPanel = {
@@ -292,6 +306,17 @@
       // Refresh the header Archive/Restore button for the open study. Called by
       // walkthrough.js whenever the investigation's archive state changes.
       syncArchiveBtn: function () { syncArchiveBtn(); },
+      // Proxy a click into the (same-origin) study iframe's own control by id —
+      // lets the title-bar Edit / Shortcuts buttons drive the study page's
+      // existing handlers without duplicating their logic.
+      proxyClick: function (id) {
+        try {
+          var f = el('viv-study-frame');
+          var w = f && f.contentWindow;
+          var b = w && w.document && w.document.getElementById(id);
+          if (b) b.click();
+        } catch (e) { /* cross-frame / not ready — ignore */ }
+      },
       // Archive or restore the open study in the current investigation.
       toggleArchive: function () {
         if (!current || typeof global._invToggleArchive !== 'function') return;
