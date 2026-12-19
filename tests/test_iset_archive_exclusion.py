@@ -1,0 +1,50 @@
+"""Archived members drop out of the investigation summary + detail listings
+(the display surfaces), by default."""
+from __future__ import annotations
+
+import pytest
+import yaml
+
+from viva_core.workspace_paths import WorkspacePaths
+from vivarium_workbench.lib.iset_test_shims import (
+    _build_iset_detail_for_test,
+    _build_iset_summary_for_test,
+)
+
+
+@pytest.fixture
+def tmp_ws_archived(tmp_path):
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "workspace.yaml").write_text("name: t\n")
+    inv = WorkspacePaths.load(ws).investigations / "inv"
+    inv.mkdir(parents=True)
+    (inv / "investigation.yaml").write_text(
+        yaml.safe_dump(
+            {"name": "inv", "studies": ["s1", {"study": "s2", "visibility": "archived"}]},
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    for s in ("s1", "s2"):
+        sd = ws / "studies" / s
+        sd.mkdir(parents=True)
+        (sd / "study.yaml").write_text(
+            yaml.safe_dump({"schema_version": 4, "name": s, "title": s, "status": "planned"})
+        )
+    return ws
+
+
+def test_summary_excludes_archived_member(tmp_ws_archived):
+    out = _build_iset_summary_for_test(tmp_ws_archived)
+    entry = next(e for e in out if e.get("name") == "inv")
+    assert entry["n_studies"] == 1
+    assert "s2" not in entry["studies"]
+    assert "s1" in entry["studies"]
+
+
+def test_detail_excludes_archived_member(tmp_ws_archived):
+    data, code = _build_iset_detail_for_test(tmp_ws_archived, "inv")
+    assert code == 200
+    names = {s["name"] for s in data["studies"]}
+    assert names == {"s1"}
