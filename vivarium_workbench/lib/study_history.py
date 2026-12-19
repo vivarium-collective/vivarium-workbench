@@ -10,6 +10,7 @@ empty result — never raises to the caller.
 """
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -20,6 +21,11 @@ from viva_core.workspace_paths import WorkspacePaths
 # Record / unit separators for a robustly parseable `git log` format.
 _RS = "\x1e"
 _US = "\x1f"
+
+# A git ref we are willing to pass to git: shas, branch/tag names, HEAD~N, etc.
+# Deliberately excludes anything that could be read as an option (no leading '-')
+# or shell/path trickery.
+_REF_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._/~^-]{0,199}$")
 
 
 def _git(ws_root: Path, *args: str, timeout: int = 10) -> tuple[int, str]:
@@ -116,3 +122,47 @@ def study_commit_history(ws_root: Path, slug: str, *, limit: int = 200) -> list[
             "subject": subject, "touched": touched,
         })
     return entries
+
+
+def _validate_ref(ref: str) -> str:
+    if not isinstance(ref, str) or not _REF_RE.match(ref):
+        raise ValueError(f"invalid git ref: {ref!r}")
+    return ref
+
+
+def _validate_tracked_path(ws_root: Path, slug: str, rel_path: str) -> str:
+    """A path arg must be one of the study's own tracked paths (blocks traversal)."""
+    if rel_path not in study_tracked_paths(ws_root, slug):
+        raise ValueError(f"path not tracked for study {slug!r}: {rel_path!r}")
+    return rel_path
+
+
+def study_version_at(ws_root: Path, slug: str, ref: str, rel_path: str) -> str | None:
+    """The text of ``rel_path`` as of commit ``ref`` (``git show ref:path``).
+
+    Returns ``None`` if the file did not exist at that commit. Raises
+    ``ValueError`` on a bad ref or a path not tracked for this study.
+    """
+    _validate_ref(ref)
+    _validate_tracked_path(ws_root, slug, rel_path)
+    if not is_git_workspace(ws_root):
+        return None
+    rc, out = _git(ws_root, "show", f"{ref}:{rel_path}")
+    return out if rc == 0 else None
+
+
+def study_text_diff(ws_root: Path, slug: str, a: str, b: str | None, rel_path: str) -> str:
+    """Unified diff of ``rel_path`` between commit ``a`` and ``b``.
+
+    ``b=None`` diffs ``a`` against the working tree. Returns ``""`` when there is
+    no difference. Raises ``ValueError`` on a bad ref or an untracked path.
+    """
+    _validate_ref(a)
+    if b is not None:
+        _validate_ref(b)
+    _validate_tracked_path(ws_root, slug, rel_path)
+    if not is_git_workspace(ws_root):
+        return ""
+    refs = [a] + ([b] if b is not None else [])
+    rc, out = _git(ws_root, "diff", *refs, "--", rel_path)
+    return out if rc == 0 else ""

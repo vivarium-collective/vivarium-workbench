@@ -11,7 +11,9 @@ import pytest
 from vivarium_workbench.lib.study_history import (
     is_git_workspace,
     study_commit_history,
+    study_text_diff,
     study_tracked_paths,
+    study_version_at,
 )
 
 
@@ -98,3 +100,38 @@ def test_history_respects_limit(tmp_git_ws_many):
     ws, slug = tmp_git_ws_many
     assert len(study_commit_history(ws, slug, limit=2)) == 2
     assert len(study_commit_history(ws, slug)) == 5
+
+
+# ── Task 2: view a past version + text diff ─────────────────────────────────
+
+def test_version_at_returns_old_study_yaml(tmp_git_ws):
+    ws, slug = tmp_git_ws
+    first = study_commit_history(ws, slug)[-1]["sha"]  # oldest
+    text = study_version_at(ws, slug, first, f"studies/{slug}/study.yaml")
+    assert "verdict: pending" in text
+
+
+def test_text_diff_shows_the_change(tmp_git_ws):
+    ws, slug = tmp_git_ws
+    h = study_commit_history(ws, slug)
+    d = study_text_diff(ws, slug, h[-1]["sha"], h[0]["sha"], f"studies/{slug}/study.yaml")
+    assert "-verdict: pending" in d and "+verdict: supported" in d
+
+
+def test_diff_against_working_tree_when_b_none(tmp_git_ws):
+    ws, slug = tmp_git_ws
+    # Working tree == HEAD, so diff(HEAD, None) is empty.
+    head = study_commit_history(ws, slug)[0]["sha"]
+    assert study_text_diff(ws, slug, head, None, f"studies/{slug}/study.yaml") == ""
+
+
+def test_version_rejects_path_outside_tracked(tmp_git_ws):
+    ws, slug = tmp_git_ws
+    with pytest.raises(ValueError):
+        study_version_at(ws, slug, "HEAD", "../../etc/passwd")
+
+
+def test_version_rejects_bad_ref(tmp_git_ws):
+    ws, slug = tmp_git_ws
+    with pytest.raises(ValueError):
+        study_version_at(ws, slug, "--output=/tmp/x", f"studies/{slug}/study.yaml")
