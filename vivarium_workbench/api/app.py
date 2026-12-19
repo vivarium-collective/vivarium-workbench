@@ -3813,6 +3813,7 @@ def create_app() -> FastAPI:
     )
     def investigation_detail(
         slug: str,
+        include_archived: bool = False,
         ws: Path = Depends(get_workspace),
     ) -> Union[IsetDetail, JSONResponse]:
         """Full investigation-detail dict for the investigation-detail SPA page.
@@ -3828,7 +3829,7 @@ def create_app() -> FastAPI:
 
         Library-backed via ``lib.report_views.build_iset_detail``.
         """
-        result = _report_views.build_iset_detail(ws, slug)
+        result = _report_views.build_iset_detail(ws, slug, include_archived=include_archived)
         if result is None:
             return JSONResponse(
                 status_code=404,

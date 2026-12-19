@@ -44,3 +44,16 @@ def test_archive_non_member_endpoint_400(inproc_client, tmp_path):
     ws = _mk_ws(tmp_path)
     c = inproc_client(workspace=ws)
     assert c.post("/api/investigation/inv/study/nope/archive").status_code == 400
+
+
+def test_detail_route_honors_include_archived(inproc_client, tmp_path):
+    ws = _mk_ws(tmp_path)
+    c = inproc_client(workspace=ws)
+    assert c.post("/api/investigation/inv/study/s1/archive").status_code == 200
+
+    default = c.get("/api/investigation/inv").json()
+    assert "s1" not in {s["name"] for s in (default.get("studies") or [])}
+
+    shown = c.get("/api/investigation/inv?include_archived=1").json()
+    by = {s["name"]: s for s in (shown.get("studies") or [])}
+    assert "s1" in by and by["s1"]["archived"] is True

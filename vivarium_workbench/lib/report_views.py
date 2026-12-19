@@ -36,7 +36,12 @@ from vivarium_workbench.lib.investigations_index import (
 )
 from viva_core.spec_norm import normalize_requirements as _normalize_requirements
 from viva_core.workspace_paths import WorkspacePaths
-from viva_core.investigation_members import investigation_member_slugs
+from viva_core.investigation_members import member_slug
+from vivarium_workbench.lib.membership_visibility import (
+    member_entry_index,
+    member_visibility,
+    visible_member_slugs,
+)
 from vivarium_workbench.lib.run_aware_investigation import (
     derive_markings, resolve_gate_status,
 )
@@ -1017,7 +1022,9 @@ def _key_claims(spec: dict) -> list:
     return spec.get("key_claims") or []
 
 
-def build_iset_detail(ws_root: Path, name: str) -> Optional[dict]:
+def build_iset_detail(
+    ws_root: Path, name: str, include_archived: bool = False
+) -> Optional[dict]:
     """GET /api/investigation/<name> builder.
 
     Returns the full investigation-detail dict, or ``None`` when the
@@ -1094,7 +1101,14 @@ def build_iset_detail(ws_root: Path, name: str) -> Optional[dict]:
         return normalize_dag_edges(study_spec)
 
     studies_out: list[dict] = []
-    for slug in investigation_member_slugs(spec):
+    # Per-investigation archive is a display filter: hide archived members unless
+    # include_archived, and tag the rows that are shown so the DAG can grey them.
+    _, _member_entries = member_entry_index(spec)
+    _vis_by_slug = {
+        member_slug(e): member_visibility(e)
+        for e in _member_entries if member_slug(e)
+    }
+    for slug in visible_member_slugs(spec, include_archived=include_archived):
         try:
             sp = study_wp.study_dir(slug, must_exist=True) / "study.yaml"
         except FileNotFoundError:
@@ -1395,9 +1409,14 @@ def build_iset_detail(ws_root: Path, name: str) -> Optional[dict]:
     except Exception:  # noqa: BLE001
         pass
 
+    # Tag each rendered study row with its membership visibility so the DAG can
+    # grey archived nodes when they are shown (include_archived).
+    for _row in studies_out:
+        _row["archived"] = _vis_by_slug.get(_row.get("name")) == "archived"
+
     # Run-aware closure / verdict_status / open-decision count from ONE engine
     # cycle over the already-loaded member specs (authored wins; derived flagged).
-    _member_set = set(investigation_member_slugs(spec))
+    _member_set = set(visible_member_slugs(spec, include_archived=include_archived))
     _marks = derive_markings(
         spec, {k: v for k, v in studies_by_name.items()
                if not _member_set or k in _member_set})

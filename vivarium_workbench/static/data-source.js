@@ -177,10 +177,11 @@
       : "/api/study-native-gallery/" + encodeURIComponent(slug);
   }
 
-  function _isetUrl(id) {
-    return cfg().mode === "snapshot"
-      ? _base() + "/api/investigation/" + encodeURIComponent(id) + ".json"
-      : "/api/investigation/" + encodeURIComponent(id);
+  function _isetUrl(id, includeArchived) {
+    if (cfg().mode === "snapshot")
+      return _base() + "/api/investigation/" + encodeURIComponent(id) + ".json";
+    return "/api/investigation/" + encodeURIComponent(id)
+      + (includeArchived ? "?include_archived=1" : "");
   }
 
   function _workspaceUrl() {
@@ -195,10 +196,11 @@
       : "/api/investigation-summaries";
   }
 
-  function _investigationGraphUrl(slug) {
-    return cfg().mode === "snapshot"
-      ? _base() + "/api/investigation-graph/" + encodeURIComponent(slug) + ".json"
-      : "/api/investigation-graph?investigation=" + encodeURIComponent(slug);
+  function _investigationGraphUrl(slug, includeArchived) {
+    if (cfg().mode === "snapshot")
+      return _base() + "/api/investigation-graph/" + encodeURIComponent(slug) + ".json";
+    return "/api/investigation-graph?investigation=" + encodeURIComponent(slug)
+      + (includeArchived ? "&include_archived=1" : "");
   }
 
   function _argumentOverlayUrl(slug) {
@@ -481,8 +483,8 @@
      * Snapshot mode: fetches /api/investigation/<id>.json from the static bundle
      * @param {string} id - the investigation id / slug.
      */
-    async loadInvestigation(id) {
-      return _get(_isetUrl(id));
+    async loadInvestigation(id, includeArchived) {
+      return _get(_isetUrl(id, includeArchived));
     },
 
     /**
@@ -544,8 +546,8 @@
      * investigation. Local: GET /api/investigation-graph?investigation=<slug>.
      * Snapshot: /api/investigation-graph/<slug>.json from the static bundle.
      */
-    async loadInvestigationGraph(slug) {
-      return _get(_investigationGraphUrl(slug));
+    async loadInvestigationGraph(slug, includeArchived) {
+      return _get(_investigationGraphUrl(slug, includeArchived));
     },
 
     /**

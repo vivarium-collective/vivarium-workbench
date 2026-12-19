@@ -10,6 +10,7 @@ from vivarium_workbench.lib.iset_test_shims import (
     _build_iset_detail_for_test,
     _build_iset_summary_for_test,
 )
+from vivarium_workbench.lib.report_views import build_iset_detail
 
 
 @pytest.fixture
@@ -48,3 +49,17 @@ def test_detail_excludes_archived_member(tmp_ws_archived):
     assert code == 200
     names = {s["name"] for s in data["studies"]}
     assert names == {"s1"}
+
+
+def test_live_detail_builder_excludes_archived_by_default(tmp_ws_archived):
+    detail = build_iset_detail(tmp_ws_archived, "inv")
+    names = {s["name"] for s in (detail.get("studies") or [])}
+    assert names == {"s1"}
+
+
+def test_live_detail_builder_includes_and_tags_archived(tmp_ws_archived):
+    detail = build_iset_detail(tmp_ws_archived, "inv", include_archived=True)
+    by = {s["name"]: s for s in (detail.get("studies") or [])}
+    assert set(by) == {"s1", "s2"}
+    assert by["s2"]["archived"] is True
+    assert by["s1"]["archived"] is False
