@@ -12878,11 +12878,10 @@
     // Reset the archive toggle on a genuine investigation switch; a toggle-driven
     // re-render re-opens the SAME investigation, so the chosen state is preserved.
     if (name !== _dagShowArchivedFor) { _dagShowArchived = false; _dagShowArchivedFor = name; }
-    // Sync the toolbar "Archived" checkbox; it is a live-only affordance.
+    // Sync the toolbar "Archived" checkbox. It works in BOTH modes: live refetches
+    // with include_archived; snapshot filters the baked (archived-tagged) rows
+    // client-side. (The per-node Archive/Restore action stays live-only — it POSTs.)
     try {
-      var _saWrap = document.getElementById('aig-show-archived-wrap');
-      if (_saWrap) _saWrap.style.display =
-        ((window.__DASH_CONFIG__ || {}).mode === 'snapshot') ? 'none' : '';
       var _saBox = document.getElementById('aig-show-archived');
       if (_saBox) _saBox.checked = _dagShowArchived;
     } catch (_) { /* best-effort */ }
@@ -14509,6 +14508,13 @@
 
   function _renderInvestigationDag(studies, chainsBySlug, studyEdges) {
     _lastDagArgs = [studies, chainsBySlug, studyEdges];
+    // Client-side archive filter. Live default already omits archived rows
+    // (server-filtered); this is the filter that makes the OFFLINE snapshot work:
+    // the published detail JSON bakes archived rows (tagged), and this hides them
+    // unless the "Archived" toggle is on — no refetch needed.
+    if (!_dagShowArchived) {
+      studies = (studies || []).filter(function (s) { return !(s && s.archived); });
+    }
     // Assigned to _layoutAndDraw below; each card's expand toggle calls it to
     // re-measure + re-stack its column after the card grows/shrinks.
     var _relayoutDag = null;

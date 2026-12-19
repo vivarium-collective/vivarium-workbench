@@ -1416,7 +1416,10 @@ def build_iset_detail(
 
     # Run-aware closure / verdict_status / open-decision count from ONE engine
     # cycle over the already-loaded member specs (authored wins; derived flagged).
-    _member_set = set(visible_member_slugs(spec, include_archived=include_archived))
+    # ALWAYS active-only: the rollup is the investigation's headline state, so an
+    # archived dead-end never counts toward it — independent of include_archived
+    # (which only governs whether archived rows are *listed* above).
+    _member_set = set(visible_member_slugs(spec))
     _marks = derive_markings(
         spec, {k: v for k, v in studies_by_name.items()
                if not _member_set or k in _member_set})

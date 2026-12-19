@@ -1889,8 +1889,8 @@ a.viv-bs-commit:hover { text-decoration: underline; }
         </div>
       </span>
       {# Per-investigation archive: show archived member studies (greyed) instead of
-         hiding them. Live-only (the published bundle bakes the active set); the open
-         flow hides this in snapshot mode. #}
+         hiding them. Works live (refetch with include_archived) and offline (the
+         published bundle bakes archived rows tagged; the client filters them). #}
       <span class="aig-tb-group" id="aig-show-archived-wrap" style="position:relative" title="Show archived studies (greyed)">
         <label class="aig-tb-label" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer">
           <input id="aig-show-archived" type="checkbox"

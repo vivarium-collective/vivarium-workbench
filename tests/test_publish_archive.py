@@ -48,3 +48,12 @@ def test_published_graph_includes_tagged_archived_node(ws_with_archived, tmp_pat
     assert "beta" in by, "archived node missing from the published graph"
     assert by["beta"]["archived"] is True
     assert by["alpha"]["archived"] is False
+
+    # The baked DETAIL payload also carries the archived row (tagged), so the
+    # offline "Archived" toggle can reveal it client-side with no backend.
+    detail = json.loads(
+        (out / "api" / "investigation" / "main-inv.json").read_text()
+    )
+    drows = {s["name"]: s for s in (detail.get("studies") or [])}
+    assert drows["beta"]["archived"] is True
+    assert drows["alpha"]["archived"] is False

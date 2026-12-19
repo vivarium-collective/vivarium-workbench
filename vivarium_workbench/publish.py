@@ -1986,7 +1986,11 @@ def _do_build(
     from vivarium_workbench.lib.investigation_graph_views import build_investigation_graph
     (api_dir / "investigation-graph").mkdir(parents=True, exist_ok=True)
     for inv_name in investigations:
-        data = build_iset_detail(ws_root, inv_name)
+        # include_archived: bake archived member rows (tagged archived:true) into
+        # the detail payload too, so the offline "Archived" toggle can reveal them
+        # client-side with no live backend. The rollup verdict/counts stay
+        # active-only regardless (build_iset_detail computes them active-only).
+        data = build_iset_detail(ws_root, inv_name, include_archived=True)
         if data is None:
             continue
         # iset JSON stays byte-parity with the live builder; notebook urls live

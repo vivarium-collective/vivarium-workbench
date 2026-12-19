@@ -63,3 +63,40 @@ def test_live_detail_builder_includes_and_tags_archived(tmp_ws_archived):
     assert set(by) == {"s1", "s2"}
     assert by["s2"]["archived"] is True
     assert by["s1"]["archived"] is False
+
+
+@pytest.fixture
+def tmp_ws_rollup(tmp_path):
+    """s1 (active, supported) + s2 (archived, refuted): the archived refuted study
+    must never drag the investigation's rollup verdict_status."""
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "workspace.yaml").write_text("name: t\n")
+    inv = WorkspacePaths.load(ws).investigations / "inv"
+    inv.mkdir(parents=True)
+    (inv / "investigation.yaml").write_text(
+        yaml.safe_dump(
+            {"name": "inv", "studies": ["s1", {"study": "s2", "visibility": "archived"}]},
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    for slug, verdict in (("s1", "supported"), ("s2", "refuted")):
+        sd = ws / "studies" / slug
+        sd.mkdir(parents=True)
+        (sd / "study.yaml").write_text(yaml.safe_dump({
+            "schema_version": 4, "name": slug, "title": slug, "status": "evaluated",
+            "verdict": verdict, "findings": [{"id": "f1"}],
+            "report": {"verdict": verdict},
+        }))
+    return ws
+
+
+def test_detail_rollup_ignores_archived_regardless_of_toggle(tmp_ws_rollup):
+    base = build_iset_detail(tmp_ws_rollup, "inv")
+    shown = build_iset_detail(tmp_ws_rollup, "inv", include_archived=True)
+    vs_base = (base.get("executive") or {}).get("verdict_status")
+    vs_shown = (shown.get("executive") or {}).get("verdict_status")
+    # The archived refuted s2 must not flip the rollup to "failing" when shown.
+    assert vs_base == vs_shown
+    assert vs_shown != "failing"
