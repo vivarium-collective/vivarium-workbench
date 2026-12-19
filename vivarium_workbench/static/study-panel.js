@@ -82,6 +82,29 @@
       listEl.style.display = has ? 'none' : '';
       if (!has) renderStudyList();
     }
+    syncArchiveBtn();
+  }
+
+  // Per-investigation Archive/Restore control in the panel header. Visible only
+  // when the open study is a member of the currently-open investigation and the
+  // backend is live (POST). walkthrough.js owns the state + the action; this just
+  // reflects it for the open study.
+  function syncArchiveBtn() {
+    var btn = el('viv-study-archive');
+    if (!btn) return;
+    var isSnap = (global.__DASH_CONFIG__ || {}).mode === 'snapshot';
+    var state = (!isSnap && current && typeof global._invArchiveStateFor === 'function')
+      ? global._invArchiveStateFor(current) : null;
+    if (!state) { btn.style.display = 'none'; return; }
+    btn.style.display = '';
+    btn.disabled = false;
+    if (state === 'archived') {
+      btn.textContent = 'Restore';
+      btn.title = 'Restore this study to the active graph of this investigation';
+    } else {
+      btn.textContent = 'Archive';
+      btn.title = 'Archive this study (hide it from this investigation\u2019s graph)';
+    }
   }
   // A "soft hide" (used by the phone bottom bar when you switch to another panel)
   // only hides the sheet; it must keep the study loaded + pinned. onClose checks
@@ -248,6 +271,17 @@
       expand: function () { if (ctl) ctl.expand(); },
       isOpen: function () { return !!(ctl && ctl.isOpen()); },
       current: function () { return current; },
+      // Refresh the header Archive/Restore button for the open study. Called by
+      // walkthrough.js whenever the investigation's archive state changes.
+      syncArchiveBtn: function () { syncArchiveBtn(); },
+      // Archive or restore the open study in the current investigation.
+      toggleArchive: function () {
+        if (!current || typeof global._invToggleArchive !== 'function') return;
+        var btn = el('viv-study-archive');
+        if (btn) btn.disabled = true;
+        global._invToggleArchive(current).then(function () { syncArchiveBtn(); },
+          function () { syncArchiveBtn(); });
+      },
     };
     // Used by panel-dock.js initPopout if this page is ever a ?popout=study window.
     global._openStudyPanel = function () { if (ctl) ctl.open(); };
