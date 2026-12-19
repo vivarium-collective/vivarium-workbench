@@ -1876,6 +1876,41 @@ def create_app() -> FastAPI:
                                p.get("declare") if isinstance(p.get("declare"), dict) else {},
                                str(p.get("rationale") or ""))
 
+    @app.post(
+        "/api/investigation/{inv}/study/{study}/archive",
+        tags=["Investigations"],
+        summary="Archive a study within an investigation (hide from its graph/active views; reversible)",
+    )
+    def investigation_study_archive(inv: str, study: str, payload: dict = Body(default={}),
+                                    ws: Path = Depends(get_workspace)):
+        """Set the investigation↔study membership to ``visibility: archived`` so
+        the study drops out of this investigation's graph and active listings.
+        Per-investigation, reversible (see restore), never deletes. ``payload`` =
+        optional ``{reason}``. Backed by ``lib.metadata_mutations.archive_member``."""
+        inv_name = _path_safety.plain_name(inv, "investigation")
+        study_name = _path_safety.plain_name(study, "study")
+        reason = str((payload or {}).get("reason") or "") or None
+        body, status = _meta_mut.archive_member(ws, inv_name, study_name, reason=reason)
+        if status != 200:
+            return JSONResponse(status_code=status, content=body)
+        return body
+
+    @app.post(
+        "/api/investigation/{inv}/study/{study}/restore",
+        tags=["Investigations"],
+        summary="Restore an archived study within an investigation",
+    )
+    def investigation_study_restore(inv: str, study: str,
+                                    ws: Path = Depends(get_workspace)):
+        """Set the membership back to ``visibility: active``. Backed by
+        ``lib.metadata_mutations.restore_member``."""
+        inv_name = _path_safety.plain_name(inv, "investigation")
+        study_name = _path_safety.plain_name(study, "study")
+        body, status = _meta_mut.restore_member(ws, inv_name, study_name)
+        if status != 200:
+            return JSONResponse(status_code=status, content=body)
+        return body
+
     @app.get(
         "/api/investigation/{slug}/freshness",
         tags=["Investigations"],
