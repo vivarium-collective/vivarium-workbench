@@ -20,7 +20,7 @@ from pathlib import Path
 
 import yaml
 
-from vivarium_workbench.lib import report_views
+from vivarium_workbench.lib import investigation_graph_views, report_views
 from vivarium_workbench.lib.investigation_status import build_iset_summary
 
 
@@ -76,3 +76,14 @@ def test_build_iset_detail_tolerates_dict_study_entries(tmp_path):
     assert names == ["alpha", "gamma-deadend"]
     # Resolved (not "missing") — the dict entry's slug reached the resolver.
     assert all(s.get("status") != "missing" for s in out["studies"])
+
+
+def test_build_investigation_graph_tolerates_dict_study_entries(tmp_path):
+    ws = _make_ws(tmp_path)
+    out, status = investigation_graph_views.build_investigation_graph(
+        ws, "membrane-transport")
+    assert status == 200
+    assert "error" not in out
+    # Both members reach the graph, the dict entry normalized to its slug.
+    node_slugs = {n.get("slug") or n.get("name") for n in out.get("studies", [])}
+    assert {"alpha", "gamma-deadend"} <= node_slugs
