@@ -107,6 +107,51 @@ class TestBuildStudyDetailPage:
         assert "<script>x</script>" not in html
         assert "&lt;script&gt;" in html
 
+    def test_error_card_has_feedback_affordance(self, ws: Path, monkeypatch):
+        """A reviewer must be able to give feedback even when the study can't
+        render: the error card carries a form that POSTs to the agent inbox
+        endpoint, with a comment box and a send button."""
+        import vivarium_workbench.lib.study_spec as ss
+        from vivarium_workbench.lib import study_page as sp
+        from vivarium_workbench.lib.investigations import InvestigationSpecError
+
+        monkeypatch.setattr(
+            ss, "load_study_detail_spec",
+            lambda ws_root, name: (_ for _ in ()).throw(
+                InvestigationSpecError("variants[0] must declare 'source'")
+            ),
+        )
+        html, status = sp.build_study_detail_page(ws, "dnaa-01-binding")
+        assert status == 400
+        # posts to the same endpoint the study-page widget uses
+        assert "/api/feedback-to-agent" in html
+        # a place to type the note and a control to send it
+        assert "<textarea" in html
+        assert "Send to agent" in html
+
+    def test_error_card_feedback_carries_slug_and_error(self, ws: Path, monkeypatch):
+        """The feedback payload the card builds is self-locating: it names the
+        broken study (so the inbox file is named for it and the agent knows which
+        study) and includes the structural error as context."""
+        import json
+
+        import vivarium_workbench.lib.study_spec as ss
+        from vivarium_workbench.lib import study_page as sp
+        from vivarium_workbench.lib.investigations import InvestigationSpecError
+
+        monkeypatch.setattr(
+            ss, "load_study_detail_spec",
+            lambda ws_root, name: (_ for _ in ()).throw(
+                InvestigationSpecError("variants[0] must declare 'source'")
+            ),
+        )
+        html, status = sp.build_study_detail_page(ws, "dnaa-01-binding")
+        assert status == 400
+        # the slug and the error are embedded as JSON (safely encoded) so the
+        # inline script can build the {meta, annotations} payload
+        assert json.dumps("dnaa-01-binding") in html
+        assert json.dumps("variants[0] must declare 'source'") in html
+
     def test_valid_study_returns_200(self, ws: Path):
         from vivarium_workbench.lib.study_page import build_study_detail_page
         html, status = build_study_detail_page(ws, "dnaa-01-binding")
