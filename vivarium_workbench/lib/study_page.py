@@ -1018,11 +1018,23 @@ def _spec_error_card(slug: str, err: Exception) -> str:
     Without this, an ``InvestigationSpecError`` propagated out of the route and
     the browser got an empty response ("localhost didn't send any data") — the
     reviewer had no idea which field was wrong.
+
+    The card also carries a **feedback affordance**: a comment box + "Send to
+    agent" button that POSTs to ``/api/feedback-to-agent`` (the same endpoint the
+    study-page review widget uses), so a reviewer can flag a *broken* study — not
+    only a rendered one — straight into the workspace agent inbox. Without it, a
+    study that fails to load gives the reviewer no way to give feedback at all.
     """
     import html as _html
+    import json as _json
 
     slug_e = _html.escape(slug)
     msg_e = _html.escape(str(err))
+    # JSON-encode the raw values for the inline script that builds the
+    # {meta, annotations} payload. Escape "</" so a value can't break out of the
+    # <script> element (e.g. an error text containing "</script>").
+    slug_js = _json.dumps(slug).replace("</", "<\\/")
+    err_js = _json.dumps(str(err)).replace("</", "<\\/")
     return (
         "<!doctype html><meta charset='utf-8'>"
         f"<title>Study spec error — {slug_e}</title>"
@@ -1035,6 +1047,50 @@ def _spec_error_card(slug: str, err: Exception) -> str:
         f"padding:1rem;white-space:pre-wrap'>{msg_e}</pre>"
         "<p style='color:#666'>The same validation runs in <code>/viva-report</code>&rsquo;s "
         "render-guarantee lint (the <code>render_blocked</code> finding).</p>"
+        # --- reviewer feedback on a broken study ---------------------------
+        "<section style='margin-top:2rem;padding-top:1.5rem;border-top:1px solid #e5e5e5'>"
+        "<h2 style='font-size:1.1rem;margin:0 0 .25rem'>Send feedback to the agent</h2>"
+        "<p style='color:#555;margin:.25rem 0 .75rem'>This study won&rsquo;t render, "
+        "but you can still flag it. Your note goes straight to a watching agent "
+        "session&rsquo;s inbox, with the error above attached as context.</p>"
+        "<textarea id='vw-fb-text' rows='4' "
+        "style='width:100%;box-sizing:border-box;padding:.6rem;border:1px solid #ccc;"
+        "border-radius:6px;font:inherit;font-size:.95rem' "
+        "placeholder='What&rsquo;s wrong, or what should the agent fix?'></textarea>"
+        "<div style='margin-top:.6rem;display:flex;gap:.75rem;align-items:center'>"
+        "<button id='vw-fb-send' type='button' "
+        "style='background:#1a73e8;color:#fff;border:0;border-radius:6px;"
+        "padding:.5rem 1rem;font:inherit;font-weight:600;cursor:pointer'>"
+        "Send to agent</button>"
+        "<span id='vw-fb-status' role='status' aria-live='polite' "
+        "style='color:#555;font-size:.9rem'></span>"
+        "</div>"
+        "</section>"
+        "<script>(function(){"
+        f"var SLUG={slug_js},ERR={err_js};"
+        "var btn=document.getElementById('vw-fb-send'),"
+        "ta=document.getElementById('vw-fb-text'),"
+        "st=document.getElementById('vw-fb-status');"
+        "btn.addEventListener('click',function(){"
+        "var text=(ta.value||'').trim();"
+        "if(!text){st.textContent='Type a note first.';return;}"
+        "btn.disabled=true;st.textContent='Sending…';"
+        "var payload={meta:{study:SLUG,reviewer:'reviewer',"
+        "generated_at:new Date().toISOString(),source:'study-failed-to-load'},"
+        "annotations:{'study-failed-to-load':[{region:'Study failed to load',"
+        "section:'study.yaml (failed to load)',text:text,quote:ERR}]}};"
+        "fetch('/api/feedback-to-agent',{method:'POST',"
+        "headers:{'Content-Type':'application/json'},credentials:'same-origin',"
+        "body:JSON.stringify(payload)}).then(function(r){return r.json().then("
+        "function(j){return{ok:r.ok,j:j};});}).then(function(res){"
+        "if(res.ok&&res.j&&res.j.sent){st.style.color='#188038';"
+        "st.textContent='Sent to the agent inbox ✓';ta.value='';}"
+        "else{btn.disabled=false;st.style.color='#b3261e';"
+        "st.textContent='Could not send: '+((res.j&&res.j.error)||'unknown error');}"
+        "}).catch(function(e){btn.disabled=false;st.style.color='#b3261e';"
+        "st.textContent='Could not send: '+e;});"
+        "});"
+        "})();</script>"
         "</div>"
     )
 
