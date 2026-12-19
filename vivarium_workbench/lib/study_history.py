@@ -10,6 +10,7 @@ empty result — never raises to the caller.
 """
 from __future__ import annotations
 
+import datetime
 import re
 import subprocess
 from pathlib import Path
@@ -17,6 +18,8 @@ from pathlib import Path
 import yaml
 
 from viva_core.workspace_paths import WorkspacePaths
+
+from .simulations_index import list_simulations
 
 # Record / unit separators for a robustly parseable `git log` format.
 _RS = "\x1e"
@@ -166,3 +169,59 @@ def study_text_diff(ws_root: Path, slug: str, a: str, b: str | None, rel_path: s
     refs = [a] + ([b] if b is not None else [])
     rc, out = _git(ws_root, "diff", *refs, "--", rel_path)
     return out if rc == 0 else ""
+
+
+def _iso_epoch(ts: str) -> float:
+    try:
+        return datetime.datetime.fromisoformat(ts).timestamp()
+    except (ValueError, TypeError):
+        return 0.0
+
+
+def _run_entries(ws_root: Path, slug: str, commit_epochs: list[float]) -> list[dict]:
+    try:
+        rows = list_simulations(ws_root)
+    except Exception:
+        return []
+    oldest_commit = min(commit_epochs) if commit_epochs else None
+    entries: list[dict] = []
+    for r in rows:
+        if r.get("study_slug") != slug:
+            continue
+        raw = r.get("started_at") or r.get("completed_at")
+        try:
+            epoch = float(raw)
+        except (TypeError, ValueError):
+            epoch = 0.0
+        iso = datetime.datetime.fromtimestamp(
+            epoch, tz=datetime.timezone.utc).isoformat()
+        # Honesty flag: no recorded commit backs this run (predates them all,
+        # or there are no commits).
+        orphan = oldest_commit is None or epoch < oldest_commit
+        entries.append({
+            "kind": "run", "run_id": r.get("run_id"), "timestamp": iso,
+            "_epoch": epoch, "status": r.get("status"),
+            "label": r.get("label") or r.get("sim_name"),
+            "config": r.get("config"), "orphan_run": orphan,
+        })
+    return entries
+
+
+def study_history(ws_root: Path, slug: str) -> dict:
+    """The study's full read-only timeline: commits + runs, newest first.
+
+    ``{"git_available": bool, "entries": [...]}``. Commit entries carry the
+    Task-1 fields with ``kind="commit"``; run entries carry
+    ``run_id/timestamp/status/label/config`` with ``kind="run"`` and an
+    ``orphan_run`` honesty flag.
+    """
+    git_available = is_git_workspace(ws_root)
+    commits = study_commit_history(ws_root, slug) if git_available else []
+    commit_entries = [{**c, "kind": "commit", "_epoch": _iso_epoch(c["timestamp"])}
+                      for c in commits]
+    commit_epochs = [c["_epoch"] for c in commit_entries]
+    entries = commit_entries + _run_entries(ws_root, slug, commit_epochs)
+    entries.sort(key=lambda e: e.get("_epoch", 0.0), reverse=True)
+    for e in entries:
+        e.pop("_epoch", None)
+    return {"git_available": git_available, "entries": entries}
