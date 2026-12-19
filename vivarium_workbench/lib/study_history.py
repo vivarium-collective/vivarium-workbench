@@ -134,10 +134,22 @@ def _validate_ref(ref: str) -> str:
 
 
 def _validate_tracked_path(ws_root: Path, slug: str, rel_path: str) -> str:
-    """A path arg must be one of the study's own tracked paths (blocks traversal)."""
-    if rel_path not in study_tracked_paths(ws_root, slug):
-        raise ValueError(f"path not tracked for study {slug!r}: {rel_path!r}")
-    return rel_path
+    """A path arg must belong to the study (blocks traversal).
+
+    Accepts a tracked path exactly, or a file *under* a tracked composite
+    directory — because ``git log --name-only`` reports the changed file
+    (``composites/foo/model.py``) while ``study_tracked_paths`` lists the
+    composite directory (``composites/foo``). Any ``..`` segment or absolute
+    path is rejected outright, so the prefix match cannot be used to escape.
+    """
+    if (not isinstance(rel_path, str) or not rel_path
+            or rel_path.startswith("/") or ".." in rel_path.split("/")):
+        raise ValueError(f"invalid path for study {slug!r}: {rel_path!r}")
+    tracked = study_tracked_paths(ws_root, slug)
+    if rel_path in tracked or any(
+            rel_path.startswith(t.rstrip("/") + "/") for t in tracked):
+        return rel_path
+    raise ValueError(f"path not tracked for study {slug!r}: {rel_path!r}")
 
 
 def study_version_at(ws_root: Path, slug: str, ref: str, rel_path: str) -> str | None:

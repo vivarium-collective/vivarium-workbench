@@ -200,3 +200,46 @@ def test_runs_only_when_not_git(tmp_plain_ws_with_run):
     h = study_history(ws, slug)
     assert h["git_available"] is False
     assert [e["kind"] for e in h["entries"]] == ["run"]
+
+
+# ── Review fix #1: a commit that touches a declared composite ───────────────
+# study_tracked_paths lists the composite DIRECTORY, but `git log --name-only`
+# reports the FILE that changed under it. The version/diff viewer is handed that
+# file path (touched[0]), so it must be accepted — while `..` stays blocked.
+
+@pytest.fixture
+def tmp_git_ws_composite(tmp_path):
+    ws = _init_ws(tmp_path)
+    (ws / "composites" / "mymodel").mkdir(parents=True)
+    (ws / "composites" / "mymodel" / "model.py").write_text("X = 1\n")
+    _write_study(ws, "alpha",
+                 "schema_version: 4\nname: alpha\nbaseline:\n"
+                 "  - name: b\n    composite: mymodel\n")
+    _commit(ws, "seed with composite")
+    (ws / "composites" / "mymodel" / "model.py").write_text("X = 2\n")
+    _commit(ws, "edit model")
+    return ws, "alpha"
+
+
+def test_tracked_paths_includes_composite_dir(tmp_git_ws_composite):
+    ws, slug = tmp_git_ws_composite
+    tracked = study_tracked_paths(ws, slug)
+    assert f"studies/{slug}/study.yaml" in tracked
+    assert "composites/mymodel" in tracked
+
+
+def test_version_at_accepts_composite_file(tmp_git_ws_composite):
+    ws, slug = tmp_git_ws_composite
+    hist = study_commit_history(ws, slug)
+    model_commit = [h for h in hist
+                    if any("model.py" in p for p in h["touched"])][0]
+    text = study_version_at(ws, slug, model_commit["sha"],
+                            "composites/mymodel/model.py")
+    assert text is not None and "X =" in text
+
+
+def test_tracked_path_rejects_dotdot_under_composite(tmp_git_ws_composite):
+    ws, slug = tmp_git_ws_composite
+    with pytest.raises(ValueError):
+        study_version_at(ws, slug, "HEAD",
+                         "composites/mymodel/../../../etc/passwd")

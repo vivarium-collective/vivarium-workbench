@@ -2812,7 +2812,8 @@
 
   function _shEsc(s) {
     return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
   function _shRelTime(iso) {
@@ -2860,10 +2861,13 @@
     host.innerHTML = '<div class="muted">Loading version…</div>';
     var prev = _shPrevCommitSha(sha);
     var DS = window.DataSource;
-    var text = null, diff = null;
+    var text = null, diff = null, notBaked = false;
     if (DS.isOffline && DS.isOffline()) {
       var versions = (st.payload && st.payload.versions) || {};
       var diffs = (st.payload && st.payload.diffs) || {};
+      // The snapshot bakes study.yaml history only — a model-only change isn't
+      // in the versions map. Distinguish "not in this snapshot" from "absent".
+      notBaked = !Object.prototype.hasOwnProperty.call(versions, sha);
       text = versions[sha];
       diff = diffs[sha];
     } else {
@@ -2878,12 +2882,19 @@
       + '<div class="muted" style="margin-bottom:10px;">commit <code>'
       + _shEsc(String(sha).slice(0, 10)) + '</code>'
       + (prev ? ' · diff vs previous commit' : ' · first commit (no previous)') + '</div>';
-    var diffHtml = prev ? ('<h4 style="margin:14px 0 6px;">Diff</h4>' + _shRenderDiff(diff)) : '';
-    var textHtml = '<h4 style="margin:14px 0 6px;">File at this version</h4>'
-      + '<pre style="white-space:pre;overflow:auto;max-height:50vh;border:1px solid var(--border,#e2e2e2);'
-      + 'border-radius:6px;padding:10px;font-size:12px;">'
-      + _shEsc(text == null ? '(file absent at this commit)' : text) + '</pre>';
-    host.innerHTML = head + diffHtml + textHtml;
+    var body;
+    if (notBaked) {
+      body = '<div class="muted">This change isn\u2019t included in the published snapshot '
+        + '(only study.yaml history is baked). Open the interactive version to view it.</div>';
+    } else {
+      var diffHtml = prev ? ('<h4 style="margin:14px 0 6px;">Diff</h4>' + _shRenderDiff(diff)) : '';
+      var textHtml = '<h4 style="margin:14px 0 6px;">File at this version</h4>'
+        + '<pre style="white-space:pre;overflow:auto;max-height:50vh;border:1px solid var(--border,#e2e2e2);'
+        + 'border-radius:6px;padding:10px;font-size:12px;">'
+        + _shEsc(text == null ? '(file absent at this commit)' : text) + '</pre>';
+      body = diffHtml + textHtml;
+    }
+    host.innerHTML = head + body;
   }
 
   function _shShowRun(runId) {
@@ -2905,8 +2916,8 @@
     }).join('');
     var cmp = others.length
       ? ('<h4 style="margin:14px 0 6px;">Compare parameters to another run</h4>'
-         + '<select id="study-history-cmp" onchange="_shCompareRuns(\'' + _shEsc(runId)
-         + '\', this.value)"><option value="">Choose a run…</option>' + opts + '</select>'
+         + '<select id="study-history-cmp" data-run-id="' + _shEsc(runId) + '">'
+         + '<option value="">Choose a run…</option>' + opts + '</select>'
          + '<div id="study-history-cmp-out" style="margin-top:10px;"></div>')
       : '';
     host.innerHTML =
@@ -2918,6 +2929,11 @@
       + (rows ? '<table style="font-size:13px;border-collapse:collapse;">' + rows + '</table>'
               : '<div class="muted">No recorded parameters.</div>')
       + cmp;
+    // Delegated change handler (not inline on*, same reason as the timeline).
+    var sel = document.getElementById('study-history-cmp');
+    if (sel) sel.addEventListener('change', function () {
+      _shCompareRuns(sel.dataset.runId, sel.value);
+    });
   }
 
   function _shRunById(id) {
@@ -2951,16 +2967,32 @@
   }
   window._shCompareRuns = _shCompareRuns;
 
+  // Prefer study.yaml as the view target (always baked in snapshot); fall back
+  // to the first touched file for a commit that only changed the model.
+  function _shCommitViewPath(e) {
+    var t = (e && e.touched) || [];
+    for (var i = 0; i < t.length; i++) {
+      if (/study\.yaml$/.test(t[i])) return t[i];
+    }
+    return t[0] || '';
+  }
+
+  // Handlers are wired via delegated listeners on data-* attributes, NOT inline
+  // on* strings: an inline handler built from data runs after the browser
+  // entity-decodes the attribute, so escaping cannot protect it (a crafted sha /
+  // filename / run label could execute). data-* values are read as literal
+  // strings, so _shEsc on them is sufficient.
   function _shTimelineRow(e) {
     var isCommit = e.kind === 'commit';
     var icon = isCommit ? '◆' : '▶';
     var title = isCommit ? (e.subject || e.short)
       : (e.label || e.run_id) + ' · ' + (e.status || '');
     var sub = isCommit ? ('commit ' + (e.short || '')) : 'run';
-    var onclick = isCommit
-      ? ("_shShowCommit('" + _shEsc(e.sha) + "','" + _shEsc((e.touched && e.touched[0]) || '') + "')")
-      : ("_shShowRun('" + _shEsc(e.run_id) + "')");
-    return '<button class="study-history-row" onclick="' + onclick + '" '
+    var data = isCommit
+      ? ('data-kind="commit" data-sha="' + _shEsc(e.sha)
+         + '" data-path="' + _shEsc(_shCommitViewPath(e)) + '"')
+      : ('data-kind="run" data-run-id="' + _shEsc(e.run_id) + '"');
+    return '<button class="study-history-row" ' + data + ' '
       + 'style="display:block;width:100%;text-align:left;border:0;background:none;cursor:pointer;'
       + 'padding:8px 6px;border-bottom:1px solid var(--border,#f0f0f0);">'
       + '<div style="font-weight:600;">' + icon + ' ' + _shEsc(title) + '</div>'
@@ -2994,9 +3026,19 @@
     var note = payload.git_available ? ''
       : '<div class="muted" style="font-size:12px;padding:6px;">No git history — showing runs only.</div>';
     timeline.innerHTML = note + entries.map(_shTimelineRow).join('');
+    // Delegated click (bound once) — see _shTimelineRow on why not inline on*.
+    if (!timeline._shBound) {
+      timeline.addEventListener('click', function (ev) {
+        var row = ev.target.closest && ev.target.closest('.study-history-row');
+        if (!row) return;
+        if (row.dataset.kind === 'commit') _shShowCommit(row.dataset.sha, row.dataset.path || '');
+        else _shShowRun(row.dataset.runId);
+      });
+      timeline._shBound = true;
+    }
     // Open the newest entry by default.
     var first = entries[0];
-    if (first.kind === 'commit') _shShowCommit(first.sha, (first.touched && first.touched[0]) || '');
+    if (first.kind === 'commit') _shShowCommit(first.sha, _shCommitViewPath(first));
     else _shShowRun(first.run_id);
   }
   window._shShowCommit = _shShowCommit;
