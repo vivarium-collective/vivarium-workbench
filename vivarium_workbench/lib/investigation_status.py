@@ -391,6 +391,9 @@ def build_iset_summary(
         # registry + investigations-as-members). Accept either so both the
         # pre- and post-migration schema render (safe superset: `members` is
         # only consulted when `studies` is absent/empty).
+        # visible_member_slugs normalizes entries (via member_slug, so a dict
+        # descriptor never reaches the study-dir resolver) AND drops archived
+        # members — the single source of truth for the active member list.
         study_slugs = visible_member_slugs(spec)
         member_specs: dict = {}
         statuses_and_runs = [

@@ -1103,6 +1103,8 @@ def build_iset_detail(
     studies_out: list[dict] = []
     # Per-investigation archive is a display filter: hide archived members unless
     # include_archived, and tag the rows that are shown so the DAG can grey them.
+    # visible_member_slugs normalizes entries (via member_slug — so a dict
+    # descriptor never reaches the study-dir resolver) AND drops archived members.
     _, _member_entries = member_entry_index(spec)
     _vis_by_slug = {
         member_slug(e): member_visibility(e)

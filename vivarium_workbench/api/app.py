@@ -1593,6 +1593,58 @@ def create_app() -> FastAPI:
         return Response(content=html, status_code=status, media_type="text/html")
 
     @app.get(
+        "/api/study/{slug}/history",
+        tags=["Studies"],
+        summary="Read-only version record for a study (git commits + runs)",
+    )
+    def study_history_route(slug: str, ws: Path = Depends(get_workspace)) -> dict:
+        """The study's time-ordered history: the git commits that touched its
+        ``study.yaml`` + declared model, merged with its runs. Read-only; degrades
+        to ``{"git_available": false, "entries": [...]}`` on a non-git workspace.
+        Backed by ``lib.study_history.study_history``."""
+        from vivarium_workbench.lib.study_history import study_history
+        name = _path_safety.plain_name(slug, "study")
+        return study_history(ws, name)
+
+    @app.get(
+        "/api/study/{slug}/version",
+        tags=["Studies"],
+        summary="A tracked study file's text as of a commit (read-only)",
+    )
+    def study_version_route(
+        slug: str, ref: str = "", path: str = "",
+        ws: Path = Depends(get_workspace),
+    ) -> Response:
+        """``git show <ref>:<path>`` for one of the study's tracked paths.
+        ``{"found": bool, "text": str}``; 400 on a bad ref or an untracked path."""
+        from vivarium_workbench.lib.study_history import study_version_at
+        name = _path_safety.plain_name(slug, "study")
+        try:
+            text = study_version_at(ws, name, ref, path)
+        except ValueError as e:
+            return JSONResponse({"error": str(e)}, status_code=400)
+        return JSONResponse({"found": text is not None, "text": text or ""})
+
+    @app.get(
+        "/api/study/{slug}/diff",
+        tags=["Studies"],
+        summary="Unified diff of a tracked study file between two commits (read-only)",
+    )
+    def study_diff_route(
+        slug: str, a: str = "", b: str | None = None, path: str = "",
+        ws: Path = Depends(get_workspace),
+    ) -> Response:
+        """``git diff <a> [<b>] -- <path>`` for a tracked path (``b`` omitted =
+        working tree). ``{"diff": str}``; 400 on a bad ref or an untracked path."""
+        from vivarium_workbench.lib.study_history import study_text_diff
+        name = _path_safety.plain_name(slug, "study")
+        try:
+            diff = study_text_diff(ws, name, a, b, path)
+        except ValueError as e:
+            return JSONResponse({"error": str(e)}, status_code=400)
+        return JSONResponse({"diff": diff})
+
+    @app.get(
         "/api/investigation-discovery/{slug}",
         tags=["Investigations"],
         summary="Discovery-cycle 'what to do next' for an investigation (JSON)",

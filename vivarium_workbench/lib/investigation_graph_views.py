@@ -94,7 +94,9 @@ def build_investigation_graph(ws_root: Path, inv_slug: str,
     use_members = spec.get("members") is not None
     # Archive is a per-investigation display filter: hide archived members unless
     # include_archived. visible_member_slugs normalizes dict entries to slug
-    # strings (older code assumed bare slugs, which crashed on dict entries).
+    # strings (older code assumed bare slugs, which crashed on dict entries) AND
+    # drops archived members — a dict never reaches set() (unhashable) or the
+    # study-dir resolver (a 400), either of which would 500 the graph endpoint.
     _, _raw_entries = member_entry_index(spec)
     _vis_by_slug = {
         member_slug(e): member_visibility(e)

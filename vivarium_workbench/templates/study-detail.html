@@ -136,6 +136,10 @@ window._toggleStudyQuestion = function (ev) {
     <svg class="pillar-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="9" r="2.2"/><path d="M6 8.2v7.6"/><path d="M6 12h6a4 4 0 0 0 4-4V11"/></svg>
     <span class="pillar-label">{{ "Decide" if _is_v3 else "Conclusions" }}</span>
   </button>
+  <button class="study-pillar" data-kind="history" onclick="_setStudyTab('history')">
+    <svg class="pillar-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 4v4h4"/><path d="M12 7v5l3 2"/></svg>
+    <span class="pillar-label">History</span>
+  </button>
 </nav>
 </div>
 
@@ -161,16 +165,55 @@ window._toggleStudyQuestion = function (ev) {
 
 <script>
 // Collapse the sticky header to a single-line (cut-off) title when scrolled — the
-// badges + question hide and the tabs stay pinned at top. Classic position:sticky
-// "stuck" detector: top:-1px makes the header clip 1px once pinned, so its
-// IntersectionObserver ratio drops below 1 exactly when it becomes stuck. Works
-// regardless of which ancestor is the scroll container.
+// badges + question hide and the tabs stay pinned at top.
+//
+// Drive this off SCROLL POSITION, not the header's own on-screen intersection. The
+// earlier IntersectionObserver watched the header itself (top:-1px, threshold 1):
+// when the panel is squeezed so the EXPANDED header is taller than the iframe
+// viewport, the header reads "stuck" (ratio < 1) even at the very top, so we
+// collapse it → it now fits → ratio returns to 1 → we expand → it overflows again
+// → ~60fps flicker (sustained while idle, any dock side, when the Study panel is
+// dragged to land at that height). Scroll position doesn't depend on the header's
+// height, so collapsing can't flip the signal. Hysteresis: engage only with real
+// scroll surplus past the header's own shrink, release only genuinely back at the
+// top — the gap exceeds `savings` (how much shorter the header gets), so the
+// collapse's own reflow can never bounce the scroll back across the release line.
 (function () {
   var head = document.getElementById('study-head');
-  if (!head || !('IntersectionObserver' in window)) return;
-  new IntersectionObserver(function (es) {
-    head.classList.toggle('scrolled', es[0].intersectionRatio < 1);
-  }, { threshold: [1] }).observe(head);
+  if (!head) return;
+  function scroller() {
+    for (var n = head.parentElement; n; n = n.parentElement) {
+      var oy = getComputedStyle(n).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight + 1) return n;
+    }
+    return document.scrollingElement || document.documentElement;
+  }
+  var sc = scroller();
+  var savings = -1;
+  function collapseSavings() {
+    if (savings < 0) {
+      var h0 = head.offsetHeight;
+      head.classList.add('scrolled'); var h1 = head.offsetHeight; head.classList.remove('scrolled');
+      savings = Math.max(0, h0 - h1);   // net-zero toggle, read before paint
+    }
+    return savings;
+  }
+  var raf = 0;
+  function update() {
+    raf = 0;
+    var top = sc.scrollTop || 0;
+    if (head.classList.contains('scrolled')) {
+      if (top <= 2) head.classList.remove('scrolled');                 // genuinely back at the top
+    } else {
+      var pad = collapseSavings() + 8;
+      if (top > pad && (sc.scrollHeight - sc.clientHeight) > pad) head.classList.add('scrolled');
+    }
+  }
+  function onScroll() { if (!raf) raf = requestAnimationFrame(update); }
+  var evtTarget = (sc === (document.scrollingElement || document.documentElement)) ? window : sc;
+  evtTarget.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll);
+  update();
 })();
 </script>
 <style>
@@ -2594,6 +2637,25 @@ cites:   {{ b.cites|tojson }}{% endif %}</pre>
   </details>
   {% endif %}
 
+</section>
+
+<section class="study-tab-panel" data-kind="history" id="panel-history" hidden>
+  {# ── Read-only version record (Project A) ─────────────────────────────────
+     A git-commit-record view of this study: the commits that touched its
+     study.yaml + declared model, merged with its runs. Select a commit to see
+     that version's text and its diff vs the previous commit; no restore. Content
+     is rendered client-side by _loadStudyHistory (study-detail.js) from
+     /api/study/<slug>/history (live) or the baked api/study-history/<slug>.json
+     (snapshot). #}
+  <div class="study-history-wrap" style="display:flex;gap:16px;align-items:flex-start;">
+    <div id="study-history-timeline" class="study-history-timeline"
+         style="flex:0 0 300px;max-height:70vh;overflow:auto;border-right:1px solid var(--border,#e2e2e2);padding-right:12px;">
+      <div class="study-history-loading muted">Loading history…</div>
+    </div>
+    <div id="study-history-detail" class="study-history-detail" style="flex:1 1 auto;min-width:0;">
+      <div class="muted">Select a commit or run on the left to see details.</div>
+    </div>
+  </div>
 </section>
 
 </main>
