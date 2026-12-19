@@ -36,7 +36,7 @@ from vivarium_workbench.lib.investigations_index import (
 )
 from viva_core.spec_norm import normalize_requirements as _normalize_requirements
 from viva_core.workspace_paths import WorkspacePaths
-from viva_core.investigation_members import investigation_member_slugs
+from viva_core.investigation_members import investigation_member_slugs, member_slug
 from vivarium_workbench.lib.run_aware_investigation import (
     derive_markings, resolve_gate_status,
 )
@@ -1093,8 +1093,14 @@ def build_iset_detail(ws_root: Path, name: str) -> Optional[dict]:
     def _normalize_parents(study_spec: dict) -> list:  # type: ignore[return]
         return normalize_dag_edges(study_spec)
 
+    # Member entries may be bare slugs OR dict descriptors (e.g. a membership
+    # record ``{study: <slug>, visibility: ...}``); normalize once to slug
+    # strings so a dict never reaches the study-dir resolver (a 400) nor
+    # ``set()`` below (a dict is unhashable).
+    member_slugs = [s for e in investigation_member_slugs(spec)
+                    if (s := member_slug(e))]
     studies_out: list[dict] = []
-    for slug in investigation_member_slugs(spec):
+    for slug in member_slugs:
         try:
             sp = study_wp.study_dir(slug, must_exist=True) / "study.yaml"
         except FileNotFoundError:
@@ -1397,7 +1403,7 @@ def build_iset_detail(ws_root: Path, name: str) -> Optional[dict]:
 
     # Run-aware closure / verdict_status / open-decision count from ONE engine
     # cycle over the already-loaded member specs (authored wins; derived flagged).
-    _member_set = set(investigation_member_slugs(spec))
+    _member_set = set(member_slugs)
     _marks = derive_markings(
         spec, {k: v for k, v in studies_by_name.items()
                if not _member_set or k in _member_set})

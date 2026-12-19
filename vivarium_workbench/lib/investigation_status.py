@@ -20,7 +20,7 @@ from typing import Callable, Iterator
 
 import yaml
 
-from viva_core.investigation_members import investigation_member_slugs
+from viva_core.investigation_members import investigation_member_slugs, member_slug
 from viva_core.workspace_paths import WorkspacePaths
 
 # Sets used by compute_investigation_status. Module scope so the derivation
@@ -391,7 +391,12 @@ def build_iset_summary(
         # registry + investigations-as-members). Accept either so both the
         # pre- and post-migration schema render (safe superset: `members` is
         # only consulted when `studies` is absent/empty).
-        study_slugs = investigation_member_slugs(spec)
+        # Member entries may be bare slugs OR dict descriptors (e.g. a
+        # membership record ``{study: <slug>, visibility: ...}``); normalize to
+        # slug strings so a dict never reaches the study-dir resolver (which 400s
+        # on a non-plain name, otherwise 500ing the whole summaries list).
+        study_slugs = [s for e in investigation_member_slugs(spec)
+                       if (s := member_slug(e))]
         member_specs: dict = {}
         statuses_and_runs = [
             read_study_status(ws_root, s, study_has_runs=study_has_runs,
