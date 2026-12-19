@@ -11,6 +11,12 @@ import yaml
 
 from viva_core.workspace_paths import WorkspacePaths
 from viva_core.node_store import load_study_nodes
+from viva_core.investigation_members import member_slug
+from vivarium_workbench.lib.membership_visibility import (
+    member_entry_index,
+    member_visibility,
+    visible_member_slugs,
+)
 from vivarium_workbench.lib.investigations import normalize_dag_edges, InvestigationSpecError
 from vivarium_workbench.lib.study_spec import study_interface
 from viva_core.chain_derivation import derive_chain_nodes, lift_report_card_findings
@@ -73,7 +79,8 @@ def _build_chain(slug: str, nodes: dict[str, dict]) -> dict:
     return {"nodes": out_nodes, "edges": out_edges, "violations": validate_chain(nodes)}
 
 
-def build_investigation_graph(ws_root: Path, inv_slug: str) -> tuple[dict, int]:
+def build_investigation_graph(ws_root: Path, inv_slug: str,
+                              include_archived: bool = False) -> tuple[dict, int]:
     ws_root = Path(ws_root)
     wp = WorkspacePaths.load(ws_root)
     spec_path = wp.investigations / inv_slug / "investigation.yaml"
@@ -85,7 +92,15 @@ def build_investigation_graph(ws_root: Path, inv_slug: str) -> tuple[dict, int]:
         return {"error": f"unreadable investigation.yaml for {inv_slug!r}"}, 404
 
     use_members = spec.get("members") is not None
-    member_slugs = spec.get("members") if use_members else (spec.get("studies") or [])
+    # Archive is a per-investigation display filter: hide archived members unless
+    # include_archived. visible_member_slugs normalizes dict entries to slug
+    # strings (older code assumed bare slugs, which crashed on dict entries).
+    _, _raw_entries = member_entry_index(spec)
+    _vis_by_slug = {
+        member_slug(e): member_visibility(e)
+        for e in _raw_entries if member_slug(e)
+    }
+    member_slugs = visible_member_slugs(spec, include_archived=include_archived)
     member_set = set(member_slugs)
 
     studies_out: list[dict] = []
@@ -130,7 +145,8 @@ def build_investigation_graph(ws_root: Path, inv_slug: str) -> tuple[dict, int]:
                           if isinstance(r, dict) and r.get("study") and r.get("relation")}
         _node = {"id": f"study/{slug}", "slug": slug, "type": "study",
                  "label": study_spec.get("title") or study_spec.get("name") or slug,
-                 "status": _node_status}
+                 "status": _node_status,
+                 "archived": _vis_by_slug.get(slug) == "archived"}
         # Canonical display confidence (Accepted/Investigating/Refuted/Planned)
         # derived from the same verdict the rail dot reads, so the graph node and
         # the rail never disagree. The frontend prefers this over its own

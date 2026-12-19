@@ -824,7 +824,7 @@ _THIN_ROUTE_TABLE: tuple[R, ...] = (
     R('get', '/api/investigation-graph', (_ig_views, 'build_investigation_graph'), 'investigation_graph',
       shape='A', adapter='pos',
       summary='Typed AIG: study DAG + per-study evidence-chain nodes/edges/violations', tags=['Data, inputs & references'],
-      params=(P('investigation', str, ''),),
+      params=(P('investigation', str, ''), P('include_archived', bool, False)),
     ),
     R('get', '/api/argument-overlay', (_ig_views, 'build_argument_overlay'), 'argument_overlay',
       shape='A', adapter='pos',
