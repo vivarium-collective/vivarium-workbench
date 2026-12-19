@@ -903,7 +903,8 @@ def _parquet_sim_name_from_yaml(yaml_path: Path, experiment_id: str) -> str | No
 
 
 def _read_parquet_hive(
-    hive_dir: Path, run_dir: Path, study_slug: str, workspace: Path
+    hive_dir: Path, run_dir: Path, study_slug: str, workspace: Path,
+    slim: bool = False,
 ) -> dict | None:
     """Read one parquet run's metadata + counts and return the dashboard's
     standard run-dict shape. Returns None on read failure so a broken hive
@@ -913,6 +914,13 @@ def _read_parquet_hive(
     ``hive_dir`` is the ParquetEmitter hive located beneath it, which holds
     the ``configuration/`` / ``history/`` / ``success/`` partitions. For the
     flat layout the two are the same dir.
+
+    ``slim`` (slug/membership scans only — see :func:`list_simulations`'
+    ``slugs_only``) skips the two per-hive costs that scale with a big
+    multigen workspace but aren't needed to place a run under its study:
+    the ``history/`` row-count footer scan (opens every per-generation
+    ``.pq`` file) and the ``study.yaml`` ``sim_name`` lookup. ``study_slug``
+    (from the small ``configuration`` parquet, or the path) is still correct.
     """
     try:
         import polars as pl  # lazy; not every dashboard install has it
@@ -954,16 +962,21 @@ def _read_parquet_hive(
         except Exception:  # noqa: BLE001
             pass
 
-    # Row count = total emit count across all generations.
-    try:
-        n_rows = int(
-            pl.scan_parquet(str(history / "**" / "*.pq"))
-              .select(pl.len())
-              .collect()
-              .item()
-        )
-    except Exception:
-        n_rows = 0
+    # Row count = total emit count across all generations. Skipped in slim
+    # mode: this footer scan opens every per-generation .pq file, so it is the
+    # dominant per-hive cost on a big multigen workspace (v2ecoli), and a
+    # slug/membership scan never reads n_steps.
+    n_rows = 0
+    if not slim:
+        try:
+            n_rows = int(
+                pl.scan_parquet(str(history / "**" / "*.pq"))
+                  .select(pl.len())
+                  .collect()
+                  .item()
+            )
+        except Exception:
+            n_rows = 0
 
     # Status: success/ subdir means ParquetEmitter.close(success=True) ran.
     status = "completed" if success.is_dir() else "running"
@@ -984,12 +997,15 @@ def _read_parquet_hive(
     # matched on the run id, then the inner experiment id — and finally fall
     # back to the run id (meaningful; the inner experiment id may be a shared
     # label reused across runs, so it's the worse default).
-    yaml_path = WorkspacePaths.load(workspace).studies / study_slug / "study.yaml"
-    sim_name = (
-        _parquet_sim_name_from_yaml(yaml_path, run_id)
-        or _parquet_sim_name_from_yaml(yaml_path, experiment_id)
-        or run_id
-    )
+    if slim:
+        sim_name = run_id
+    else:
+        yaml_path = WorkspacePaths.load(workspace).studies / study_slug / "study.yaml"
+        sim_name = (
+            _parquet_sim_name_from_yaml(yaml_path, run_id)
+            or _parquet_sim_name_from_yaml(yaml_path, experiment_id)
+            or run_id
+        )
 
     # Workspace-relative path for the dashboard's UI (drill-down links) — the
     # hive dir, where configuration/ + history/ live.
@@ -1016,13 +1032,13 @@ def _read_parquet_hive(
     }
 
 
-def _read_parquet_hives(workspace: Path) -> list[dict]:
+def _read_parquet_hives(workspace: Path, slim: bool = False) -> list[dict]:
     """Discover + read every parquet experiment under the workspace.
     Skips broken hives (returns the rest) so one bad write doesn't blank
-    the Simulations tab."""
+    the Simulations tab. ``slim`` is forwarded to :func:`_read_parquet_hive`."""
     out: list[dict] = []
     for hive_dir, run_dir, study_slug in _discover_parquet_hives(workspace):
-        row = _read_parquet_hive(hive_dir, run_dir, study_slug, workspace)
+        row = _read_parquet_hive(hive_dir, run_dir, study_slug, workspace, slim=slim)
         if row is not None:
             out.append(row)
     return out
@@ -1145,8 +1161,20 @@ def _discover_ce_store_path(workspace: Path, run_id: str) -> str | None:
     return None
 
 
-def list_simulations(workspace: Path) -> list[dict]:
+def list_simulations(workspace: Path, slugs_only: bool = False) -> list[dict]:
     """Return every persisted simulation in ``workspace``, newest first.
+
+    ``slugs_only`` builds a *lightweight* index for callers that only need each
+    run's ``study_slug`` / ``investigation_slug`` (membership), e.g. the
+    ``/api/investigation-summaries`` open-path via
+    :func:`investigation_status.study_run_slugs`. It uses the same discovery and
+    study-slug derivation (so the slug set is identical) but skips the work that
+    scales with a big workspace and doesn't affect membership: per-hive parquet
+    history row-counts, ``study.yaml`` ``sim_name`` reads, the per-run store/
+    emitter enrichment, and ``_inferred_workspace_source`` (which runs
+    ``git status`` over the whole working tree — slow when it holds large
+    parquet output). ``n_steps``/``emitter``/``store_path``/``source_ref`` are
+    left unpopulated in this mode; do not use it where those are read.
 
     Runs under a :func:`yaml_io.parse_scope`, so each study.yaml /
     investigation.yaml is parsed once per call (or once per enclosing
@@ -1166,10 +1194,10 @@ def list_simulations(workspace: Path) -> list[dict]:
     halting the table render.
     """
     with yaml_io.parse_scope():
-        return _list_simulations(workspace)
+        return _list_simulations(workspace, slugs_only=slugs_only)
 
 
-def _list_simulations(workspace: Path) -> list[dict]:
+def _list_simulations(workspace: Path, slugs_only: bool = False) -> list[dict]:
     """:func:`list_simulations` body (called inside a YAML parse scope)."""
     def _to_float_ts(v):
         if v is None:
@@ -1195,7 +1223,7 @@ def _list_simulations(workspace: Path) -> list[dict]:
     # row is shaped exactly like a sqlite_emitter row so the merge logic
     # below treats them uniformly. Source-tag "parquet" lets the frontend
     # render an emitter badge.
-    rows.extend(_read_parquet_hives(workspace))
+    rows.extend(_read_parquet_hives(workspace, slim=slugs_only))
     # XArray (zarr) runs persisted under .pbg/runs/<id>/store.zarr — the PDMP
     # investigation's default emitter. Surfaced live so they show even when no
     # runs_meta row was recorded; dedup below merges with any backfilled row.
@@ -1255,7 +1283,10 @@ def _list_simulations(workspace: Path) -> list[dict]:
     # Source column is never blank. Flagged ``inferred: True`` (see
     # _inferred_workspace_source) — the workspace's CURRENT commit, not
     # necessarily the exact commit an old run executed under.
-    _ws_source = _inferred_workspace_source(workspace)
+    # Skipped for slug/membership scans: git_repo_identity runs `git status`
+    # over the whole working tree (slow when it holds large parquet output) and
+    # only backfills the Runs table's Source column, which slugs_only ignores.
+    _ws_source = None if slugs_only else _inferred_workspace_source(workspace)
     # SQLiteEmitter runs are study-scoped by path (studies/<name>/runs.db),
     # so derive the study name from db_path when no explicit study.yaml
     # cross-reference exists.
@@ -1280,26 +1311,30 @@ def _list_simulations(workspace: Path) -> list[dict]:
                 r["investigation_slug"] = _wp.study_owner(r["study_slug"]) or None
             except Exception:
                 pass
-        # Surface the Composite Explorer run's on-disk parquet sweep as the store
-        # location (runs_meta didn't record it → store_path was None → Location
-        # showed the sqlite db).
-        _ce_store = False
-        if not r.get("store_path") and r.get("run_id"):
-            _sp = _discover_ce_store_path(workspace, r["run_id"])
-            if _sp:
-                r["store_path"] = _sp
-                _ce_store = True
-        # Emitter-awareness: tag each row with the emitter that persisted it
-        # (xarray / parquet / sqlite) so the Simulations DB can show a column.
-        r["emitter"] = _emitter_for_row(workspace, r)
-        # A CE run writes BOTH a sqlite history sidecar and its declared
-        # parquet/zarr sweep; when we found the native sweep, classify the row by
-        # it (matches the Location) instead of the sqlite sidecar.
-        if _ce_store:
-            _k = {"zarr": "xarray", "parquet": "parquet"}.get(
-                run_store.detect_kind(r["store_path"]))
-            if _k:
-                r["emitter"] = _k
+        # Per-run store/emitter enrichment: slug/membership scans don't read
+        # store_path or emitter, and _discover_ce_store_path globs the workspace
+        # once per run — skip the whole block for slugs_only.
+        if not slugs_only:
+            # Surface the Composite Explorer run's on-disk parquet sweep as the store
+            # location (runs_meta didn't record it → store_path was None → Location
+            # showed the sqlite db).
+            _ce_store = False
+            if not r.get("store_path") and r.get("run_id"):
+                _sp = _discover_ce_store_path(workspace, r["run_id"])
+                if _sp:
+                    r["store_path"] = _sp
+                    _ce_store = True
+            # Emitter-awareness: tag each row with the emitter that persisted it
+            # (xarray / parquet / sqlite) so the Simulations DB can show a column.
+            r["emitter"] = _emitter_for_row(workspace, r)
+            # A CE run writes BOTH a sqlite history sidecar and its declared
+            # parquet/zarr sweep; when we found the native sweep, classify the row by
+            # it (matches the Location) instead of the sqlite sidecar.
+            if _ce_store:
+                _k = {"zarr": "xarray", "parquet": "parquet"}.get(
+                    run_store.detect_kind(r["store_path"]))
+                if _k:
+                    r["emitter"] = _k
         # Backfill source provenance for any row the recording path didn't stamp
         # (manifest-less runs_meta rows, emitter-discovered runs) with the
         # inferred workspace source, so the Source column is always populated.

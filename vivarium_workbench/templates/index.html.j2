@@ -2,6 +2,11 @@
 <html lang="en"><head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Warm the TCP/TLS handshake to the viz-library CDNs before the deferred
+     <script>s below actually fetch them, so a cold connection doesn't add
+     round-trips to first interaction. The scripts themselves are `defer`red
+     (non-render-blocking): a slow or unreachable CDN can no longer stall the
+     page from painting. -->
 <title>{% if dashboard_name %}{{ dashboard_name }} dashboard{% else %}{{ workspace_name }}{% endif %}{% if active_investigation_name %}:{{ active_investigation_name }}{% endif %}</title>
 <!-- Vivarium mark (tab favicon). A real static file (not a data: URI) so
      Safari and the host-keyed favicon cache resolve it reliably; versioned to
@@ -43,7 +48,7 @@
     } catch (e) { /* private mode / no URL support — falls back to default workspace */ }
   })();
 </script>
-<script src="assets/session.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script defer src="assets/session.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <script>
 // Per-workspace branding (rail logo, title, brand text) is resolved
 // server-side at GET / and is NOT re-applied by any client script. The
@@ -59,12 +64,13 @@ window.addEventListener('pageshow', function (e) {
   if (e.persisted) { window.location.reload(); }
 });
 </script>
-<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
-<script src="https://cdn.jsdelivr.net/npm/d3-weighted-voronoi@1"></script>
-<script src="https://cdn.jsdelivr.net/npm/d3-voronoi-map@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/d3-voronoi-treemap@1"></script>
-<script src="https://unpkg.com/escher@1.7.3/dist/escher.min.js"></script>
+<!-- Plotly is lazy-loaded on first chart (walkthrough.js _vivEnsurePlotly), not
+     eagerly in the shell — a ~3.5MB CDN library an open rarely needs. The escher
+     (~1MB) CDN tag was removed with its preconnect: no served asset references the
+     escher global (no escher./Builder/loadMap/window.escher anywhere in static or
+     templates), so it was dead weight on every open. If a Flux-map / data-explorer
+     frontend that needs escher is ever shipped into core static/, it should inject
+     escher lazily (same _vivEnsurePlotly idiom), not eagerly in the shell. -->
 <style>
 /* item 41: workspace-spawn boot overlay. Shown only via the [data-ws-boot="1"]
  * attribute the pre-paint script above stamps on <html> — never toggled by JS,
@@ -3094,104 +3100,104 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
      SEPARATE tag after the config line publish.py rewrites, so it always reads
      the injected basePath. -->
 <script>window.__BASE_PATH__ = (window.__DASH_CONFIG__ && window.__DASH_CONFIG__.basePath) || "";</script>
-<script src="assets/data-source.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
-<script src="assets/backend-features.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
-<script src="assets/render-helpers.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
-<script src="assets/toast.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
-<script src="assets/plugins-market.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
-<script src="assets/confirm-modal.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
-<script src="assets/server-reload.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* reload watcher unavailable */"></script>
-<script src="assets/client.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* live mode unavailable */"></script>
+<script defer src="assets/data-source.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script defer src="assets/backend-features.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script defer src="assets/render-helpers.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script defer src="assets/toast.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script defer src="assets/plugins-market.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script defer src="assets/confirm-modal.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script defer src="assets/server-reload.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* reload watcher unavailable */"></script>
+<script defer src="assets/client.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* live mode unavailable */"></script>
 <!-- recent-runs.js: live "Recent runs" panel on the workspace-home view, fed by
      the runner's artifact `db`. Loads AFTER data-source.js (its onRecentRuns seam).
      Fail-soft: self-hides when there is no db / no injected runner-db config. -->
-<script src="assets/recent-runs.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* recent-runs panel unavailable */"></script>
-<script src="assets/aig-graph.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* aig-graph unavailable */"></script>
-<script src="assets/audit.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* audit view unavailable */"></script>
-<script src="assets/col-resize.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script defer src="assets/recent-runs.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* recent-runs panel unavailable */"></script>
+<script defer src="assets/aig-graph.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* aig-graph unavailable */"></script>
+<script defer src="assets/audit.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* audit view unavailable */"></script>
+<script defer src="assets/col-resize.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <!-- chat-core.js provides the shared dock math (VivChatCore); panel-dock.js the shared
      dockable-panel engine (VivPanelDock). Both must load BEFORE process-code.js and
      chat.js, which build their panels on them. -->
-<script src="assets/chat-core.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* chat/dock core unavailable */"></script>
-<script src="assets/panel-dock.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* dockable panels unavailable */"></script>
-<script src="assets/process-code.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* process-code panel unavailable */"></script>
-<script src="assets/perfetto-open.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* trace action unavailable */"></script>
-<script src="assets/sim-table.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
-<script src="assets/progress-track.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script defer src="assets/chat-core.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* chat/dock core unavailable */"></script>
+<script defer src="assets/panel-dock.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* dockable panels unavailable */"></script>
+<script defer src="assets/process-code.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* process-code panel unavailable */"></script>
+<script defer src="assets/perfetto-open.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* trace action unavailable */"></script>
+<script defer src="assets/sim-table.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script defer src="assets/progress-track.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <!-- composite-card.js: the shared composite-card renderer (extracted from
      walkthrough.js, study-spine-reorg Task 6) — MUST load before
      walkthrough.js, which now calls these functions as globals rather than
      defining them itself. Also loaded on study-detail.html so the Model tab
      renders the identical Full/Grid composite card. -->
-<script src="assets/composite-card.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* composite-card unavailable */"></script>
+<script defer src="assets/composite-card.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* composite-card unavailable */"></script>
 <!-- loom-embed.js: the single source for the loom embed glue (_openCompositeLoomInline
      + _compositeStateUrl + auto-height). MUST load before walkthrough.js, which now
      calls these as globals instead of duplicating them. -->
-<script src="assets/loom-embed.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* loom-embed unavailable */"></script>
-<script src="assets/checklist-select.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* checklist-select unavailable */"></script>
-<script src="assets/walkthrough.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* walkthrough unavailable */"></script>
-<script src="assets/ecosystem-map.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* ecosystem map unavailable */"></script>
-<script src="assets/argument-graph.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* argument graph view unavailable */"></script>
-<script src="assets/discovery-cycle.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* discovery cycle panel unavailable */"></script>
-<script src="assets/tab-freshness.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* tab freshness unavailable */"></script>
+<script defer src="assets/loom-embed.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* loom-embed unavailable */"></script>
+<script defer src="assets/checklist-select.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* checklist-select unavailable */"></script>
+<script defer src="assets/walkthrough.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* walkthrough unavailable */"></script>
+<script defer src="assets/ecosystem-map.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* ecosystem map unavailable */"></script>
+<script defer src="assets/argument-graph.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* argument graph view unavailable */"></script>
+<script defer src="assets/discovery-cycle.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* discovery cycle panel unavailable */"></script>
+<script defer src="assets/tab-freshness.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* tab freshness unavailable */"></script>
 <!-- hub-url.js: pretty, shareable URLs on the published hub — the address bar
      tracks the open workspace / investigation / study, so copying the URL shares
      the exact view. No-op off the hub (__DASH_CONFIG__.mode !== "snapshot"). -->
-<script src="assets/hub-url.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* hub pretty URLs unavailable */"></script>
+<script defer src="assets/hub-url.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* hub pretty URLs unavailable */"></script>
 <!-- studies-panel.js: the dockable Studies-browser panel (VivPanelDock). Loads
      AFTER panel-dock.js (the engine) and walkthrough.js (which renders the study
      tree it hosts). -->
-<script src="assets/studies-panel.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* studies panel unavailable */"></script>
-<script src="assets/study-panel.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* study panel unavailable */"></script>
+<script defer src="assets/studies-panel.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* studies panel unavailable */"></script>
+<script defer src="assets/study-panel.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* study panel unavailable */"></script>
 <!-- registry-panel.js: the dockable "Registry" browser panel (VivPanelDock). Loads
      AFTER panel-dock.js (engine), composite-card.js + walkthrough.js (the card
      renderers + _showRegistryCard it drives), and data-source.js. -->
-<script src="assets/registry-panel.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* registry panel unavailable */"></script>
-<script src="assets/mobile-nav.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* mobile-nav unavailable */"></script>
+<script defer src="assets/registry-panel.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* registry panel unavailable */"></script>
+<script defer src="assets/mobile-nav.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* mobile-nav unavailable */"></script>
 <!-- mobile-panels.js: phone-only bottom bar that launches + switches the dockable
      panels (Studies/Chat/Code/Graph). Loads AFTER the panels it drives. -->
-<script src="assets/mobile-panels.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* mobile panel switcher unavailable */"></script>
-<script src="assets/search-palette.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* global search unavailable */"></script>
-<script src="assets/github-login.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* github-login unavailable */"></script>
+<script defer src="assets/mobile-panels.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* mobile panel switcher unavailable */"></script>
+<script defer src="assets/search-palette.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* global search unavailable */"></script>
+<script defer src="assets/github-login.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* github-login unavailable */"></script>
 {#- compose-api sign-in progress (static/compose-signin.js): outside every page, so a sign-in started from a composite
     card's badge shows its instructions (a device code, say) wherever the person is. -#}
 <div id="viv-compose-flow" role="status" aria-live="polite"
      style="display:none;position:fixed;left:16px;right:16px;bottom:16px;margin-left:auto;z-index:2000;max-width:420px;padding:10px 14px;cursor:pointer;
             border-radius:8px;background:var(--panel,#fff);color:var(--text,#1a1a1a);border:1px solid var(--border,#d0d0d4);
             box-shadow:0 6px 24px rgba(0,0,0,0.16);white-space:pre-wrap;font-size:0.85em"></div>
-<script src="assets/compose-signin.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* compose-api sign-in unavailable */"></script>
+<script defer src="assets/compose-signin.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* compose-api sign-in unavailable */"></script>
 {#- "Commit and build" on each composite card (static/compose-build.js; docs/backend-compose-api.md). -#}
-<script src="assets/compose-build.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* commit and build unavailable */"></script>
+<script defer src="assets/compose-build.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* commit and build unavailable */"></script>
 <!-- chat-core.js already loaded above (shared by panel-dock.js + process-code.js). -->
-<script src="assets/ai-models.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* chat unavailable */"></script>
-<script src="assets/chat.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* chat unavailable */"></script>
-<script src="assets/ai-login.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* ai-login unavailable */"></script>
+<script defer src="assets/ai-models.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* chat unavailable */"></script>
+<script defer src="assets/chat.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* chat unavailable */"></script>
+<script defer src="assets/ai-login.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* ai-login unavailable */"></script>
 <!-- workspace-switcher.js is intentionally not loaded: the left-rail dropdown
      it used to drive has been repurposed into the investigation switcher
      (investigation-switcher.js). The /api/workspaces endpoints remain available
      for CLI tooling. -->
-<script src="assets/investigation-switcher.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
-<script src="assets/branch-source.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script defer src="assets/investigation-switcher.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script defer src="assets/branch-source.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <!-- Encode this tab's workspace materialization state in the favicon + title
      (session-per-tab): ready / ⏳ preparing / ⚠️ failed. -->
-<script src="assets/session-status.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
-<script src="assets/workspace-picker.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
-<script src="assets/about-pop.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
-<script src="assets/viv-context.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script defer src="assets/session-status.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script defer src="assets/workspace-picker.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script defer src="assets/about-pop.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script defer src="assets/viv-context.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <!-- Plugin loader: registers enabled plugins' panels/assets from /api/plugins/manifest. Generic; never edited per-plugin. -->
-<script src="assets/plugin-loader.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* plugins unavailable */"></script>
+<script defer src="assets/plugin-loader.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* plugins unavailable */"></script>
 <!-- Rail customize: per-workspace show/hide/reorder of rail entries + EXTENSIONS
      overflow. Loads AFTER plugin-loader.js so plugin rows exist when overflow is computed. -->
-<script src="assets/rail-customize.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail customize unavailable */"></script>
+<script defer src="assets/rail-customize.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail customize unavailable */"></script>
 <!-- Configurable rail: tab registry → responsive overflow, per-tab placement, and its
      Settings UI. viv-surface places each tab (registered by the panel modules, which
      load before it); rail-tabs is the registry, rail-placement the per-tab store. -->
-<script src="assets/viv-surface.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* viv surface unavailable */"></script>
-<script src="assets/rail-tabs.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail tabs unavailable */"></script>
-<script src="assets/rail-surface-bootstrap.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail surface bootstrap unavailable */"></script>
-<script src="assets/rail-overflow.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail overflow unavailable */"></script>
-<script src="assets/rail-placement.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail placement unavailable */"></script>
-<script src="assets/rail-placement-ui.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail placement UI unavailable */"></script>
+<script defer src="assets/viv-surface.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* viv surface unavailable */"></script>
+<script defer src="assets/rail-tabs.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail tabs unavailable */"></script>
+<script defer src="assets/rail-surface-bootstrap.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail surface bootstrap unavailable */"></script>
+<script defer src="assets/rail-overflow.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail overflow unavailable */"></script>
+<script defer src="assets/rail-placement.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail placement unavailable */"></script>
+<script defer src="assets/rail-placement-ui.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail placement UI unavailable */"></script>
 <!-- Inline expert-feedback for the SPA investigation view: the shared engine
      (static/study-feedback.js) decorates the investigation brief's tab panels
      (Overview/Verdict/Background/Narrative/Decisions…) with a hover-corner 💬.
@@ -3268,9 +3274,9 @@ window.__VIVA_FB_CONFIG__ = (function () {
   };
 })();
 </script>
-<script src="assets/study-feedback.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* inline feedback unavailable */"></script>
-<script src="assets/inline-edit.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* inline edit unavailable */"></script>
-<script src="assets/capability-dock.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* capability dock unavailable */"></script>
+<script defer src="assets/study-feedback.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* inline feedback unavailable */"></script>
+<script defer src="assets/inline-edit.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* inline edit unavailable */"></script>
+<script defer src="assets/capability-dock.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* capability dock unavailable */"></script>
 <script>
 // Initialize drop zones once walkthrough.js is loaded.
 document.addEventListener("DOMContentLoaded", function() {

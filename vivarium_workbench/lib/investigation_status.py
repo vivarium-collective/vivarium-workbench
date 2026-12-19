@@ -489,7 +489,10 @@ def study_run_slugs(ws_root: Path) -> set[str]:
     from vivarium_workbench.lib.simulations_index import list_simulations
 
     slugs: set[str] = set()
-    for row in list_simulations(ws_root):
+    # slugs_only: this open-path scan only needs each run's study_slug, so skip
+    # the full index build (per-hive parquet history counts + a whole-tree
+    # `git status`) that dominates first-open on a big workspace (v2ecoli).
+    for row in list_simulations(ws_root, slugs_only=True):
         s = row.get("study_slug")
         if s:
             slugs.add(s)
