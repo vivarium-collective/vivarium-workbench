@@ -188,6 +188,24 @@
     ctl = h && h.ctl;
     _ctl = ctl;
 
+    // In dock/window mode VivPanelDock inserts its own slim .vp-titlebar and hides
+    // the panel's own .vp-head (chat.css: .vp-has-titlebar .vp-head{display:none}).
+    // Our Archive/Restore button lives in that head, so move it into the generated
+    // titlebar (just before the close/pop-out cluster) where it stays visible. In
+    // page mode there is no titlebar and the head shows, so the button stays put.
+    (function relocateArchiveBtn() {
+      var btn = el('viv-study-archive');
+      var tb = panel.querySelector('.vp-titlebar');
+      if (!btn || !tb) return;
+      btn.classList.add('vp-tb-archive');
+      btn.style.cssText = 'display:none;margin:0 2px 0 0;font:inherit;font-size:11px;'
+        + 'line-height:1;padding:3px 9px;border-radius:5px;border:1px solid #cbd5e1;'
+        + 'background:#f8fafc;color:#475569;cursor:pointer;white-space:nowrap';
+      var pop = tb.querySelector('.vp-tb-pop');
+      var close = tb.querySelector('.vp-tb-close');
+      tb.insertBefore(btn, pop || close || null);
+    })();
+
     global.StudyPanel = {
       // Open a study in the panel, retargeting the iframe. When no explicit tab is
       // given, PRESERVE the currently-open study tab (Overview / Visualizations /
