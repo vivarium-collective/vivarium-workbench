@@ -1,0 +1,100 @@
+"""Tests for lib/study_history — the read-only per-study version record.
+
+Each fixture builds a real git workspace in tmp_path so the git-backed reader is
+exercised against actual `git log/show/diff` output (no mocking of git).
+"""
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from vivarium_workbench.lib.study_history import (
+    is_git_workspace,
+    study_commit_history,
+    study_tracked_paths,
+)
+
+
+def _git(ws: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(ws), *args], check=True,
+                   capture_output=True, text=True)
+
+
+def _init_ws(tmp_path: Path) -> Path:
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "workspace.yaml").write_text("name: t\n")
+    _git(ws, "init", "-q")
+    _git(ws, "config", "user.email", "t@example.com")
+    _git(ws, "config", "user.name", "Test")
+    _git(ws, "config", "commit.gpgsign", "false")
+    return ws
+
+
+def _write_study(ws: Path, slug: str, body: str) -> None:
+    d = ws / "studies" / slug
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "study.yaml").write_text(body)
+
+
+def _commit(ws: Path, msg: str) -> None:
+    _git(ws, "add", "-A")
+    _git(ws, "commit", "-q", "-m", msg)
+
+
+_STUDY = "schema_version: 4\nname: alpha\nverdict: {v}\nbaseline:\n  - name: b\n"
+
+
+@pytest.fixture
+def tmp_git_ws(tmp_path):
+    ws = _init_ws(tmp_path)
+    _write_study(ws, "alpha", _STUDY.format(v="pending"))
+    _commit(ws, "seed study")
+    _write_study(ws, "alpha", _STUDY.format(v="supported"))
+    _commit(ws, "edit verdict")
+    return ws, "alpha"
+
+
+@pytest.fixture
+def tmp_git_ws_no_composite(tmp_path):
+    ws = _init_ws(tmp_path)
+    _write_study(ws, "beta", "schema_version: 4\nname: beta\nstatus: planned\n")
+    _commit(ws, "seed beta")
+    return ws, "beta"
+
+
+@pytest.fixture
+def tmp_git_ws_many(tmp_path):
+    ws = _init_ws(tmp_path)
+    for i in range(5):
+        _write_study(ws, "gamma", f"schema_version: 4\nname: gamma\nn: {i}\nbaseline:\n  - name: b\n")
+        _commit(ws, f"edit {i}")
+    return ws, "gamma"
+
+
+def test_commit_history_lists_study_yaml_commits(tmp_git_ws):
+    ws, slug = tmp_git_ws
+    hist = study_commit_history(ws, slug)
+    assert [h["subject"] for h in hist] == ["edit verdict", "seed study"]  # newest first
+    assert all(any("study.yaml" in p for p in h["touched"]) for h in hist)
+    assert all(h["sha"] and h["short"] and h["timestamp"] for h in hist)
+
+
+def test_history_empty_on_non_git_workspace(tmp_path):
+    ws = tmp_path / "plain"
+    (ws / "studies" / "s").mkdir(parents=True)
+    (ws / "workspace.yaml").write_text("name: t\n")
+    (ws / "studies" / "s" / "study.yaml").write_text("name: s\n")
+    assert study_commit_history(ws, "s") == []
+    assert is_git_workspace(ws) is False
+
+
+def test_tracked_paths_without_composite_is_just_study_yaml(tmp_git_ws_no_composite):
+    ws, slug = tmp_git_ws_no_composite
+    assert study_tracked_paths(ws, slug) == [f"studies/{slug}/study.yaml"]
+
+
+def test_history_respects_limit(tmp_git_ws_many):
+    ws, slug = tmp_git_ws_many
+    assert len(study_commit_history(ws, slug, limit=2)) == 2
+    assert len(study_commit_history(ws, slug)) == 5
