@@ -1993,7 +1993,10 @@ def _do_build(
         # in the separate manifest (the SPA derives the snapshot url from slug).
         _write_json(api_dir / "investigation" / f"{inv_name}.json", data)
         try:
-            _graph, _ = build_investigation_graph(ws_root, inv_name)
+            # include_archived: the bundle carries every node (active + archived,
+            # tagged) so an offline reader can account for archived members even
+            # though the snapshot graph hides them by default.
+            _graph, _ = build_investigation_graph(ws_root, inv_name, include_archived=True)
             _write_json(api_dir / "investigation-graph" / f"{inv_name}.json", _graph)
         except Exception as exc:  # noqa: BLE001 — never abort a publish on one graph
             print(f"  warn: investigation-graph export failed for {inv_name!r}: {exc}")
