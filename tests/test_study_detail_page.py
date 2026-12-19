@@ -74,17 +74,18 @@ def test_study_detail_spec_returns_none_for_missing(_ws):
 
 
 def test_study_detail_page_has_six_tabs(_ws):
-    """6-tab study layout: the pillar tabs are Overview · Visualizations
+    """7-tab study layout: the pillar tabs are Overview · Visualizations
     (visualize) · Model (compose) · Simulations (simulate) · Audit · Decide
-    (conclusions). The folded-away tabs (Tests/Readouts/Results/Analyses/Build)
-    are no longer their own pillars/kinds.
+    (conclusions) · History. The folded-away tabs
+    (Tests/Readouts/Results/Analyses/Build) are no longer their own
+    pillars/kinds; History is the read-only version-timeline pillar.
     """
     from vivarium_workbench.lib.study_page import render_study_detail_html as _render_study_detail_html
     from vivarium_workbench.lib.study_spec import load_study_detail_spec as _study_detail_spec
     spec = _study_detail_spec(_ws, "study-monod_kinetics-096184")
     html = _render_study_detail_html(_ws, "study-monod_kinetics-096184", spec)
     # Required pillar buttons
-    for kind in ("overview", "visualize", "compose", "simulate", "audit", "conclusions"):
+    for kind in ("overview", "visualize", "compose", "simulate", "audit", "conclusions", "history"):
         assert 'class="study-pillar' in html
         assert f'data-kind="{kind}"' in html
     # Folded-away tabs are no longer separate kinds (Visualizations is a pillar again).
@@ -93,9 +94,9 @@ def test_study_detail_page_has_six_tabs(_ws):
     assert 'data-kind="report-cards"' not in html
     assert 'data-kind="data"' not in html
     assert 'id="panel-data"' not in html
-    # Exactly six panels.
+    # Exactly seven panels (six core + History).
     panels = html.count('class="study-tab-panel')
-    assert panels == 6, f"expected 6 panel elements, got {panels}"
+    assert panels == 7, f"expected 7 panel elements, got {panels}"
     # The Overview tab is active by default — must have both active class and overview kind on a button.
     # (Pre-existing bug fix, unrelated to E4: this checked the pre-Fable-A-#6
     # "study-tab" class name, which the pillar buttons never carried — they're

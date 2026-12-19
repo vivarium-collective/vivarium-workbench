@@ -27,10 +27,10 @@ def test_subnav_container_removed():
 
 
 def test_every_pillar_button_has_a_kind_and_calls_set_study_tab():
-    # 6-tab study layout: exactly six pillar buttons.
+    # 7-tab study layout: exactly seven pillar buttons (six core + History).
     import re
     btns = re.findall(r'<button class="study-pillar[^"]*"[^>]*>', HTML)
-    assert len(btns) == 6, f"expected 6 pillar buttons, got {len(btns)}"
+    assert len(btns) == 7, f"expected 7 pillar buttons, got {len(btns)}"
     for b in btns:
         assert "data-kind=" in b, f"pillar button missing data-kind: {b[:80]}"
     assert re.search(r'onclick="_setStudyTab\(', HTML), "pillar buttons must call _setStudyTab directly"

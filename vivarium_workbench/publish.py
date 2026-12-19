@@ -782,6 +782,55 @@ def _export_analysis_tools(ws_root: Path, out_dir: Path) -> None:
     _write_json(api_dir / "analysis-tools.json", {"tools": tools})
 
 
+def _export_study_history(ws_root: Path, out_dir: Path, studies: list) -> None:
+    """Bake each study's read-only history (Project A) into the static bundle.
+
+    Writes ``api/study-history/<slug>.json`` = the merged timeline from
+    ``lib.study_history.study_history`` PLUS a ``versions`` map (the study.yaml
+    text at each commit) and a ``diffs`` map (unified diff vs the previous
+    commit), so the snapshot History tab can view-and-diff the study record
+    offline without a live git backend. study.yaml only — composite bodies are
+    left to the live tab. Degrades to empty ``versions``/``diffs`` on a non-git
+    workspace. One study's failure never aborts the publish.
+    """
+    from vivarium_workbench.lib.study_history import (
+        study_history,
+        study_text_diff,
+        study_tracked_paths,
+        study_version_at,
+    )
+    api_dir = Path(out_dir) / "api" / "study-history"
+    api_dir.mkdir(parents=True, exist_ok=True)
+    for slug in studies:
+        try:
+            payload = study_history(ws_root, slug)
+            versions: dict = {}
+            diffs: dict = {}
+            if payload.get("git_available"):
+                tracked = study_tracked_paths(ws_root, slug)
+                yaml_path = next(
+                    (p for p in tracked if p.endswith("study.yaml")), None)
+                commits = [e for e in payload["entries"] if e["kind"] == "commit"]
+                if yaml_path:
+                    for i, c in enumerate(commits):  # newest-first
+                        sha = c["sha"]
+                        if yaml_path not in c.get("touched", []):
+                            continue
+                        text = study_version_at(ws_root, slug, sha, yaml_path)
+                        if text is not None:
+                            versions[sha] = text
+                        prev = commits[i + 1]["sha"] if i + 1 < len(commits) else None
+                        if prev:
+                            diffs[sha] = study_text_diff(
+                                ws_root, slug, prev, sha, yaml_path)
+            payload["versions"] = versions
+            payload["diffs"] = diffs
+            _write_json(api_dir / f"{slug}.json", payload)
+        except Exception as exc:  # noqa: BLE001 — never abort a publish on one study
+            print(f"  warn: study-history export failed for {slug!r}: {exc}")
+            continue
+
+
 def _mark_view_only(entries: list) -> list:
     """Add the additive ``view_only`` flag to each snapshot manifest entry: True when the
     plugin declares ``registry:run`` (needs a live backend), so the offline loader degrades
@@ -2069,6 +2118,12 @@ def _do_build(
             print(f"  warn: study-results export failed for {slug!r}: {exc}")
             continue
         _write_json(results_api_dir / f"{slug}.json", payload)
+
+    # api/study-history/<slug>.json — the read-only History tab (Project A): the
+    # study's commit+run timeline plus baked study.yaml versions/diffs, so
+    # view-and-diff of the study record works offline. Degrades to empty
+    # versions/diffs off git; guarded per study.
+    _export_study_history(ws_root, out_dir, studies)
 
     # api/study-readouts/<slug>.json — the Readouts tab's design-time emit
     # contract: the emitter & config block (always computable from the workspace

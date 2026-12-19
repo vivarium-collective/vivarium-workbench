@@ -999,19 +999,22 @@ def test_pillars_drive_tabs_directly_no_subnav(tmp_path, inproc_client):
     assert 'id="study-subnav"' not in html
     assert 'study-subnav' not in html
 
-    # 6-tab study layout: exactly SIX pillars — Overview, Visualizations
+    # 7-tab study layout: SEVEN pillars — Overview, Visualizations
     # (visualize), Model (compose), Simulations (simulate), Audit, Decide
-    # (conclusions) — each carrying data-kind and calling _setStudyTab(kind)
-    # directly. The folded-away kinds (readouts/results/analyses/tests/build) are
-    # no longer pillars (Visualizations is a pillar again).
-    six_kinds = ["overview", "visualize", "compose", "simulate", "audit", "conclusions"]
-    for kind in six_kinds:
+    # (conclusions), History — each carrying data-kind and calling
+    # _setStudyTab(kind) directly. The folded-away kinds
+    # (readouts/results/analyses/tests/build) are no longer pillars
+    # (Visualizations is a pillar again). History is the read-only version
+    # timeline (study-history feature).
+    pillar_kinds = ["overview", "visualize", "compose", "simulate", "audit",
+                    "conclusions", "history"]
+    for kind in pillar_kinds:
         assert f'data-kind="{kind}"' in html and f"_setStudyTab('{kind}')" in html, \
             f"pillar kind {kind!r} not wired to _setStudyTab('{kind}')"
     for gone in ("readouts", "results", "analyses", "tests", "build"):
         assert f"_setStudyTab('{gone}')" not in html, f"stale pillar for {gone!r}"
     import re
-    assert len(re.findall(r'<button class="study-pillar[^"]*"', html)) == 6
+    assert len(re.findall(r'<button class="study-pillar[^"]*"', html)) == 7
     assert 'data-kind="data"' not in html
 
     # No pillar/member indirection left anywhere (grep-proven, both served
@@ -1067,13 +1070,15 @@ def test_act_rail_renders_above_tab_nav(tmp_path, inproc_client):
     for label in ("The Study", "Design", "Evidence", "Assurance", "Decision"):
         assert label not in nav, f"group label {label!r} should be removed"
 
-    # Six icon+label pillars, in order, each with an inline-SVG icon.
+    # Seven icon+label pillars, in order, each with an inline-SVG icon
+    # (History is the read-only version-timeline pillar).
     import re
     kinds = re.findall(r'<button class="study-pillar[^"]*" data-kind="([a-z]+)"', nav)
-    assert kinds == ["overview", "visualize", "compose", "simulate", "audit", "conclusions"], kinds
-    assert nav.count('class="pillar-icon"') == 6
-    assert nav.count('<svg') == 6
-    assert nav.count('class="pillar-label"') == 6
+    assert kinds == ["overview", "visualize", "compose", "simulate", "audit",
+                     "conclusions", "history"], kinds
+    assert nav.count('class="pillar-icon"') == 7
+    assert nav.count('<svg') == 7
+    assert nav.count('class="pillar-label"') == 7
 
 
 def test_act_clusters_group_label_with_own_tabs(tmp_path, inproc_client):
@@ -1131,6 +1136,8 @@ def test_act_clusters_group_label_with_own_tabs(tmp_path, inproc_client):
         ("simulate", _lbl["simulate"]),
         ("audit", _lbl["audit"]),
         ("conclusions", "Decide"),
+        # History has no Section-registry entry; the pillar hardcodes "History".
+        ("history", "History"),
     ]
     btns = re.findall(
         r'<button class="study-pillar[^"]*" data-kind="([a-z]+)"[^>]*>(.*?)</button>',
