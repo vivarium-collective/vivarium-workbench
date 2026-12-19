@@ -143,6 +143,9 @@
       // the same readiness gaps as Audit, surfaced here at the top.
       if (window._renderAuditReadiness) window._renderAuditReadiness(window._study);
     }
+    if (kind === 'history') {
+      _loadStudyHistory(studyName());
+    }
     // Textareas measured 0 while their tab was hidden; re-fit the now-visible
     // panel's auto-grow boxes so they show all content without a scrollbar.
     if (window._autoGrowTextareas) window._autoGrowTextareas();
@@ -2798,6 +2801,207 @@
       btn.addEventListener('click', function(ev) { handler(btn, ev); });
     });
   }
+
+  // ── Read-only study history (Project A) ───────────────────────────────────
+  // A git-commit-record view: the commits that touched this study's study.yaml +
+  // declared model, merged with its runs. Select a commit → its text + unified
+  // diff vs the previous commit; select a run → its outcome + a compare-to picker.
+  // No restore. Live reads the three /api/study/<slug>/{history,version,diff}
+  // routes; snapshot reads the baked payload (versions/diffs maps inline).
+  var _studyHistoryState = null;  // {payload, slug, commits:[entry...]}
+
+  function _shEsc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function _shRelTime(iso) {
+    try {
+      var then = new Date(iso).getTime();
+      var secs = Math.max(0, (Date.now() - then) / 1000);
+      var units = [[31536000, 'y'], [2592000, 'mo'], [86400, 'd'],
+                   [3600, 'h'], [60, 'm']];
+      for (var i = 0; i < units.length; i++) {
+        if (secs >= units[i][0]) return Math.floor(secs / units[i][0]) + units[i][1] + ' ago';
+      }
+      return 'just now';
+    } catch (e) { return iso || ''; }
+  }
+
+  // Minimal unified-diff renderer (no library): color added/removed/hunk lines.
+  function _shRenderDiff(diff) {
+    if (!diff) return '<div class="muted">No changes between these versions.</div>';
+    var lines = String(diff).split('\n').map(function (ln) {
+      var cls = '';
+      if (ln[0] === '+' && ln.slice(0, 3) !== '+++') cls = 'color:#1a7f37;background:#e6ffec;';
+      else if (ln[0] === '-' && ln.slice(0, 3) !== '---') cls = 'color:#cf222e;background:#ffebe9;';
+      else if (ln[0] === '@') cls = 'color:#8250df;';
+      else if (ln.slice(0, 4) === 'diff' || ln.slice(0, 3) === '+++' || ln.slice(0, 3) === '---') cls = 'color:#57606a;';
+      return '<div style="' + cls + 'white-space:pre;">' + _shEsc(ln) + '</div>';
+    });
+    return '<div class="study-history-diff" style="font-family:ui-monospace,monospace;font-size:12px;'
+      + 'border:1px solid var(--border,#e2e2e2);border-radius:6px;overflow:auto;max-height:50vh;">'
+      + lines.join('') + '</div>';
+  }
+
+  function _shPrevCommitSha(sha) {
+    var commits = (_studyHistoryState && _studyHistoryState.commits) || [];
+    for (var i = 0; i < commits.length; i++) {
+      if (commits[i].sha === sha) return (commits[i + 1] || {}).sha || null;  // newest-first
+    }
+    return null;
+  }
+
+  async function _shShowCommit(sha, path) {
+    var host = document.getElementById('study-history-detail');
+    if (!host) return;
+    var st = _studyHistoryState;
+    if (!st) return;
+    host.innerHTML = '<div class="muted">Loading version…</div>';
+    var prev = _shPrevCommitSha(sha);
+    var DS = window.DataSource;
+    var text = null, diff = null;
+    if (DS.isOffline && DS.isOffline()) {
+      var versions = (st.payload && st.payload.versions) || {};
+      var diffs = (st.payload && st.payload.diffs) || {};
+      text = versions[sha];
+      diff = diffs[sha];
+    } else {
+      var vr = await DS.loadStudyVersion(st.slug, sha, path);
+      text = vr && vr.text;
+      if (prev) {
+        var dr = await DS.loadStudyDiff(st.slug, prev, sha, path);
+        diff = dr && dr.diff;
+      }
+    }
+    var head = '<h3 style="margin:0 0 6px;">' + _shEsc(path) + '</h3>'
+      + '<div class="muted" style="margin-bottom:10px;">commit <code>'
+      + _shEsc(String(sha).slice(0, 10)) + '</code>'
+      + (prev ? ' · diff vs previous commit' : ' · first commit (no previous)') + '</div>';
+    var diffHtml = prev ? ('<h4 style="margin:14px 0 6px;">Diff</h4>' + _shRenderDiff(diff)) : '';
+    var textHtml = '<h4 style="margin:14px 0 6px;">File at this version</h4>'
+      + '<pre style="white-space:pre;overflow:auto;max-height:50vh;border:1px solid var(--border,#e2e2e2);'
+      + 'border-radius:6px;padding:10px;font-size:12px;">'
+      + _shEsc(text == null ? '(file absent at this commit)' : text) + '</pre>';
+    host.innerHTML = head + diffHtml + textHtml;
+  }
+
+  function _shShowRun(runId) {
+    var host = document.getElementById('study-history-detail');
+    var st = _studyHistoryState;
+    if (!host || !st) return;
+    var runs = (st.payload.entries || []).filter(function (e) { return e.kind === 'run'; });
+    var run = runs.filter(function (r) { return r.run_id === runId; })[0];
+    if (!run) { host.innerHTML = '<div class="muted">Run not found.</div>'; return; }
+    var cfg = run.config || {};
+    var rows = Object.keys(cfg).map(function (k) {
+      return '<tr><td style="padding:2px 10px 2px 0;"><code>' + _shEsc(k) + '</code></td><td>'
+        + _shEsc(typeof cfg[k] === 'object' ? JSON.stringify(cfg[k]) : cfg[k]) + '</td></tr>';
+    }).join('');
+    var others = runs.filter(function (r) { return r.run_id !== runId; });
+    var opts = others.map(function (r) {
+      return '<option value="' + _shEsc(r.run_id) + '">' + _shEsc(r.label || r.run_id)
+        + ' · ' + _shRelTime(r.timestamp) + '</option>';
+    }).join('');
+    var cmp = others.length
+      ? ('<h4 style="margin:14px 0 6px;">Compare parameters to another run</h4>'
+         + '<select id="study-history-cmp" onchange="_shCompareRuns(\'' + _shEsc(runId)
+         + '\', this.value)"><option value="">Choose a run…</option>' + opts + '</select>'
+         + '<div id="study-history-cmp-out" style="margin-top:10px;"></div>')
+      : '';
+    host.innerHTML =
+      '<h3 style="margin:0 0 6px;">Run ' + _shEsc(run.label || run.run_id) + '</h3>'
+      + '<div class="muted" style="margin-bottom:10px;">' + _shEsc(run.status || 'unknown')
+      + ' · ' + _shRelTime(run.timestamp)
+      + (run.orphan_run ? ' · <span title="No recorded commit backs this run">⚠ no matching commit</span>' : '')
+      + '</div>'
+      + (rows ? '<table style="font-size:13px;border-collapse:collapse;">' + rows + '</table>'
+              : '<div class="muted">No recorded parameters.</div>')
+      + cmp;
+  }
+
+  function _shRunById(id) {
+    var st = _studyHistoryState;
+    return ((st && st.payload.entries) || []).filter(
+      function (e) { return e.kind === 'run' && e.run_id === id; })[0];
+  }
+
+  function _shCompareRuns(aId, bId) {
+    var out = document.getElementById('study-history-cmp-out');
+    if (!out) return;
+    if (!bId) { out.innerHTML = ''; return; }
+    var a = _shRunById(aId), b = _shRunById(bId);
+    if (!a || !b) { out.innerHTML = '<div class="muted">Run not found.</div>'; return; }
+    var ca = a.config || {}, cb = b.config || {};
+    var keys = Object.keys(ca).concat(Object.keys(cb)).filter(
+      function (k, i, arr) { return arr.indexOf(k) === i; }).sort();
+    var rows = keys.map(function (k) {
+      var va = typeof ca[k] === 'object' ? JSON.stringify(ca[k]) : ca[k];
+      var vb = typeof cb[k] === 'object' ? JSON.stringify(cb[k]) : cb[k];
+      var same = String(va) === String(vb);
+      return '<tr style="' + (same ? '' : 'background:#fff8c5;') + '">'
+        + '<td style="padding:2px 10px 2px 0;"><code>' + _shEsc(k) + '</code></td>'
+        + '<td style="padding:2px 10px;">' + _shEsc(va == null ? '—' : va) + '</td>'
+        + '<td style="padding:2px 10px;">' + _shEsc(vb == null ? '—' : vb) + '</td></tr>';
+    }).join('');
+    out.innerHTML = '<table style="font-size:13px;border-collapse:collapse;">'
+      + '<tr><th style="text-align:left;">param</th><th style="text-align:left;">'
+      + _shEsc(a.label || aId) + '</th><th style="text-align:left;">'
+      + _shEsc(b.label || bId) + '</th></tr>' + rows + '</table>';
+  }
+  window._shCompareRuns = _shCompareRuns;
+
+  function _shTimelineRow(e) {
+    var isCommit = e.kind === 'commit';
+    var icon = isCommit ? '◆' : '▶';
+    var title = isCommit ? (e.subject || e.short)
+      : (e.label || e.run_id) + ' · ' + (e.status || '');
+    var sub = isCommit ? ('commit ' + (e.short || '')) : 'run';
+    var onclick = isCommit
+      ? ("_shShowCommit('" + _shEsc(e.sha) + "','" + _shEsc((e.touched && e.touched[0]) || '') + "')")
+      : ("_shShowRun('" + _shEsc(e.run_id) + "')");
+    return '<button class="study-history-row" onclick="' + onclick + '" '
+      + 'style="display:block;width:100%;text-align:left;border:0;background:none;cursor:pointer;'
+      + 'padding:8px 6px;border-bottom:1px solid var(--border,#f0f0f0);">'
+      + '<div style="font-weight:600;">' + icon + ' ' + _shEsc(title) + '</div>'
+      + '<div class="muted" style="font-size:12px;">' + _shEsc(sub)
+      + ' · ' + _shRelTime(e.timestamp) + '</div></button>';
+  }
+
+  async function _loadStudyHistory(slug) {
+    var timeline = document.getElementById('study-history-timeline');
+    if (!timeline || !slug) return;
+    timeline.innerHTML = '<div class="study-history-loading muted">Loading history…</div>';
+    var payload;
+    try {
+      payload = await window.DataSource.loadStudyHistory(slug);
+    } catch (e) { payload = null; }
+    if (!payload) {
+      timeline.innerHTML = '<div class="muted">History unavailable.</div>';
+      return;
+    }
+    var entries = payload.entries || [];
+    _studyHistoryState = {
+      payload: payload, slug: slug,
+      commits: entries.filter(function (e) { return e.kind === 'commit'; }),
+    };
+    if (!entries.length) {
+      timeline.innerHTML = '<div class="muted">No history yet'
+        + (payload.git_available ? '' : ' — this workspace is not a git repository')
+        + '.</div>';
+      return;
+    }
+    var note = payload.git_available ? ''
+      : '<div class="muted" style="font-size:12px;padding:6px;">No git history — showing runs only.</div>';
+    timeline.innerHTML = note + entries.map(_shTimelineRow).join('');
+    // Open the newest entry by default.
+    var first = entries[0];
+    if (first.kind === 'commit') _shShowCommit(first.sha, (first.touched && first.touched[0]) || '');
+    else _shShowRun(first.run_id);
+  }
+  window._shShowCommit = _shShowCommit;
+  window._shShowRun = _shShowRun;
+  window._loadStudyHistory = _loadStudyHistory;
 
   function studyName() { return window._studyName; }
 
