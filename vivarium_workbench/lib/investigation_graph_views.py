@@ -85,7 +85,11 @@ def build_investigation_graph(ws_root: Path, inv_slug: str) -> tuple[dict, int]:
         return {"error": f"unreadable investigation.yaml for {inv_slug!r}"}, 404
 
     use_members = spec.get("members") is not None
-    member_slugs = spec.get("members") if use_members else (spec.get("studies") or [])
+    _raw_members = spec.get("members") if use_members else (spec.get("studies") or [])
+    # Entries may be bare slugs OR dict descriptors ({study: <slug>, ...});
+    # normalize to slug strings so a dict never reaches set() (unhashable) or
+    # the study-dir resolver (a 400) — either would 500 the graph endpoint.
+    member_slugs = [s for e in _raw_members if (s := _member_slug(e))]
     member_set = set(member_slugs)
 
     studies_out: list[dict] = []
