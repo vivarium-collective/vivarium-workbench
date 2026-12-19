@@ -7,7 +7,6 @@
      round-trips to first interaction. The scripts themselves are `defer`red
      (non-render-blocking): a slow or unreachable CDN can no longer stall the
      page from painting. -->
-<link rel="preconnect" href="https://unpkg.com" crossorigin>
 <title>{% if dashboard_name %}{{ dashboard_name }} dashboard{% else %}{{ workspace_name }}{% endif %}{% if active_investigation_name %}:{{ active_investigation_name }}{% endif %}</title>
 <!-- Vivarium mark (tab favicon). A real static file (not a data: URI) so
      Safari and the host-keyed favicon cache resolve it reliably; versioned to
@@ -66,8 +65,12 @@ window.addEventListener('pageshow', function (e) {
 });
 </script>
 <!-- Plotly is lazy-loaded on first chart (walkthrough.js _vivEnsurePlotly), not
-     eagerly in the shell — a ~3.5MB CDN library an open rarely needs. -->
-<script defer src="https://unpkg.com/escher@1.7.3/dist/escher.min.js"></script>
+     eagerly in the shell — a ~3.5MB CDN library an open rarely needs. The escher
+     (~1MB) CDN tag was removed with its preconnect: no served asset references the
+     escher global (no escher./Builder/loadMap/window.escher anywhere in static or
+     templates), so it was dead weight on every open. If a Flux-map / data-explorer
+     frontend that needs escher is ever shipped into core static/, it should inject
+     escher lazily (same _vivEnsurePlotly idiom), not eagerly in the shell. -->
 <style>
 /* item 41: workspace-spawn boot overlay. Shown only via the [data-ws-boot="1"]
  * attribute the pre-paint script above stamps on <html> — never toggled by JS,
