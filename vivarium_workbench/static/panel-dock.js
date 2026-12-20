@@ -326,6 +326,18 @@
     var v = parseFloat(isVertSide(side) ? s.style.height : s.style.width);
     return v > 0 ? v : 0;
   }
+  // The size a side's stack ACTUALLY RENDERS at — the rendered box, not just the
+  // inline style. A dock placed/restored without an explicit px width reads 0 from
+  // appliedSize yet still squeezes the main surface via its content width; measuring
+  // the real box lets enforceMainFloor shrink it. Falls back to the inline size when
+  // the element can't be measured (e.g. the faked DOM in unit tests).
+  function measuredSize(side) {
+    if (!sideHasOpen(side)) return 0;
+    var s = STACKS[side]; if (!s) return 0;
+    var r = s.getBoundingClientRect ? s.getBoundingClientRect() : null;
+    var v = r ? (isVertSide(side) ? r.height : r.width) : 0;
+    return v > 0 ? v : appliedSize(side);
+  }
   function otherSide(side) {
     return side === 'left' ? 'right' : side === 'right' ? 'left' : side === 'top' ? 'bottom' : 'top';
   }
@@ -386,9 +398,14 @@
     _mainBar = b;
     return b;
   }
-  function updateMainBar(mainW) {
+  function updateMainBar(mainW, availW) {
     var b = mainBarEl(); if (!b) return;
-    var collapsed = mainW > 0 && mainW <= MAIN_COLLAPSE_AT;
+    // Show the expand bar whenever the main surface is at/under the collapse
+    // threshold — INCLUDING when it is squeezed to exactly 0 (the worst case, which
+    // the old `mainW > 0` guard wrongly suppressed). Guard instead on a MEASURED
+    // layout (availW > 0): during init / while the shell is hidden the layout is
+    // 0-wide and mainW computes to 0, which is not a real collapse.
+    var collapsed = (availW > 0) && mainW <= MAIN_COLLAPSE_AT;
     b.hidden = !collapsed;
     // Drive display inline too: a stylesheet `.viv-main-bar{display:flex}` (author rule)
     // beats the UA [hidden] rule, so relying on `hidden` alone left the bar always on.
@@ -402,16 +419,16 @@
     if (inPopoutOrMobile()) return;   // mobile docks are full-screen sheets, not sized stacks
     var M = mainElGet(); if (!M) return;
     var availW = layoutAvailWidth();
-    var lw = appliedSize('left'), rw = appliedSize('right');
+    var lw = measuredSize('left'), rw = measuredSize('right');
     var hf = fitDocks(lw, rw, availW, MAIN_MIN);
     if (STACKS.left && lw > 0 && hf.a !== lw) STACKS.left.style.width = hf.a + 'px';
     if (STACKS.right && rw > 0 && hf.b !== rw) STACKS.right.style.width = hf.b + 'px';
     var availH = layoutAvailHeight();
-    var tw = appliedSize('top'), bw = appliedSize('bottom');
+    var tw = measuredSize('top'), bw = measuredSize('bottom');
     var vf = fitDocks(tw, bw, availH, MAIN_MIN_V);
     if (STACKS.top && tw > 0 && vf.a !== tw) STACKS.top.style.height = vf.a + 'px';
     if (STACKS.bottom && bw > 0 && vf.b !== bw) STACKS.bottom.style.height = vf.b + 'px';
-    updateMainBar(availW - hf.a - hf.b);
+    updateMainBar(availW - hf.a - hf.b, availW);
   }
 
   function ensureStack(side) {
