@@ -12057,8 +12057,6 @@
     var leadProse = (d.lead || d.description || '').trim();
     var bio       = (d.background || d.biological_story || '').trim();
     var glossary  = Array.isArray(d.glossary) ? d.glossary : [];
-    var howto     = d.how_to_read;  // string (prose) or array (tips) — both render.
-    var hasHowto  = Array.isArray(howto) ? howto.length : String(howto || '').trim().length;
 
     // Legacy investigations with no structured content fall back to the lead.
     if (!whatIs && !verdict && !q && !hyp) {
@@ -12316,13 +12314,30 @@
       tabs.push({ id:'findings', label:'Findings', html: findParts.join('') });
     }
 
-    // 5. How to read — evaluator tips (string prose or a list of tips).
-    if (hasHowto)
-      tabs.push({ id:'howto', label:'How to read', html: Array.isArray(howto)
-        ? '<ol class="inv-brief-howto">' + howto.map(function(x) {
-            return '<li>' + _renderInvLeadMarkdown(String(typeof x === 'string' ? x : (x.text || x.tip || ''))).replace(/^<p>|<\/p>$/g, '') + '</li>';
-          }).join('') + '</ol>'
-        : '<div class="inv-brief-prose">' + _renderInvLeadMarkdown(String(howto)) + '</div>' });
+    // 4. Figures — the investigation's figure gallery, embedded IN-WINDOW (the same
+    // content as Shortcuts ▸ Figures ▸ Open in browser, but without a new tab). The
+    // iframe is lazy-loaded on first open (_invLoadFiguresEmbed, via _invBriefTab),
+    // so figure-less investigations never build the gallery. Live points the frame
+    // at /api/investigation/<name>/figures.html (self-contained, figures inlined);
+    // a 404 (no figures yet) is detected on load and swapped for a friendly note.
+    // Snapshot points the iframe at the baked figures/<name>/index.html.
+    {
+      var _figName = d.name || window._currentIset || '';
+      var _figCfg  = window.__DASH_CONFIG__ || {};
+      var _figBase = _figCfg.basePath || '';
+      var _figUrl  = (_figCfg.mode === 'snapshot')
+        ? _figBase + '/figures/' + encodeURIComponent(_figName) + '/index.html'
+        : '/api/investigation/' + encodeURIComponent(_figName) + '/figures.html';
+      tabs.push({ id: 'figures', label: 'Figures', html:
+        '<div class="inv-figures-embed" data-figsrc="' + _esc(_figUrl) + '">' +
+          '<div class="inv-figures-embed-bar">' +
+            '<a href="' + _esc(_figUrl) + '" target="_blank" rel="noopener" ' +
+              'class="btn-mini" title="Open the figure gallery in a new browser tab">Open in new tab ↗</a>' +
+          '</div>' +
+          '<iframe class="inv-figures-frame" title="Figure gallery" ' +
+            'referrerpolicy="no-referrer"></iframe>' +
+        '</div>' });
+    }
 
     // 6. Glossary — investigation-local term definitions.
     if (glossary.length)
@@ -12870,8 +12885,51 @@
     if (intro) intro._invExpandedFull = false;
     if (window.requestAnimationFrame) requestAnimationFrame(function () { _autofitInvIntro(); _syncInvIntroExpandBtn(); });
     else { _autofitInvIntro(); _syncInvIntroExpandBtn(); }
+    // Figures tab is lazy: build/fetch the gallery only the first time it's opened.
+    if (id === 'figures') { try { _invLoadFiguresEmbed(brief); } catch (_) {} }
   }
   window._invBriefTab = _invBriefTab;
+
+  // Lazy-load the embedded Figures gallery the first time its tab is opened.
+  // Load the gallery by pointing the iframe's src at the URL (native navigation),
+  // NOT via srcdoc: a figures gallery inlines its images/report-cards as data:
+  // URIs and can be many MB, and a multi-MB srcdoc silently fails in some engines
+  // (notably WebKit, which the macOS desktop app uses) — the empty-src frame then
+  // falls back to loading the parent app, so the whole workbench appeared inside
+  // the panel. A native src load streams fine at any size and works everywhere.
+  // A figure-less investigation returns a 404 JSON body; since the route has no
+  // HEAD, detect that on load (same-origin read of the frame's title/body) and
+  // swap in a friendly note instead of showing the raw JSON. Snapshot points src
+  // at the baked figures/<name>/index.html (same-origin or a CDN; if cross-origin
+  // the read throws and we simply leave the loaded gallery in place).
+  function _invLoadFiguresEmbed(brief) {
+    var mount = brief && brief.querySelector('.inv-figures-embed');
+    if (!mount || mount.getAttribute('data-loaded')) return;
+    mount.setAttribute('data-loaded', '1');
+    var frame = mount.querySelector('iframe.inv-figures-frame');
+    var url = mount.getAttribute('data-figsrc');
+    if (!frame || !url) return;
+    function _figShowEmpty() {
+      mount.innerHTML =
+        '<p class="muted" style="padding:16px;font-size:0.92em;line-height:1.5">' +
+        'No figures yet — run this investigation\u2019s studies to generate them. ' +
+        'Once there are figures they appear here, and also download via ' +
+        '<strong>Shortcuts \u25b8 Figures</strong>.</p>';
+      try { _autofitInvIntroIfActive('figures'); } catch (_) {}
+    }
+    frame.addEventListener('load', function () {
+      try {
+        var doc = frame.contentDocument;
+        if (!doc) return;                           // cross-origin — assume it loaded
+        if (/figure gallery/i.test(doc.title || '')) return;   // the real gallery
+        var txt = (doc.body && doc.body.textContent || '').trim();
+        if (txt.charAt(0) === '{' && /"error"/.test(txt)) _figShowEmpty();   // 404 JSON
+      } catch (_) { /* cross-origin snapshot host — leave the frame as-is */ }
+      try { _autofitInvIntroIfActive('figures'); } catch (_) {}
+    });
+    frame.src = url;
+  }
+  window._invLoadFiguresEmbed = _invLoadFiguresEmbed;
 
   function _openInvestigationDetail(name) {
     window._currentIset = name;

@@ -3155,13 +3155,13 @@ body.pcard-splitting iframe{ pointer-events:none; }
 }
 .inv-brief-frameworks { margin: 0; padding-left: 18px; }
 .inv-brief-tabs {
-  display: flex; flex-wrap: wrap; gap: 2px;
-  border-bottom: 1px solid #e2e8f0; margin: 0 0 14px;
+  display: flex; flex-wrap: wrap; gap: 1px;
+  border-bottom: 1px solid #e2e8f0; margin: 0 0 10px;
   font-family: -apple-system, "Segoe UI", sans-serif;
 }
 .inv-brief-tab {
   appearance: none; background: none; border: none; border-bottom: 2px solid transparent;
-  margin-bottom: -1px; padding: 6px 13px; font-size: 0.87em; font-weight: 600;
+  margin-bottom: -1px; padding: 4px 9px; font-size: 0.8em; font-weight: 600;
   color: #64748b; cursor: pointer; border-radius: 6px 6px 0 0;
   transition: color 0.12s, background 0.12s, border-color 0.12s;
 }
@@ -3180,12 +3180,24 @@ body.pcard-splitting iframe{ pointer-events:none; }
 .inv-brief-tab-attn:hover { color: #92400e; background: #fffbeb; }
 .inv-brief-tab-attn.active { color: #b45309; border-bottom-color: #b45309; }
 .inv-brief-tab-badge {
-  display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 10px;
-  font-size: 0.78em; font-weight: 700; line-height: 1.6; vertical-align: baseline;
+  display: inline-block; margin-left: 5px; padding: 0 5px; border-radius: 10px;
+  font-size: 0.72em; font-weight: 700; line-height: 1.6; vertical-align: baseline;
   background: #e2e8f0; color: #475569;
 }
 .inv-brief-tab-badge.attn { background: #b45309; color: #fff; }
 .inv-brief-panels { font-family: -apple-system, "Segoe UI", sans-serif; }
+
+/* Figures tab — the investigation's figure gallery embedded in-window (an iframe
+   of /api/investigation/<name>/figures.html). Fixed, viewport-relative height that
+   stays under _invIntroCap() (min(72vh, 760px)) so the gallery scrolls INSIDE the
+   frame rather than forcing an outer scrollbar on the details panel. */
+.inv-figures-embed { display: flex; flex-direction: column; gap: 8px; }
+.inv-figures-embed-bar { display: flex; justify-content: flex-end; }
+.inv-figures-frame {
+  width: 100%; height: min(62vh, 640px); border: 1px solid #e2e8f0;
+  border-radius: 8px; background: #fff;
+}
+:root[data-theme="dark"] .inv-figures-frame { border-color: var(--border); background: var(--panel, #1e293b); }
 
 /* ── Decisions tab · Zone A — unified "Awaiting your decision" queue ───────── */
 .dec-wrap { padding: 2px 0 4px; }
