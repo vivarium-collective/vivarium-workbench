@@ -12052,8 +12052,6 @@
     var leadProse = (d.lead || d.description || '').trim();
     var bio       = (d.background || d.biological_story || '').trim();
     var glossary  = Array.isArray(d.glossary) ? d.glossary : [];
-    var howto     = d.how_to_read;  // string (prose) or array (tips) — both render.
-    var hasHowto  = Array.isArray(howto) ? howto.length : String(howto || '').trim().length;
 
     // Legacy investigations with no structured content fall back to the lead.
     if (!whatIs && !verdict && !q && !hyp) {
@@ -12335,14 +12333,6 @@
             'referrerpolicy="no-referrer"></iframe>' +
         '</div>' });
     }
-
-    // 5. How to read — evaluator tips (string prose or a list of tips).
-    if (hasHowto)
-      tabs.push({ id:'howto', label:'How to read', html: Array.isArray(howto)
-        ? '<ol class="inv-brief-howto">' + howto.map(function(x) {
-            return '<li>' + _renderInvLeadMarkdown(String(typeof x === 'string' ? x : (x.text || x.tip || ''))).replace(/^<p>|<\/p>$/g, '') + '</li>';
-          }).join('') + '</ol>'
-        : '<div class="inv-brief-prose">' + _renderInvLeadMarkdown(String(howto)) + '</div>' });
 
     // 6. Glossary — investigation-local term definitions.
     if (glossary.length)
