@@ -5311,7 +5311,24 @@ details.res-martini[open] > summary { margin-bottom: 5px; }
    overview, ↓ report / notebook / figures, ▶ Run current spec, and the needs-
    attention chip) shares one neutral slate look — same size, same shape — matching
    the "▸ Investigation graph" collapsed bar. No blue. */
-.inv-header-bar { gap: 8px; flex-wrap: wrap; }
+/* The main ("Investigate") window's fixed top MENU BAR. Styled like a dock
+   window's title bar so Back · title · +Study · Edit · Shortcuts · Run read as a
+   window menu that declutters the content — but visually DISTINCT: a left accent
+   stripe and a default (non-grab) cursor signal this is the anchored main surface,
+   which, unlike the dockable panels, does not move. */
+/* Main "Investigate" window menu bar: a full-bleed toolbar flush to the top and
+   sides of the window (cancels the investigation page's 8px top / 14px side
+   padding), with a single bottom divider — a fixed menu, not a floating card. */
+.inv-header-bar {
+  gap: 8px; flex-wrap: wrap;
+  padding: 8px 14px;
+  margin: -8px -14px 12px !important;
+  background: var(--vw-surface-2, #f8fafc);
+  border: 0;
+  border-bottom: 1px solid var(--vw-border, #e5e7eb);
+  border-radius: 0;
+  cursor: default;
+}
 .inv-header-bar .btn-mini,
 .inv-row-shortcuts .btn-mini,
 .inv-header-bar .aig-na-chip {

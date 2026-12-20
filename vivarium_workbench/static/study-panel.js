@@ -97,6 +97,7 @@
     var back = el('viv-study-back'); if (back) back.style.display = open ? '' : 'none';
     var edit = el('viv-study-edit'); if (edit) edit.style.display = (open && !isSnap) ? '' : 'none';
     var sc = el('viv-study-shortcuts'); if (sc) sc.style.display = open ? '' : 'none';
+    var run = el('viv-study-run'); if (run) run.style.display = (open && !isSnap) ? '' : 'none';
     // Archive/Restore: only when the open study is a member of the current
     // investigation and the backend is live.
     var btn = el('viv-study-archive');
@@ -196,29 +197,52 @@
     ctl = h && h.ctl;
     _ctl = ctl;
 
-    // In dock/window mode VivPanelDock inserts its own slim .vp-titlebar and hides
-    // the panel's own .vp-head (chat.css: .vp-has-titlebar .vp-head{display:none}).
-    // Our study-action buttons live in that head, so move them into the generated
-    // titlebar where they stay visible: Back on the left (before the spacer),
-    // Edit / Shortcuts / Archive on the right (before the pop-out/close cluster).
-    // In page mode there is no titlebar and the head shows, so they stay put.
+    // In dock/window mode VivPanelDock inserts its own slim .vp-titlebar. The study
+    // actions (Back / Edit / Shortcuts / Run / Archive) are promoted INTO it so the
+    // title bar is the study window's menu bar. In a tab group the engine hides a
+    // member's own .vp-titlebar (`.vp-in-tabgroup > .vp-titlebar{display:none}`) in
+    // favour of the shared tab strip, so these buttons hide with it — there the
+    // study page's own action bar (.study-head-bar, one row under the tab strip
+    // inside the iframe) carries them instead, for the FRONT tab only.
     (function relocateStudyActions() {
       var tb = panel.querySelector('.vp-titlebar');
       if (!tb) return;
-      var compact = 'display:none;margin:0 2px;font:inherit;font-size:11px;line-height:1;'
+      var compact = 'margin:0 2px;font:inherit;font-size:11px;line-height:1;'
         + 'padding:3px 9px;border-radius:5px;border:1px solid #cbd5e1;background:#f8fafc;'
         + 'color:#475569;cursor:pointer;white-space:nowrap';
-      var spacer = tb.querySelector('.vp-tb-spacer');
-      var back = el('viv-study-back');
-      if (back) { back.style.cssText = compact; tb.insertBefore(back, spacer || null); }
       var pop = tb.querySelector('.vp-tb-pop');
       var close = tb.querySelector('.vp-tb-close');
       var anchor = pop || close || null;
-      ['viv-study-edit', 'viv-study-shortcuts', 'viv-study-archive'].forEach(function (id) {
-        var b = el(id);
-        if (b) { b.style.cssText = compact; tb.insertBefore(b, anchor); }
-      });
+      ['viv-study-back', 'viv-study-edit', 'viv-study-shortcuts', 'viv-study-run', 'viv-study-archive']
+        .forEach(function (id) {
+          var b = el(id);
+          if (b) { b.style.cssText = compact + ';display:none'; tb.insertBefore(b, anchor); }
+        });
     })();
+
+    // Single-panel vs tab-group: the study page needs to know whether its actions
+    // live UP in the (visible) dock title bar — then its own in-page bar drops the
+    // duplicate buttons and keeps only status — or whether the title bar is hidden
+    // (tab group), where its in-page bar is the action row under the tab strip. The
+    // signal is `vp-in-tabgroup` on the panel; mirror it onto the same-origin iframe
+    // as `dock-titlebar-up`. Re-run whenever the panel is re-docked/tabbed.
+    function syncDockActionMode() {
+      var up = !panel.classList.contains('vp-in-tabgroup');
+      try {
+        var f = el('viv-study-frame');
+        var doc = f && f.contentDocument;
+        if (doc && doc.documentElement) {
+          doc.documentElement.classList.toggle('dock-titlebar-up', up);
+        }
+      } catch (e) { /* cross-frame / not ready — re-runs on frame load */ }
+    }
+    try {
+      new MutationObserver(syncDockActionMode)
+        .observe(panel, { attributes: true, attributeFilter: ['class'] });
+      var _sf = el('viv-study-frame');
+      if (_sf) _sf.addEventListener('load', syncDockActionMode);
+    } catch (e) { /* no MutationObserver — best-effort */ }
+    syncDockActionMode();
 
     global.StudyPanel = {
       // Open a study in the panel, retargeting the iframe. When no explicit tab is
