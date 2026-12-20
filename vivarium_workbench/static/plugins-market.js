@@ -84,7 +84,15 @@
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok && j.ok !== false, j: j }; });
     }).then(function (res) {
-      if (!res.ok) { _toast((act === 'enable' ? 'Enable' : 'Disable') + ' failed: ' + (res.j.error || 'unknown error'), true); return; }
+      if (!res.ok) {
+        var msg = (act === 'enable' ? 'Enable' : 'Disable') + ' failed: ' + (res.j.error || 'unknown error');
+        // "install failed" is generic; the real pip/uv error is in .log — show its tail.
+        if (res.j && res.j.log) {
+          msg += '\n\n' + String(res.j.log).split('\n').filter(function (l) { return l.trim(); }).slice(-6).join('\n');
+        }
+        _toast(msg, true);
+        return;
+      }
       _toast((act === 'enable' ? 'Enabled' : 'Disabled') + ' ' + name + ' \u2014 restart the workbench to ' + (act === 'enable' ? 'load it' : 'unload it'));
       // The action succeeded; a failed refetch must not read as an action failure.
       return _load(true).then(function () { _paint(host); }, function () {});
