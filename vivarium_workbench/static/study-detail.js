@@ -3929,6 +3929,15 @@
     function _place() {
       var r = btn.getBoundingClientRect();
       menu.style.position = 'fixed';
+      // When the in-page Shortcuts button is hidden (single-panel dock: the actions
+      // live UP in the dock title bar, and the parent proxies this button's click),
+      // its rect collapses to 0 — fall back to the top-right of the study viewport.
+      if (r.width === 0 && r.height === 0) {
+        menu.style.top = '8px';
+        menu.style.left = 'auto';
+        menu.style.right = '12px';
+        return;
+      }
       menu.style.top = (r.bottom + 4) + 'px';
       menu.style.left = 'auto';
       menu.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
