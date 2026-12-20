@@ -12311,6 +12311,31 @@
       tabs.push({ id:'findings', label:'Findings', html: findParts.join('') });
     }
 
+    // 4. Figures — the investigation's figure gallery, embedded IN-WINDOW (the same
+    // content as Shortcuts ▸ Figures ▸ Open in browser, but without a new tab). The
+    // iframe is lazy-loaded on first open (_invLoadFiguresEmbed, via _invBriefTab),
+    // so figure-less investigations never fetch/build the gallery. Live fetches
+    // /api/investigation/<name>/figures.html (self-contained, figures inlined) and
+    // renders it via srcdoc; a 404 (no figures yet) swaps in a friendly note.
+    // Snapshot points the iframe at the baked figures/<name>/index.html.
+    {
+      var _figName = d.name || window._currentIset || '';
+      var _figCfg  = window.__DASH_CONFIG__ || {};
+      var _figBase = _figCfg.basePath || '';
+      var _figUrl  = (_figCfg.mode === 'snapshot')
+        ? _figBase + '/figures/' + encodeURIComponent(_figName) + '/index.html'
+        : '/api/investigation/' + encodeURIComponent(_figName) + '/figures.html';
+      tabs.push({ id: 'figures', label: 'Figures', html:
+        '<div class="inv-figures-embed" data-figsrc="' + _esc(_figUrl) + '">' +
+          '<div class="inv-figures-embed-bar">' +
+            '<a href="' + _esc(_figUrl) + '" target="_blank" rel="noopener" ' +
+              'class="btn-mini" title="Open the figure gallery in a new browser tab">Open in new tab ↗</a>' +
+          '</div>' +
+          '<iframe class="inv-figures-frame" title="Figure gallery" ' +
+            'referrerpolicy="no-referrer"></iframe>' +
+        '</div>' });
+    }
+
     // 5. How to read — evaluator tips (string prose or a list of tips).
     if (hasHowto)
       tabs.push({ id:'howto', label:'How to read', html: Array.isArray(howto)
@@ -12865,8 +12890,40 @@
     if (intro) intro._invExpandedFull = false;
     if (window.requestAnimationFrame) requestAnimationFrame(function () { _autofitInvIntro(); _syncInvIntroExpandBtn(); });
     else { _autofitInvIntro(); _syncInvIntroExpandBtn(); }
+    // Figures tab is lazy: build/fetch the gallery only the first time it's opened.
+    if (id === 'figures') { try { _invLoadFiguresEmbed(brief); } catch (_) {} }
   }
   window._invBriefTab = _invBriefTab;
+
+  // Lazy-load the embedded Figures gallery the first time its tab is opened.
+  // Live: fetch figures.html (self-contained, data: URIs) and render via srcdoc so
+  // a 404 (no figures) can be caught and replaced with a friendly note instead of
+  // the raw JSON error. Snapshot: the baked gallery references sibling files, so
+  // srcdoc would break them — point the iframe's src at the static path directly.
+  function _invLoadFiguresEmbed(brief) {
+    var mount = brief && brief.querySelector('.inv-figures-embed');
+    if (!mount || mount.getAttribute('data-loaded')) return;
+    mount.setAttribute('data-loaded', '1');
+    var frame = mount.querySelector('iframe.inv-figures-frame');
+    var url = mount.getAttribute('data-figsrc');
+    if (!frame || !url) return;
+    if ((window.__DASH_CONFIG__ || {}).mode === 'snapshot') { frame.src = url; return; }
+    fetch(url, { headers: { Accept: 'text/html' } })
+      .then(function (r) { if (!r.ok) throw new Error('no figures'); return r.text(); })
+      .then(function (html) {
+        frame.srcdoc = html;
+        try { _autofitInvIntroIfActive('figures'); } catch (_) {}
+      })
+      .catch(function () {
+        mount.innerHTML =
+          '<p class="muted" style="padding:16px;font-size:0.92em;line-height:1.5">' +
+          'No figures yet — run this investigation\u2019s studies to generate them. ' +
+          'Once there are figures they appear here, and also download via ' +
+          '<strong>Shortcuts \u25b8 Figures</strong>.</p>';
+        try { _autofitInvIntroIfActive('figures'); } catch (_) {}
+      });
+  }
+  window._invLoadFiguresEmbed = _invLoadFiguresEmbed;
 
   function _openInvestigationDetail(name) {
     window._currentIset = name;
