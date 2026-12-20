@@ -12314,9 +12314,9 @@
     // 4. Figures — the investigation's figure gallery, embedded IN-WINDOW (the same
     // content as Shortcuts ▸ Figures ▸ Open in browser, but without a new tab). The
     // iframe is lazy-loaded on first open (_invLoadFiguresEmbed, via _invBriefTab),
-    // so figure-less investigations never fetch/build the gallery. Live fetches
-    // /api/investigation/<name>/figures.html (self-contained, figures inlined) and
-    // renders it via srcdoc; a 404 (no figures yet) swaps in a friendly note.
+    // so figure-less investigations never build the gallery. Live points the frame
+    // at /api/investigation/<name>/figures.html (self-contained, figures inlined);
+    // a 404 (no figures yet) is detected on load and swapped for a friendly note.
     // Snapshot points the iframe at the baked figures/<name>/index.html.
     {
       var _figName = d.name || window._currentIset || '';
@@ -12896,10 +12896,17 @@
   window._invBriefTab = _invBriefTab;
 
   // Lazy-load the embedded Figures gallery the first time its tab is opened.
-  // Live: fetch figures.html (self-contained, data: URIs) and render via srcdoc so
-  // a 404 (no figures) can be caught and replaced with a friendly note instead of
-  // the raw JSON error. Snapshot: the baked gallery references sibling files, so
-  // srcdoc would break them — point the iframe's src at the static path directly.
+  // Load the gallery by pointing the iframe's src at the URL (native navigation),
+  // NOT via srcdoc: a figures gallery inlines its images/report-cards as data:
+  // URIs and can be many MB, and a multi-MB srcdoc silently fails in some engines
+  // (notably WebKit, which the macOS desktop app uses) — the empty-src frame then
+  // falls back to loading the parent app, so the whole workbench appeared inside
+  // the panel. A native src load streams fine at any size and works everywhere.
+  // A figure-less investigation returns a 404 JSON body; since the route has no
+  // HEAD, detect that on load (same-origin read of the frame's title/body) and
+  // swap in a friendly note instead of showing the raw JSON. Snapshot points src
+  // at the baked figures/<name>/index.html (same-origin or a CDN; if cross-origin
+  // the read throws and we simply leave the loaded gallery in place).
   function _invLoadFiguresEmbed(brief) {
     var mount = brief && brief.querySelector('.inv-figures-embed');
     if (!mount || mount.getAttribute('data-loaded')) return;
@@ -12907,21 +12914,25 @@
     var frame = mount.querySelector('iframe.inv-figures-frame');
     var url = mount.getAttribute('data-figsrc');
     if (!frame || !url) return;
-    if ((window.__DASH_CONFIG__ || {}).mode === 'snapshot') { frame.src = url; return; }
-    fetch(url, { headers: { Accept: 'text/html' } })
-      .then(function (r) { if (!r.ok) throw new Error('no figures'); return r.text(); })
-      .then(function (html) {
-        frame.srcdoc = html;
-        try { _autofitInvIntroIfActive('figures'); } catch (_) {}
-      })
-      .catch(function () {
-        mount.innerHTML =
-          '<p class="muted" style="padding:16px;font-size:0.92em;line-height:1.5">' +
-          'No figures yet — run this investigation\u2019s studies to generate them. ' +
-          'Once there are figures they appear here, and also download via ' +
-          '<strong>Shortcuts \u25b8 Figures</strong>.</p>';
-        try { _autofitInvIntroIfActive('figures'); } catch (_) {}
-      });
+    function _figShowEmpty() {
+      mount.innerHTML =
+        '<p class="muted" style="padding:16px;font-size:0.92em;line-height:1.5">' +
+        'No figures yet — run this investigation\u2019s studies to generate them. ' +
+        'Once there are figures they appear here, and also download via ' +
+        '<strong>Shortcuts \u25b8 Figures</strong>.</p>';
+      try { _autofitInvIntroIfActive('figures'); } catch (_) {}
+    }
+    frame.addEventListener('load', function () {
+      try {
+        var doc = frame.contentDocument;
+        if (!doc) return;                           // cross-origin — assume it loaded
+        if (/figure gallery/i.test(doc.title || '')) return;   // the real gallery
+        var txt = (doc.body && doc.body.textContent || '').trim();
+        if (txt.charAt(0) === '{' && /"error"/.test(txt)) _figShowEmpty();   // 404 JSON
+      } catch (_) { /* cross-origin snapshot host — leave the frame as-is */ }
+      try { _autofitInvIntroIfActive('figures'); } catch (_) {}
+    });
+    frame.src = url;
   }
   window._invLoadFiguresEmbed = _invLoadFiguresEmbed;
 
