@@ -1888,6 +1888,26 @@ a.viv-bs-commit:hover { text-decoration: underline; }
           <button type="button" role="menuitem" onclick="window._aigDownloadMenuPick('pdf')" style="display:block;width:100%;text-align:left;border:none;border-top:1px solid #f1f5f9;background:transparent;padding:7px 12px;cursor:pointer;font-size:0.95em;color:#334155">↓ PDF</button>
         </div>
       </span>
+      {# Per-investigation archive: show archived member studies (greyed) instead of
+         hiding them. Works live (refetch with include_archived) and offline (the
+         published bundle bakes archived rows tagged; the client filters them). #}
+      <span class="aig-tb-group" id="aig-show-archived-wrap" style="position:relative" title="Show archived studies (greyed)">
+        <label class="aig-tb-label" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer">
+          <input id="aig-show-archived" type="checkbox"
+                 onchange="window._aigToggleShowArchived(this.checked)"
+                 aria-label="Show archived studies">
+          <span class="aig-tb-blabel">Archived</span>
+        </label>
+        {# Archived-studies list: a count button that opens the investigation's
+           archived studies, each click-to-open with a one-click Restore. Hidden
+           when the investigation has no archived members. #}
+        <button type="button" id="aig-archived-list-btn" class="aig-tb-label"
+                onclick="window._aigToggleArchivedList()"
+                style="display:none;margin-left:6px;border:1px solid #cbd5e1;background:#f8fafc;color:#475569;border-radius:6px;padding:2px 8px;cursor:pointer;font:inherit;font-size:0.9em"
+                aria-haspopup="true" title="List archived studies and restore them">Archived (0) &#9662;</button>
+        <div id="aig-archived-list" role="menu"
+             style="display:none;position:absolute;top:100%;right:0;margin-top:4px;z-index:40;min-width:240px;max-width:360px;max-height:320px;overflow:auto;background:#fff;border:1px solid #e5e7eb;border-radius:8px;box-shadow:0 8px 24px rgba(15,23,42,0.12)"></div>
+      </span>
       {# The investigation graph lives inline on the investigation page (no dock /
          pop-out / movable-window chrome). Resize it with the bottom bar; collapse it
          to its slim "Investigation graph" bar. #}
@@ -2568,7 +2588,26 @@ a.viv-bs-commit:hover { text-decoration: underline; }
       <div class="viv-study-title">
         <strong id="viv-study-name">Study</strong>
       </div>
+      {# Study controls promoted into the panel title bar (study-panel.js relocates
+         them into the generated .vp-titlebar and syncs visibility for the open
+         study). Back sits on the left; Edit / Shortcuts / Archive on the right.
+         Edit + Shortcuts proxy the study iframe's own controls. #}
+      <button class="btn-mini" type="button" id="viv-study-back"
+              style="display:none" title="Back to all studies"
+              onclick="window.StudyPanel&&StudyPanel.backToList()">&larr; Back</button>
       <span class="vp-spacer"></span>
+      <button class="btn-mini" type="button" id="viv-study-edit"
+              style="display:none" title="Turn on edit mode, then click any field to change it"
+              onclick="window.StudyPanel&&StudyPanel.proxyClick('study-ie-btn')">&#9998; Edit</button>
+      <button class="btn-mini" type="button" id="viv-study-shortcuts"
+              style="display:none" title="Shortcuts — report, notebook, figures"
+              onclick="window.StudyPanel&&StudyPanel.proxyClick('study-export-btn')">Shortcuts &#9662;</button>
+      {# Per-investigation archive/restore for the open study. Shown only when the
+         study is a member of the currently-open investigation (archiving is a
+         membership act); study-panel.js syncs its label + visibility. #}
+      <button class="btn-mini" type="button" id="viv-study-archive"
+              style="display:none;margin-right:6px"
+              onclick="window.StudyPanel&&StudyPanel.toggleArchive()">Archive</button>
       <button class="vp-icon" type="button" data-act="open-tab" title="Open in a browser tab" aria-label="Open in a browser tab"
               onclick="window.StudyPanel&&StudyPanel.openTab()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3h7v7"/><path d="M10 14L21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>

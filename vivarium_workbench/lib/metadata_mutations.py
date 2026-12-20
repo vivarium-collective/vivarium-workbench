@@ -13,6 +13,7 @@ these builders from here; ``server.py`` no longer has the seams.
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,9 @@ import yaml
 from vivarium_workbench.lib import investigation_status as _invstatus
 from vivarium_workbench.lib import study_spec as _study_spec_lib
 from viva_core.atomic_io import atomic_write_text
+from viva_core.investigation_members import member_slug
+from viva_core.workspace_paths import WorkspacePaths
+from vivarium_workbench.lib.membership_visibility import member_entry_index
 from vivarium_workbench.lib.yaml_roundtrip import load_yaml_preserving
 
 
@@ -522,3 +526,61 @@ def patch_investigation(ws_root: Path, slug: str, patch: dict) -> tuple[dict, in
     if not applied:
         return {"error": "no fields to patch"}, 400
     return {"ok": True, "applied": applied}, 200
+
+
+# ---------------------------------------------------------------------------
+# Membership visibility (per-investigation study archive)
+# ---------------------------------------------------------------------------
+def _investigation_membership_path(ws_root: Path, inv: str) -> Path:
+    """Path to an investigation's membership file (``investigation.yaml``),
+    resolved through the workspace layout — the file whose ``studies:`` /
+    ``members:`` list archive toggles, distinct from an investigation's
+    ``study.yaml`` overview."""
+    return WorkspacePaths.load(ws_root).investigations / inv / "investigation.yaml"
+
+
+def _set_member_visibility(
+    ws_root: Path, inv: str, study: str, *, visibility: str, reason: str | None = None
+) -> tuple[dict, int]:
+    """Set one membership entry's ``visibility`` in an investigation, in place.
+
+    Promotes a bare-slug entry to a dict; preserves comments/order/other keys
+    (including a reserved ``reference_execution``) via the round-trip loader.
+    404 unknown investigation, 400 non-member, idempotent otherwise.
+    """
+    path = _investigation_membership_path(ws_root, inv)
+    if not path.is_file():
+        return {"error": "investigation not found"}, 404
+    spec, dump = load_yaml_preserving(path.read_text(encoding="utf-8"))
+    if not isinstance(spec, dict):
+        return {"error": "investigation.yaml is not a mapping"}, 500
+    _key, entries = member_entry_index(spec)
+    idx = next((i for i, e in enumerate(entries) if member_slug(e) == study), None)
+    if idx is None:
+        return {"error": f"{study!r} is not a member of {inv!r}"}, 400
+    entry = entries[idx]
+    if not isinstance(entry, dict):
+        entry = {"study": study}
+    if visibility == "archived":
+        entry["visibility"] = "archived"
+        entry["archived_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        if reason:
+            entry["archive_reason"] = reason
+    else:
+        entry["visibility"] = "active"
+    entries[idx] = entry
+    atomic_write_text(path, dump(spec))
+    return {"ok": True}, 200
+
+
+def archive_member(
+    ws_root: Path, inv: str, study: str, *, reason: str | None = None
+) -> tuple[dict, int]:
+    """Archive ``study`` within investigation ``inv`` (display-only; nothing is
+    deleted). Reversible via :func:`restore_member`."""
+    return _set_member_visibility(ws_root, inv, study, visibility="archived", reason=reason)
+
+
+def restore_member(ws_root: Path, inv: str, study: str) -> tuple[dict, int]:
+    """Restore an archived member to ``visibility: active`` within ``inv``."""
+    return _set_member_visibility(ws_root, inv, study, visibility="active")

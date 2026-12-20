@@ -426,6 +426,11 @@
   // from GET /api/investigation-trigger-status alongside the graph fetch.
   var _dagTriggerBySlug = {};
   var _dagInvSlug = '';
+  // Per-investigation archive: when true, archived member studies are fetched
+  // (include_archived=1) and rendered greyed instead of hidden. Live-only; reset
+  // per investigation open.
+  var _dagShowArchived = false;
+  var _dagShowArchivedFor = '';
 
   // -------------------------------------------------------------------------
   // Investigation DAG orientation (LR = left-to-right, TB = top-to-bottom).
@@ -12870,6 +12875,16 @@
 
   function _openInvestigationDetail(name) {
     window._currentIset = name;
+    // Reset the archive toggle on a genuine investigation switch; a toggle-driven
+    // re-render re-opens the SAME investigation, so the chosen state is preserved.
+    if (name !== _dagShowArchivedFor) { _dagShowArchived = false; _dagShowArchivedFor = name; }
+    // Sync the toolbar "Archived" checkbox. It works in BOTH modes: live refetches
+    // with include_archived; snapshot filters the baked (archived-tagged) rows
+    // client-side. (The per-node Archive/Restore action stays live-only — it POSTs.)
+    try {
+      var _saBox = document.getElementById('aig-show-archived');
+      if (_saBox) _saBox.checked = _dagShowArchived;
+    } catch (_) { /* best-effort */ }
     // Rerun POSTs to a live-only endpoint — hide it in a published read-only
     // snapshot (no backend to launch against). Report/Notebook stay visible
     // since they only read data, so they still work off the static bundle.
@@ -12898,13 +12913,21 @@
     // the static bundle instead of hitting the live /api/investigation/<name> endpoint
     // (which would 404 in a hosted read-only bundle). Direct-fetch fallback keeps
     // local-server mode identical — the ternary branch only triggers under snapshot.
+    // Always fetch WITH archived rows (tagged archived:true); the toolbar toggle
+    // (_dagShowArchived) only drives the client-side DISPLAY filter below, so the
+    // archived member set is always known — needed by the study-panel Archive
+    // button and the toolbar "Archived (N)" list regardless of the toggle.
     var _isetDetailFetch = (window.DataSource && window.DataSource.loadInvestigation)
-      ? window.DataSource.loadInvestigation(name)
-      : fetch('/api/investigation/' + encodeURIComponent(name), {headers: {Accept: 'application/json'}})
+      ? window.DataSource.loadInvestigation(name, true)
+      : fetch('/api/investigation/' + encodeURIComponent(name) + '?include_archived=1',
+          {headers: {Accept: 'application/json'}})
           .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
     _isetDetailFetch
       .then(function(d) {
         window._currentIsetData = d;
+        // Build the member + archived lookup for THIS investigation from the
+        // (always-complete) detail payload, then refresh the surfaces that read it.
+        try { _rebuildIsetArchiveState(d); } catch (_) { /* best-effort */ }
         try { _vivLoadEvidence(name); } catch (_) {}
         try { _vivLoadValidationPanel(name); } catch (_) {}
         document.getElementById('investigation-detail-title').textContent = d.title || d.name;
@@ -12966,8 +12989,9 @@
           // in the published read-only (a raw fetch of the query-string endpoint
           // 404s there, dropping the evidence chains from every card).
           var _graphP = (window.DataSource && window.DataSource.loadInvestigationGraph
-            ? window.DataSource.loadInvestigationGraph(slug)
-            : apiFetch('GET', '/api/investigation-graph?investigation=' + encodeURIComponent(slug))
+            ? window.DataSource.loadInvestigationGraph(slug, true)
+            : apiFetch('GET', '/api/investigation-graph?investigation=' + encodeURIComponent(slug)
+                + '&include_archived=1')
                 .then(function (r) { if (!r.ok) throw new Error('graph ' + r.status); return r.json(); })
           );
           _statusP.then(function (status) {
@@ -13012,6 +13036,111 @@
       });
   }
   window._openInvestigationDetail = _openInvestigationDetail;
+
+  // Toolbar "Archived" checkbox: flip the per-investigation archive view and
+  // re-open the SAME investigation so the detail + graph refetch with
+  // include_archived (preserved by _dagShowArchivedFor === name).
+  window._aigToggleShowArchived = function (on) {
+    _dagShowArchived = !!on;
+    var name = window._currentIset;
+    if (name) _openInvestigationDetail(name);
+  };
+
+  // ---- Per-investigation archive state (membership visibility) --------------
+  // Built from the investigation-detail payload (always fetched with archived
+  // rows tagged). Drives the study-panel Archive/Restore button and the toolbar
+  // "Archived (N)" list, so neither depends on the show-archived toggle.
+  function _rebuildIsetArchiveState(d) {
+    var members = (d && d.studies) || [];
+    var memberSet = {}, archivedSet = {}, archived = [];
+    members.forEach(function (s) {
+      if (!s || !s.name) return;
+      memberSet[s.name] = true;
+      if (s.archived) {
+        archivedSet[s.name] = true;
+        archived.push({ name: s.name, title: s.title || s.name });
+      }
+    });
+    archived.sort(function (a, b) { return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0); });
+    window._isetMemberSet = memberSet;
+    window._isetArchivedSet = archivedSet;
+    window._isetArchivedStudies = archived;
+    _renderAigArchivedList();
+    try { if (window.StudyPanel && window.StudyPanel.syncArchiveBtn) window.StudyPanel.syncArchiveBtn(); } catch (_) {}
+  }
+
+  // The archive state of a study WITHIN the currently-open investigation:
+  // 'active' | 'archived', or null when there is no investigation context or the
+  // study is not a member of it (archiving is a per-investigation membership act).
+  window._invArchiveStateFor = function (name) {
+    if (!name || !window._currentIset) return null;
+    if (!(window._isetMemberSet || {})[name]) return null;
+    return (window._isetArchivedSet || {})[name] ? 'archived' : 'active';
+  };
+
+  // Archive (or restore) a study in the current investigation, then re-open the
+  // investigation so every surface (graph, detail rollup, archived list, panel
+  // button) refreshes from the server. Live-only (POST). Returns the promise.
+  window._invToggleArchive = function (name) {
+    var inv = window._currentIset;
+    if (!name || !inv) return Promise.resolve();
+    var verb = window._invArchiveStateFor(name) === 'archived' ? 'restore' : 'archive';
+    return apiFetch('POST', '/api/investigation/' + encodeURIComponent(inv)
+        + '/study/' + encodeURIComponent(name) + '/' + verb)
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function () { _openInvestigationDetail(inv); })
+      .catch(function (e) { alert('Could not ' + verb + ' study: ' + e); throw e; });
+  };
+
+  // Toolbar "Archived (N)" control: a count button that opens a small list of the
+  // investigation's archived studies, each click-to-open with a Restore action.
+  function _renderAigArchivedList() {
+    var btn = document.getElementById('aig-archived-list-btn');
+    var box = document.getElementById('aig-archived-list');
+    if (!btn || !box) return;
+    var items = window._isetArchivedStudies || [];
+    var n = items.length;
+    btn.textContent = 'Archived (' + n + ') \u25be';
+    btn.style.display = n ? '' : 'none';
+    if (!n) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    var isSnap = (window.__DASH_CONFIG__ || {}).mode === 'snapshot';
+    var rows = items.map(function (s) {
+      var label = _esc(s.title || s.name);
+      var restore = isSnap ? '' :
+        '<button type="button" class="btn-mini" data-arch-restore="' + _esc(s.name) + '" '
+        + 'style="margin-left:8px;font-size:0.85em" title="Restore to the active graph">Restore</button>';
+      return '<div class="aig-archived-row" style="display:flex;align-items:center;justify-content:space-between;'
+        + 'gap:8px;padding:5px 10px;border-top:1px solid #f1f5f9">'
+        + '<a href="#" data-arch-open="' + _esc(s.name) + '" '
+        + 'style="color:#2563eb;text-decoration:none;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" '
+        + 'title="Open this study">' + label + '</a>' + restore + '</div>';
+    }).join('');
+    box.innerHTML = '<div style="padding:6px 10px;font-size:0.82em;color:#64748b;font-weight:600">'
+      + 'Archived in this investigation</div>' + rows;
+    box.querySelectorAll('[data-arch-open]').forEach(function (a) {
+      a.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        var nm = a.getAttribute('data-arch-open');
+        box.style.display = 'none';
+        if (window._openStudyInsideInvestigation) window._openStudyInsideInvestigation(nm);
+      });
+    });
+    box.querySelectorAll('[data-arch-restore]').forEach(function (b) {
+      b.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var nm = b.getAttribute('data-arch-restore');
+        b.disabled = true;
+        window._invToggleArchive(nm).catch(function () { b.disabled = false; });
+      });
+    });
+  }
+  window._renderAigArchivedList = _renderAigArchivedList;
+
+  window._aigToggleArchivedList = function () {
+    var box = document.getElementById('aig-archived-list');
+    if (!box) return;
+    box.style.display = (box.style.display === 'none' || !box.style.display) ? 'block' : 'none';
+  };
 
   // SP5: "Needs attention" panel on the investigation-detail page. Fetches the
   // deterministic scan (GET /api/needs-attention) — uncovered ACs, verdict
@@ -14481,6 +14610,13 @@
 
   function _renderInvestigationDag(studies, chainsBySlug, studyEdges) {
     _lastDagArgs = [studies, chainsBySlug, studyEdges];
+    // Client-side archive filter. Live default already omits archived rows
+    // (server-filtered); this is the filter that makes the OFFLINE snapshot work:
+    // the published detail JSON bakes archived rows (tagged), and this hides them
+    // unless the "Archived" toggle is on — no refetch needed.
+    if (!_dagShowArchived) {
+      studies = (studies || []).filter(function (s) { return !(s && s.archived); });
+    }
     // Assigned to _layoutAndDraw below; each card's expand toggle calls it to
     // re-measure + re-stack its column after the card grows/shrinks.
     var _relayoutDag = null;
@@ -14887,6 +15023,14 @@
         }
       };
       node.dataset.headColor = headColor;    // card's top accent
+      // Per-investigation archive: grey a shown-archived node. The Archive/Restore
+      // ACTION lives on the Study panel header (open the study) and in the toolbar
+      // "Archived (N)" list — not on the node, where it overlapped the status/verdict
+      // badges.
+      if (s.archived) {
+        node.classList.add('iset-dag-node-archived');
+        node.style.opacity = '0.55';
+      }
       nodesHost.appendChild(node);
       // Wire the pull-or-compute buttons (stopPropagation so the card's own
       // click-to-open handler doesn't also fire).

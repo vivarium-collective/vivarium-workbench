@@ -5333,6 +5333,16 @@
               "title": "Investigation",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Archived",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -6371,6 +6381,116 @@
         ]
       }
     },
+    "/api/investigation/{inv}/study/{study}/archive": {
+      "post": {
+        "operationId": "investigation_study_archive_api_investigation__inv__study__study__archive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inv",
+            "required": true,
+            "schema": {
+              "title": "Inv",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "study",
+            "required": true,
+            "schema": {
+              "title": "Study",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Archive a study within an investigation (hide from its graph/active views; reversible)",
+        "tags": [
+          "Investigations"
+        ]
+      }
+    },
+    "/api/investigation/{inv}/study/{study}/restore": {
+      "post": {
+        "operationId": "investigation_study_restore_api_investigation__inv__study__study__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inv",
+            "required": true,
+            "schema": {
+              "title": "Inv",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "study",
+            "required": true,
+            "schema": {
+              "title": "Study",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore an archived study within an investigation",
+        "tags": [
+          "Investigations"
+        ]
+      }
+    },
     "/api/investigation/{slug}": {
       "get": {
         "operationId": "investigation_detail_api_investigation__slug__get",
@@ -6382,6 +6502,16 @@
             "schema": {
               "title": "Slug",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Archived",
+              "type": "boolean"
             }
           }
         ],
