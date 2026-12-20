@@ -1155,8 +1155,27 @@
     }, 0);
   }
 
-  function _renderCompositeCardFull(c) {
+  function _renderCompositeCardFull(c, opts) {
     _scheduleRunTargetBadges();
+    opts = opts || {};
+    // Full-WINDOW viewer (opt-in, used by the Registry detail): a thin full-height
+    // mount of the loom in ?view=full — the loom owns the top bar (identity +
+    // Share/JSON/Wiring/Code + Run) and the top tabs (Graph · Outputs · Wiring ·
+    // JSON), so the card draws NO header, summary, or collapse-bar. The build-warn
+    // + cloud-run chips stay (loom-embed + message handlers target them by role).
+    if (opts.fullWindow) {
+      var selFW = (window._registrySelected && window._registrySelected === c.id) ? ' reg-selected' : '';
+      return '<div class="registry-entry registry-entry-full pcard pcard-composite pcard-fullwindow' + selFW +
+          '" data-address="' + _esc(c.id) + '" data-kind="composite"' + _nprocAttr(c) + '>' +
+        '<span class="pcard-build-warn" data-role="build-warn" hidden style="display:none"></span>' +
+        '<div class="pcard-cloud-run" data-role="cloud-run" hidden></div>' +
+        '<div class="ccard-loom-embed pcard-loom pcard-loom-fullwindow" data-surface="fullwindow" ' +
+          'data-graph="open" data-id="' + _esc(c.id) + '">' +
+          '<div class="ccard-loom-frame"><p class="muted" style="padding:10px;font-size:0.85em">' +
+            'Resolving composite &amp; rendering the viewer…</p></div>' +
+        '</div>' +
+      '</div>';
+    }
     var params = (c.parameters && typeof c.parameters === 'object') ? c.parameters : {};
     // The raw config_schema (from the env worker) still carries each param's
     // _units even when the parameters mapping dropped it — read it as a fallback

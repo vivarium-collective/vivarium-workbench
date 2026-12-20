@@ -2316,6 +2316,23 @@ body.pcard-sec-resizing{ cursor:ns-resize; user-select:none; }
 /* The card-level bar is only the pre-mount trigger. Once the loom is open it owns
    run + outputs + the graph grip, so hide the card-level bar (one control shows). */
 .pcard-composite.pcard-loom-open > .loom-card > .pcard-acc > .pcard-graph-bar{ display:none; }
+
+/* Full-WINDOW composite viewer (Registry detail): a thin, chromeless, full-height
+   mount — the loom (?view=full) owns the top bar + tabs and fills the panel. */
+.pcard-fullwindow{
+  display:flex; flex-direction:column; flex:1 1 auto;
+  height:100%; min-height:0; margin:0; padding:0;
+  border:0; border-radius:0; background:#fff; box-shadow:none;
+}
+.pcard-fullwindow > .ccard-loom-embed.pcard-loom-fullwindow{
+  flex:1 1 auto; min-height:0; display:flex; margin:0; border:0;
+}
+.pcard-fullwindow .ccard-loom-frame{
+  flex:1 1 auto; min-height:0; width:100%; height:100%;
+}
+.ccard-loom-iframe-fullwindow{
+  width:100%; height:100%; border:0; display:block;
+}
 /* Collapse-the-bar button (⤢): only useful once the loom is open. */
 .pcard-hdr-collapse{
   border:1px solid #e5e7eb; background:#fff; color:#64748b; cursor:pointer;
