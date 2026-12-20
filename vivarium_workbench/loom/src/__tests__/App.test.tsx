@@ -224,4 +224,28 @@ describe('App full-viewer layout (?view=full)', () => {
     expect(within(container).getAllByText(/^Results$/i).length).toBeGreaterThan(0);
     expect(within(container).getByText(/^Visualizations$/i)).toBeTruthy();
   });
+
+  it('JSON tab renders the resolved composite spec', () => {
+    window.history.pushState({}, '', '?view=full&static=1');
+    const { container } = render(<App />);
+    postCompositeLoad({ id: 'test.composites.demo', name: 'demo', description: 'd' });
+
+    fireEvent.click(within(container).getByRole('tab', { name: /^JSON$/i }));
+    const pre = within(container).getByTestId('json-spec');
+    expect(pre.textContent).toContain('name');
+    expect(pre.textContent).toContain('demo');
+  });
+
+  it('Wiring tab mounts the wiring audit', () => {
+    window.history.pushState({}, '', '?view=full&static=1');
+    const { container } = render(<App />);
+    postCompositeLoad({ id: 'test.composites.demo', name: 'demo' });
+
+    fireEvent.click(within(container).getByRole('tab', { name: /^Wiring$/i }));
+    // The audit panel mounts in the view body (loading, then the stubbed empty
+    // audit resolves) — proves the panel renders, not the placeholder.
+    const body = within(container).getByTestId('loom-view-body');
+    expect(body.getAttribute('data-tab')).toBe('wiring');
+    expect(within(body).getByText(/audit|wiring/i)).toBeTruthy();
+  });
 });

@@ -49,10 +49,12 @@ import { CompositeInfo } from './panels/CompositeInfo';
 import { TopoTransport } from './panels/TopoTransport';
 import { OutputsPanel } from './panels/OutputsPanel';
 import { ViewTabs, type MainTab, type ViewTabSpec } from './panels/ViewTabs';
+import { WiringAuditPanel } from './panels/WiringAuditPanel';
+import { JsonSpecPanel } from './panels/JsonSpecPanel';
 import { EmitContext } from './EmitContext';
 import {
   postReady, postInspect, postEmitChanged, postAutoHeight, postCollapseCard, onCompositeLoad, decodeUrlComposite,
-  resolveComposite, fetchInnerComposite, parseUrlOverrides, apiRoot,
+  resolveComposite, fetchInnerComposite, parseUrlOverrides, apiRoot, postOpenSource,
 } from './api';
 import type { ExploreInspectMsg, ParameterDecl } from './api';
 import { resolveCompositeSrc } from './staticSource';
@@ -606,12 +608,11 @@ export default function App() {
   }, [compositeId]);
 
   // Full-viewer "</> Code": ask the embedding workbench to open its code rail for
-  // this composite (the loom has no code viewer of its own). The workbench card
-  // listens for this message (wired workbench-side). Harmless no-op standalone.
+  // this composite (the loom has no code viewer of its own). Uses the existing
+  // explore:open-source message, which loom-embed.js already handles. Harmless
+  // no-op when there is no embedding parent.
   const onOpenCode = useCallback(() => {
-    try {
-      window.parent?.postMessage({ type: 'loom:open-code', compositeId }, '*');
-    } catch { /* no embedding parent — nothing to do */ }
+    if (compositeId) postOpenSource(compositeId);
   }, [compositeId]);
 
   const readyFiredRef = useRef(false);
@@ -2601,10 +2602,10 @@ export default function App() {
                 />
               )}
               {mainTab === 'wiring' && (
-                <div style={{ padding: 16, color: '#64748b', fontSize: 13 }}>Wiring</div>
+                <WiringAuditPanel compositeId={compositeId} overrides={overrides} />
               )}
               {mainTab === 'json' && (
-                <div style={{ padding: 16, color: '#64748b', fontSize: 13 }}>JSON</div>
+                <JsonSpecPanel value={{ name, description, parameters, state }} />
               )}
             </div>
           )}
