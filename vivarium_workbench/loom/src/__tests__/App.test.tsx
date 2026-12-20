@@ -188,4 +188,30 @@ describe('App full-viewer layout (?view=full)', () => {
     // top bar in a later task); the ViewTabs strip owns the top instead.
     expect(within(container).queryByText(/collapse graph/i)).toBeNull();
   });
+
+  it('shows the composite identity and a Run control in the top region', () => {
+    window.history.pushState({}, '', '?view=full&static=1');
+    const { container } = render(<App />);
+    postCompositeLoad({ id: 'test.composites.demo', name: 'demo' });
+
+    // Identity: name + the full module address.
+    expect(within(container).getByText('demo')).toBeTruthy();
+    expect(within(container).getByText('test.composites.demo')).toBeTruthy();
+    // Run control lives up top (ExploreRunBar relocated to the top region).
+    expect(within(container).getByRole('button', { name: /Run/i })).toBeTruthy();
+  });
+
+  it('switches the active view when a top-bar action is clicked', () => {
+    window.history.pushState({}, '', '?view=full&static=1');
+    const { container } = render(<App />);
+    postCompositeLoad({ id: 'test.composites.demo', name: 'demo' });
+
+    const graphTab = within(container).getByRole('tab', { name: /^Graph$/i });
+    expect(graphTab.getAttribute('aria-selected')).toBe('true');
+
+    // The top-bar "§ Wiring" action selects the Wiring view.
+    fireEvent.click(within(container).getByRole('button', { name: /Wiring/i }));
+    expect(within(container).getByRole('tab', { name: /^Graph$/i }).getAttribute('aria-selected')).toBe('false');
+    expect(within(container).getByRole('tab', { name: /^Wiring$/i }).getAttribute('aria-selected')).toBe('true');
+  });
 });

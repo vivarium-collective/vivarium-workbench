@@ -605,6 +605,15 @@ export default function App() {
     window.open(url, '_blank', 'noopener');
   }, [compositeId]);
 
+  // Full-viewer "</> Code": ask the embedding workbench to open its code rail for
+  // this composite (the loom has no code viewer of its own). The workbench card
+  // listens for this message (wired workbench-side). Harmless no-op standalone.
+  const onOpenCode = useCallback(() => {
+    try {
+      window.parent?.postMessage({ type: 'loom:open-code', compositeId }, '*');
+    } catch { /* no embedding parent — nothing to do */ }
+  }, [compositeId]);
+
   const readyFiredRef = useRef(false);
   // React Flow instance, captured via onInit, so Re-layout can frame the
   // freshly-consolidated set (App is the ReactFlowProvider's PARENT, so it can't
@@ -2483,9 +2492,14 @@ export default function App() {
   // tab chrome. The bigraph leads (always visible); Configure/Inputs is the side
   // panel, Run/Step the bottom bar, and Outputs a docked panel below. Other apps
   // can embed this same surface standalone. (`tab` stays 'wiring' internally.)
-  // Full-viewer top tab strip. Grows as tabs land: Graph (always) · Outputs ·
-  // Wiring · JSON. A run/viz result badges the Outputs tab.
-  const viewTabs: ViewTabSpec[] = [{ id: 'graph', label: 'Graph' }];
+  // Full-viewer top tab strip: Graph · Outputs · Wiring · JSON. A run/viz result
+  // badges the Outputs tab so a result is noticed from any tab.
+  const viewTabs: ViewTabSpec[] = [
+    { id: 'graph', label: 'Graph' },
+    { id: 'outputs', label: 'Outputs', badge: (trajectory !== null || vizHtml !== null) ? 'run ready' : undefined },
+    { id: 'wiring', label: 'Wiring' },
+    { id: 'json', label: 'JSON' },
+  ];
 
   return (
     <ReactFlowProvider>
@@ -2517,26 +2531,75 @@ export default function App() {
             nParams={Object.keys(parameters).length || undefined}
             onShare={onCopyViewLink}
             shareCopied={shareCopied}
-            onDownloadJson={state ? downloadCompositeJson : undefined}
-            onOpenWorkbench={compositeId ? openInWorkbench : undefined}
+            onDownloadJson={(!fullViewer && state) ? downloadCompositeJson : undefined}
+            onOpenWorkbench={(!fullViewer && compositeId) ? openInWorkbench : undefined}
+            actionsSlot={fullViewer ? (
+              <>
+                <button type="button" className="cinfobar-btn" onClick={() => setMainTab('wiring')}
+                  title="Open the wiring audit">§ Wiring</button>
+                <button type="button" className="cinfobar-btn" onClick={() => setMainTab('json')}
+                  title="View the resolved composite JSON">{'{ } JSON'}</button>
+                <button type="button" className="cinfobar-btn" onClick={onOpenCode}
+                  title="View / edit this composite's source">{'</> Code'}</button>
+              </>
+            ) : undefined}
           />
         )}
         {fullViewer && (
           <ViewTabs active={mainTab} tabs={viewTabs} onSelect={setMainTab} />
         )}
+        {/* Run control on top (full-viewer): the real ExploreRunBar, relocated
+            from the bottom stack so Run · Duration · emit live above the body. */}
+        {fullViewer && (
+          <ExploreRunBar
+            compositeId={compositeId}
+            overrides={overrides}
+            emitSet={emitSet}
+            runContext={runContext}
+            defaultSteps={defaultSteps}
+            runKind={runKind}
+            readOnly={STATIC}
+            onTrajectory={setTrajectory}
+            onVizHtml={setVizHtml}
+            onCompleted={() => { setMainTab('outputs'); }}
+            onRunState={(s) => { setActiveRunId(s.runId); setDownloadable(s.downloadable); setRunStatus(s.status ?? null); setRunFailed(s.status === 'failed' || s.status === 'orphaned'); setRunError(s.error ?? null); }}
+            emitCandidates={emitCandidates}
+            onToggleEmit={toggleEmit}
+            captureState={captureFrameState}
+            onViewState={viewSavedState}
+            graphCollapsed={false}
+          />
+        )}
         <div style={hideHeader
           ? { flex: '0 0 auto', minHeight: 0, position: 'relative' }
           : { flex: 1, minHeight: 0, position: 'relative' }}>
+          {/* Full-viewer alt-tab body (Outputs · Wiring · JSON): placeholders here,
+              filled in later tasks. The graph surface below stays MOUNTED (just
+              hidden) so React Flow keeps its layout/zoom across tab switches. */}
+          {fullViewer && mainTab !== 'graph' && (
+            <div
+              data-testid="loom-view-body"
+              data-tab={mainTab}
+              style={{ position: 'absolute', inset: 0, overflow: 'auto', background: '#fff' }}
+            >
+              <div style={{ padding: 16, color: '#64748b', fontSize: 13 }}>
+                {mainTab === 'outputs' && 'Outputs'}
+                {mainTab === 'wiring' && 'Wiring'}
+                {mainTab === 'json' && 'JSON'}
+              </div>
+            </div>
+          )}
           {/* The bigraph surface — always rendered (no tab chrome). In the card
               embed it flows in normal document order (content-height); elsewhere
-              it absolutely fills the viewport. */}
+              it absolutely fills the viewport. In full-viewer it stays mounted but
+              hidden when another tab is active. */}
           <div style={hideHeader ? {
             position: 'relative',
             display: 'flex',
             flexDirection: 'column',
           } : {
             position: 'absolute', inset: 0,
-            display: 'flex',
+            display: (fullViewer && mainTab !== 'graph') ? 'none' : 'flex',
             flexDirection: 'column',
           }}>
             {/* Drill tabs: Super-sim + each opened inner composite (× to close).
