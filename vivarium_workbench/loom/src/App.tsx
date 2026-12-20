@@ -2580,13 +2580,32 @@ export default function App() {
             <div
               data-testid="loom-view-body"
               data-tab={mainTab}
+              className="loom-view-body"
               style={{ position: 'absolute', inset: 0, overflow: 'auto', background: '#fff' }}
             >
-              <div style={{ padding: 16, color: '#64748b', fontSize: 13 }}>
-                {mainTab === 'outputs' && 'Outputs'}
-                {mainTab === 'wiring' && 'Wiring'}
-                {mainTab === 'json' && 'JSON'}
-              </div>
+              {mainTab === 'outputs' && (
+                <OutputsPanel
+                  trajectory={trajectory}
+                  vizHtml={vizHtml}
+                  hasRun={trajectory !== null || vizHtml !== null}
+                  runId={activeRunId}
+                  downloadable={downloadable}
+                  readOnly={STATIC}
+                  baseName={compositeId ? compositeId.split('.').pop() : (name || 'composite')}
+                  declaredViz={declaredViz}
+                  isRunning={runStatus === 'running' || runStatus === 'queued'
+                    || (runStatus == null && activeRunId != null && vizHtml == null)}
+                  runStatus={runStatus}
+                  runFailed={runFailed}
+                  runError={runError}
+                />
+              )}
+              {mainTab === 'wiring' && (
+                <div style={{ padding: 16, color: '#64748b', fontSize: 13 }}>Wiring</div>
+              )}
+              {mainTab === 'json' && (
+                <div style={{ padding: 16, color: '#64748b', fontSize: 13 }}>JSON</div>
+              )}
             </div>
           )}
           {/* The bigraph surface — always rendered (no tab chrome). In the card

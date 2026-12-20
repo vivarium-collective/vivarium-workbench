@@ -214,4 +214,14 @@ describe('App full-viewer layout (?view=full)', () => {
     expect(within(container).getByRole('tab', { name: /^Graph$/i }).getAttribute('aria-selected')).toBe('false');
     expect(within(container).getByRole('tab', { name: /^Wiring$/i }).getAttribute('aria-selected')).toBe('true');
   });
+
+  it('Outputs tab shows Results and Visualizations', () => {
+    window.history.pushState({}, '', '?view=full&static=1');
+    const { container } = render(<App />);
+    postCompositeLoad({ id: 'test.composites.demo', name: 'demo' });
+
+    fireEvent.click(within(container).getByRole('tab', { name: /^Outputs$/i }));
+    expect(within(container).getAllByText(/^Results$/i).length).toBeGreaterThan(0);
+    expect(within(container).getByText(/^Visualizations$/i)).toBeTruthy();
+  });
 });
