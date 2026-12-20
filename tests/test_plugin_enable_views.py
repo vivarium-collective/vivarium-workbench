@@ -24,7 +24,7 @@ def ws(tmp_path, monkeypatch):
         {"name": "parsimony-3d", "pip": "viva-parsimony[workbench]"}])
     calls = []
 
-    def fake_install(ws_root, spec):
+    def fake_install(ws_root, spec, fallback=None):
         calls.append(spec)
         return {"ok": True, "log": "installed"}, 200
 
@@ -70,7 +70,7 @@ def test_enable_builtin_400(ws):
 def test_enable_install_failure_leaves_yaml_untouched(ws, monkeypatch):
     before = (ws / "workspace.yaml").read_text()
     monkeypatch.setattr(v, "pip_install",
-                        lambda r, s: ({"error": "boom", "log": "trace"}, 500))
+                        lambda r, s, fallback=None: ({"error": "boom", "log": "trace"}, 500))
     body, st = v.plugin_enable(ws, {"name": "parsimony-3d"})
     assert st == 500 and body["error"] == "boom" and body["log"] == "trace"
     assert (ws / "workspace.yaml").read_text() == before
@@ -185,6 +185,79 @@ def test_pip_install_no_venv_no_uv(tmp_path, monkeypatch):
     monkeypatch.setattr(v.subprocess, "run", lambda *a, **k: called.append(1))
     body, st = v.pip_install(tmp_path, "pkg")
     assert st == 500 and "pip" in body["error"] and not called
+
+
+def test_pip_install_falls_back_to_git_on_failure(tmp_path, monkeypatch):
+    """The published PyPI name doesn't resolve → retry from the catalog git URL."""
+    _mkvenv(tmp_path)
+    calls = []
+
+    def run(cmd, **k):
+        calls.append(cmd[-1])
+        if cmd[-1].startswith("pkg @ git+"):
+            return _CP(0, "installed from git")
+        return _CP(1, "", "not found in the package registry")
+
+    monkeypatch.setattr(v.subprocess, "run", run)
+    body, st = v.pip_install(tmp_path, "pkg", "pkg @ git+https://x/pkg")
+    assert st == 200 and body["ok"]
+    assert calls == ["pkg", "pkg @ git+https://x/pkg"]
+
+
+def test_pip_install_both_specs_fail_reports_tried(tmp_path, monkeypatch):
+    _mkvenv(tmp_path)
+    monkeypatch.setattr(v.subprocess, "run", lambda *a, **k: _CP(1, "", "boom"))
+    body, st = v.pip_install(tmp_path, "pkg", "pkg @ git+https://x/pkg")
+    assert st == 500 and body["error"] == "install failed"
+    assert body["tried"] == ["pkg", "pkg @ git+https://x/pkg"]
+
+
+def test_pip_install_no_fallback_single_attempt(tmp_path, monkeypatch):
+    _mkvenv(tmp_path)
+    calls = []
+    monkeypatch.setattr(v.subprocess, "run",
+                        lambda cmd, **k: calls.append(cmd[-1]) or _CP(1, "", "boom"))
+    body, st = v.pip_install(tmp_path, "pkg")
+    assert st == 500 and body["error"] == "install failed" and "tried" not in body
+    assert calls == ["pkg"]
+
+
+def test_enable_builds_git_fallback_from_repo(ws, monkeypatch):
+    """plugin_enable hands pip_install a `<spec> @ git+<repo>` fallback."""
+    monkeypatch.setattr(v, "load_plugins", lambda: [
+        {"name": "knowledge-layer", "pip": "viva-knowledge-layer",
+         "repo": "https://github.com/vivarium-collective/viva-knowledge-layer"}])
+    seen = {}
+
+    def fake(ws_root, spec, fallback=None):
+        seen["spec"], seen["fallback"] = spec, fallback
+        return {"ok": True, "log": ""}, 200
+
+    monkeypatch.setattr(v, "pip_install", fake)
+    body, st = v.plugin_enable(ws, {"name": "knowledge-layer"})
+    assert st == 200
+    assert seen["spec"] == "viva-knowledge-layer"
+    assert seen["fallback"] == (
+        "viva-knowledge-layer @ git+https://github.com/vivarium-collective/viva-knowledge-layer")
+
+
+def test_enable_git_fallback_preserves_extras_and_ref(ws, monkeypatch):
+    monkeypatch.setattr(v, "load_plugins", lambda: [
+        {"name": "parsimony-3d", "pip": "viva-parsimony[workbench]",
+         "repo": "https://github.com/x/viva-parsimony", "ref": "v1.2"}])
+    seen = {}
+    monkeypatch.setattr(v, "pip_install",
+                        lambda r, s, fallback=None: seen.update(spec=s, fallback=fallback) or ({"ok": True}, 200))
+    v.plugin_enable(ws, {"name": "parsimony-3d"})
+    assert seen["fallback"] == "viva-parsimony[workbench] @ git+https://github.com/x/viva-parsimony@v1.2"
+
+
+def test_enable_no_repo_means_no_fallback(ws, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(v, "pip_install",
+                        lambda r, s, fallback=None: seen.update(fallback=fallback) or ({"ok": True}, 200))
+    v.plugin_enable(ws, {"name": "parsimony-3d"})  # fixture entry has no repo
+    assert seen["fallback"] is None
 
 
 def test_enable_yaml_failure_after_install_is_clean_error(ws, monkeypatch):

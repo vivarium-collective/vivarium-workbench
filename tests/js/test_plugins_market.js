@@ -107,6 +107,20 @@ test('failed call surfaces the returned error', async () => {
   assert.strictEqual(toasts[0].o.danger, true);
 });
 
+test('failed enable appends the install log tail to the toast', async () => {
+  const { PM, toasts } = load({
+    GET: { body: { plugins: PLUGINS } },
+    '/api/plugin-enable': { ok: false, status: 500, body: { ok: false, error: 'install failed',
+      log: 'Resolved 0 packages\nerror: No solution found when resolving dependencies\n  Because viva-knowledge-layer was not found in the package registry' } },
+  });
+  const host = makeHost();
+  await PM.render(host);
+  await clickBtn(host, 'viva-other', 'enable');
+  assert.ok(toasts[0].msg.includes('install failed'));
+  assert.ok(toasts[0].msg.includes('not found in the package registry'), 'log tail is shown');
+  assert.strictEqual(toasts[0].o.danger, true);
+});
+
 test('non-http repo URL is not linked', () => {
   const { PM } = load({});
   const h = PM.html([{ name: 'x', repo: 'javascript:alert(1)', requires: [] }]);
