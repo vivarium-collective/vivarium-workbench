@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, act, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, act, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import App from '../App';
 import { DEFAULT_MODE_ID } from '../layouts/registry';
 import { encodeView } from '../viewStore';
@@ -162,5 +162,30 @@ describe('App top bar', () => {
     });
     expect(await screen.findByText('compare-biomodel')).toBeTruthy();
     expect(screen.getByText('viva_biomodels')).toBeTruthy();
+  });
+});
+
+describe('App full-viewer layout (?view=full)', () => {
+  afterEach(() => {
+    cleanup();
+    window.history.pushState({}, '', '/');
+    vi.unstubAllGlobals();
+  });
+
+  it('renders the top tab strip with Graph active', () => {
+    window.history.pushState({}, '', '?view=full&static=1');
+    // Scope to THIS render's container — other suites in this file leak mounted
+    // trees (async renders that settle after their cleanup), so a document-wide
+    // query can see a second "Graph" tab.
+    const { container } = render(<App />);
+    postCompositeLoad({ id: 'test.composites.demo', name: 'demo' });
+
+    const graphTab = within(container).getByRole('tab', { name: /^Graph$/i });
+    expect(graphTab).toBeTruthy();
+    expect(graphTab.getAttribute('aria-selected')).toBe('true');
+    expect(graphTab.className).toContain('loom-viewtab');
+    // The gated full-viewer stacked run bar is NOT rendered (run moves to the
+    // top bar in a later task); the ViewTabs strip owns the top instead.
+    expect(within(container).queryByText(/collapse graph/i)).toBeNull();
   });
 });

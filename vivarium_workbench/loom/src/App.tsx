@@ -48,6 +48,7 @@ import { ExploreRunBar } from './panels/ExploreRunBar';
 import { CompositeInfo } from './panels/CompositeInfo';
 import { TopoTransport } from './panels/TopoTransport';
 import { OutputsPanel } from './panels/OutputsPanel';
+import { ViewTabs, type MainTab, type ViewTabSpec } from './panels/ViewTabs';
 import { EmitContext } from './EmitContext';
 import {
   postReady, postInspect, postEmitChanged, postAutoHeight, postCollapseCard, onCompositeLoad, decodeUrlComposite,
@@ -225,6 +226,24 @@ export default function App() {
   const embed = (() => {
     try { return new URLSearchParams(window.location.search).get('embed') === '1'; } catch { return false; }
   })();
+  // Full-window viewer mode (?view=full): the loom OWNS the whole surface — a top
+  // bar (identity + Share/JSON/Wiring/Code + Run) plus a top tab strip (Graph ·
+  // Outputs · Wiring · JSON), each tab filling the window. The workbench card
+  // becomes a thin full-height mount (no duplicate header, no collapse-bar, no
+  // bottom-stacked run/outputs). Gated so the legacy card/chromeless embeds are
+  // untouched until the workbench opts in.
+  const fullViewer = (() => {
+    try { return new URLSearchParams(window.location.search).get('view') === 'full'; } catch { return false; }
+  })();
+  // Which VIEW of the composite the full-viewer shows. Orthogonal to the drill-in
+  // openTabs (which COMPOSITE). Honours ?tab=<id> for deep links.
+  const [mainTab, setMainTab] = useState<MainTab>(() => {
+    try {
+      const t = new URLSearchParams(window.location.search).get('tab');
+      if (t === 'outputs' || t === 'wiring' || t === 'json' || t === 'graph') return t;
+    } catch { /* default below */ }
+    return 'graph';
+  });
   const [compositeId, setCompositeId] = useState<string | null>(() => {
     // Bootstrap from URL query if present (for popups deep-linked with ?id=)
     const p = new URLSearchParams(window.location.search);
@@ -2464,6 +2483,10 @@ export default function App() {
   // tab chrome. The bigraph leads (always visible); Configure/Inputs is the side
   // panel, Run/Step the bottom bar, and Outputs a docked panel below. Other apps
   // can embed this same surface standalone. (`tab` stays 'wiring' internally.)
+  // Full-viewer top tab strip. Grows as tabs land: Graph (always) · Outputs ·
+  // Wiring · JSON. A run/viz result badges the Outputs tab.
+  const viewTabs: ViewTabSpec[] = [{ id: 'graph', label: 'Graph' }];
+
   return (
     <ReactFlowProvider>
       <div
@@ -2497,6 +2520,9 @@ export default function App() {
             onDownloadJson={state ? downloadCompositeJson : undefined}
             onOpenWorkbench={compositeId ? openInWorkbench : undefined}
           />
+        )}
+        {fullViewer && (
+          <ViewTabs active={mainTab} tabs={viewTabs} onSelect={setMainTab} />
         )}
         <div style={hideHeader
           ? { flex: '0 0 auto', minHeight: 0, position: 'relative' }
@@ -2556,7 +2582,7 @@ export default function App() {
                   to reach it. Click (or Enter/Space) collapses; reopening + fine
                   drag-resize stay on the bottom grip. Only while the graph is open
                   and the loom owns its layout (not chromeless embeds). */}
-              {!chromeless && !graphCollapsed && (
+              {!chromeless && !fullViewer && !graphCollapsed && (
                 <div
                   className="loom-graph-grip loom-graph-grip-top"
                   role="button"
@@ -2819,7 +2845,7 @@ export default function App() {
                   shrink it until it snaps closed (collapsed card view); double-
                   click to reopen. Hidden in chromeless embeds (the host card owns
                   layout there). */}
-              {!chromeless && (
+              {!chromeless && !fullViewer && (
                 <div
                   className={'loom-graph-grip' + (graphCollapsed ? ' collapsed' : '')}
                   onPointerDown={onGraphGripDown}
@@ -2854,7 +2880,7 @@ export default function App() {
                 } : null;
                 return (
                   <>
-                    {!chromeless && (
+                    {!chromeless && !fullViewer && (
                       <ExploreRunBar
                         compositeId={compositeId}
                         overrides={overrides}
@@ -2884,7 +2910,7 @@ export default function App() {
               {/* Docked OUTPUTS below the run/step bar — always part of the
                   stacked surface. In chromeless embeds the workbench card owns
                   Outputs, so it is hidden here. */}
-              {!chromeless && (
+              {!chromeless && !fullViewer && (
                 <div className={'loom-outputs-dock' + (outputsOpen ? '' : ' collapsed')}
                   /* The Outputs toggle is the ONLY thing that opens/closes this
                      dock — collapsing or resizing the graph never forces it open.
@@ -2921,7 +2947,7 @@ export default function App() {
               )}
               {/* Bottom bar (card embed only): DRAG to resize the Outputs window,
                   DOUBLE-CLICK to fully collapse the loom back to the card's strip. */}
-              {hideHeader && !chromeless && (
+              {hideHeader && !chromeless && !fullViewer && (
                 <div
                   className="loom-outputs-bottombar"
                   onPointerDown={onOutputsGripDown}
