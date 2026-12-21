@@ -2826,6 +2826,11 @@ window._seedFollowupProposal = _seedFollowupProposal;
      Model card stays stuck on "Resolving composite…". -->
 <script src="/loom-embed.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <script src="/composite-card.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script src="/confirm-modal.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+{#- "Commit and build" beside the run-target chip (static/compose-build.js, the same component the composite card
+    mounts; study-detail.js _mountRunTargetChip): a study edit is committed where it was made. Its commit message is
+    asked with confirm-modal.js's _promptModal, which this page did not load. -#}
+<script src="/compose-build.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* commit and build unavailable */"></script>
 <script src="/checklist-select.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <script src="/progress-track.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
 <script src="/comparison-view.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>

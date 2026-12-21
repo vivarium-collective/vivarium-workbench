@@ -623,6 +623,46 @@ reads are the recorded production answers, and the routes' requests, answers and
 client's own OpenAPI document and compose-api's routes.
 Whether a real compose-api locks, builds and runs a student's commit is shown only by a live probe.
 
+### Studies and investigations need no build
+
+compose-api installs an entry's package from git at one commit and reads nothing else of the repository; a study or an
+investigation is exported on the person's own machine and travels in the run's upload
+(`remote_run_compose.export_document`, `workspace_files`). So on the source route a commit that changes only the
+workspace's **content** is run by the version already built before it, and "Commit and build" is not needed for it
+(`lib/build_inputs.py`):
+
+- **Content** is a path under the workspace's studies, investigations or reports directory (resolved from
+  `workspace.yaml`'s `layout:`), except one inside a Python package (any ancestor directory with an `__init__.py`:
+  package data is installed), a symlink or a submodule. Every other path, and every path the code cannot judge, is a
+  build input: package code, `pyproject.toml`, `uv.lock`, composites, scripts.
+- **One function decides, for every caller** (`build_inputs.content_only_commits`): HEAD, then its last
+  `CONTENT_WALK_LIMIT` (50) ancestors whose tree differs from HEAD in content only, nearest first (only the ancestors
+  a version was built from are compared). The readiness check, the status, a study launch's refusal (`unbuilt_head`),
+  a launch's pin (`_pinned_mash_up`) and `head_matches_entry` all take the ready version that runs HEAD
+  (`compose_build.running_source_version`: built from HEAD, else the nearest such ancestor's). Trees are compared,
+  never the commit list, so a merge counts for what it changes and a reverted change counts for nothing. A version
+  that is building or failed is never named by a run, and the status shows one of HEAD's own only when no ready
+  version runs it. A git answer the code cannot read counts as "a build installs it".
+- **The control** (`static/compose-build.js`): with uncommitted changes that are all content, and a version that runs
+  the code, the button reads **Commit** and posts `{build: false}`: commit and push, no compose-api call. The server
+  decides again (409 `build-needed`, nothing committed) when a changed file is a build input or no ready version runs
+  HEAD's code. Any other change keeps **Commit and build**. The readiness check's `build.needs_build` and
+  `/api/compose-build/changes`' `build_inputs` carry the answer. The same component is mounted on the study page
+  beside its run-target chip (without a Run remotely button: the page has its own run bar).
+- **The record**: every run is sent with a `workspace-commit:<HEAD>` tag (`+dirty` after the commit when the checkout has
+  uncommitted changes, which a run also uses), which compose-api keeps on its own record of the run; tags are public, so
+  a public run shows the commit id. A landed run's manifest keeps the commit the version was built from
+  (`code_version.git_sha`) and, when the code that ran is another's, that tag's commit (`code_version.workspace_git_sha`,
+  plus `workspace_git_dirty`): at the registry's pin no build commit is known, so only the workspace commit is recorded.
+  A run launched before the tag records only the first.
+- **At the registry's own pin** (the checkout's code is the entry's pinned commit, `build.at_pin`) a study edit is
+  offered "Commit" too, with no version: a run there goes to the entry's own code. The card then says it runs the
+  registry's pinned code and offers no build.
+- **Assumption, stated**: "a build installs only the package" is read from the layout, not from the entry's packaging
+  config. A `.py` file under `studies/` with no `__init__.py` anywhere above it counts as content; a packaging setup that
+  installs such files (namespace packages) would need that directory kept out of the content set.
+- Not covered: the image route (an entry with its own prebuilt environment) builds every commit as before.
+
 ## Onboarding a workspace
 
 As compose-api's maintainer described it on 2026-10-29 (biosimulations/compose-api#353; the design is its

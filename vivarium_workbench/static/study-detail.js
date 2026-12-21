@@ -3366,6 +3366,17 @@
     chip.id = 'study-run-target';
     chip.innerHTML = window._runTargetChipHtml(host.getAttribute('data-composite') || '');
     host.insertBefore(chip, host.firstChild);
+    // "Commit and build" (compose-build.js), the same component as on the composite card, on a line of its own under
+    // the chip; its Run remotely button is left to this page's own run bar (data-no-run). Hidden until the readiness
+    // check says this workspace can build a commit.
+    if (window.ComposeBuild) {
+      var build = document.createElement('div');
+      build.setAttribute('data-role', 'compose-build');
+      build.setAttribute('data-no-run', '1');
+      build.id = 'study-compose-build';
+      build.style.cssText = 'display:none;flex:1 1 100%;min-width:0';
+      host.insertBefore(build, chip.nextSibling);
+    }
     if (typeof window._refreshRunTargetBadges === 'function') window._refreshRunTargetBadges();
   })();
   function _withRunTarget(body) {

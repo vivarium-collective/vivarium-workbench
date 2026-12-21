@@ -684,6 +684,37 @@ def test_a_landed_run_records_the_environment_version_it_ran_in_not_the_current_
     assert json.loads(manifest)["code_version"]["image"] == ran_in
 
 
+def test_a_run_of_a_content_only_commit_lands_with_the_commit_its_code_was_built_from_and_the_one_it_was_launched_from(
+        ws, stub, backend_env, dashboard_client):
+    """Falsified if a landed run of a commit that changed studies only, run by the version built from an earlier commit,
+    records one commit (it must say which commit's code ran, ``code_version.git_sha``, AND which commit's studies it
+    used, ``workspace_git_sha``, from the ``workspace-commit:`` tag compose-api kept on the run), or if a run that was
+    launched from the commit its version was built from records a second one."""
+    built, launched = "b" * 40, "c" * 40
+
+    def land(tags):
+        stub.respond("GET", "/results/simulation/status", 200, _hpcrun("completed"))
+        stub.respond("GET", "/simulations/{simulation_id}", 200,
+                     {"simulation_id": SIM_ID, "experiment_id": "exp-1", "simulator_id": 282, "container_def_hash": "h",
+                      "status": "completed", "simulator": PILOT, "tags": tags,
+                      "environment_version": {"environment": PILOT, "number": 2}})
+        stub.respond("GET", "/registry/environments/{name}/versions/{number}", 200,
+                     {"database_id": 7, "environment_id": 3, "environment": PILOT, "number": 2, "state": "ready",
+                      "simulator_id": 282, "note": f"vivarium-workbench: owner/repo@{built}"})
+        stub.respond_bytes("GET", "/results/simulation/results/file", 200,
+                           (FIX / "results_particle_diffusion.zip").read_bytes(), "application/octet-stream")
+        _name(backend_env, stub.url)
+        res = dashboard_client(ws).post("/api/remote-run-land", json={"study": "demo", "simulation_id": RUN_ID})
+        assert res.status_code == 200, res.text
+        return _landed_provenance(ws, res.json()["run_id"])[1]
+
+    code = land(["workbench", f"{rc.WORKSPACE_COMMIT_TAG}{launched}"])
+    assert (code["git_sha"], code["workspace_git_sha"]) == (built, launched)
+    with sqlite3.connect(ws / "studies" / "demo" / "runs.db") as db:
+        db.execute("DELETE FROM runs_meta")
+    assert "workspace_git_sha" not in land(["workbench", f"{rc.WORKSPACE_COMMIT_TAG}{built}"])
+
+
 def _land_in_version(ws, stub, backend_env, dashboard_client, number=2, environment=PILOT):
     """Land a completed run whose own record names ``environment@number``; returns the landing response."""
     stub.respond("GET", "/results/simulation/status", 200, _hpcrun("completed"))

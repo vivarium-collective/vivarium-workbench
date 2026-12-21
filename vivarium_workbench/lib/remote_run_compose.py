@@ -62,6 +62,10 @@ TOKEN_ENV_VAR = "COMPOSE_API_TOKEN"
 SIGNIN_EXTRA = "compose-api-signin"
 #: The prefix of the tag that names one dispatch, so a submission whose answer was lost can be found again.
 DISPATCH_TAG_PREFIX = "workbench:dispatch:"
+#: The tag a run carries naming the checkout's HEAD it was launched from (``workspace-commit:<40 hex>``): compose-api keeps
+#: it on its own record of the run, so landing can say which commit's studies and investigations the run used when the
+#: version that ran it was built from an earlier commit (:func:`stamp_manifest`).
+WORKSPACE_COMMIT_TAG = "workspace-commit:"
 #: How often, and how far apart in seconds, a submission whose answer was lost is looked up by its dispatch tag.
 LOOKUP_ATTEMPTS = 5
 LOOKUP_INTERVAL = 3.0
@@ -338,9 +342,10 @@ def _named_mash_up(inferred: dict, number: int) -> dict:
 
 def _pinned_mash_up(session: "ComposeSession", ws_root: Path, inferred: dict, number: int) -> dict:
     """``inferred`` naming the version ``number`` of its entry's own mash-up that a launch pinned, when that version is
-    still ready, read back and built from HEAD's commit; 409 (``version-changed``) otherwise. The client's errors
+    still ready, read back and built from HEAD's commit or from an ancestor that differs in content only
+    (:func:`build_inputs.content_only_commits`); 409 (``version-changed``) otherwise. The client's errors
     propagate: a version that cannot be read is a backend error, never a moved checkout."""
-    from vivarium_workbench.lib import compose_build
+    from vivarium_workbench.lib import build_inputs, compose_build
 
     from compose_api_client.ext import NotFoundError
 
@@ -350,7 +355,8 @@ def _pinned_mash_up(session: "ComposeSession", ws_root: Path, inferred: dict, nu
     except NotFoundError:
         detail = None
     if (detail is None or compose_build._value(detail.state) != "ready"
-            or compose_build.entry_commit(detail, inferred["entry"].id) != _head(ws_root)
+            or not (built := compose_build.entry_commit(detail, inferred["entry"].id))
+            or built not in build_inputs.content_only_commits(ws_root, _head(ws_root), among=[built])
             or not hasattr(detail.interfaces, "to_dict")):
         raise ComposeDispatchError({
             "error": f"version {name}@{number}, which the run was launched with, no longer runs this checkout's commit: "
@@ -763,6 +769,22 @@ def _tag(text: str) -> str:
     return cleaned if cleaned and cleaned[0].isalnum() else f"x{cleaned}"[:64]
 
 
+def _workspace_tag(ws_root: Path) -> "list[str]":
+    """``[workspace-commit:<HEAD>]``, or nothing outside a git checkout. ``+dirty`` follows the commit when the checkout
+    has uncommitted changes (:func:`compose_build.changed_paths`: a run exports the working tree, so HEAD alone would
+    claim studies that were never committed); 17 + 40 + 6 characters fit compose-api's 64."""
+    from vivarium_workbench.lib import compose_build
+
+    head = _head(Path(ws_root))
+    if not re.fullmatch(r"[0-9a-f]{40}", head):
+        return []
+    try:
+        dirty = bool(compose_build.changed_paths(Path(ws_root)))
+    except Exception:  # noqa: BLE001 - not knowing is "dirty": the record must never overstate what was committed
+        dirty = True
+    return [f"{WORKSPACE_COMMIT_TAG}{head}{'+dirty' if dirty else ''}"]
+
+
 def _find_dispatched(session: "ComposeSession", dispatch_tag: str) -> "int | None":
     """The simulation a submission tagged ``dispatch_tag`` created, if compose-api has one (None when it has none
     or cannot be asked)."""
@@ -866,7 +888,8 @@ def _dispatch(session: "ComposeSession", ws_root: Path, composite_id: str, param
         upload = write_upload(Path(td) / f"{stem}.pbg", document, files)
         try:
             experiment = session.submit(upload, environment=env["name"], environment_version=env.get("version"),
-                                        interval=steps, tags=[*tags, dispatch_tag], description=description)
+                                        interval=steps, tags=[*tags, dispatch_tag, *_workspace_tag(ws_root)],
+                                        description=description)
         except UncertainOutcomeError as e:
             # The answer was lost after the request may have arrived: never resubmit, find the run by its tag.
             found = _find_dispatched(session, dispatch_tag)
@@ -1055,8 +1078,8 @@ def unbuilt_head(ws_root: Path, env: dict) -> "dict | None":
         return None
     head = _head(ws_root) or ""
     return {"error": f"this checkout's commit {head[:7] or '(none)'} has no ready compose-api build, so the run would "
-                     "not run this branch's model: use Commit and build on the composite card (or wait for the build "
-                     "in progress to be ready), then run again",
+                     "not run this branch's model: use Commit and build, on the study page or the composite card (or wait "
+                     "for the build in progress to be ready), then run again",
             "reason": "no-build-for-head", "head": head or None, "run_target": "deployment"}
 
 
@@ -1337,7 +1360,7 @@ def land(ws_root: Path, body: dict) -> tuple[dict, int]:
                 elif _partial_results(session, simulation_id, archive) is None:
                     return {"error": f"run {run_id!r} is {state.status} and kept no results to land",
                             "phase": _phase(state.status), "run_id": run_id}, 409
-                provenance, image, built = _provenance(session, simulation_id, run_id, state)
+                provenance, image, built, workspace = _provenance(session, simulation_id, run_id, state)
                 if not zipfile.is_zipfile(archive):
                     return {"error": f"simulation {simulation_id} served something other than a results archive",
                             "run_id": run_id}, 422
@@ -1359,7 +1382,7 @@ def land(ws_root: Path, body: dict) -> tuple[dict, int]:
         return {**_backend_error(e)[0], "run_id": run_id}, _backend_error(e)[1]
 
     _record_landed(ws_root, db_file, spec_id=spec_id, run_id=run_id, landed=landed, provenance=provenance,
-                   image=image, built=built, n_steps=n_steps, state=state, emitter="sqlite")
+                   image=image, built=built, workspace=workspace, n_steps=n_steps, state=state, emitter="sqlite")
     return _landed_answer(landed, state), 200
 
 
@@ -1386,7 +1409,7 @@ def _landed_answer(landed: str, state: Any) -> dict:
 
 def _record_landed(ws_root: Path, db_file: Path, *, spec_id: str, run_id: str, landed: str, provenance: dict,
                    image: "str | None", built: "tuple[str, str] | None", n_steps: int, state: Any, emitter: str,
-                   label: str = "") -> None:
+                   label: str = "", workspace: "str | None" = None) -> None:
     """Record a landed compose run in the study's run store, replacing its pending row. When the record fails, the
     history rows landed for it go too."""
     from vivarium_workbench.lib import composite_runs as cr
@@ -1394,7 +1417,7 @@ def _record_landed(ws_root: Path, db_file: Path, *, spec_id: str, run_id: str, l
     manifest = cr.build_run_manifest(
         spec_id=spec_id, params=provenance, n_steps=n_steps, emitter=emitter, emit_paths=[], runtime={},
         origin="remote", study=None, generation_id=None, ws_root=None)
-    stamp_manifest(manifest, image, built)
+    stamp_manifest(manifest, image, built, workspace)
     conn = cr.connect(db_file)
     try:
         try:
@@ -1463,7 +1486,7 @@ def _land_store(session: "ComposeSession", ws_root: Path, study: str, run_id: st
         if files_done < len(plan.files):
             return progress(files_done, bytes_done)
         found = store.read_store(folder, complete=state.ok)
-        provenance, image, built = _provenance(session, simulation_id_of(run_id), run_id, state)
+        provenance, image, built, workspace = _provenance(session, simulation_id_of(run_id), run_id, state)
         provenance["compose"].update(found.batch)
         if left_out := [*plan.not_copied, *found.unreadable]:
             provenance["compose"]["not_copied"] = left_out
@@ -1487,7 +1510,7 @@ def _land_store(session: "ComposeSession", ws_root: Path, study: str, run_id: st
             os.replace(folder, dest)
         try:
             _record_landed(ws_root, db_file, spec_id=spec_id, run_id=run_id, landed=landed, provenance=provenance,
-                           image=image, built=built, n_steps=found.rows, state=state, emitter="parquet",
+                           image=image, built=built, workspace=workspace, n_steps=found.rows, state=state, emitter="parquet",
                            label=store.seed_label(found.seeds))
         except Exception:
             if folder != dest and _landed_as(db_file, run_id) is None:
@@ -1502,12 +1525,14 @@ def _land_store(session: "ComposeSession", ws_root: Path, study: str, run_id: st
 
 
 def _provenance(session: "ComposeSession", simulation_id: int, run_id: str,
-                state: Any) -> "tuple[dict, str | None, tuple[str, str] | None]":
+                state: Any) -> "tuple[dict, str | None, tuple[str, str] | None, str | None]":
     """compose-api's record of one finished run, ``(provenance, image, built)``: the simulation, the environment
     version it ran in, that version's image and the SLURM job, under ``compose`` (the deployment is ``source``); and
     ``(owner/repo, commit)`` the version says it was built from when "Commit and build" registered it
-    (``compose_build.built_from``, its note; written only after the image's revision label was checked). ``built`` is
-    kept out of the provenance dict: a study run's id is derived from its params."""
+    (``compose_build.built_from``, its note; written only after the image's revision label was checked), and the
+    checkout's commit the run was launched from (its ``workspace-commit:`` tag, :data:`WORKSPACE_COMMIT_TAG`; None for
+    a run launched before the tag). Both are kept out of the provenance dict: a study run's id is derived from its
+    params."""
     from vivarium_workbench.lib import compose_build
 
     detail = session.simulation(simulation_id)
@@ -1519,18 +1544,39 @@ def _provenance(session: "ComposeSession", simulation_id: int, run_id: str,
                     "experiment_id": detail.experiment_id, "image": image,
                     "environment_version": f"{version[0]}@{version[1]}" if version else None,
                     "slurm_job_id": state.slurm_job},
-    }, image, compose_build.built_from(note)
+    }, image, compose_build.built_from(note), _launched_from(detail)
 
 
-def stamp_manifest(manifest: dict, image: "str | None", built: "tuple[str, str] | None" = None) -> None:
+def _launched_from(detail: Any) -> "str | None":
+    """The commit in a run's ``workspace-commit:`` tag, None when it has none (``tags`` may be unset)."""
+    tags = getattr(detail, "tags", None)
+    for tag in tags if isinstance(tags, list) else []:
+        if isinstance(tag, str) and tag.startswith(WORKSPACE_COMMIT_TAG):
+            return tag[len(WORKSPACE_COMMIT_TAG):] or None
+    return None
+
+
+def stamp_manifest(manifest: dict, image: "str | None", built: "tuple[str, str] | None" = None,
+                   workspace: "str | None" = None) -> None:
     """The code that ran is the image's, named by its digest; the checkout is not what ran, so ``code_version`` and
     the primary ``environments`` entry carry none of its identity (``image`` is None until the run is landed). When the
     version was built from a commit by "Commit and build" (``built``: ``(owner/repo, commit)``), that commit is
     what ran, so it is ``git_sha`` (with its repository as ``remote_url``), as the SMS path records an image's installed
-    commit; the Runs table's Source column shows it. The manifest's ``env`` fingerprint is left as launched: it is the
+    commit; the Runs table's Source column shows it. ``workspace`` (the checkout's commit the run was launched from, with ``+dirty`` after it when
+    the tree had uncommitted changes: :func:`_launched_from`), when the code that ran is another's (a commit that changed
+    content only is run by the version built before it; at the registry's pin no commit is known), is kept as
+    ``workspace_git_sha``, and ``workspace_git_dirty`` when it was dirty. The manifest's ``env`` fingerprint is left as launched: it is the
     local environment a re-run is compared against (``rerun``'s ``env_id`` drift check), not a claim about what ran."""
     sha, url = (built[1], f"https://github.com/{built[0]}") if built else (None, None)
     manifest["code_version"] = {"git_sha": sha, "package": None, "repo": None, "remote_url": url, "image": image}
+    launched, dirty = (workspace or "").removesuffix("+dirty"), bool(workspace) and workspace.endswith("+dirty")
+    if launched and launched != sha:
+        # the checkout's commit the run was launched from (its studies and investigations), when the code that ran is
+        # another's (a version built from an earlier commit, or the registry's pin): the pair is the run's record;
+        # absent when they are one. ``workspace_git_dirty``: the checkout had uncommitted changes, which it also used
+        manifest["code_version"]["workspace_git_sha"] = launched
+    if launched and dirty:
+        manifest["code_version"]["workspace_git_dirty"] = True
     manifest["environments"] = [
         {**e, "repo": None, "commit": None, "remote_url": None, "lockfile_hash": None} if e.get("role") == "primary" else e
         for e in manifest.get("environments") or []]
@@ -1545,13 +1591,13 @@ def record_provenance(conn: Any, run_id: str, archive: Path) -> None:
         return
     simulation_id = simulation_id_of(name)
     with _session() as session:
-        provenance, image, built = _provenance(session, simulation_id, name, session.status(simulation_id))
+        provenance, image, built, workspace = _provenance(session, simulation_id, name, session.status(simulation_id))
     row = conn.execute("SELECT manifest_json FROM runs_meta WHERE run_id = ?", (run_id,)).fetchone()
     if row is None or not row[0]:
         return
     manifest = json.loads(row[0])
     manifest["compose"] = provenance["compose"]
-    stamp_manifest(manifest, image, built)
+    stamp_manifest(manifest, image, built, workspace)
     conn.execute("UPDATE runs_meta SET manifest_json = ? WHERE run_id = ?", (json.dumps(manifest), run_id))
     conn.commit()
 
@@ -1947,9 +1993,14 @@ def trace(run_id: str) -> "tuple[bytes | dict, int, str]":
 
 
 def head_matches_entry(ws_root: Path, entry: Any) -> "bool | None":
-    """Whether the checkout's HEAD is the commit the registry entry pins (None when it pins none)."""
+    """Whether the checkout's code is the commit the registry entry pins (None when it pins none): HEAD is that commit,
+    or differs from it in studies and investigations only (:func:`build_inputs.content_only_commits`), which a build
+    never installs."""
+    from vivarium_workbench.lib import build_inputs
+
     commit = getattr(entry, "commit", None)
     head = _head(ws_root)
     if not isinstance(commit, str) or not commit or not head:
         return None
-    return head.startswith(commit) or commit.startswith(head)
+    return any(c.startswith(commit) or commit.startswith(c)
+               for c in build_inputs.content_only_commits(ws_root, head, among=[commit]))
