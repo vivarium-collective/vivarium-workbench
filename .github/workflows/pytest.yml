@@ -51,7 +51,9 @@ jobs:
       fail-fast: false
       matrix:
         group: [1, 2, 3, 4]
-    timeout-minutes: 20
+    # 30, not 20: the shards run 13-20 minutes on identical code (the last 14 runs: 3 of main's last 4 had a shard
+    # cancelled at the 20-minute cap, as did PRs that changed no test), so the cap cancelled green work at random.
+    timeout-minutes: 30
     env:
       UV_PYTHON: "3.12.12"
     steps:
