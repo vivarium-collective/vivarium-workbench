@@ -33,7 +33,6 @@ from __future__ import annotations
 import json
 import re
 import subprocess
-import sys
 import textwrap
 from pathlib import Path
 
@@ -290,7 +289,13 @@ def investigation_run_one(ws_root: Path, body: dict) -> tuple[dict, int]:
     conn.commit()
     conn.close()
 
-    py = sys.executable
+    # Run child: it imports the workspace package (``{pkg}.core.build_core``) and,
+    # on the generator path, ``vivarium_workbench.lib.composite_runs``. Resolve to
+    # the workspace's own interpreter when it can serve BOTH (the hosted layout:
+    # workbench image + workspace venv), else keep this interpreter. Same seam the
+    # study-run path uses (composite_subprocess / run_registry); see #1604.
+    from vivarium_workbench.lib import env_resolver as _env_resolver
+    py = _env_resolver.resolve_run_interpreter(ws_root)
 
     if generator_ref is not None:
         # v4 registered generator: the child resolves the generator and builds

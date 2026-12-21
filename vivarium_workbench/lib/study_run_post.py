@@ -45,8 +45,12 @@ def run_post_run_scripts(spec: dict, ws_root: Path) -> tuple[list[str], list[dic
     """Invoke each ``spec.post_run_scripts[]`` entry as a subprocess.
 
     Each entry: ``{path: <rel-to-ws>, args: [...], timeout_s: 1800}``.
-    Scripts run with cwd=ws_root using the same Python interpreter as the
-    dashboard. Stdout/stderr are captured but discarded unless the script
+    Scripts run with cwd=ws_root on the WORKSPACE's interpreter when it can serve
+    them (``resolve_run_interpreter`` — the hosted layout: workbench image +
+    workspace venv), else the dashboard's own interpreter (today's behavior).
+    These are the workspace's own scripts and import its dependencies, so they
+    belong on the workspace environment; see #1604. Stdout/stderr are captured
+    but discarded unless the script
     fails (script's own viz writes go straight to disk). Returns
     ``(written_files, errors)`` — written_files lists the HTML files under
     studies/<slug>/viz/ that were created or changed by this batch (for
@@ -55,8 +59,10 @@ def run_post_run_scripts(spec: dict, ws_root: Path) -> tuple[list[str], list[dic
     entries = spec.get("post_run_scripts") or []
     if not entries:
         return [], []
-    import sys as _sys
     import subprocess as _subprocess
+    from vivarium_workbench.lib import env_resolver as _env_resolver
+
+    _py = _env_resolver.resolve_run_interpreter(ws_root)
 
     written: list[str] = []
     errors: list[dict] = []
@@ -101,7 +107,7 @@ def run_post_run_scripts(spec: dict, ws_root: Path) -> tuple[list[str], list[dic
         timeout_s = int(entry.get("timeout_s") or 1800)
         try:
             result = _subprocess.run(
-                [_sys.executable, str(script_path), *args],
+                [_py, str(script_path), *args],
                 cwd=str(ws_root), timeout=timeout_s,
                 capture_output=True, text=True,
             )

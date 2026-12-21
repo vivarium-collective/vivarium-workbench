@@ -16,7 +16,6 @@ from __future__ import annotations
 import json
 import re
 import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -150,8 +149,13 @@ def iset_clone(ws_root: Path, body: dict[str, Any]) -> "tuple[dict, int]":
     if not script.is_file():
         return {"error": "workspace is missing scripts/clone_investigation.py"}, 501
 
+    # The workspace's own clone script imports its dependencies, so run it on the
+    # WORKSPACE's interpreter when it can serve it (the hosted layout: workbench
+    # image + workspace venv); else keep this interpreter. See #1604.
+    from vivarium_workbench.lib import env_resolver as _env_resolver
+    _py = _env_resolver.resolve_run_interpreter(ws_root)
     argv = [
-        sys.executable, str(script),
+        _py, str(script),
         "--source", source,
         "--target", target,
         "--source-root", str(ws_root),

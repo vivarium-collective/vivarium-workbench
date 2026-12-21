@@ -116,3 +116,35 @@ def test_composite_subprocess_asks_the_resolver_rather_than_using_sys_executable
     src = pathlib.Path(env_resolver.__file__).parent.joinpath("composite_subprocess.py").read_text()
     assert "py = sys.executable" not in src
     assert "resolve_run_interpreter" in src
+
+
+# #1604: the remaining workspace-code spawn sites. Each spawns the workspace's own
+# code (a run child, a composites walk, the workspace's post-run / clone scripts,
+# or pytest over the workspace's tests) and so must pick the interpreter through
+# the same seam. Source-level for the same reason as above — the real alternative
+# is spawning each subsystem. These files no longer `import sys` for a spawn, so a
+# resurfaced bare spawn shows up as a reintroduced `sys.executable`.
+import pytest  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        "investigation_run_one_views.py",
+        "investigation_run_views.py",
+        "composites_query.py",
+        "study_run_post.py",
+        "study_tests.py",
+        "test_run_views.py",
+        "scaffold_mutations.py",
+    ],
+)
+def test_workspace_code_spawn_sites_ask_the_resolver(module):
+    import pathlib
+
+    src = pathlib.Path(env_resolver.__file__).parent.joinpath(module).read_text()
+    assert "resolve_run_interpreter" in src, f"{module} should resolve the run interpreter"
+    # No bare `sys.executable` / `_sys.executable` spawn survives in these modules
+    # (the interpreter now comes from the resolver). `sys.executable` appearing
+    # only inside a docstring is fine; these modules drop the `import sys` entirely.
+    assert "sys.executable" not in src, f"{module} still spawns on sys.executable"

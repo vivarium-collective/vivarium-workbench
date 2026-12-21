@@ -36,7 +36,6 @@ from __future__ import annotations
 
 import json
 import subprocess
-import sys
 import textwrap
 from pathlib import Path
 
@@ -186,7 +185,13 @@ def investigation_run(ws_root: Path, body: dict) -> "tuple[dict, int]":
             state = cr.inject_sqlite_emitter(state, run_id=run_id, db_file=db_file)
             state_doc = {"state": state}
 
-        py = sys.executable
+        # Run child: it imports the workspace package (``{pkg}.core.build_core``)
+        # plus process_bigraph / viva_emitters. Resolve to the workspace's own
+        # interpreter when it can serve the run (the hosted layout: workbench
+        # image + workspace venv), else keep this interpreter — the same seam the
+        # study-run path uses (composite_subprocess / run_registry); see #1604.
+        from vivarium_workbench.lib import env_resolver as _env_resolver
+        py = _env_resolver.resolve_run_interpreter(ws_root)
         _state_to_run = state_doc.get("state") or {}
         script = textwrap.dedent(f"""
             import json, sys, traceback
