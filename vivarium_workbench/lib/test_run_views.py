@@ -20,7 +20,6 @@ calls them directly.
 from __future__ import annotations
 
 import subprocess
-import sys
 from pathlib import Path
 
 from viva_core.workspace_paths import WorkspacePaths
@@ -67,7 +66,12 @@ def run_workspace_tests(ws_root: Path, body: dict) -> tuple[dict, int]:
       * any other exception        → ``({"error": str(e)}, 500)``
     """
     test_dir = WorkspacePaths.load(ws_root).tests
-    cmd = [sys.executable, "-m", "pytest", "-v", str(test_dir)]
+    # The workspace's tests import the workspace package, so run pytest on the
+    # WORKSPACE's interpreter when it can serve the run (the hosted layout:
+    # workbench image + workspace venv); else keep this interpreter. See #1604.
+    from vivarium_workbench.lib import env_resolver as _env_resolver
+    _py = _env_resolver.resolve_run_interpreter(ws_root)
+    cmd = [_py, "-m", "pytest", "-v", str(test_dir)]
     try:
         result = subprocess.run(
             cmd, cwd=ws_root,

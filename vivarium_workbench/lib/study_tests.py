@@ -3,7 +3,7 @@ parses results, writes a compact summary into study.yaml.tests.last_results.
 """
 from __future__ import annotations
 import importlib.util
-import json, os, subprocess, sys, time
+import json, os, subprocess, time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -48,10 +48,16 @@ class StudyTestsResult:
 def _json_report_plugin_available() -> bool:
     """Whether the ``pytest-json-report`` plugin is importable in THIS interpreter.
 
-    The runner shells out to ``sys.executable -m pytest --json-report``, so the
-    plugin must be importable here (same interpreter) for pytest to recognise the
-    ``--json-report`` flag. When it is absent pytest aborts with a usage error
-    (exit code 4) and writes no report.
+    The runner shells out to ``<run interpreter> -m pytest --json-report`` (the
+    workspace's interpreter when it can serve the run, via
+    ``env_resolver.resolve_run_interpreter`` — #1604), so the plugin must be
+    importable there for pytest to recognise the ``--json-report`` flag. When it
+    is absent pytest aborts with a usage error (exit code 4) and writes no report.
+
+    This probes THIS interpreter, which stays correct in practice: the resolver
+    only switches to a workspace venv that can import the workbench, and
+    ``pytest-json-report`` is a workbench runtime dependency, so such a venv
+    carries it too.
     """
     return importlib.util.find_spec("pytest_jsonreport") is not None
 
@@ -136,8 +142,15 @@ def run_study_tests(workspace: Path, slug: str) -> StudyTestsResult:
         if json_report.exists():
             json_report.unlink()
 
+        # The workspace's study tests import the workspace package, so run pytest
+        # on the WORKSPACE's interpreter when it can serve the run (the hosted
+        # layout: workbench image + workspace venv) — a venv resolved this way has
+        # the workbench and therefore its pytest + pytest-json-report runtime deps.
+        # Otherwise keep this interpreter (today's behavior). See #1604.
+        from vivarium_workbench.lib import env_resolver as _env_resolver
+        _py = _env_resolver.resolve_run_interpreter(workspace)
         cmd = [
-            sys.executable, "-m", "pytest", str(tests_dir),
+            _py, "-m", "pytest", str(tests_dir),
             "--json-report", f"--json-report-file={json_report}",
             "-q", "--no-header", "--tb=short",
             *pytest_args,

@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -143,9 +142,16 @@ def composites_via_subprocess(ws_root: Path, *, bypass_cache: bool = False) -> d
         "    _result = {'composites': [], 'error': str(_e)}\n"
         f"print({_START!r} + json.dumps(_result) + {_END!r})\n"
     )
+    # This child imports the workspace package (``composites_data`` walks the
+    # workspace's composites) via ``viva_core``. Resolve to the workspace's own
+    # interpreter when it can serve it (the hosted layout: workbench image +
+    # workspace venv), else keep this interpreter — mirrors the warm pool path
+    # above, which runs on the workspace's env worker. See #1604.
+    from vivarium_workbench.lib import env_resolver as _env_resolver
+    _py = _env_resolver.resolve_run_interpreter(ws_root)
     try:
         result = subprocess.run(
-            [sys.executable, "-c", script],
+            [_py, "-c", script],
             cwd=str(ws_root),
             capture_output=True,
             text=True,
