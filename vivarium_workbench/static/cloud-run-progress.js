@@ -40,7 +40,7 @@
     var phase = String(b.phase || '');
     var out = { kind: 'text', donePct: 0, liveLeftPct: 0, liveWidthPct: 0, liveIndeterminate: false,
                 failPct: 0, label: '', chip: { status: 'running', text: '' }, finished: false, failed: false, terminal: !!b.terminal,
-                steps: [], statusText: '', elapsedS: null, updates: null };
+                steps: [], statusText: '', elapsedS: null, updates: null, waiting: false };
     var elapsed = d ? fmtElapsed(d.elapsed_s) : '';
     var gen = d && d.generation > 0 ? d.generation : null;
     var done = d && d.generations_done > 0 ? d.generations_done : 0;
@@ -72,6 +72,7 @@
       }
       return out;
     }
+    out.waiting = !!(phase === 'queued' || (d && (d.stage === 'queued' || d.stage === 'starting')));
     if (phase === 'queued' || (d && d.stage === 'queued')) {
       out.chip = { status: 'queued', text: 'queued' };
       out.label = 'Queued: compose-api has not started the job yet';

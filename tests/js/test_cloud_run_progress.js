@@ -180,4 +180,14 @@ assert.strictEqual(m.steps[0].text, 'Run');
   assert.strictEqual(cleared, 1, 'stopping twice clears once');
 }
 
+// ---- the wait before the job's first event: falsifies a static 'Queued/Starting' line with nothing that moves ----
+m = CRP.model(body('queued', detail({ stage: 'queued', generation: null })));
+assert.strictEqual(m.waiting, true);
+m = CRP.model(body('running', detail({ stage: 'starting', generation: null })));
+assert.strictEqual(m.waiting, true);
+m = CRP.model(body('running', detail()));
+assert.strictEqual(m.waiting, false, 'once the job has events the elapsed clock takes over');
+m = CRP.model(body('done', detail({ stage: 'done', generation: 2, generations_done: 2 })));
+assert.strictEqual(m.waiting, false);
+
 console.log('test_cloud_run_progress.js: all assertions passed');
