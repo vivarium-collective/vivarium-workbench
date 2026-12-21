@@ -660,16 +660,40 @@
     }
     bar.firstChild.style.width = lp.pct + "%";
     bar.setAttribute("aria-valuenow", String(lp.pct));
-    bar.title = lp.text;
+    bar.title = (p.bytes || p.files) ? lp.text : "copying the results from the cluster";
+  }
+
+  // The time since the click, ticking every second beside the button: the server answers a landing request only after
+  // it has copied for ~20-30 s, so without this nothing on the page moves until the first answer. `on` false stops it.
+  function _landClock(btn, on) {
+    if (!btn) return;
+    if (!on && btn._landStop) { btn._landStop(); btn._landStop = null; }   // stopped even when a redraw detached the button
+    if (!btn.parentNode) return;
+    var clock = btn.parentNode.querySelector(".land-clock");
+    if (!on) {
+      if (clock) clock.remove();
+      return;
+    }
+    if (btn._landStop || !window.CloudRunProgress) return;
+    clock = document.createElement("span");
+    clock.className = "land-clock";
+    clock.style.cssText = "margin-left:6px;font-size:12px;color:#6b7280";
+    btn.insertAdjacentElement("afterend", clock);
+    btn._landStop = window.CloudRunProgress.tickElapsed(clock, 0);
   }
 
   function _landVivaRun(studySlug, vivaRunId, btn, label) {
     if (!studySlug || !vivaRunId) return;
     var orig = label || (btn ? btn.textContent : "");
-    if (btn) { btn.disabled = true; btn.textContent = "… landing"; btn.title = ""; }
+    if (btn) {
+      btn.disabled = true; btn.textContent = "… landing"; btn.title = "";
+      _landClock(btn, true);
+      if (btn.parentNode && !btn.parentNode.querySelector(".land-bar")) _landBar(btn, {});   // the track is there from the click
+    }
     // Never a blocking dialog (this file has no toast to fall back on): success refreshes the table, where the
     // landed run replaces its pending row; a refusal stays on the button, with the reason as its tooltip.
     function _refused(reason) {
+      _landClock(btn, false);
       _landBar(btn, null);
       if (btn) { btn.disabled = false; btn.textContent = "⚠ Not landed"; btn.title = reason; }
       if (window.console) console.warn("Land " + vivaRunId + ": " + reason);
@@ -693,6 +717,7 @@
         setTimeout(function () { _landVivaRun(studySlug, vivaRunId, btn, orig); }, LAND_AGAIN_MS);
         return;
       }
+      _landClock(btn, false);
       _landBar(btn, null);
       if (btn) { btn.disabled = false; btn.textContent = orig || "⬇ Land results"; btn.title = ""; }
       if (typeof window._clearCloudRunLine === "function") window._clearCloudRunLine();

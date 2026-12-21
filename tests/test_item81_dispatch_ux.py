@@ -118,3 +118,19 @@ def test_a_reload_still_offers_land_results_for_a_finished_unlanded_cloud_run_bu
     failed placeholder on every page load."""
     poll = _function_body(_js("study-detail.js"), "_pollChainProgress")
     assert "(!d.terminal || d.phase === 'done')" in poll
+
+
+def test_the_wait_before_the_first_event_and_a_landing_each_have_a_clock_that_ticks_from_the_click():
+    """Falsified if 'Queued/Starting' or '... landing' is static text again: the landing request is answered only
+    after ~20-30 s of copying (a screenshot caught '... landing' with nothing moving), and the job's first event
+    can take a minute or more."""
+    study = _js("study-detail.js")
+    assert "m.waiting ? _waitingSince(runId)" in _function_body(study, "_renderCloudRun")
+    since = _function_body(study, "_waitingSince")
+    assert "_chainProgressStart" in since and "started_at" in since        # this page's click, else the row's start
+    assert "_chainProgressStartRun === runId" in since                      # a click's time is never lent to another run
+    assert "var clickedAt = Date.now();" in study                           # taken at the click, not after the response
+    sim = _js("sim-table.js")
+    land = _function_body(sim, "_landVivaRun")
+    assert "_landClock(btn, true)" in land and land.count("_landClock(btn, false)") >= 2   # stopped on refusal and on done
+    assert "tickElapsed" in _function_body(sim, "_landClock")

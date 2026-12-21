@@ -3537,6 +3537,7 @@
   // replacing innerHTML wholesale), so CSS transitions actually animate the
   // fill instead of popping between polls.
   var _chainProgressStart = null;
+  var _chainProgressStartRun = null;   // the run `_chainProgressStart` belongs to (the click that launched it)
 
   // Whether THIS workspace has a remote compute backend
   // configured. A local-only workspace (a bench process-bigraph workspace) has
@@ -3636,6 +3637,18 @@
               ['queued', 'running', 'done', 'failed'].indexOf(d.phase) >= 0);
   }
 
+  // When a Cloud run was sent, in this browser's clock: from this page's own click, else from the placeholder row's
+  // started_at (written by the server when it dispatched; the same machine's clock when the workbench runs locally).
+  function _waitingSince(runId) {
+    if (_chainProgressStartRun === runId && _chainProgressStart) return _chainProgressStart;   // this run's own click
+    var id = 'remote-pending-' + runId;
+    for (var i = 0; i < _lastSimRows.length; i++) {
+      var r = _lastSimRows[i];
+      if (r && r.run_id === id && typeof r.started_at === 'number') return r.started_at * 1000;
+    }
+    return null;
+  }
+
   var _cloudTick = null;   // stops the once-a-second timer that keeps a running Cloud run's elapsed time moving between polls
 
   function _stopCloudTick() {
@@ -3687,7 +3700,12 @@
       actions = ' <button type="button" class="btn-mini study-stop-campaign-btn">■ Stop</button>';
     }
     _stopCloudTick();
-    if (m.elapsedS != null) {
+    var waitStart = m.waiting ? _waitingSince(runId) : null;
+    if (waitStart != null) {
+      // accepted by compose-api, no event from the job yet: the time since the click is the one thing that moves
+      label.innerHTML = e(m.label) + ' · waiting <b class="cloud-run-elapsed"></b>' + actions;
+      _cloudTick = CRP.tickElapsed(label.querySelector('.cloud-run-elapsed'), Math.max(0, (Date.now() - waitStart) / 1000));
+    } else if (m.elapsedS != null) {
       label.innerHTML = e(m.statusText) + ' · elapsed <b class="cloud-run-elapsed"></b>'
         + (m.updates ? ' · ' + m.updates + ' update' + (m.updates === 1 ? '' : 's') + ' received from the run' : '') + actions;
       _cloudTick = CRP.tickElapsed(label.querySelector('.cloud-run-elapsed'), m.elapsedS);
@@ -3845,6 +3863,7 @@
   }
 
   bindAll('#study-run-current-spec', function(btn) {
+    var clickedAt = Date.now();
     var orig = btn.textContent;
     btn.disabled = true;
     btn.textContent = '… running';
@@ -3858,7 +3877,7 @@
           var msg = 'Run launched' + (runId ? ' — new run ' + runId : '');
           if (typeof _showToast === 'function') _showToast(msg); else alert(msg);
           if (typeof _loadStudySims === 'function') _loadStudySims(true);
-          if (runId) { _chainProgressStart = Date.now(); if (_remoteConfigured) _chainProgressOwner = runId; _pollChainProgress(runId); }
+          if (runId) { _chainProgressStart = clickedAt; _chainProgressStartRun = String(runId); if (_remoteConfigured) _chainProgressOwner = runId; _pollChainProgress(runId); }
         } else {
           alert('Run failed: ' + (res.body && res.body.error || res.status));
         }
