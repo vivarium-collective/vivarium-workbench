@@ -75,3 +75,24 @@ def test_chain_progress_el_builds_segmented_track_once():
     assert "chain-progress-track" in fn
     assert "chain-progress-seg-done" in fn
     assert "transition:width" in fn
+
+
+# --- Cloud run feedback (static/cloud-run-progress.js; tests/js/test_cloud_run_progress.js has the behaviour) ---------
+
+def test_the_study_page_loads_the_cloud_run_progress_module_before_the_code_that_uses_it():
+    """Falsified if study-detail.js can run without window.CloudRunProgress (the poller would fall back to the old
+    one-line text for a Cloud run, and the Runs-table row would stay 'running' until landed)."""
+    html = (_STATIC.parent / "templates" / "study-detail.html").read_text(encoding="utf-8")
+    assert "/cloud-run-progress.js" in html
+    tag = lambda name: html.index(f'<script src="/{name}')  # noqa: E731 - the script tags, not comments that name the files
+    assert tag("sim-table.js") < tag("cloud-run-progress.js") < tag("study-detail.js")
+
+
+def test_the_poller_follows_every_pending_cloud_run_and_resumes_after_a_reload():
+    """Falsified if the page only polls the run it launched itself (a reload, or a second tab's run, would show a
+    placeholder row that says running for ever) or if a finished run's row is not patched."""
+    js = _js("study-detail.js")
+    assert "_resumePendingPolls(rows)" in js                       # after every redraw of the Runs table
+    assert "_resumePendingPolls(_lastSimRows)" in js               # and once the remote backend is known
+    assert "_followRunInTable(d)" in js                            # every poll sets the row's chip
+    assert "_chainProgressTimers[runId]" in js                     # one timer per run, not one for the page

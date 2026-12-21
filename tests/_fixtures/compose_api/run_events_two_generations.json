@@ -1,0 +1,124 @@
+{
+"note": "Trimmed real events of one compose-api run (2 v2ecoli generations, 1108 s on the cluster): only the job and span events the progress bar reads, payloads reduced to the span name; ids, hosts and paths removed.",
+"events": [
+{
+"cursor": 187023,
+"ts": "2026-12-21T13:24:37.419Z",
+"event": "span.start",
+"component": "compose_api.job",
+"span_id": "span-1",
+"global_time": null,
+"wall_time": null,
+"payload": {
+"name": "job"
+}
+},
+{
+"cursor": 187024,
+"ts": "2026-12-21T13:24:37.458Z",
+"event": "job.start",
+"component": "compose_api.job",
+"span_id": "span-1",
+"global_time": null,
+"wall_time": null,
+"payload": {}
+},
+{
+"cursor": 187026,
+"ts": "2026-12-21T13:24:41.977Z",
+"event": "span.start",
+"component": "process_bigraph",
+"span_id": "span-2",
+"global_time": null,
+"wall_time": 0.0,
+"payload": {
+"name": "task"
+}
+},
+{
+"cursor": 187029,
+"ts": "2026-12-21T13:25:18.499Z",
+"event": "span.start",
+"component": "process_bigraph",
+"span_id": "span-3",
+"global_time": null,
+"wall_time": 36.522,
+"payload": {
+"name": "generation"
+}
+},
+{
+"cursor": 187105,
+"ts": "2026-12-21T13:33:24.838Z",
+"event": "span.end",
+"component": "process_bigraph",
+"span_id": "span-3",
+"global_time": null,
+"wall_time": 522.861,
+"payload": {
+"name": "generation"
+}
+},
+{
+"cursor": 187106,
+"ts": "2026-12-21T13:33:24.852Z",
+"event": "span.start",
+"component": "process_bigraph",
+"span_id": "span-4",
+"global_time": null,
+"wall_time": 522.875,
+"payload": {
+"name": "generation"
+}
+},
+{
+"cursor": 187188,
+"ts": "2026-12-21T13:42:16.611Z",
+"event": "span.end",
+"component": "process_bigraph",
+"span_id": "span-4",
+"global_time": null,
+"wall_time": 1054.634,
+"payload": {
+"name": "generation"
+}
+},
+{
+"cursor": 187191,
+"ts": "2026-12-21T13:42:19.442Z",
+"event": "span.end",
+"component": "process_bigraph",
+"span_id": "span-2",
+"global_time": null,
+"wall_time": 1057.465,
+"payload": {
+"name": "task"
+}
+},
+{
+"cursor": 187222,
+"ts": "2026-12-21T13:43:05.465Z",
+"event": "job.end",
+"component": "compose_api.job",
+"span_id": "span-1",
+"global_time": null,
+"wall_time": null,
+"payload": {
+"exit_code": 0,
+"wall_s": 1108.045
+}
+},
+{
+"cursor": 187223,
+"ts": "2026-12-21T13:43:05.469Z",
+"event": "span.end",
+"component": "compose_api.job",
+"span_id": "span-1",
+"global_time": null,
+"wall_time": null,
+"payload": {
+"name": "job"
+}
+}
+]
+}

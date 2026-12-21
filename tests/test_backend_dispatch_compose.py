@@ -61,7 +61,8 @@ def test_the_contract_snapshot_is_the_spec_the_locked_client_ships():
 
 def test_every_operation_the_compose_mode_uses_is_in_the_contract():
     ops = {o["operationId"] for item in json.loads(SPEC_PATH.read_text())["paths"].values() for o in item.values()}
-    used = sc.COMPOSE_OPERATIONS | {"get-simulation", "cancel-simulation", "get-simulation-trace-chrome"}
+    used = sc.COMPOSE_OPERATIONS | {"get-simulation", "cancel-simulation", "get-simulation-trace-chrome",
+                                    "get-simulation-events"}
     assert used <= ops, sorted(used - ops)
 
 
@@ -815,6 +816,61 @@ def test_progress_reports_one_job_and_its_terminal_phase(ws, stub, backend_env, 
     stub.respond("GET", "/results/simulation/status", 200, _hpcrun("failed"))
     failed = c.get(f"/api/remote-run-chain-progress?run_id={RUN_ID}").json()
     assert (failed["phase"], failed["terminal"]) == ("failed", True)
+
+
+def _events_page(events: list) -> dict:
+    """compose-api's events page (contract: RunEventPage) for the trimmed real events of the progress fixture."""
+    rows = [{"cursor": e["cursor"], "seq": i, "source": "job", "ts": e["ts"], "component": e["component"],
+             "event": e["event"], "level": "info", "span_id": e.get("span_id"), "payload": e["payload"]}
+            for i, e in enumerate(events)]
+    return {"simulation_id": SIM_ID, "trace_id": None, "events": rows, "next_cursor": None}
+
+
+def _progress_events() -> "tuple[list, list, list, list]":
+    ev = _json("run_events_two_generations.json")["events"]
+    return ([e for e in ev if e["event"] == "job.start"], [e for e in ev if e["event"] == "span.start"],
+            [e for e in ev if e["event"] == "span.end"], [e for e in ev if e["event"] == "job.end"])
+
+
+def test_progress_says_which_generation_a_run_is_in_and_how_many_were_asked_for(ws, stub, backend_env,
+                                                                               dashboard_client):
+    """Through the real client and route: the events (job start, span starts, span ends) become ``detail``, and the
+    total comes from what the dispatch declared (the Runs-tab placeholder), not from a guess. Falsified if the route
+    drops ``detail``, if ``generations_total`` is not the declared 2, or if a finished generation is not counted."""
+    job_start, span_start, span_end, _ = _progress_events()
+    first_only = [e for e in span_end if e["span_id"] == span_start[2]["span_id"]]  # generation 1 has ended
+    stub.respond_in_turn("GET", "/results/simulation/events", [
+        (200, _events_page(job_start)), (200, _events_page(span_start[:3])), (200, _events_page(first_only))])
+    _name(backend_env, stub.url)
+    rc._record_pending(ws, "demo", COMPOSITE, RUN_ID, stub.url, 2)
+    c = dashboard_client(ws)
+    body = c.get(f"/api/remote-run-chain-progress?run_id={RUN_ID}&study=demo").json()
+    assert (body["phase"], body["terminal"]) == ("running", False)
+    d = body["detail"]
+    assert (d["generation"], d["generations_done"], d["generations_total"], d["stage"]) == (1, 1, 2, "running")
+    assert d["elapsed_s"] is not None and d["elapsed_s"] > 0
+
+
+def test_progress_without_a_declared_total_leaves_the_total_open(ws, stub, backend_env, dashboard_client):
+    """Falsified if a run with no placeholder (or no study in the request) is given a made-up total."""
+    job_start, span_start, span_end, _ = _progress_events()
+    stub.respond_in_turn("GET", "/results/simulation/events", [
+        (200, _events_page(job_start)), (200, _events_page(span_start[:3])), (200, _events_page([]))])
+    _name(backend_env, stub.url)
+    c = dashboard_client(ws)
+    d = c.get(f"/api/remote-run-chain-progress?run_id={RUN_ID}").json()["detail"]
+    assert d["generations_total"] is None and d["generation"] == 1
+
+
+def test_progress_survives_events_that_cannot_be_read(ws, stub, backend_env, dashboard_client):
+    """Falsified if an events failure fails the poll: the phase must still answer, with no detail."""
+    stub.respond_error("GET", "/results/simulation/events", 503, {"detail": "events store down"})
+    _name(backend_env, stub.url)
+    c = dashboard_client(ws)
+    res = c.get(f"/api/remote-run-chain-progress?run_id={RUN_ID}&study=demo")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert (body["phase"], body["terminal"]) == ("running", False) and "detail" not in body
 
 
 def test_a_run_compose_api_does_not_have_is_not_found_and_stops_the_progress_poll(ws, stub, backend_env,

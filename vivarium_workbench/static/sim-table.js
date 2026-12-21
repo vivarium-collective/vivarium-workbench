@@ -642,6 +642,27 @@
   // A run whose results are copied file by file (a parquet store, gigabytes) answers 202 with its progress until the
   // copy is complete: the same request is sent again, and the button shows how far it is.
   var LAND_AGAIN_MS = 1000;
+  // A thin bar after the button while a landing copies (the server's 202 carries files and bytes done); `p` null removes it.
+  function _landBar(btn, p) {
+    if (!btn || !btn.parentNode) return;
+    var bar = btn.parentNode.querySelector(".land-bar");
+    if (!p) { if (bar) bar.remove(); return; }
+    if (!window.CloudRunProgress) return;
+    var lp = window.CloudRunProgress.landing(p);
+    if (!bar) {
+      bar = document.createElement("span");
+      bar.className = "land-bar";
+      bar.setAttribute("role", "progressbar");
+      bar.style.cssText = "display:inline-block;width:90px;height:6px;margin-left:6px;border-radius:3px;" +
+        "background:#e5e7eb;overflow:hidden;vertical-align:middle";
+      bar.innerHTML = '<span style="display:block;height:100%;width:0;background:#2563eb;transition:width .4s"></span>';
+      btn.insertAdjacentElement("afterend", bar);
+    }
+    bar.firstChild.style.width = lp.pct + "%";
+    bar.setAttribute("aria-valuenow", String(lp.pct));
+    bar.title = lp.text;
+  }
+
   function _landVivaRun(studySlug, vivaRunId, btn, label) {
     if (!studySlug || !vivaRunId) return;
     var orig = label || (btn ? btn.textContent : "");
@@ -649,6 +670,7 @@
     // Never a blocking dialog (this file has no toast to fall back on): success refreshes the table, where the
     // landed run replaces its pending row; a refusal stays on the button, with the reason as its tooltip.
     function _refused(reason) {
+      _landBar(btn, null);
       if (btn) { btn.disabled = false; btn.textContent = "⚠ Not landed"; btn.title = reason; }
       if (window.console) console.warn("Land " + vivaRunId + ": " + reason);
     }
@@ -666,11 +688,14 @@
           btn.textContent = "… " + ((p.bytes_done || 0) / 1e9).toFixed(1) + " of " +
             ((p.bytes || 0) / 1e9).toFixed(1) + " GB";
           btn.title = (p.files_done || 0) + " of " + (p.files || 0) + " files copied";
+          _landBar(btn, p);
         }
         setTimeout(function () { _landVivaRun(studySlug, vivaRunId, btn, orig); }, LAND_AGAIN_MS);
         return;
       }
+      _landBar(btn, null);
       if (btn) { btn.disabled = false; btn.textContent = orig || "⬇ Land results"; btn.title = ""; }
+      if (typeof window._clearCloudRunLine === "function") window._clearCloudRunLine();
       if (typeof window._initSimulations === "function") window._initSimulations(true);
       if (typeof window._loadStudySims === "function") window._loadStudySims(true);
     }).catch(function (err) { _refused("network error — " + err); });
