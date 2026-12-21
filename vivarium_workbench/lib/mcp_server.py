@@ -37,6 +37,7 @@ so the ``mcp`` extra is optional).
 from __future__ import annotations
 
 import time
+import os
 from pathlib import Path
 from typing import Any
 
@@ -1396,4 +1397,107 @@ def build_mcp(ws_root: Path):
 def serve(ws_root: Path) -> int:
     """Serve the local MCP over stdio (the default MCP transport)."""
     build_mcp(ws_root).run()
+    return 0
+
+
+# --------------------------------------------------------------------------- #
+# Finding a workspace when the client starts us somewhere else.
+#
+# An MCP client chooses this server's working directory, and the Claude desktop app
+# starts plugin servers in ``/``. The viva plugin passes ``--workspace .``, so without a
+# fallback the server exits ("no workspace.yaml in /") and the client retries it until it
+# gives up, with nothing shown to the person. The order below keeps an explicit, valid
+# ``--workspace`` first; the fallbacks apply only when it holds no workspace.yaml.
+# --------------------------------------------------------------------------- #
+WORKSPACE_ENV = "VIVA_WORKSPACE"
+
+
+def _local_init_starter() -> Path:
+    """Where ``vwb local init`` puts its starter workspace by default."""
+    from vivarium_workbench.lib.local_init import DEFAULT_DIR
+
+    return Path(DEFAULT_DIR).expanduser() / "workspaces" / "starter"
+
+
+def resolve_workspace(requested: str | Path) -> tuple[Path | None, str, list[str]]:
+    """The workspace to serve, how it was found, and every place looked at.
+
+    In order: ``requested`` (the ``--workspace`` argument); ``$VIVA_WORKSPACE``; the
+    ``vwb local init`` starter workspace. A candidate counts only if it holds
+    ``workspace.yaml``. Returns ``(None, "none", searched)`` when none does.
+    """
+    candidates: list[tuple[str, Path]] = [("--workspace", Path(requested).expanduser())]
+    env = os.environ.get(WORKSPACE_ENV, "").strip()
+    if env:
+        candidates.append((f"${WORKSPACE_ENV}", Path(env).expanduser()))
+    candidates.append(("local-init starter", _local_init_starter()))
+    searched: list[str] = []
+    for source, path in candidates:
+        try:
+            path = path.resolve()
+        except OSError:
+            continue
+        searched.append(f"{source}: {path}")
+        if (path / "workspace.yaml").is_file():
+            return path, source, searched
+    return None, "none", searched
+
+
+SETUP_INSTRUCTIONS = """viva-local found no Vivarium workspace, so it is running in setup mode: \
+only `whoami` and `orient` are available, and they say what is missing. A workspace is a folder \
+holding workspace.yaml and a viva_<name>/ package. To get one, any of: run \
+`uvx vivarium-workbench local init` (makes ~/claude-science/viva/workspaces/starter, which this \
+server then finds by itself); set VIVA_WORKSPACE to an existing workspace in the environment that \
+starts this server; or start the client (e.g. Claude Code) inside a workspace folder. Then restart \
+the connector. Runs on compose-api do not need a workspace: use the viva-mcp connector for those."""
+
+
+def tool_setup_status(searched: list[str]) -> dict[str, Any]:
+    """What setup mode reports: no workspace, where it looked, and the fixes."""
+    try:
+        from vivarium_workbench import __version__ as ver
+    except Exception:  # noqa: BLE001
+        ver = None
+    return {
+        "backend": "local-workbench",
+        "mode": "setup",
+        "workspace": None,
+        "searched": searched,
+        "workbench_version": ver,
+        "fix": [
+            "uvx vivarium-workbench local init   # then restart the connector",
+            f"set {WORKSPACE_ENV}=/path/to/workspace for the process that starts viva-local",
+            "start the client inside a workspace folder (one holding workspace.yaml)",
+        ],
+        "note": "For runs on compose-api, use the viva-mcp connector; it needs no workspace.",
+    }
+
+
+def build_setup_mcp(searched: list[str]):
+    """A minimal server for when no workspace was found: it starts, and explains."""
+    try:
+        from fastmcp import FastMCP
+    except ModuleNotFoundError as e:  # pragma: no cover - exercised via the CLI message
+        raise ModuleNotFoundError(
+            "vwb mcp needs the 'mcp' extra: pip install 'vivarium-workbench[mcp]'"
+        ) from e
+
+    mcp = FastMCP("viva-local", instructions=SETUP_INSTRUCTIONS)
+
+    @mcp.tool()
+    def whoami() -> dict:
+        """viva-local is in setup mode: no workspace was found. Says where it looked and how to fix it."""
+        return tool_setup_status(searched)
+
+    @mcp.tool()
+    def orient() -> dict:
+        """Setup mode: what viva-local needs before its workspace tools appear, and how to provide it."""
+        return {"playbook": SETUP_INSTRUCTIONS, **tool_setup_status(searched)}
+
+    return mcp
+
+
+def serve_setup(searched: list[str]) -> int:
+    """Serve setup mode over stdio."""
+    build_setup_mcp(searched).run()
     return 0

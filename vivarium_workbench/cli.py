@@ -795,6 +795,23 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     from vivarium_workbench.lib import mcp_server
 
     ws = _Path(args.workspace).expanduser().resolve()
+    action = getattr(args, "action", "serve")
+    if action == "serve" and not (ws / "workspace.yaml").is_file():
+        # A client may start us anywhere (the Claude desktop app uses /). Fall back to
+        # $VIVA_WORKSPACE or the local-init starter, else serve setup mode instead of
+        # exiting, so the client shows a working connector that explains what is missing.
+        found, source, searched = mcp_server.resolve_workspace(ws)
+        if found is None:
+            print(f"viva-local: no workspace.yaml found (looked at: {'; '.join(searched)}); "
+                  "serving setup mode.", file=sys.stderr)
+            try:
+                return mcp_server.serve_setup(searched)
+            except ModuleNotFoundError as e:
+                print(f"ERROR: {e}", file=sys.stderr)
+                return 2
+        print(f"viva-local: no workspace.yaml in {ws}; using {found} (from {source}).",
+              file=sys.stderr)
+        ws = found
     if not (ws / "workspace.yaml").is_file():
         print(
             f"ERROR: no workspace.yaml in {ws}.\n"
@@ -805,7 +822,7 @@ def cmd_mcp(args: argparse.Namespace) -> int:
         )
         return 2
 
-    if getattr(args, "action", "serve") == "call":
+    if action == "call":
         if not args.tool:  # no tool → list what's callable
             for name in mcp_server.tool_names():
                 print(f"{name}\t{mcp_server.TOOLS[name][1]}")
