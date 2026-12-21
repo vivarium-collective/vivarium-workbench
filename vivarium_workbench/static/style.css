@@ -2316,6 +2316,55 @@ body.pcard-sec-resizing{ cursor:ns-resize; user-select:none; }
 /* The card-level bar is only the pre-mount trigger. Once the loom is open it owns
    run + outputs + the graph grip, so hide the card-level bar (one control shows). */
 .pcard-composite.pcard-loom-open > .loom-card > .pcard-acc > .pcard-graph-bar{ display:none; }
+
+/* Full-WINDOW composite viewer (Registry detail): a thin, chromeless, full-height
+   mount — the loom (?view=full) owns the top bar + tabs and fills the panel. */
+.pcard-fullwindow{
+  display:flex; flex-direction:column; flex:1 1 auto;
+  height:100%; min-height:0; margin:0; padding:0;
+  border:0; border-radius:0; background:#fff; box-shadow:none;
+}
+.pcard-fullwindow > .ccard-loom-embed.pcard-loom-fullwindow{
+  flex:1 1 auto; min-height:0; display:flex; margin:0; border:0;
+}
+.pcard-fullwindow .ccard-loom-frame{
+  flex:1 1 auto; min-height:0; width:100%; height:100%;
+}
+.ccard-loom-iframe-fullwindow{
+  width:100%; height:100%; border:0; display:block;
+}
+/* Establish a DEFINITE height all the way down the ancestor chain, so the
+   full-window card's `height:100%` resolves (otherwise it computes to `auto`
+   and the iframe falls back to its ~150px intrinsic height). Mirrors the proven
+   #page-composite-explore full-bleed pattern. Scoped with :has(.pcard-fullwindow)
+   so it applies ONLY while a full-window viewer is mounted — the normal registry
+   LIST layout (no .pcard-fullwindow) is left exactly as it was. */
+.viv-content:has(.pcard-fullwindow){
+  overflow:hidden !important;
+  display:flex !important; flex-direction:column !important;
+  padding:8px 12px !important;
+}
+/* Only the ACTIVE page grows — the pages are stacked flex children of
+   .viv-content, so a bare `> .page` would un-hide the inactive ones and steal
+   the height. The chain to the card threads several block wrappers
+   (.page-fill > .panel > #registry-focus-host > .reg-cards-full.popcard-single);
+   each must become a growing flex column, and !important beats the per-id/
+   per-class rules those wrappers already carry (e.g. #registry-focus-host is
+   display:block by default). Scoped to :has(.pcard-fullwindow) → only the
+   composite full-detail state; the registry LIST layout is untouched. */
+.viv-content:has(.pcard-fullwindow) > .page.active,
+.viv-content:has(.pcard-fullwindow) > .page.active > .page-fill,
+.viv-content:has(.pcard-fullwindow) .page-fill > .panel,
+.viv-content:has(.pcard-fullwindow) #registry-focus-host,
+.viv-content:has(.pcard-fullwindow) #registry-composites-container,
+.viv-content:has(.pcard-fullwindow) .reg-cards-full,
+.viv-content:has(.pcard-fullwindow) .reg-cards-full.popcard-single{
+  flex:1 1 auto !important; min-height:0 !important;
+  display:flex !important; flex-direction:column !important;
+  max-width:none !important; width:100% !important; margin:0 !important;
+}
+/* The "◂ Back to full registry" crumb bar stays its natural height above. */
+.viv-content:has(.pcard-fullwindow) .registry-focus-bar{ flex:0 0 auto !important; }
 /* Collapse-the-bar button (⤢): only useful once the loom is open. */
 .pcard-hdr-collapse{
   border:1px solid #e5e7eb; background:#fff; color:#64748b; cursor:pointer;

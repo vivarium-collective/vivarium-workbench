@@ -226,9 +226,15 @@
     var graphParam = det.getAttribute('data-graph') === 'open' ? '&graph=open' : '';
     var liveInner = document.body.classList.contains('snapshot')
       ? '' : '&id=' + encodeURIComponent(id) + '&live=1';
-    var fullSurface = det.getAttribute('data-surface') === 'full';
+    // Full-WINDOW viewer (?view=full): the loom owns the WHOLE surface — its own
+    // top bar (identity + Share/JSON/Wiring/Code + Run) and top tabs (Graph ·
+    // Outputs · Wiring · JSON), filling the host. The card supplies NO header here
+    // (unlike data-surface="full", which hides the loom's bar and stacks). Treated
+    // as a full (live-URL) surface for resolution.
+    var fullWindow = det.getAttribute('data-surface') === 'fullwindow';
+    var fullSurface = fullWindow || det.getAttribute('data-surface') === 'full';
     var isSnapshot = document.body.classList.contains('snapshot');
-    var chromeParam = fullSurface ? '&header=off' : '&chrome=off';
+    var chromeParam = fullWindow ? '&view=full' : (fullSurface ? '&header=off' : '&chrome=off');
     // Dynamic run-target: if the Environment scope is Cloud and a build resolves,
     // tell the loom to dispatch this Run to the cloud against that build (the loom
     // forwards run_target + build into the composite-test-run request; the backend
@@ -251,11 +257,16 @@
       : apiUrl('/bigraph-loom/index.html') + '?static=1&stateUrl=' +
           encodeURIComponent(_compositeStateUrl(id, det._overrides)) + liveInner + chromeParam + tabParam + graphParam;
     var f = document.createElement('iframe');
-    f.className = 'ccard-loom-iframe' + (fullSurface ? ' ccard-loom-iframe-full' : '');
+    f.className = 'ccard-loom-iframe'
+      + (fullWindow ? ' ccard-loom-iframe-fullwindow' : (fullSurface ? ' ccard-loom-iframe-full' : ''));
     f.setAttribute('title', 'Loom — ' + id);
     f.src = loomUrl;
     host.innerHTML = '';
-    if (fullSurface) {
+    if (fullWindow) {
+      // The loom fills the host (100vh inside the iframe = the host box). No
+      // auto-height: the host is sized by the card/panel, not by content.
+      host.style.height = '100%';
+    } else if (fullSurface) {
       // Auto-height: the full surface reports its natural content height via
       // explore:autoheight and we size the frame to it (see _wireLoomAutoHeight).
       // It mounts GRAPH-COLLAPSED (run + outputs lead), so start at that compact
@@ -342,4 +353,25 @@
   // the byte-identical-duplication drift this used to have is gone.
   window._compositeStateUrl = _compositeStateUrl;
   window._openCompositeLoomInline = _openCompositeLoomInline;
+
+  // Full-WINDOW embeds mount EAGERLY (they ARE the view, not a lazy "open me"
+  // section): a card that renders one should show the loom immediately. An
+  // IntersectionObserver mounts each as it enters the viewport, and a
+  // MutationObserver catches ones inserted after load (the Registry detail swaps
+  // the card in client-side). Lazy card embeds (data-surface="full") are
+  // untouched — they still mount on the graph-bar click.
+  function _mountFullWindowEmbeds(root) {
+    var scope = root && root.querySelectorAll ? root : document;
+    var els = scope.querySelectorAll('.ccard-loom-embed[data-surface="fullwindow"]');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (!el._loomLoaded) _openCompositeLoomInline(el);
+    }
+  }
+  try {
+    var _fwObserver = new MutationObserver(function () { _mountFullWindowEmbeds(document); });
+    _fwObserver.observe(document.body, { childList: true, subtree: true });
+  } catch (e) { /* no MutationObserver — the initial sweep below still runs */ }
+  _mountFullWindowEmbeds(document);
+  window._mountFullWindowEmbeds = _mountFullWindowEmbeds;
 })();

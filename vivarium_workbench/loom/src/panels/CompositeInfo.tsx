@@ -2,7 +2,7 @@
 // header (name · id · library · counts) with an expandable description, and a
 // minimize toggle so it can shrink to a thin strip. Repurposes the old thin
 // breadcrumb into the "what is this" surface the full workbench card shows.
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 export interface CompositeInfoProps {
   name: string | null;
@@ -18,6 +18,9 @@ export interface CompositeInfoProps {
   shareCopied?: boolean;
   onDownloadJson?: () => void;
   onOpenWorkbench?: () => void;
+  // Extra buttons rendered at the START of the actions group — the full-viewer
+  // passes its tab-switch + Code actions (§Wiring · {}JSON · </>Code) here.
+  actionsSlot?: ReactNode;
 }
 
 export function CompositeInfo(props: CompositeInfoProps) {
@@ -52,6 +55,7 @@ export function CompositeInfo(props: CompositeInfoProps) {
         {props.library && <span className="cinfobar-lib">{props.library}</span>}
         {counts.length > 0 && <span className="cinfobar-counts">{counts.join(' · ')}</span>}
         <span className="cinfobar-actions">
+          {props.actionsSlot}
           {props.onOpenWorkbench && (
             <button type="button" className="cinfobar-btn" onClick={props.onOpenWorkbench}
               title="Open this composite in the full workbench view">⤢ Workbench</button>

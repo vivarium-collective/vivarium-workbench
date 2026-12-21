@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, act, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, act, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import App from '../App';
 import { DEFAULT_MODE_ID } from '../layouts/registry';
 import { encodeView } from '../viewStore';
@@ -162,5 +162,90 @@ describe('App top bar', () => {
     });
     expect(await screen.findByText('compare-biomodel')).toBeTruthy();
     expect(screen.getByText('viva_biomodels')).toBeTruthy();
+  });
+});
+
+describe('App full-viewer layout (?view=full)', () => {
+  afterEach(() => {
+    cleanup();
+    window.history.pushState({}, '', '/');
+    vi.unstubAllGlobals();
+  });
+
+  it('renders the top tab strip with Graph active', () => {
+    window.history.pushState({}, '', '?view=full&static=1');
+    // Scope to THIS render's container — other suites in this file leak mounted
+    // trees (async renders that settle after their cleanup), so a document-wide
+    // query can see a second "Graph" tab.
+    const { container } = render(<App />);
+    postCompositeLoad({ id: 'test.composites.demo', name: 'demo' });
+
+    const graphTab = within(container).getByRole('tab', { name: /^Graph$/i });
+    expect(graphTab).toBeTruthy();
+    expect(graphTab.getAttribute('aria-selected')).toBe('true');
+    expect(graphTab.className).toContain('loom-viewtab');
+    // The gated full-viewer stacked run bar is NOT rendered (run moves to the
+    // top bar in a later task); the ViewTabs strip owns the top instead.
+    expect(within(container).queryByText(/collapse graph/i)).toBeNull();
+  });
+
+  it('shows the composite identity and a Run control in the top region', () => {
+    window.history.pushState({}, '', '?view=full&static=1');
+    const { container } = render(<App />);
+    postCompositeLoad({ id: 'test.composites.demo', name: 'demo' });
+
+    // Identity: name + the full module address.
+    expect(within(container).getByText('demo')).toBeTruthy();
+    expect(within(container).getByText('test.composites.demo')).toBeTruthy();
+    // Run control lives up top (ExploreRunBar relocated to the top region).
+    expect(within(container).getByRole('button', { name: /Run/i })).toBeTruthy();
+  });
+
+  it('switches the active view when a top-bar action is clicked', () => {
+    window.history.pushState({}, '', '?view=full&static=1');
+    const { container } = render(<App />);
+    postCompositeLoad({ id: 'test.composites.demo', name: 'demo' });
+
+    const graphTab = within(container).getByRole('tab', { name: /^Graph$/i });
+    expect(graphTab.getAttribute('aria-selected')).toBe('true');
+
+    // The top-bar "§ Wiring" action selects the Wiring view.
+    fireEvent.click(within(container).getByRole('button', { name: /Wiring/i }));
+    expect(within(container).getByRole('tab', { name: /^Graph$/i }).getAttribute('aria-selected')).toBe('false');
+    expect(within(container).getByRole('tab', { name: /^Wiring$/i }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('Outputs tab shows Results and Visualizations', () => {
+    window.history.pushState({}, '', '?view=full&static=1');
+    const { container } = render(<App />);
+    postCompositeLoad({ id: 'test.composites.demo', name: 'demo' });
+
+    fireEvent.click(within(container).getByRole('tab', { name: /^Outputs$/i }));
+    expect(within(container).getAllByText(/^Results$/i).length).toBeGreaterThan(0);
+    expect(within(container).getByText(/^Visualizations$/i)).toBeTruthy();
+  });
+
+  it('JSON tab renders the resolved composite spec', () => {
+    window.history.pushState({}, '', '?view=full&static=1');
+    const { container } = render(<App />);
+    postCompositeLoad({ id: 'test.composites.demo', name: 'demo', description: 'd' });
+
+    fireEvent.click(within(container).getByRole('tab', { name: /^JSON$/i }));
+    const pre = within(container).getByTestId('json-spec');
+    expect(pre.textContent).toContain('name');
+    expect(pre.textContent).toContain('demo');
+  });
+
+  it('Wiring tab mounts the wiring audit', () => {
+    window.history.pushState({}, '', '?view=full&static=1');
+    const { container } = render(<App />);
+    postCompositeLoad({ id: 'test.composites.demo', name: 'demo' });
+
+    fireEvent.click(within(container).getByRole('tab', { name: /^Wiring$/i }));
+    // The audit panel mounts in the view body (loading, then the stubbed empty
+    // audit resolves) — proves the panel renders, not the placeholder.
+    const body = within(container).getByTestId('loom-view-body');
+    expect(body.getAttribute('data-tab')).toBe('wiring');
+    expect(within(body).getByText(/audit|wiring/i)).toBeTruthy();
   });
 });

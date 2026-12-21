@@ -3941,7 +3941,7 @@
       var html = null;
       if (isComposite) {
         var c = (window._compositesById || {})[address];
-        if (c) html = _renderCompositeCardFull(c);
+        if (c) html = _renderCompositeCardFull(c, { fullWindow: true });
       } else {
         var e = _registryEntryByAddress(address);
         if (e) html = _renderRegistryEntryFull(e);
