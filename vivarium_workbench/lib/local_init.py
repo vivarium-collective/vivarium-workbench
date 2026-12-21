@@ -43,6 +43,9 @@ class Step:
     argv: list[str] = field(default_factory=list)
     cwd: Path | None = None
     note: str = ""
+    #: run with :func:`curated_modules.install_env` (source-changing ``UV_*``
+    #: variables dropped) instead of the inherited environment
+    curated_env: bool = False
 
 
 @dataclass
@@ -179,9 +182,12 @@ def build_plan(
     ))
 
     # 2b — curated simulator modules (optional; PyPI-only, so safe in any mode).
-    if module_dists:
+    # viva-core's pinned, config-free command, run from the venv directory (created
+    # in step 1, nothing there for uv to read) with the curated install environment.
+    if mods:
         steps.append(Step(
-            "shell", pip + module_dists,
+            "shell", curated_modules.install_command(mods, str(_venv_python(venv))),
+            cwd=venv, curated_env=True,
             note="add curated simulator modules: " + ", ".join(m.key for m in mods),
         ))
 
@@ -236,8 +242,8 @@ def next_step_message(plan: LocalInitPlan) -> str:
     )
 
 
-def _run(argv: list[str], cwd: Path | None) -> int:
-    return subprocess.run(argv, cwd=str(cwd) if cwd else None, check=False).returncode
+def _run(argv: list[str], cwd: Path | None, env: "dict[str, str] | None" = None) -> int:
+    return subprocess.run(argv, cwd=str(cwd) if cwd else None, env=env, check=False).returncode
 
 
 def _scaffold_starter(workspaces: Path) -> Path:
@@ -272,8 +278,9 @@ def execute(
     writer=print,
     runner=None,
 ) -> int:
-    """Run the plan. ``runner(argv, cwd) -> int`` is injectable for tests; the
-    ``scaffold`` step always runs in-process. Returns a process exit code."""
+    """Run the plan. ``runner(argv, cwd, env) -> int`` is injectable for tests
+    (``env`` is None to inherit the environment); the ``scaffold`` step always runs
+    in-process. Returns a process exit code."""
     runner = runner or _run
     writer(render_plan(plan, dry_run=dry_run))
     if dry_run:
@@ -295,7 +302,12 @@ def execute(
             _pin_starter_mcp_json(ws, plan.venv)  # viva-local runs from the venv → install_module persists
             writer(f"       → {ws}")
             continue
-        rc = runner(step.argv, step.cwd)
+        env = None
+        if step.curated_env:
+            from viva_core import curated_modules
+
+            env = curated_modules.install_env()
+        rc = runner(step.argv, step.cwd, env)
         if rc != 0:
             writer(f"       FAILED (exit {rc}): {' '.join(step.argv)}")
             return rc
