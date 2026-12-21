@@ -406,7 +406,12 @@ def remote_run_chain_progress(params: dict, *, ws_root: Path) -> tuple[dict, int
         if ub is not None and ub.unrouted is not None:
             return ub.unrouted.progress(_no_id(params))  # no id: the backend's own 400
         return records.unowned(rid) if rid else ({"error": "simulation_id required"}, 400)
-    return chosen.runs.progress(rid)
+    body, code = chosen.runs.progress(rid)
+    if code == 200 and chosen.name == "compose-api":
+        from vivarium_workbench.lib import remote_run_compose
+
+        body = remote_run_compose.with_requested(body, ws_root, params.get("study"))
+    return body, code
 
 
 def remote_run_cancel(body: dict, *, ws_root: Path) -> tuple[dict, int]:

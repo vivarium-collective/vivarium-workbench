@@ -2422,6 +2422,7 @@
       var d = {}; try { d = t ? JSON.parse(t) : {}; } catch (e) { d = {}; }
       var rows = (DS && DS.simulationsFilter) ? DS.simulationsFilter(d.simulations || [], slug) : (d.simulations || []);
       window.SimTable.renderTable(mount, rows, { scope: 'study', onRowClick: _showRunDetail });
+      _resumePendingPolls(rows);
     }).catch(function () {
       window.SimTable.renderTable(mount, [], { scope: 'study' });
     });
@@ -3506,7 +3507,10 @@
   // Target.Timeout on long-lived connections (viva-api/CLAUDE.md Pitfall 4),
   // and a campaign runs minutes-to-hours, so nobody needs sub-second push.
   var CHAIN_PROGRESS_POLL_MS = 8000;
-  var _chainProgressTimer = null;
+  var _chainProgressTimers = {};   // run id -> the timeout of its next poll (several runs may be pending at once)
+  var _chainProgressOwner = null;  // the run the status line under the run bar speaks for (the other pending runs
+                                   // only update their Runs-table rows)
+  var _lastSimRows = [];           // the rows the Runs table last drew, to find pending Cloud runs after a reload
 
   // Task 4.1: set to the run_id/simulation_id of a Tests-tab-initiated
   // baseline dispatch (runStudyTests' no_run branch) right after that
@@ -3539,9 +3543,9 @@
       if (!host) return null;
       el = document.createElement('div');
       el.id = 'study-chain-progress';
-      el.style.cssText = 'margin-top:8px; font:12px/1.5 system-ui,-apple-system,sans-serif';
+      el.style.cssText = 'flex:0 0 100%; min-width:0; margin-top:8px; font:12px/1.5 system-ui,-apple-system,sans-serif';
       el.innerHTML =
-        '<div class="chain-progress-track" style="position:relative;height:8px;border-radius:4px;'
+        '<div class="chain-progress-track" style="position:relative;max-width:640px;height:8px;border-radius:4px;'
           + 'overflow:hidden;background:var(--surface-2,#eef0f3);border:1px solid var(--border,#e2e6eb)">'
           + '<div class="chain-progress-seg-done" style="position:absolute;left:0;top:0;bottom:0;width:0%;'
             + 'background:linear-gradient(90deg,var(--accent,#3a8),var(--accent2,#7c3aed));'
@@ -3604,6 +3608,73 @@
     return h > 0 ? (h + 'h ' + m + 'm') : (m > 0 ? (m + 'm ' + sec + 's') : (sec + 's'));
   }
 
+  // A Cloud (compose-api) run: one job, no seeds. Its bar counts generations from the run's own events and says so
+  // when it is only an estimate (static/cloud-run-progress.js); the finished line offers Land results.
+  // The status line under the run bar goes once the run's results are landed (the table then shows the landed run).
+  window._clearCloudRunLine = function () {
+    var el = document.getElementById('study-chain-progress');
+    if (el) el.style.display = 'none';
+    _chainProgressOwner = null;
+  };
+
+  function _isCloudRunBody(d) {
+    return !!(window.CloudRunProgress && d && d.backend === 'compose-api' && d.seeds_total == null &&
+              ['queued', 'running', 'done', 'failed'].indexOf(d.phase) >= 0);
+  }
+
+  function _renderCloudRun(d, runId) {
+    var el = _chainProgressEl();
+    if (!el) return;
+    var CRP = window.CloudRunProgress, e = escapeHtmlForTests;
+    var track = el.querySelector('.chain-progress-track');
+    var label = el.querySelector('.chain-progress-label');
+    var m = CRP.model(d), st = CRP.segmentStyles(m);
+    el.style.display = '';
+    track.style.display = m.kind === 'text' ? 'none' : '';
+    var segs = { done: el.querySelector('.chain-progress-seg-done'), fail: el.querySelector('.chain-progress-seg-fail'),
+                 live: el.querySelector('.chain-progress-seg-live') };
+    Object.keys(segs).forEach(function (k) { segs[k].style.left = st[k].left; segs[k].style.width = st[k].width; });
+    segs.live.style.animationPlayState = st.live.pulse ? 'running' : 'paused';
+    var actions = '';
+    if (m.finished) {
+      actions = ' <button type="button" class="btn-mini study-land-run-btn">⬇ Land results</button>';
+    } else if (!m.failed && !d.terminal) {
+      actions = ' <button type="button" class="btn-mini study-stop-campaign-btn">■ Stop</button>';
+    }
+    label.innerHTML = e(m.label) + actions;
+    var sb = el.querySelector('.study-stop-campaign-btn');
+    if (sb) sb.onclick = function () { _stopCampaign(d.simulation_id || runId, sb); };
+    var lb = el.querySelector('.study-land-run-btn');
+    if (lb) lb.onclick = function () {
+      if (typeof window._landVivaRun === 'function') window._landVivaRun(studyName() || '', runId, lb);
+    };
+  }
+
+  // Keep a pending Cloud run's Runs-table row in step with the run: the row is a placeholder the server cannot
+  // refresh without a network call per listing, so the page's poll sets its chip.
+  function _followRunInTable(d) {
+    if (!_isCloudRunBody(d) || !window.SimTable) return;
+    window.CloudRunProgress.patchRow(document, d.run_id || d.simulation_id, window.CloudRunProgress.model(d),
+                                     window.SimTable.statusMeta);
+  }
+
+  // After the table is (re)drawn: every pending Cloud run it shows gets polled, so a reload (or another tab's run)
+  // still says what each run is doing, not "running" for ever.
+  function _resumePendingPolls(rows) {
+    _lastSimRows = rows || [];
+    if (!_remoteConfigured || !window.CloudRunProgress) return;
+    window.CloudRunProgress.pendingRunIds(_lastSimRows).forEach(function (id) {
+      if (_chainProgressPolling[id]) return;
+      var last = _chainProgressLast[id];
+      if (last && last.terminal && !(last.detail && last.detail.settled === false)) _followRunInTable(last);  // known: no call
+      else _pollChainProgress(id);
+    });
+  }
+  var _chainProgressPolling = {};
+  var _chainProgressLast = {};     // run id -> its last progress body: a redrawn table re-takes its chips from these
+  var _chainUnsettled = {};        // run id -> polls spent waiting for a finished run's last events
+  var CHAIN_UNSETTLED_POLLS = 6;
+
   function _renderChainProgress(d) {
     var el = _chainProgressEl();
     if (!el) return;
@@ -3665,7 +3736,11 @@
     // so never poll /api/remote-run-chain-progress (it would surface a spurious
     // "remote backend unreachable"). Local runs track progress via the Runs tab refresh.
     if (!_remoteConfigured) return;
-    if (_chainProgressTimer) { clearTimeout(_chainProgressTimer); _chainProgressTimer = null; }
+    if (_chainProgressTimers[runId]) { clearTimeout(_chainProgressTimers[runId]); delete _chainProgressTimers[runId]; }
+    _chainProgressPolling[runId] = true;
+    var again = function () {
+      _chainProgressTimers[runId] = setTimeout(function () { _pollChainProgress(runId); }, CHAIN_PROGRESS_POLL_MS);
+    };
     // Opaque run ids: every run is asked for by run_id, whatever its form (an SMS integer, a
     // /viva/v1 or compose-api string). The server reads run_id and simulation_id alike and the
     // run's record picks the backend -- the id's form decides nothing here.
@@ -3673,11 +3748,25 @@
         '&study=' + encodeURIComponent(studyName() || ''))
       .then(function (res) {
         var d = res.body || {};
-        _renderChainProgress(d);
-        if (!d.terminal && d.phase !== 'not_a_campaign' && d.phase !== 'not_found') {
-          _chainProgressTimer = setTimeout(function () { _pollChainProgress(runId); }, CHAIN_PROGRESS_POLL_MS);
+        // The status line speaks for the run this page launched, else for the first run seen still going (never for
+        // an old finished or failed placeholder found after a reload: its row says so).
+        if (_chainProgressOwner == null && !d.terminal && _isCloudRunBody(d)) _chainProgressOwner = runId;
+        if (_chainProgressOwner === runId) {
+          if (_isCloudRunBody(d)) _renderCloudRun(d, runId); else _renderChainProgress(d);
+        }
+        _chainProgressLast[runId] = d;
+        _followRunInTable(d);
+        var live = !d.terminal && d.phase !== 'not_a_campaign' && d.phase !== 'not_found';
+        // A finished run whose last events have not been ingested yet (detail.settled === false) is asked again a few
+        // times, so its generation count and elapsed are not frozen from a half-written record.
+        var unsettled = d.terminal && d.detail && d.detail.settled === false &&
+                        (_chainUnsettled[runId] = (_chainUnsettled[runId] || 0) + 1) <= CHAIN_UNSETTLED_POLLS;
+        if (live || unsettled) {
+          again();
           return;
         }
+        delete _chainProgressPolling[runId];
+        if (_chainProgressOwner === runId) _chainProgressOwner = null;
         // Polling has stopped (real completion, or nothing trackable e.g. a
         // local-engine run with no AWS chain). Only a genuine terminal
         // completion (d.terminal) of THIS SAME run (matched by id) warrants
@@ -3694,7 +3783,7 @@
       })
       .catch(function () {
         // Transient network hiccup -- keep polling, don't give up on one miss.
-        _chainProgressTimer = setTimeout(function () { _pollChainProgress(runId); }, CHAIN_PROGRESS_POLL_MS);
+        again();
       });
   }
 
@@ -3712,7 +3801,7 @@
           var msg = 'Run launched' + (runId ? ' — new run ' + runId : '');
           if (typeof _showToast === 'function') _showToast(msg); else alert(msg);
           if (typeof _loadStudySims === 'function') _loadStudySims(true);
-          if (runId) { _chainProgressStart = Date.now(); _pollChainProgress(runId); }
+          if (runId) { _chainProgressStart = Date.now(); if (_remoteConfigured) _chainProgressOwner = runId; _pollChainProgress(runId); }
         } else {
           alert('Run failed: ' + (res.body && res.body.error || res.status));
         }
@@ -3736,6 +3825,7 @@
       .then(function (r) {
         _remoteConfigured = !!(r && r.status === 200 && r.body && r.body.configured);
         if (_remoteConfigured && _smsLaunch) _smsLaunch.setRemoteConfigured(true);
+        if (_remoteConfigured) _resumePendingPolls(_lastSimRows);
       })
       .catch(function () { _remoteConfigured = false; });
   })();

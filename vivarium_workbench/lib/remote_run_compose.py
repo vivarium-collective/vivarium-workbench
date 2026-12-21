@@ -21,12 +21,15 @@ same dispatch through :func:`run_composite`.
 
 from __future__ import annotations
 
+import datetime
 import json
+import logging
 import math
 import os
 import re
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 import zipfile
@@ -41,6 +44,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from compose_api_client.ext import ComposeSession
+
+log = logging.getLogger(__name__)
 
 RUN_ID_PREFIX = "compose-"
 BACKEND = "compose-api"
@@ -1112,7 +1117,7 @@ def submit(ws_root: Path, body: dict) -> tuple[dict, int]:
             return {"error": f"compose-api refused the run: {_refusal_text(e)}", "reason": "refused", "reachable": True}, 409
         return _backend_error(e)
     run_id = run_id_of(simulation_id)
-    _record_pending(ws_root, study, composite_id, run_id, _named_base())
+    _record_pending(ws_root, study, composite_id, run_id, _named_base(), _declared_generations(params))
     out = {"run_id": run_id, "phase": "running", "backend": BACKEND, "environment": env["name"],
            "environment_version": env.get("version")}
     if env["stale"]:
@@ -1593,7 +1598,23 @@ def _remote_record(kind: str, remote_id: Any, base_url: str) -> dict:
     return remote_record(kind, remote_id, base_url)
 
 
-def _record_pending(ws_root: Path, study: str, spec_id: str, run_id: str, base_url: str) -> None:
+def _declared_generations(params: Any) -> "int | None":
+    """How many generations a run declares: ``n_seeds`` (absent means 1) times ``n_generations`` (study_runs' declared
+    scale). ``None`` when ``n_generations`` is not a positive whole number: a composite without generations has no
+    total to count towards."""
+    def whole(v: Any) -> "int | None":
+        return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else None
+
+    p = params if isinstance(params, dict) else {}
+    gens = whole(p.get("n_generations"))
+    if gens is None:
+        return None
+    seeds = whole(p.get("n_seeds")) if p.get("n_seeds") is not None else 1
+    return gens * (seeds or 1)
+
+
+def _record_pending(ws_root: Path, study: str, spec_id: str, run_id: str, base_url: str,
+                    n_generations: "int | None" = None) -> None:
     """A Runs-tab placeholder from the moment compose-api accepted the run (best-effort: a visibility row must
     never fail an already-dispatched run). Same id scheme as the other routes, so landing can replace it."""
     try:
@@ -1605,7 +1626,9 @@ def _record_pending(ws_root: Path, study: str, spec_id: str, run_id: str, base_u
             cr.save_metadata(
                 conn, spec_id=spec_id, run_id=f"remote-pending-{run_id}",
                 params={"source": deployment, "simulation_id": run_id, "backend": BACKEND,
-                        "remote": _remote_record("compose-api", run_id, base_url)},
+                        "remote": _remote_record("compose-api", run_id, base_url),
+                        # what the dispatch asked for: the progress bar's total, a fact rather than a guess
+                        **({"n_generations": n_generations} if n_generations else {})},
                 label=f"Remote dispatch ({deployment}) — in progress",
                 started_at=time.time(), n_steps=0, workspace=ws_root,
             )
@@ -1627,8 +1650,13 @@ def _phase(raw: str) -> str:
 def status(run_id: str) -> tuple[dict, int]:
     """``GET /results/simulation/status`` in the ``remote_run_status`` shape (``submitting`` while compose-api
     has not created the SLURM job yet)."""
+    return _status(run_id, with_detail=False)
+
+
+def _status(run_id: str, *, with_detail: bool) -> tuple[dict, int]:
     from compose_api_client.ext import CliError, NotFoundError
 
+    detail: "dict | None" = None
     try:
         with _session() as session:
             state = session.status(simulation_id_of(run_id))
@@ -1636,6 +1664,8 @@ def status(run_id: str) -> tuple[dict, int]:
                 # The status route answers 404 both before SLURM has the job and for no such simulation (the client
                 # reads either as "submitting"); the simulation itself tells them apart.
                 session.simulation(simulation_id_of(run_id))
+            elif with_detail:
+                detail = _run_detail(session, simulation_id_of(run_id), _phase(state.status))
     except ComposeDispatchError as e:
         return {**e.body, "phase": "error", "run_id": run_id}, e.status
     except NotFoundError as e:
@@ -1644,20 +1674,193 @@ def status(run_id: str) -> tuple[dict, int]:
         body, code = _backend_error(e)
         return {**body, "run_id": run_id}, code
     error = state.record.error_message if state.record is not None and state.record.error_message else None
-    return {"kind": "run", "phase": _phase(state.status), "raw_status": state.status,
-            "error": error if isinstance(error, str) else None, "run_id": run_id}, 200
+    body = {"kind": "run", "phase": _phase(state.status), "raw_status": state.status,
+            "error": error if isinstance(error, str) else None, "run_id": run_id}
+    if detail is not None:
+        body["detail"] = detail
+    return body, 200
+
+
+#: What the bar reads of a run's events: compose-api's server-side ``event`` filter keeps each answer to a handful.
+_EVENT_PAGE = 500
+
+
+class _Seen:
+    """What the events of one run have shown so far. Derived entirely from the run's events, so losing it (a restart,
+    the cache's bound) only costs a re-read from the first event."""
+
+    def __init__(self) -> None:
+        self.after: "dict[str, int | None]" = {"job.start": None, "span.start": None, "span.end": None, "job.end": None}
+        self.job_start: "str | None" = None
+        self.job_end: "str | None" = None
+        self.generation_spans: "dict[str, list[str | None]]" = {}  # span id -> [start ts, end ts]
+        self.latest_ts: "float | None" = None                      # the newest timestamp any of these events carried
+
+
+_SEEN: "dict[int, _Seen]" = {}
+_SEEN_MAX = 64
+_SEEN_LOCK = threading.Lock()
+
+
+def _read_events(session: Any, simulation_id: int, seen: _Seen, name: str, apply: "Callable[[Any], None]") -> None:
+    """Hand every event called ``name`` that arrived since the last read to ``apply``, page by page. A page is applied
+    BEFORE the cursor moves past it, so a later page that fails leaves the read to resume where it stopped."""
+    while True:
+        page = session.events(simulation_id, after=seen.after[name], limit=_EVENT_PAGE, event=name)
+        for ev in page.events:
+            apply(ev)
+        last = page.events[-1].cursor if page.events and isinstance(page.events[-1].cursor, int) else None
+        nxt = page.next_cursor if page.next_cursor is not None else last
+        if nxt is not None:
+            seen.after[name] = nxt
+        if page.next_cursor is None or not page.events:
+            return
+
+
+def _event_payload(ev: Any) -> dict:
+    """An event's payload as a dict: the compose client gives a model object (``to_dict``), a test a plain dict."""
+    payload = getattr(ev, "payload", None)
+    if isinstance(payload, dict):
+        return payload
+    to_dict = getattr(payload, "to_dict", None)
+    out = to_dict() if callable(to_dict) else {}
+    return out if isinstance(out, dict) else {}
+
+
+def _parse_ts(ts: "str | None") -> "float | None":
+    if not isinstance(ts, str):
+        return None
+    try:
+        return datetime.datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def _run_detail(session: Any, simulation_id: int, phase: str, now: "float | None" = None) -> "dict | None":
+    """How far a run has got, from its own events: when its job started, how many generation spans have begun and
+    ended, and, for the one running, how long the finished ones took. The simulated clock is not used: a run that
+    divides reports two (one restarting each generation, one counting on). ``None`` when the events cannot be read
+    (the phase alone still answers; progress must never fail a poll).
+
+    ``settled`` says the events agree with the phase: a finished run whose ``job.end`` or last ``span.end`` has not
+    been ingested yet (the service keeps reading a run's last events for a while after it ends) is not settled, and
+    the page asks again. A finished run with no ``job.end`` ever (killed outright) is timed to its last event, not to
+    the clock, so its elapsed does not keep growing."""
+    from compose_api_client.ext import CliError
+
+    with _SEEN_LOCK:
+        seen = _SEEN.get(simulation_id)
+        if seen is None:
+            if len(_SEEN) >= _SEEN_MAX:
+                _SEEN.pop(next(iter(_SEEN)))
+            seen = _SEEN[simulation_id] = _Seen()
+
+    def note(ts: "str | None") -> None:
+        t = _parse_ts(ts)
+        if t is not None and (seen.latest_ts is None or t > seen.latest_ts):
+            seen.latest_ts = t
+
+    def on_job_start(ev: Any) -> None:
+        seen.job_start = seen.job_start or ev.ts
+        note(ev.ts)
+
+    def on_job_end(ev: Any) -> None:
+        seen.job_end = seen.job_end or ev.ts
+        note(ev.ts)
+
+    def on_span(kind: int) -> "Callable[[Any], None]":
+        def apply(ev: Any) -> None:
+            note(ev.ts)
+            span_id = ev.span_id if isinstance(ev.span_id, str) and ev.span_id else None
+            if span_id is None or _event_payload(ev).get("name") != "generation":
+                return
+            seen.generation_spans.setdefault(span_id, [None, None])[kind] = ev.ts
+        return apply
+
+    over = phase in ("done", "failed")
+    try:
+        _read_events(session, simulation_id, seen, "job.start", on_job_start)
+        _read_events(session, simulation_id, seen, "span.start", on_span(0))
+        _read_events(session, simulation_id, seen, "span.end", on_span(1))
+        if over:
+            _read_events(session, simulation_id, seen, "job.end", on_job_end)
+    except CliError as e:
+        log.debug("progress detail for simulation %s: %s", simulation_id, e)
+        return None
+    except Exception:  # noqa: BLE001 - progress must never fail a poll, whatever the events held
+        log.warning("progress detail for simulation %s could not be worked out", simulation_id, exc_info=True)
+        return None
+    started = _parse_ts(seen.job_start)
+    ended = _parse_ts(seen.job_end)
+    if ended is not None:
+        clock = ended
+    elif over:
+        clock = seen.latest_ts if seen.latest_ts is not None else started   # the last event, never the clock
+    else:
+        clock = now if now is not None else time.time()
+    elapsed = None if started is None or clock is None else max(0.0, clock - started)
+    spans = [(a, _parse_ts(b)) for a, b in ((_parse_ts(sa), sb) for sa, sb in seen.generation_spans.values()) if a is not None]
+    spans.sort(key=lambda sp: sp[0])
+    finished = [b - a for a, b in spans if b is not None]
+    open_start = next((a for a, b in spans if b is None), None)
+    done = len(finished)
+    current = done + 1 if open_start is not None else (done or None)
+    fill = None
+    if open_start is not None and finished and not over and clock is not None:
+        fill = round(min(0.95, max(0.0, clock - open_start) / (sum(finished) / len(finished))), 3)  # an estimate
+    stage = ("queued" if started is None and phase == "queued" else "starting" if started is None
+             else phase if over else "running")
+    # a finished run is settled once its job.end is in and no generation span is still open; any other run always is
+    settled = not over or (ended is not None and open_start is None)
+    return {"stage": stage, "elapsed_s": None if elapsed is None else round(elapsed, 1),
+            "generation": current, "generations_done": done, "generations_total": None, "current_fill": fill,
+            "settled": settled}
 
 
 def progress(run_id: str) -> tuple[dict, int]:
-    """The ``remote_run_chain_progress`` shape for one compose-api run: a single job, no seeds."""
-    body, code = status(run_id)
+    """The ``remote_run_chain_progress`` shape for one compose-api run: a single job, no seeds. ``detail`` (when the
+    run's events can be read) says how far it has got: generation, simulated time, elapsed
+    (:func:`_run_detail`); ``generations_total`` is added by :func:`with_requested`, which knows what was asked."""
+    body, code = _status(run_id, with_detail=True)
     if code != 200:
         # A refusal (no backend, signed out, no such run) will not change by polling again; a failed answer may.
         return {"kind": "chain_progress", **body, "terminal": code < 500, "simulation_id": run_id}, code
     phase = body["phase"]
-    return {"kind": "chain_progress", "phase": phase, "terminal": phase in ("done", "failed"),
-            "seeds_total": None, "seeds_succeeded": None, "seeds_failed": None, "seeds_in_progress": None,
-            "simulation_id": run_id, "run_id": run_id}, 200
+    out = {"kind": "chain_progress", "phase": phase, "terminal": phase in ("done", "failed"),
+           "seeds_total": None, "seeds_succeeded": None, "seeds_failed": None, "seeds_in_progress": None,
+           "simulation_id": run_id, "run_id": run_id, "backend": BACKEND}
+    if isinstance(body.get("detail"), dict):
+        out["detail"] = body["detail"]
+    return out, 200
+
+
+def with_requested(body: dict, ws_root: Path, study: "str | None") -> dict:
+    """Add what the dispatch asked for to a progress body's ``detail``: ``generations_total`` from the run's Runs-tab
+    placeholder (:func:`_record_pending` keeps it), a fact where the bar would otherwise guess. Unchanged when there is
+    no ``detail``, no study or no placeholder (a landed run's placeholder is gone, and so is the need). The study's
+    database is opened read-only and only if it exists: a poll (a GET) must not create or migrate anything."""
+    detail = body.get("detail")
+    run_id = body.get("run_id")
+    if not isinstance(detail, dict) or not study or not run_id:
+        return body
+    try:
+        import sqlite3
+
+        db = study_spec.study_dir(ws_root, study) / "runs.db"
+        if not db.is_file():
+            return body
+        conn = sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True, timeout=2.0)
+        try:
+            row = conn.execute("SELECT params_json FROM runs_meta WHERE run_id = ?",
+                               (f"remote-pending-{run_id}",)).fetchone()
+        finally:
+            conn.close()
+        total = (json.loads(row[0]) if row and row[0] else {}).get("n_generations")
+    except Exception:  # noqa: BLE001 - a placeholder that cannot be read leaves the bar to say less, not to fail
+        return body
+    if isinstance(total, int) and not isinstance(total, bool) and total > 0:
+        body = {**body, "detail": {**detail, "generations_total": total}}
+    return body
 
 
 def cancel(run_id: str) -> tuple[dict, int]:
