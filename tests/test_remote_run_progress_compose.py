@@ -71,7 +71,7 @@ def test_before_the_job_starts_nothing_is_reported():
     """Falsified if a run with no events yet reports a generation or an elapsed (the bar would invent progress)."""
     assert rc._run_detail(FakeSession([]), SIM, "queued") == {
         "stage": "queued", "elapsed_s": None, "generation": None, "generations_done": 0, "generations_total": None,
-        "current_fill": None, "settled": True}
+        "current_fill": None, "updates": 0, "settled": True}
 
 
 def test_in_the_first_generation_the_generation_is_known_and_the_fill_is_not():
@@ -285,3 +285,38 @@ def test_with_requested_reads_the_declared_total_from_the_placeholder(tmp_path):
     out = rc.with_requested({"detail": {"generation": 1}, "run_id": "compose-5"}, tmp_path, "demo")
     assert out["detail"]["generations_total"] == 4
     assert rc.with_requested({"detail": {}, "run_id": "compose-6"}, tmp_path, "demo")["detail"] == {}
+
+
+def test_the_updates_count_grows_with_every_slice_the_run_reports():
+    """Falsified if the count of run.end events (what the page shows as 'N updates received', the only thing that moves
+    in the first generation) is not read, is read twice, or does not resume from its cursor."""
+    ends = [SimpleNamespace(cursor=100 + i, ts=f"2026-12-21T13:0{i}:00.000Z", event="run.end", span_id=None, payload={})
+            for i in range(3)]
+    sess = FakeSession(list(EVENTS) + ends[:2])
+    assert rc._run_detail(sess, SIM, "running", now=1.0)["updates"] == 2
+    sess.events_all = list(EVENTS) + ends
+    assert rc._run_detail(sess, SIM, "running", now=2.0)["updates"] == 3
+    assert rc._run_detail(sess, SIM, "running", now=3.0)["updates"] == 3
+
+
+def test_two_polls_of_one_run_at_once_count_each_update_once():
+    """Falsified if overlapping polls (two tabs, two people on one study) both read from the same cursor and both count
+    the same run.end events: the reviewer's repro read [5, 10] where [5, 5] was right, and the 10 stayed cached."""
+    import threading
+    import time as _t
+
+    ends = [SimpleNamespace(cursor=100 + i, ts=f"2026-12-21T13:0{i}:00.000Z", event="run.end", span_id=None, payload={})
+            for i in range(5)]
+
+    class Slow(FakeSession):
+        def events(self, *a, **k):
+            _t.sleep(0.02)
+            return super().events(*a, **k)
+
+    sess = Slow(list(EVENTS) + ends)
+    out = []
+    ts = [threading.Thread(target=lambda: out.append(rc._run_detail(sess, SIM, "running", now=1.0)["updates"]))
+          for _ in range(2)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert out == [5, 5]

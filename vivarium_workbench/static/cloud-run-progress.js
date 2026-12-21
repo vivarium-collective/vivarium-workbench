@@ -39,12 +39,17 @@
     var d = (b.detail && typeof b.detail === 'object') ? b.detail : null;
     var phase = String(b.phase || '');
     var out = { kind: 'text', donePct: 0, liveLeftPct: 0, liveWidthPct: 0, liveIndeterminate: false,
-                failPct: 0, label: '', chip: { status: 'running', text: '' }, finished: false, failed: false, terminal: !!b.terminal };
+                failPct: 0, label: '', chip: { status: 'running', text: '' }, finished: false, failed: false, terminal: !!b.terminal,
+                steps: [], statusText: '', elapsedS: null, updates: null };
     var elapsed = d ? fmtElapsed(d.elapsed_s) : '';
     var gen = d && d.generation > 0 ? d.generation : null;
     var done = d && d.generations_done > 0 ? d.generations_done : 0;
     var total = d && d.generations_total > 0 ? d.generations_total : null;
     var settled = !d || d.settled !== false;   // false: the events have not caught up with the finished status yet
+    out.updates = d && d.updates > 0 ? d.updates : null;
+    var saving = !!(total && done >= total && gen === done);
+    var running = phase === 'running' && !!d && d.stage === 'running';
+    out.steps = stepsFor(phase, total, gen, done, saving, settled, d ? d.stage : null);
 
     if (phase === 'done') {
       out.finished = true;
@@ -91,6 +96,8 @@
     }
     if (elapsed) bits.push('elapsed ' + elapsed);
     out.label = bits.length ? bits.join(' · ') : 'Running';
+    out.statusText = bits.filter(function (x) { return x.indexOf('elapsed') !== 0; }).join(' · ') || 'running';
+    if (running && d.elapsed_s != null && d.elapsed_s >= 0) out.elapsedS = d.elapsed_s;
     out.chip = { status: 'running', text: gen ? 'running · gen ' + gen + (total ? '/' + total : '') : 'running' };
     if (total && done >= total && gen === done) {   // none still open
       // every generation has ended but compose-api has not said the run is over (it is saving the results): the bar
@@ -102,6 +109,7 @@
       out.liveIndeterminate = true;
       out.label = 'all ' + total + ' generation' + (total === 1 ? '' : 's') + ' finished · saving the results' +
                   (elapsed ? ' · elapsed ' + elapsed : '');
+      out.statusText = 'all ' + total + ' generation' + (total === 1 ? '' : 's') + ' finished · saving the results';
       out.chip = { status: 'running', text: 'running · saving results' };
       return out;
     }
@@ -119,6 +127,43 @@
   }
 
   // The segmented track's three layers from a model (the DOM study-detail.js builds once: .chain-progress-seg-*).
+  // The run as labelled steps, each a measured fact: one per generation (collapsed to a count past 8), then saving the
+  // results, then finished. state: done | current | todo | failed. `settled` false: the counts may lag the status.
+  function stepsFor(phase, total, gen, done, saving, settled, stage) {
+    var over = phase === 'done', failed = phase === 'failed';
+    var notStarted = !over && !failed && stage !== 'running';          // queued, or accepted and not yet started
+    var steps = [];
+    // index of the open step (none once saving, finished, or before the job has started)
+    var at = over || saving || notStarted ? -1 : failed ? Math.min(done, total || done) : (gen ? gen - 1 : 0);
+    if (total && total <= 8) {
+      for (var i = 0; i < total; i++) {
+        var st = over || i < done || saving ? 'done' : i === at ? (failed ? 'failed' : 'current') : 'todo';
+        steps.push({ text: 'Generation ' + (i + 1), state: st });
+      }
+    } else {
+      var n = Math.min(done, total || done);
+      var text = total ? 'Generations ' + n + ' of ' + total : (gen ? 'Generation ' + gen : 'Run');
+      steps.push({ text: text, state: over || saving ? 'done' : notStarted ? 'todo' : failed ? 'failed' : 'current' });
+    }
+    steps.push({ text: 'Saving results', state: over ? 'done' : failed ? 'todo' : saving ? 'current' : 'todo' });
+    steps.push({ text: 'Finished', state: over ? 'current-done' : 'todo' });
+    if (failed) steps[steps.length - 1] = { text: 'Failed', state: 'failed' };
+    return steps;
+  }
+
+  // Keep a node's text at (base + seconds since now) as an elapsed time, once a second. `env` gives the clock and the
+  // timers (a test passes fakes). Returns a function that stops it. A caller stops it when the run is over or the
+  // polls stop answering, so the time never ticks on for a run nobody is hearing about.
+  function tickElapsed(node, base, env) {
+    env = env || {};
+    var now = env.now || Date.now, set = env.setInterval || setInterval, clear = env.clearInterval || clearInterval;
+    var at = now(), id = null;
+    var paint = function () { node.textContent = fmtElapsed(base + (now() - at) / 1000); };
+    paint();
+    id = set(paint, 1000);
+    return function () { if (id !== null) { clear(id); id = null; } };
+  }
+
   function segmentStyles(m) {
     return {
       done: { left: '0%', width: m.donePct + '%' },
@@ -165,7 +210,7 @@
              text: 'landing ' + gb(q.bytes_done) + ' of ' + gb(q.bytes) + ' GB · ' + (q.files_done || 0) + ' of ' + (q.files || 0) + ' files' };
   }
 
-  var api = { fmtElapsed: fmtElapsed, model: model, segmentStyles: segmentStyles, chipHtml: chipHtml, patchRow: patchRow,
+  var api = { fmtElapsed: fmtElapsed, model: model, stepsFor: stepsFor, tickElapsed: tickElapsed, segmentStyles: segmentStyles, chipHtml: chipHtml, patchRow: patchRow,
               pendingRunIds: pendingRunIds, landing: landing };
   root.CloudRunProgress = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
