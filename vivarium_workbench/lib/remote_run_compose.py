@@ -1736,11 +1736,14 @@ class _Seen:
     the cache's bound) only costs a re-read from the first event."""
 
     def __init__(self) -> None:
-        self.after: "dict[str, int | None]" = {"job.start": None, "span.start": None, "span.end": None, "job.end": None}
+        self.after: "dict[str, int | None]" = {"job.start": None, "span.start": None, "span.end": None, "job.end": None,
+                                               "run.end": None}
+        self.updates = 0                                           # run.end events: one per ~30 s slice of the run
         self.job_start: "str | None" = None
         self.job_end: "str | None" = None
         self.generation_spans: "dict[str, list[str | None]]" = {}  # span id -> [start ts, end ts]
         self.latest_ts: "float | None" = None                      # the newest timestamp any of these events carried
+        self.lock = threading.Lock()                               # one read of this run at a time: counts are not idempotent
 
 
 _SEEN: "dict[int, _Seen]" = {}
@@ -1814,6 +1817,10 @@ def _run_detail(session: Any, simulation_id: int, phase: str, now: "float | None
         seen.job_end = seen.job_end or ev.ts
         note(ev.ts)
 
+    def on_update(ev: Any) -> None:
+        seen.updates += 1
+        note(ev.ts)
+
     def on_span(kind: int) -> "Callable[[Any], None]":
         def apply(ev: Any) -> None:
             note(ev.ts)
@@ -1825,27 +1832,38 @@ def _run_detail(session: Any, simulation_id: int, phase: str, now: "float | None
 
     over = phase in ("done", "failed")
     try:
-        _read_events(session, simulation_id, seen, "job.start", on_job_start)
-        _read_events(session, simulation_id, seen, "span.start", on_span(0))
-        _read_events(session, simulation_id, seen, "span.end", on_span(1))
-        if over:
-            _read_events(session, simulation_id, seen, "job.end", on_job_end)
+        # Two polls of one run (two tabs, two people) must not both count the same events from the same cursor.
+        with seen.lock:
+            _read_events(session, simulation_id, seen, "job.start", on_job_start)
+            _read_events(session, simulation_id, seen, "span.start", on_span(0))
+            _read_events(session, simulation_id, seen, "span.end", on_span(1))
+            _read_events(session, simulation_id, seen, "run.end", on_update)
+            if over:
+                _read_events(session, simulation_id, seen, "job.end", on_job_end)
+            snapshot_updates = seen.updates
+            # snapshot every shared field the derivation below reads, while still holding the lock:
+            # the derivation runs outside the lock (and outside the try), so reading seen.* there could
+            # race a concurrent poll's on_span() mutating generation_spans (dict-changed-size RuntimeError).
+            snap_job_start = seen.job_start
+            snap_job_end = seen.job_end
+            snap_latest_ts = seen.latest_ts
+            snap_spans = {sid: list(ends) for sid, ends in seen.generation_spans.items()}
     except CliError as e:
         log.debug("progress detail for simulation %s: %s", simulation_id, e)
         return None
     except Exception:  # noqa: BLE001 - progress must never fail a poll, whatever the events held
         log.warning("progress detail for simulation %s could not be worked out", simulation_id, exc_info=True)
         return None
-    started = _parse_ts(seen.job_start)
-    ended = _parse_ts(seen.job_end)
+    started = _parse_ts(snap_job_start)
+    ended = _parse_ts(snap_job_end)
     if ended is not None:
         clock = ended
     elif over:
-        clock = seen.latest_ts if seen.latest_ts is not None else started   # the last event, never the clock
+        clock = snap_latest_ts if snap_latest_ts is not None else started   # the last event, never the clock
     else:
         clock = now if now is not None else time.time()
     elapsed = None if started is None or clock is None else max(0.0, clock - started)
-    spans = [(a, _parse_ts(b)) for a, b in ((_parse_ts(sa), sb) for sa, sb in seen.generation_spans.values()) if a is not None]
+    spans = [(a, _parse_ts(b)) for a, b in ((_parse_ts(sa), sb) for sa, sb in snap_spans.values()) if a is not None]
     spans.sort(key=lambda sp: sp[0])
     finished = [b - a for a, b in spans if b is not None]
     open_start = next((a for a, b in spans if b is None), None)
@@ -1860,7 +1878,7 @@ def _run_detail(session: Any, simulation_id: int, phase: str, now: "float | None
     settled = not over or (ended is not None and open_start is None)
     return {"stage": stage, "elapsed_s": None if elapsed is None else round(elapsed, 1),
             "generation": current, "generations_done": done, "generations_total": None, "current_fill": fill,
-            "settled": settled}
+            "updates": snapshot_updates, "settled": settled}
 
 
 def progress(run_id: str) -> tuple[dict, int]:

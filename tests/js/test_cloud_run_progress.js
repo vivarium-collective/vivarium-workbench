@@ -115,4 +115,69 @@ assert.deepStrictEqual([l.pct, l.text], [83, 'landing 0.9 of 1.0 GB · 15 of 27 
 assert.strictEqual(CRP.landing({ files: 4, files_done: 1, bytes: 0, bytes_done: 0 }).pct, 25);
 assert.strictEqual(CRP.landing({}).pct, 0);
 
+// ---- the step display (what the page draws instead of a bar) ----
+const sig = (m) => m.steps.map((x) => x.text + ':' + x.state).join(' | ');
+
+// Falsifies: generation 1 drawn as anything but 'current' with the rest still to do (the grey pulsing bar of 0.6.38).
+m = CRP.model(body('running', detail({ updates: 5 })));
+assert.strictEqual(sig(m), 'Generation 1:current | Generation 2:todo | Saving results:todo | Finished:todo');
+assert.strictEqual(m.statusText, 'generation 1 of 2');
+assert.strictEqual(m.elapsedS, 360, 'the page ticks this one second at a time');
+assert.strictEqual(m.updates, 5);
+
+// Falsifies: a finished generation not marked done, or the next not current.
+m = CRP.model(body('running', detail({ generation: 2, generations_done: 1 })));
+assert.strictEqual(sig(m), 'Generation 1:done | Generation 2:current | Saving results:todo | Finished:todo');
+
+// Falsifies: 'saving the results' not shown once every generation ended but the status is not done.
+m = CRP.model(body('running', detail({ generation: 2, generations_done: 2 })));
+assert.strictEqual(sig(m), 'Generation 1:done | Generation 2:done | Saving results:current | Finished:todo');
+assert.ok(/saving the results/.test(m.statusText));
+
+// Falsifies: a finished run's last step not marked finished, or elapsed still ticking after it is over.
+m = CRP.model(body('done', detail({ stage: 'done', generation: 2, generations_done: 2, settled: true })));
+assert.strictEqual(sig(m), 'Generation 1:done | Generation 2:done | Saving results:done | Finished:current-done');
+assert.strictEqual(m.elapsedS, null);
+
+// Falsifies: a failed run looking like it is still going: the open generation is the failed one.
+m = CRP.model(body('failed', detail({ stage: 'failed', generation: 2, generations_done: 1 }), { error: 'oom' }));
+assert.strictEqual(sig(m), 'Generation 1:done | Generation 2:failed | Saving results:todo | Failed:failed');
+assert.strictEqual(m.elapsedS, null);
+
+// Falsifies: many generations drawing dozens of pills, or an unknown total drawing a made-up count.
+m = CRP.model(body('running', detail({ generations_total: 12, generation: 4, generations_done: 3 })));
+assert.strictEqual(sig(m), 'Generations 3 of 12:current | Saving results:todo | Finished:todo');
+m = CRP.model(body('running', detail({ generations_total: null, generation: 2, generations_done: 1 })));
+assert.strictEqual(sig(m), 'Generation 2:current | Saving results:todo | Finished:todo');
+
+// ---- reviewer: states that misled ----
+// Falsifies: a finished generation shown as to-do when a failed run's counts have not settled.
+m = CRP.model(body('failed', detail({ stage: 'failed', generation: 2, generations_done: 1, settled: false })));
+assert.strictEqual(sig(m), 'Generation 1:done | Generation 2:failed | Saving results:todo | Failed:failed');
+// Falsifies: a queued or starting run showing a pulsing 'current' generation before the job has started.
+m = CRP.model(body('queued', detail({ stage: 'queued', generation: null })));
+assert.ok(m.steps.every((x) => x.state === 'todo'), sig(m));
+m = CRP.model(body('running', detail({ stage: 'starting', generation: null })));
+assert.ok(m.steps.every((x) => x.state === 'todo'), sig(m));
+// Falsifies: a failure before any generation ran blamed on 'Generation 1' or 'Running'.
+m = CRP.model(body('failed', detail({ stage: 'failed', generation: null, generations_done: 0, generations_total: null })));
+assert.strictEqual(m.steps[0].text, 'Run');
+
+// ---- the clock: falsifies a time that never advances, a leaked timer, or a clock that cannot be stopped ----
+{
+  let t = 1000000, timers = [], cleared = 0;
+  const env = { now: () => t, setInterval: (f, ms) => { timers.push({ f, ms }); return timers.length; },
+                clearInterval: () => { cleared += 1; } };
+  const node = { textContent: '' };
+  const stop = CRP.tickElapsed(node, 90, env);
+  assert.strictEqual(node.textContent, '1:30');
+  assert.deepStrictEqual(timers.map((x) => x.ms), [1000], 'one timer, once a second');
+  t += 3000; timers[0].f();
+  assert.strictEqual(node.textContent, '1:33', 'advances with the clock, from the server value');
+  t += 60000; timers[0].f();
+  assert.strictEqual(node.textContent, '2:33');
+  stop(); stop();
+  assert.strictEqual(cleared, 1, 'stopping twice clears once');
+}
+
 console.log('test_cloud_run_progress.js: all assertions passed');

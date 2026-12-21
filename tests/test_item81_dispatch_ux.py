@@ -96,3 +96,25 @@ def test_the_poller_follows_every_pending_cloud_run_and_resumes_after_a_reload()
     assert "_resumePendingPolls(_lastSimRows)" in js               # and once the remote backend is known
     assert "_followRunInTable(d)" in js                            # every poll sets the row's chip
     assert "_chainProgressTimers[runId]" in js                     # one timer per run, not one for the page
+
+
+def test_a_running_cloud_run_ticks_its_elapsed_time_every_second_and_draws_steps_not_a_bar():
+    """Falsified if the elapsed time only changes when the page polls (every 8 s or more: 'a time that barely
+    updates'), or if the Cloud run goes back to the grey pulsing bar that said nothing in generation 1."""
+    js = _js("study-detail.js")
+    body = _function_body(js, "_renderCloudRun")
+    assert "CRP.tickElapsed(" in body and "_cloudTick()" in js      # the ticking itself is tested in node
+    assert "_stepsHtml(m.steps)" in body
+    assert "track.style.display = 'none'" in body
+    assert "_stopCloudTick();" in _function_body(js, "_renderChainProgress")   # another renderer stops the clock
+    assert "_stopCloudTick();" in _function_body(js, "_renderCloudRun")        # one timer per render, never one per poll
+    poll = _function_body(js, "_pollChainProgress")
+    assert "_stopCloudTick();" in poll[poll.index(".catch(function ()"):]       # a failed poll stops the clock
+
+
+def test_a_reload_still_offers_land_results_for_a_finished_unlanded_cloud_run_but_not_an_old_failed_one():
+    """Falsified if the status line only ever speaks for runs still going (a finished run found after a reload showed
+    nothing at the top: the Land button was only in a table column off the right edge), or if it speaks for an old
+    failed placeholder on every page load."""
+    poll = _function_body(_js("study-detail.js"), "_pollChainProgress")
+    assert "(!d.terminal || d.phase === 'done')" in poll

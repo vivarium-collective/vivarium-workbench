@@ -3572,7 +3572,9 @@
         var kf = document.createElement('style');
         kf.id = 'chain-progress-pulse-kf';
         kf.textContent = '@keyframes chain-progress-pulse {'
-          + '0%,100%{opacity:0.25} 50%{opacity:0.55}}';
+          + '0%,100%{opacity:0.25} 50%{opacity:0.55}}'
+          + '@keyframes cloud-run-step-pulse {0%,100%{box-shadow:0 0 0 0 rgba(37,99,235,0.45)} 50%{box-shadow:0 0 0 4px rgba(37,99,235,0)}}'
+          + '.cloud-run-step-live{animation:cloud-run-step-pulse 1.8s ease-in-out infinite}';
         document.head.appendChild(kf);
       }
       host.insertBefore(el, btn.nextSibling);
@@ -3625,6 +3627,7 @@
   window._clearCloudRunLine = function () {
     var el = document.getElementById('study-chain-progress');
     if (el) el.style.display = 'none';
+    _stopCloudTick();
     _chainProgressOwner = null;
   };
 
@@ -3633,26 +3636,64 @@
               ['queued', 'running', 'done', 'failed'].indexOf(d.phase) >= 0);
   }
 
+  var _cloudTick = null;   // stops the once-a-second timer that keeps a running Cloud run's elapsed time moving between polls
+
+  function _stopCloudTick() {
+    if (_cloudTick) { _cloudTick(); _cloudTick = null; }
+  }
+
+  var _STEP_STYLE = {
+    done: 'background:#dcfce7;color:#166534;border-color:#86efac',
+    'current-done': 'background:#16a34a;color:#fff;border-color:#16a34a',
+    current: 'background:#dbeafe;color:#1e40af;border-color:#2563eb;font-weight:600',
+    failed: 'background:#fee2e2;color:#991b1b;border-color:#f87171;font-weight:600',
+    todo: 'background:#f3f4f6;color:#6b7280;border-color:#e5e7eb'
+  };
+
+  function _stepsHtml(steps) {
+    var e = escapeHtmlForTests;
+    return steps.map(function (st) {
+      var mark = st.state === 'done' || st.state === 'current-done' ? '✓ ' : st.state === 'current' ? '● ' : st.state === 'failed' ? '✕ ' : '';
+      var dot = st.state === 'current' ? ' class="cloud-run-step-live"' : '';
+      return '<span' + dot + ' style="display:inline-block;padding:3px 10px;border:1px solid;border-radius:12px;font-size:12px;white-space:nowrap;'
+        + (_STEP_STYLE[st.state] || _STEP_STYLE.todo) + '">' + mark + e(st.text) + '</span>';
+    }).join('<span style="color:#9ca3af;margin:0 4px">›</span>');
+  }
+
+  // A Cloud run: labelled steps (one per generation, saving, finished), the elapsed time ticking every second, and a
+  // count of the updates the run has sent. No bar: a percentage cannot be known from what compose-api reports.
   function _renderCloudRun(d, runId) {
     var el = _chainProgressEl();
     if (!el) return;
     var CRP = window.CloudRunProgress, e = escapeHtmlForTests;
     var track = el.querySelector('.chain-progress-track');
     var label = el.querySelector('.chain-progress-label');
-    var m = CRP.model(d), st = CRP.segmentStyles(m);
+    var m = CRP.model(d);
     el.style.display = '';
-    track.style.display = m.kind === 'text' ? 'none' : '';
-    var segs = { done: el.querySelector('.chain-progress-seg-done'), fail: el.querySelector('.chain-progress-seg-fail'),
-                 live: el.querySelector('.chain-progress-seg-live') };
-    Object.keys(segs).forEach(function (k) { segs[k].style.left = st[k].left; segs[k].style.width = st[k].width; });
-    segs.live.style.animationPlayState = st.live.pulse ? 'running' : 'paused';
+    track.style.display = 'none';
+    var stepsEl = el.querySelector('.cloud-run-steps');
+    if (!stepsEl) {
+      stepsEl = document.createElement('div');
+      stepsEl.className = 'cloud-run-steps';
+      stepsEl.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin-top:2px';
+      el.insertBefore(stepsEl, label);
+    }
+    stepsEl.style.display = '';
+    stepsEl.innerHTML = _stepsHtml(m.steps);
     var actions = '';
     if (m.finished) {
       actions = ' <button type="button" class="btn-mini study-land-run-btn">⬇ Land results</button>';
     } else if (!m.failed && !d.terminal) {
       actions = ' <button type="button" class="btn-mini study-stop-campaign-btn">■ Stop</button>';
     }
-    label.innerHTML = e(m.label) + actions;
+    _stopCloudTick();
+    if (m.elapsedS != null) {
+      label.innerHTML = e(m.statusText) + ' · elapsed <b class="cloud-run-elapsed"></b>'
+        + (m.updates ? ' · ' + m.updates + ' update' + (m.updates === 1 ? '' : 's') + ' received from the run' : '') + actions;
+      _cloudTick = CRP.tickElapsed(label.querySelector('.cloud-run-elapsed'), m.elapsedS);
+    } else {
+      label.innerHTML = e(m.label) + actions;
+    }
     var sb = el.querySelector('.study-stop-campaign-btn');
     if (sb) sb.onclick = function () { _stopCampaign(d.simulation_id || runId, sb); };
     var lb = el.querySelector('.study-land-run-btn');
@@ -3689,6 +3730,9 @@
   function _renderChainProgress(d) {
     var el = _chainProgressEl();
     if (!el) return;
+    _stopCloudTick();
+    var stepsEl = el.querySelector('.cloud-run-steps');
+    if (stepsEl) stepsEl.style.display = 'none';
     var track = el.querySelector('.chain-progress-track');
     var label = el.querySelector('.chain-progress-label');
     if (!d || d.phase === 'not_a_campaign' || d.phase === 'not_found') {
@@ -3759,9 +3803,9 @@
         '&study=' + encodeURIComponent(studyName() || ''))
       .then(function (res) {
         var d = res.body || {};
-        // The status line speaks for the run this page launched, else for the first run seen still going (never for
-        // an old finished or failed placeholder found after a reload: its row says so).
-        if (_chainProgressOwner == null && !d.terminal && _isCloudRunBody(d)) _chainProgressOwner = runId;
+        // The status line speaks for the run this page launched, else for the first run seen still going or finished
+        // and waiting to be landed (a reload must still offer Land results). Never for an old failed placeholder.
+        if (_chainProgressOwner == null && _isCloudRunBody(d) && (!d.terminal || d.phase === 'done')) _chainProgressOwner = runId;
         if (_chainProgressOwner === runId) {
           if (_isCloudRunBody(d)) _renderCloudRun(d, runId); else _renderChainProgress(d);
         }
@@ -3793,7 +3837,9 @@
         }
       })
       .catch(function () {
-        // Transient network hiccup -- keep polling, don't give up on one miss.
+        // Transient network hiccup -- keep polling, don't give up on one miss. The elapsed clock stops: it would
+        // otherwise tick on as if the run were heard from.
+        if (_chainProgressOwner === runId) _stopCloudTick();
         again();
       });
   }
