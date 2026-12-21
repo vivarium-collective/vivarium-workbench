@@ -621,9 +621,10 @@ def workspace_files(document: dict, ws_root: Path) -> "tuple[dict, dict[str, Pat
         candidate = Path(text) if Path(text).is_absolute() else root / text
         try:
             path = candidate.resolve()
-        except (OSError, RuntimeError):
+            return path if path.is_file() and path.is_relative_to(root) else None
+        except (OSError, RuntimeError, ValueError):
+            # a string that cannot name a file (longer than a file name, or holding a NUL) is not one
             return None
-        return path if path.is_file() and path.is_relative_to(root) else None
 
     def visit(node: Any) -> Any:
         if isinstance(node, dict):
