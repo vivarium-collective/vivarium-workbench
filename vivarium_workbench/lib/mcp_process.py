@@ -22,6 +22,7 @@ from typing import Any
 DESCRIBE_SCHEMA = "describe_process/v1"
 TEST_SCHEMA = "test_process/v1"
 RUN_SCHEMA = "run_process/v1"
+VALIDATE_SCHEMA = "validate_config/v1"
 
 # JSON Schema "type" -> the Python types a conforming value may have.
 _JSON_TYPES: dict[str, tuple] = {
@@ -122,6 +123,59 @@ def _resolve_contract_obj(ws_root: Path, card: dict):
         return None
 
 
+def _resolve_process_class(process: str):
+    """Resolve a process name/address to its class, or ``None`` if not importable
+    here (the registry may have been built in the env-worker subprocess)."""
+    from vivarium_workbench.lib import process_docs
+
+    addr = process if str(process).startswith("local:") else f"local:{process}"
+    return process_docs._resolve_class(addr)
+
+
+def _design_contract(ws_root: Path, card: dict) -> dict | None:
+    """The process's design-by-contract (``config_requires`` / ``config_ensures`` /
+    ``ensures`` with per-ensures ``trust``), if the class defines ``process_contract()``.
+    Generic opt-in: any process declaring that classmethod surfaces it. ``None`` when
+    absent or the class is not importable here."""
+    try:
+        cls = _resolve_process_class(card.get("id") or card.get("name") or "")
+        pc = getattr(cls, "process_contract", None)
+        if callable(pc):
+            dc = pc()
+            return dc if isinstance(dc, dict) else None
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
+def tool_validate_config(ws_root: Path, process: str, config: "dict | None" = None) -> dict[str, Any]:
+    """Pre-runtime config check over MCP: run the process's own ``validate_config``
+    against a candidate ``config`` BEFORE a run is submitted — the same fail-loud
+    guarantee local build gives. Returns ``{ok, findings}`` (``ok`` False on any
+    violation); ``ok: None`` + ``notice`` when the process declares no config
+    contract or can't be resolved here (never a false pass). ``process`` is a name
+    or address (as ``list_simulators`` gives)."""
+    config = config or {}
+    try:
+        cls = _resolve_process_class(process)
+    except Exception:  # noqa: BLE001
+        cls = None
+    if cls is None:
+        return {"schema": VALIDATE_SCHEMA, "process": process, "ok": None,
+                "notice": f"could not resolve {process!r} to a class in this process"}
+    vc = getattr(cls, "validate_config", None)
+    if not callable(vc):
+        return {"schema": VALIDATE_SCHEMA, "process": process, "ok": None,
+                "notice": f"{process} declares no validate_config (no pre-runtime config contract)"}
+    try:
+        ok, findings = vc(config)
+    except Exception as err:  # noqa: BLE001
+        return {"schema": VALIDATE_SCHEMA, "process": process, "ok": False,
+                "findings": [{"name": "validate_config_error", "message": str(err)}]}
+    return {"schema": VALIDATE_SCHEMA, "process": process,
+            "ok": bool(ok), "findings": list(findings or [])}
+
+
 def _declared_contract(ws_root: Path, card: dict) -> dict | None:
     """Best-effort: the process's declared ``ProcessContract`` — prose (summary,
     per-port semantics, assumptions) plus the predicate-aware ``completeness`` grade
@@ -187,6 +241,9 @@ def tool_describe_process(ws_root: Path, process: str) -> dict[str, Any]:
     declared = _declared_contract(Path(ws_root), card)
     if declared:
         contract["declared"] = declared
+    design = _design_contract(Path(ws_root), card)
+    if design:
+        contract["design"] = design
     return {
         "schema": DESCRIBE_SCHEMA,
         "id": card.get("id"),

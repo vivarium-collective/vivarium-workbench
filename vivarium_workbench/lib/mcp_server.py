@@ -954,6 +954,7 @@ _TOOL_EXAMPLES: "dict[str, dict[str, Any]]" = {
     "component_card": {"component": "TelluriumProcess"},
     "describe_process": {"process": "TelluriumProcess"},
     "test_process": {"process": "TelluriumProcess"},
+    "validate_config": {"process": "TelluriumProcess", "config": {"dt": 0.1}},
     "run_process": {"process": "LotkaVolterraProcess", "inputs": {"prey": 10.0, "predator": 5.0}},
     "check_wiring": {"process": "LotkaVolterraProcess", "provided": {"inputs": {"prey": "float", "predator": "float"}, "outputs": {"prey": "float", "predator": "float"}}},
     "check_composite": {"composite": "lotka-volterra"},
@@ -1044,6 +1045,7 @@ TOOLS = {
     "contract_report": (mcp_process.tool_contract_report, "Run the contract test across EVERY process/step in the workspace and roll up to one pass/fail — the same check a workspace's CI gate (vwb test-contracts) runs."),
     "check_wiring": (mcp_process.tool_check_wiring, "Validate a proposed wiring of one process against its typed face (the composition law): every required port must be provided at a resolvable type. Returns a per-port report + overall ok."),
     "check_composite": (mcp_process.tool_check_composite, "Type-check a whole composite's wiring before running it: the per-process contract roll-up + the inter-process wiring audit (ports sharing a store must resolve). Returns {ok, status, wiring, issues}."),
+    "validate_config": (mcp_process.tool_validate_config, "Pre-runtime config check: run a process's own design-by-contract config_requires against a candidate config BEFORE a run — returns {ok, findings} fail-loud (ok:None + notice when the process declares no config contract). The same guarantee local build gives, over MCP."),
     "export_composite": (tool_export_composite, "Write a composite as the document compose-api runs, without running it (then run it with viva-mcp). Returns {ok, id, path, addresses, files}."),
     "install_module": (tool_install_module, "Install a curated simulator module (PyPI-only) into the workspace environment."),
     "run_simulation": (tool_run_composite, "Run a composite by full id or short name, with optional params overrides (wait=True to block)."),
@@ -1209,6 +1211,11 @@ def build_mcp(ws_root: Path):
     def check_composite(composite: str, overrides: dict | None = None) -> dict:
         """Type-check a whole composite's wiring BEFORE you run it. Builds the composite's core + a live Composite in the isolated env-worker and audits it: the per-process contract roll-up plus the inter-process wiring check (ports that share a store must resolve to compatible types). Returns `{ok, status, wiring, issues}` — `ok` is false when the composite won't build or a wiring finding is raised, so you catch a bad edge at design time instead of after a long run. `composite` is a composite id (full dotted id or short name); `overrides` are optional parameter overrides. Use it right after composing (and before run_simulation) to verify the wiring holds."""
         return mcp_process.tool_check_composite(ws_root, composite, overrides)
+
+    @mcp.tool()
+    def validate_config(process: str, config: dict | None = None) -> dict:
+        """Pre-runtime config check over MCP: run a process's own `validate_config` (its design-by-contract `config_requires`) against a candidate `config` BEFORE a run is submitted. Returns `{ok, findings}` fail-loud — `ok` is false on any violation, each finding naming the requirement — or `{ok: None, notice}` when the process declares no config contract (never a false pass). This is the same pre-run guarantee local build gives, usable by an agent through MCP. `process` is a name or address (as list_simulators gives)."""
+        return mcp_process.tool_validate_config(ws_root, process, config)
 
     @mcp.tool()
     def export_composite(composite: str, path: str | None = None, overrides: dict | None = None) -> dict:
