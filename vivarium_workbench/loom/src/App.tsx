@@ -2502,6 +2502,23 @@ export default function App() {
     { id: 'json', label: 'JSON' },
   ];
 
+  // Playback transport for a completed run's trajectory. Hoisted to component
+  // scope so BOTH the bottom run bar (default layout) and the top run bar
+  // (full-viewer) can fold it in — in full-viewer it animates the graph, so it
+  // shows only on the Graph tab (graphCollapsed gates it off elsewhere).
+  const transport = (frameIdx !== null && trajectory && trajectory.length > 1) ? {
+    frameIdx,
+    frameCount: trajectory.length,
+    frameTime: trajectory[frameIdx]?.time,
+    frameTimes: trajectory.map((r) => r.time),
+    playing,
+    onPrev: () => { setPlaying(false); setFrameIdx((i) => Math.max(0, (i ?? 0) - 1)); },
+    onNext: () => { setPlaying(false); setFrameIdx((i) => Math.min(trajectory.length - 1, (i ?? 0) + 1)); },
+    onToggle: () => setPlaying((p) => !p),
+    onScrub: (i: number) => { setPlaying(false); setFrameIdx(i); },
+    onExit: exitPlayback,
+  } : null;
+
   return (
     <ReactFlowProvider>
       <div
@@ -2568,7 +2585,8 @@ export default function App() {
             onToggleEmit={toggleEmit}
             captureState={captureFrameState}
             onViewState={viewSavedState}
-            graphCollapsed={false}
+            transport={transport}
+            graphCollapsed={mainTab !== 'graph'}
           />
         )}
         <div style={hideHeader
@@ -2602,7 +2620,7 @@ export default function App() {
                 />
               )}
               {mainTab === 'wiring' && (
-                <WiringAuditPanel compositeId={compositeId} overrides={overrides} />
+                <WiringAuditPanel compositeId={compositeId} overrides={overrides} readOnly={STATIC} />
               )}
               {mainTab === 'json' && (
                 <JsonSpecPanel value={{ name, description, parameters, state }} />
@@ -2947,20 +2965,6 @@ export default function App() {
                   run bar). Run itself is provided by the workbench card in
                   chromeless embeds, but the transport still shows there. */}
               {(() => {
-                const transport = (frameIdx !== null && trajectory && trajectory.length > 1) ? {
-                  frameIdx,
-                  frameCount: trajectory.length,
-                  frameTime: trajectory[frameIdx]?.time,
-                  // Per-frame times, so the snapshot export can label each frame
-                  // with WHEN it is (not just its index).
-                  frameTimes: trajectory.map((r) => r.time),
-                  playing,
-                  onPrev: () => { setPlaying(false); setFrameIdx((i) => Math.max(0, (i ?? 0) - 1)); },
-                  onNext: () => { setPlaying(false); setFrameIdx((i) => Math.min(trajectory.length - 1, (i ?? 0) + 1)); },
-                  onToggle: () => setPlaying((p) => !p),
-                  onScrub: (i: number) => { setPlaying(false); setFrameIdx(i); },
-                  onExit: exitPlayback,
-                } : null;
                 return (
                   <>
                     {!chromeless && !fullViewer && (

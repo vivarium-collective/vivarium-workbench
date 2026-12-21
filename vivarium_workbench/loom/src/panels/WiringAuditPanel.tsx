@@ -22,13 +22,21 @@ interface AuditData {
 export interface WiringAuditPanelProps {
   compositeId: string | null;
   overrides?: Record<string, unknown>;
+  /** Read-only / published-snapshot mode: there is no live audit endpoint, so
+   * never fetch — show an "unavailable in read-only" notice instead of letting
+   * the fetch 404 and surface a raw parse error in the shipped bundle. */
+  readOnly?: boolean;
 }
 
-export function WiringAuditPanel({ compositeId, overrides }: WiringAuditPanelProps) {
+export function WiringAuditPanel({ compositeId, overrides, readOnly }: WiringAuditPanelProps) {
   const [data, setData] = useState<AuditData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (readOnly) {
+      setData({ status: 'unavailable', notice: 'not available in read-only mode' });
+      return;
+    }
     if (!compositeId) { setData({ status: 'unavailable', notice: 'No composite loaded.' }); return; }
     let cancelled = false;
     setData(null); setError(null);
@@ -39,7 +47,7 @@ export function WiringAuditPanel({ compositeId, overrides }: WiringAuditPanelPro
       .then((j) => { if (!cancelled) setData(j as AuditData); })
       .catch((e) => { if (!cancelled) setError(String(e)); });
     return () => { cancelled = true; };
-  }, [compositeId, overrides]);
+  }, [compositeId, overrides, readOnly]);
 
   if (error) {
     return <div style={{ padding: 16, color: '#b91c1c', fontSize: 13 }}>Could not load wiring audit: {error}</div>;

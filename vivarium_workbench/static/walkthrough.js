@@ -3843,7 +3843,7 @@
       var host = null, html = null;
       if (isComposite) {
         var c = (window._compositesById || {})[address];
-        if (c) { host = document.getElementById('registry-composites-container'); html = _renderCompositeCardFull(c, { fullWindow: true }); }
+        if (c) { host = document.getElementById('registry-composites-container'); html = _renderCompositeCardFull(c); }
       } else {
         var e = _registryEntryByAddress(address);
         if (e) { host = document.getElementById('registry-processes-container'); html = _renderRegistryEntryFull(e); }
@@ -3895,7 +3895,7 @@
       var host = null, html = null;
       if (isComposite) {
         var c = (window._compositesById || {})[address];
-        if (c) { host = document.getElementById('registry-composites-container'); html = _renderCompositeCardFull(c, { fullWindow: true }); }
+        if (c) { host = document.getElementById('registry-composites-container'); html = _renderCompositeCardFull(c); }
       } else {
         var e = _registryEntryByAddress(address);
         if (e) { host = document.getElementById('registry-processes-container'); html = _renderRegistryEntryFull(e); }
