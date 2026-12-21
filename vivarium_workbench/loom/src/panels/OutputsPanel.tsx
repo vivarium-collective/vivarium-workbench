@@ -148,6 +148,8 @@ export function OutputsPanel(props: OutputsPanelProps) {
             declared={props.declaredViz}
             phase={props.runPhase}
             isRunning={props.isRunning}
+            runStatus={props.runStatus}
+            runFailed={props.runFailed}
           />
         )}
         {activeTab === 'cards' && (
