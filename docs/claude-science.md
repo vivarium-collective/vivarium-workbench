@@ -58,6 +58,13 @@ you already drive, register the connector directly:
 claude mcp add viva-local -- vwb mcp --workspace /path/to/workspace
 ```
 
+**Started outside a workspace.** A client picks the server's working directory (the Claude
+desktop app uses `/`), so `vwb mcp --workspace .` may land in a folder with no `workspace.yaml`.
+The server then looks, in order, at `$VIVA_WORKSPACE` and at the `local init` starter
+(`~/claude-science/viva/workspaces/starter`). If neither holds a workspace it still starts, in
+**setup mode**: only `whoami` and `orient`, which say where it looked and how to fix it.
+`vwb mcp call` does not fall back; it needs `--workspace` to be a workspace.
+
 ### Pull a published workspace or investigation
 
 To continue someone else's **published** workspace (a read-only bundle on
