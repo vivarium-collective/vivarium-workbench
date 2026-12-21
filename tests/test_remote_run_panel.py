@@ -110,4 +110,4 @@ def test_view_run_button_routes_to_visualizations_not_dead_route():
     js = _js_text()
     assert "btn-view-run" in js
     assert "/composite-explorer?run_id=" not in js  # the broken target is gone
-    assert "_setStudyTab('visualizations')" in js or '_setStudyTab("visualizations")' in js
+    assert "_gotoStudyTab('visualize'" in js or '_gotoStudyTab("visualize"' in js
