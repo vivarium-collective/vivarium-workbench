@@ -1841,22 +1841,29 @@ def _run_detail(session: Any, simulation_id: int, phase: str, now: "float | None
             if over:
                 _read_events(session, simulation_id, seen, "job.end", on_job_end)
             snapshot_updates = seen.updates
+            # snapshot every shared field the derivation below reads, while still holding the lock:
+            # the derivation runs outside the lock (and outside the try), so reading seen.* there could
+            # race a concurrent poll's on_span() mutating generation_spans (dict-changed-size RuntimeError).
+            snap_job_start = seen.job_start
+            snap_job_end = seen.job_end
+            snap_latest_ts = seen.latest_ts
+            snap_spans = {sid: list(ends) for sid, ends in seen.generation_spans.items()}
     except CliError as e:
         log.debug("progress detail for simulation %s: %s", simulation_id, e)
         return None
     except Exception:  # noqa: BLE001 - progress must never fail a poll, whatever the events held
         log.warning("progress detail for simulation %s could not be worked out", simulation_id, exc_info=True)
         return None
-    started = _parse_ts(seen.job_start)
-    ended = _parse_ts(seen.job_end)
+    started = _parse_ts(snap_job_start)
+    ended = _parse_ts(snap_job_end)
     if ended is not None:
         clock = ended
     elif over:
-        clock = seen.latest_ts if seen.latest_ts is not None else started   # the last event, never the clock
+        clock = snap_latest_ts if snap_latest_ts is not None else started   # the last event, never the clock
     else:
         clock = now if now is not None else time.time()
     elapsed = None if started is None or clock is None else max(0.0, clock - started)
-    spans = [(a, _parse_ts(b)) for a, b in ((_parse_ts(sa), sb) for sa, sb in seen.generation_spans.values()) if a is not None]
+    spans = [(a, _parse_ts(b)) for a, b in ((_parse_ts(sa), sb) for sa, sb in snap_spans.values()) if a is not None]
     spans.sort(key=lambda sp: sp[0])
     finished = [b - a for a, b in spans if b is not None]
     open_start = next((a for a, b in spans if b is None), None)
