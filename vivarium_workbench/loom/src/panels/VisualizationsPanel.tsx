@@ -24,6 +24,12 @@ export interface VisualizationsPanelProps {
   phase?: string | null;
   /** Whether a run is live right now. */
   isRunning?: boolean;
+  /** Authoritative run status (running|completed|cancelled|failed|…) so the
+   *  empty state is truthful — a stopped/failed run must not read "Run complete"
+   *  (issue #1817). */
+  runStatus?: string | null;
+  /** The most recent run ended in failure/orphaned. */
+  runFailed?: boolean;
 }
 
 function _payloadHtml(p: VizPayload): string {
@@ -121,13 +127,26 @@ function _ExpectedCard({ title, status }: { title: string; status: keyof typeof 
 }
 
 export function VisualizationsPanel(
-  { vizHtml, hasRun, readOnly, baseName, declared, phase, isRunning }: VisualizationsPanelProps,
+  { vizHtml, hasRun, readOnly, baseName, declared, phase, isRunning, runStatus, runFailed }: VisualizationsPanelProps,
 ) {
   const wrap: React.CSSProperties = { padding: 16, fontFamily: 'system-ui, sans-serif' };
   const declaredList = declared ?? [];
   const rendered = vizHtml ?? {};
   const renderedKeys = Object.keys(rendered);
   const renderingPhase = !!phase && /render|visualiz/i.test(phase);
+
+  // The empty-state line when a run produced a viz result but it is empty. The
+  // caller publishes `vizHtml = {}` on ANY terminal status (completed, stopped,
+  // failed — see useCompositeRun), so this must read the status rather than
+  // always claim "Run complete" (issue #1817): a stopped cloud run then says
+  // "Run complete — no visualizations declared", which is wrong on both counts.
+  const emptyResultLine = () => {
+    if (runStatus === 'cancelled') return 'Run stopped — no visualizations were produced.';
+    if (runFailed || runStatus === 'failed' || runStatus === 'orphaned') {
+      return 'Run failed — no visualizations produced.';
+    }
+    return 'Run complete — no visualizations declared by this composite.';
+  };
 
   // Nothing declared AND nothing rendered → the original guidance messages.
   if (declaredList.length === 0 && renderedKeys.length === 0) {
@@ -138,7 +157,7 @@ export function VisualizationsPanel(
           {readOnly
             ? 'The read-only mirror does not include run data — run this composite in a live dashboard to see visualizations.'
             : vizHtml
-              ? 'Run complete — no visualizations declared by this composite.'
+              ? emptyResultLine()
               : hasRun ? 'Loading visualizations…' : 'No run yet — press ▶ Run above.'}
         </p>
       </div>

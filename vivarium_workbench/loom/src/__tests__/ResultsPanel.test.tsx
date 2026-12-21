@@ -184,3 +184,41 @@ describe('ResultsPanel — authoritative status', () => {
     expect(screen.queryByText(/Run complete/)).toBeNull();
   });
 });
+
+describe('ResultsPanel — latest preview of a flat observable (#1817)', () => {
+  // A compose-api / cloud run lands each observable as a bare NUMBER (not a
+  // nested store). The preview must show that value, not "—".
+  it('previews a flat number value (not "—")', () => {
+    const trajectory = [
+      { step: 1, state: { biomass: 0.5 } },
+      { step: 2, state: { biomass: 1.25 } },
+    ];
+    render(<ResultsPanel trajectory={trajectory} hasRun runId="r1" />);
+    const row = screen.getByText('biomass').closest('tr')!;
+    // latest = last step's value.
+    expect(row.textContent).toContain('1.25');
+    expect(row.textContent).not.toContain('—');
+  });
+
+  it('previews a falsy-but-valid scalar like 0 (not "—")', () => {
+    const trajectory = [{ step: 1, state: { count: 0 } }];
+    render(<ResultsPanel trajectory={trajectory} hasRun runId="r1" />);
+    const row = screen.getByText('count').closest('tr')!;
+    expect(row.textContent).toContain('0');
+    expect(row.textContent).not.toContain('—');
+  });
+
+  it('describes a top-level list observable as list[n]', () => {
+    const trajectory = [{ step: 1, state: { fields: [1, 2, 3] } }];
+    render(<ResultsPanel trajectory={trajectory} hasRun runId="r1" />);
+    const row = screen.getByText('fields').closest('tr')!;
+    expect(row.textContent).toContain('list[3]');
+  });
+
+  it('still previews the first field of a nested-store observable', () => {
+    const trajectory = [{ step: 1, state: { cell: { volume: 42 } } }];
+    render(<ResultsPanel trajectory={trajectory} hasRun runId="r1" />);
+    const row = screen.getByText('cell').closest('tr')!;
+    expect(row.textContent).toContain('42');
+  });
+});

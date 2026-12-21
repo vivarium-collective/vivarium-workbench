@@ -232,6 +232,26 @@ def build_composite_run_status(ws_root: Path, run_id: str) -> tuple[dict, int]:
         # / analysis flush) so the UI can announce the current stage.
         "phase": meta.get("phase") if meta["status"] == "running" else None,
     }
+    # A deployment (cloud / compose-api) run writes the SAME runs_meta rows as a
+    # local run — it dispatches through the detached runner with
+    # target="deployment" (``run_runner._execute_remote``), which never advances
+    # ``progress_step`` (the compute is on the backend). So a card run lands in
+    # THIS DB-meta branch, not the ``REMOTE_RUN_PREFIX`` branch above, and
+    # without a signal the loom reads it as a local run and shows a per-step
+    # progress bar frozen at "step 0/N" (issue #1817). The run's manifest records
+    # where it ran (``ran_on``, stamped by ``composite_test_run_views`` for a
+    # deployment target); when present, mark the status ``remote`` so the run bar
+    # announces a cloud phase ("Running on cloud…") like the other backend's runs,
+    # instead of a frozen per-step counter.
+    manifest_json = meta.get("manifest_json")
+    if manifest_json:
+        try:
+            ran_on = (json.loads(manifest_json) or {}).get("ran_on")
+        except (json.JSONDecodeError, TypeError):
+            ran_on = None
+        if ran_on:
+            resp["remote"] = True
+            resp["ran_on"] = ran_on
     resp["downloadable"] = meta["status"] in ("completed", "cancelled")
     if meta["status"] in ("failed", "orphaned", "cancelled"):
         log_rel = meta.get("log_path")

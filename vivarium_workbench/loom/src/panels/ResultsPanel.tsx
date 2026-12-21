@@ -36,7 +36,15 @@ function ObservableRow({ name, entries }: { name: string; entries: any[] }) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(entries.length ? entries.length - 1 : 0);
   const total = entries.length;
-  const current = (entries[step] || {}) as Record<string, unknown>;
+  // The value this observable carries at the current step. An observable can be
+  // a nested store (a dict of sub-fields) OR a FLAT value — a bare number is the
+  // common case for a compose-api/cloud run's landed observables (issue #1817).
+  // Use the raw value; `?? null` keeps a falsy-but-valid scalar like 0 (an
+  // `entries[step] || {}` fallback would turn 0/'' into an empty object and the
+  // preview would read "—").
+  const raw = entries[step] ?? null;
+  const isStore = raw !== null && typeof raw === 'object' && !Array.isArray(raw);
+  const current = (isStore ? raw : {}) as Record<string, unknown>;
 
   const visible: Record<string, unknown> = {};
   Object.entries(current).forEach(([k, v]) => {
@@ -44,15 +52,20 @@ function ObservableRow({ name, entries }: { name: string; entries: any[] }) {
     visible[k] = v;
   });
 
-  const previewKv = Object.entries(visible).slice(0, 1)[0];
-  const previewStr = previewKv
+  const describe = (v: unknown): string => {
+    if (v === null || v === undefined) return '—';
+    if (Array.isArray(v)) return `list[${v.length}]`;
+    if (typeof v !== 'object') return String(v);
+    return `{${Object.keys(v as object).length} keys}`;
+  };
+  // Flat observable → preview the value itself; store observable → preview its
+  // first field (its value, not "—").
+  const previewStr = isStore
     ? (() => {
-        const v = previewKv[1];
-        if (v === null || typeof v !== 'object') return String(v);
-        if (Array.isArray(v)) return `list[${v.length}]`;
-        return `{${Object.keys(v as object).length} keys}`;
+        const previewKv = Object.entries(visible).slice(0, 1)[0];
+        return previewKv ? describe(previewKv[1]) : '—';
       })()
-    : '—';
+    : describe(raw);
 
   return (
     <>
@@ -90,7 +103,11 @@ function ObservableRow({ name, entries }: { name: string; entries: any[] }) {
               </div>
               <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 4,
                             padding: '8px 12px', maxHeight: 400, overflow: 'auto' }}>
-                {Object.keys(visible).length === 0 ? (
+                {!isStore ? (
+                  // A flat observable (a number/string/bool or a list) — show the
+                  // value itself rather than "No emitted fields".
+                  <JsonTree value={raw} />
+                ) : Object.keys(visible).length === 0 ? (
                   <p style={{ color: '#9ca3af', fontSize: 13, margin: 0 }}>
                     No emitted fields at this step.
                   </p>

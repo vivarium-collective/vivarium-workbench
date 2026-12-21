@@ -38,8 +38,13 @@ def _make_ws(tmp_path: Path) -> Path:
 
 def _seed_db(ws: Path, *, spec_id: str = "demo.spec", run_id: str = "demo__1__aabbcc",
              status: str = "completed", n_steps: int = 5,
-             log_path: str | None = None) -> Path:
-    """Create .pbg/composite-runs.db with one run_meta row. Returns db path."""
+             log_path: str | None = None, manifest: dict | None = None) -> Path:
+    """Create .pbg/composite-runs.db with one run_meta row. Returns db path.
+
+    ``status="running"`` leaves the row in its initial running state (no
+    ``complete_metadata``), so a test can assert the live-run branch;
+    ``manifest`` is stored verbatim in ``manifest_json`` (e.g. a deployment
+    run's ``{"ran_on": ...}``)."""
     db = ws / ".pbg" / "composite-runs.db"
     conn = cr.connect(db)
     cr.save_metadata(
@@ -51,8 +56,10 @@ def _seed_db(ws: Path, *, spec_id: str = "demo.spec", run_id: str = "demo__1__aa
         started_at=1_000_000.0,
         n_steps=n_steps,
         log_path=log_path,
+        manifest=manifest,
     )
-    cr.complete_metadata(conn, run_id=run_id, n_steps=n_steps, status=status)
+    if status != "running":
+        cr.complete_metadata(conn, run_id=run_id, n_steps=n_steps, status=status)
     conn.close()
     return db
 
@@ -222,6 +229,54 @@ class TestBuildCompositeRunStatus:
         assert body["n_steps"] == 5
         assert body["progress_step"] == 0  # no update_progress called
         assert "viz_html" not in body
+        # A plain local run carries no deployment marker.
+        assert "remote" not in body
+        assert "ran_on" not in body
+
+    def test_deployment_run_marked_remote(self, tmp_path):
+        """A running deployment (cloud) run is marked ``remote`` so the loom
+        announces a cloud phase instead of a frozen per-step counter (#1817)."""
+        ws = _make_ws(tmp_path)
+        _seed_db(ws, run_id="r1", status="running", n_steps=2400,
+                 manifest={"ran_on": "compose-api-prod", "origin": "composite"})
+        body, status = build_composite_run_status(ws, "r1")
+        assert status == 200
+        assert body["status"] == "running"
+        assert body["remote"] is True
+        assert body["ran_on"] == "compose-api-prod"
+
+    def test_deployment_run_marked_remote_when_terminal(self, tmp_path):
+        """The marker rides every status (a landed cloud run stays identifiable)."""
+        ws = _make_ws(tmp_path)
+        _seed_db(ws, run_id="r1", status="cancelled", n_steps=2400,
+                 manifest={"ran_on": "compose-api-prod"})
+        body, status = build_composite_run_status(ws, "r1")
+        assert status == 200
+        assert body["status"] == "cancelled"
+        assert body["remote"] is True
+
+    def test_local_run_with_manifest_but_no_ran_on_is_not_remote(self, tmp_path):
+        """A local run records a manifest too — only ``ran_on`` means a cloud run."""
+        ws = _make_ws(tmp_path)
+        _seed_db(ws, run_id="r1", status="running",
+                 manifest={"origin": "composite", "n_steps": 5})
+        body, status = build_composite_run_status(ws, "r1")
+        assert status == 200
+        assert "remote" not in body
+        assert "ran_on" not in body
+
+    def test_corrupt_manifest_json_does_not_break_status(self, tmp_path):
+        """A manifest_json that will not parse must not fail the poll (#1817)."""
+        ws = _make_ws(tmp_path)
+        db = _seed_db(ws, run_id="r1", status="running")
+        conn = cr.connect(db)
+        conn.execute("UPDATE runs_meta SET manifest_json=? WHERE run_id=?",
+                     ("NOT JSON!", "r1"))
+        conn.commit()
+        conn.close()
+        body, status = build_composite_run_status(ws, "r1")
+        assert status == 200
+        assert "remote" not in body
 
     def test_completed_run_with_viz_json(self, tmp_path):
         ws = _make_ws(tmp_path)
