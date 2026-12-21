@@ -8,6 +8,7 @@ compose-api's route documents it (cursor-ordered, filtered by event name).
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -320,3 +321,18 @@ def test_two_polls_of_one_run_at_once_count_each_update_once():
     [t.start() for t in ts]
     [t.join() for t in ts]
     assert out == [5, 5]
+
+
+def test_dispatching_a_run_drops_the_cached_runs_index_so_the_new_row_is_listed(tmp_path):
+    """Falsified if a run list built (and cached for 15 s) before a dispatch is served again after it: the study page
+    redraws its table the moment the dispatch returns and showed no row for the new run, for good (the real cache
+    entry is put in, the real recorder is called)."""
+    from vivarium_workbench.lib import simulations_index as si
+
+    key = (str(tmp_path), True)
+    si._BUILD_CACHE[key] = (time.time() + 60, {"simulations": []})
+    try:
+        rc._record_pending(tmp_path, "demo", "x.y", "compose-9", "https://compose.example", 2)
+        assert key not in si._BUILD_CACHE
+    finally:
+        si._BUILD_CACHE.pop(key, None)

@@ -1680,6 +1680,11 @@ def _record_pending(ws_root: Path, study: str, spec_id: str, run_id: str, base_u
             )
         finally:
             conn.close()
+        # The runs index is cached for 15 s: a page that redraws its table the moment the dispatch returns (the study
+        # page does) would be handed the list from before this row existed, and nothing would redraw it again.
+        from vivarium_workbench.lib import simulations_index
+
+        simulations_index.clear_build_cache()
     except Exception:  # noqa: BLE001
         pass
 
