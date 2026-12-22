@@ -119,6 +119,25 @@ def test_render_includes_biological_summary(_ws):
     assert "DnaA drives the cell" in text
 
 
+def test_single_study_shell_loads_katex(_ws):
+    # the single-study self-contained report is iframe'd (the parent SPA's
+    # KaTeX can't reach into it) and offered standalone — so its own shell must
+    # load the vendored KaTeX and typeset, or _multiline's math-awareness renders
+    # nowhere. Math delimiters must also survive into the body.
+    _write_study(
+        _ws, "s1",
+        report={"title": "S1"},
+        biological_summary=r"Binding is set by $k_d$.",
+    )
+    out = render_single_study_report(_ws, "s1")
+    text = out.read_text()
+    assert "vendor/katex/katex.min.css" in text
+    assert "vendor/katex/katex.min.js" in text
+    assert "auto-render.min.js" in text
+    assert "renderMathInElement" in text
+    assert "$k_d$" in text
+
+
 def test_render_emits_key_metrics(_ws):
     _write_study(_ws, "s1", report={
         "title": "S1",

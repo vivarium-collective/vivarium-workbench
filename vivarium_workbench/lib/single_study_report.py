@@ -2183,6 +2183,30 @@ def _render_html(study_spec: dict, viz_entries: list[dict],
   .footer {{ margin-top:48px; padding-top:16px; border-top:1px solid var(--border, #e2e8f0);
             color:var(--text-muted, #64748b); font-size:0.85em }}
 </style>
+<!-- Vendored KaTeX: typeset $…$/$$…$$ in this standalone study report. Assets
+     resolve from the app root live (the catch-all /assets strip) and the
+     published bundle ships them; a raw file:// download has no server, so math
+     there stays literal (deferred with the investigation-report.html single-file
+     export, which needs inlined fonts). -->
+<link rel="stylesheet" href="/assets/vendor/katex/katex.min.css">
+<script defer src="/assets/vendor/katex/katex.min.js"></script>
+<script defer src="/assets/vendor/katex/contrib/auto-render.min.js"></script>
+<script>
+  window.addEventListener('DOMContentLoaded', function () {{
+    try {{
+      if (typeof renderMathInElement === 'function') {{
+        renderMathInElement(document.body, {{
+          delimiters: [
+            {{left: '$$', right: '$$', display: true}},
+            {{left: '$', right: '$', display: false}}
+          ],
+          throwOnError: false,
+          ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
+        }});
+      }}
+    }} catch (e) {{}}
+  }});
+</script>
 </head>
 <body>
 {sticky_html}
