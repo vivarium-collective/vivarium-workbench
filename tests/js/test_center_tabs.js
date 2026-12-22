@@ -109,4 +109,26 @@ CT.add('market');
 assert.ok(CT.has('market'));
 assert.ok(store['viv.center.tabs.default'] && store['viv.center.tabs.default'].indexOf('market') >= 0);
 
+// 7) dragging a center tab OUT materializes it as a dock panel (VivSurface.place
+//    'dock'), removes it from the center, and hands the drag to ctl.beginDrag.
+const placed = [];
+let began = 0;
+const fakeCtl = { beginDrag() { began++; }, open() {} };
+globalThis.VivSurface = {
+  place(id, mode) { placed.push([id, mode]); },
+  controller() { return fakeCtl; },
+};
+CT.add('investigations');            // back in the center
+assert.ok(CT.has('investigations'));
+CT._dragOut('investigations', { clientX: 10, clientY: 10 });
+assert.deepStrictEqual(placed[placed.length - 1], ['investigations', 'dock'], 'drag-out docks the view');
+assert.ok(!CT.has('investigations'), 'dragged-out view leaves the center group');
+assert.strictEqual(began, 1, 'drag handed to the real dock drag (ctl.beginDrag)');
+
+// 8) with no dock engine available, a drag-out leaves the view in the center
+globalThis.VivSurface = { place() {}, controller() { return null; } };
+CT.add('resources');
+CT._dragOut('resources', { clientX: 0, clientY: 0 });
+assert.ok(CT.has('resources'), 'no dock controller → the view stays in the center');
+
 console.log('test_center_tabs.js: all assertions passed');

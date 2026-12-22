@@ -882,18 +882,23 @@
     // ── drag-to-dock (ghost chip + edge drop zones), like PyCharm tool windows ──
     function initDrag(handle) {
       var THRESH = 6;
-      handle.addEventListener('pointerdown', function (ev) {
-        if (ev.button !== undefined && ev.button !== 0) return;
-        // Don't start a dock drag from an interactive control living in the drag
-        // handle — most importantly the zoom/detail/width SLIDERS in the graph
-        // toolbar (dragging one must change zoom, not re-dock the panel). Buttons,
-        // links, inputs, selects, textareas, labels and editable regions all keep
-        // their own interactions.
-        // A tab chip IS a button and is itself the handle; only its nested ×/↗ ([data-tab-act]) are excluded.
-        var _ic = ev.target.closest && ev.target.closest(
-            'button, a[href], input, select, textarea, label, [role="slider"], [contenteditable=""], [contenteditable="true"], [data-tab-act]');
-        if (_ic && _ic !== handle) return;
-        ev.preventDefault();   // don't begin a native text selection from the drag handle
+      // `prog` = invoked programmatically (a center tab handing its drag to the real
+      // dock engine via ctl.beginDrag): skip the button + interactive-control guards,
+      // which only make sense for a genuine pointerdown on the handle.
+      function startDrag(ev, prog) {
+        if (!prog) {
+          if (ev.button !== undefined && ev.button !== 0) return;
+          // Don't start a dock drag from an interactive control living in the drag
+          // handle — most importantly the zoom/detail/width SLIDERS in the graph
+          // toolbar (dragging one must change zoom, not re-dock the panel). Buttons,
+          // links, inputs, selects, textareas, labels and editable regions all keep
+          // their own interactions.
+          // A tab chip IS a button and is itself the handle; only its nested ×/↗ ([data-tab-act]) are excluded.
+          var _ic = ev.target.closest && ev.target.closest(
+              'button, a[href], input, select, textarea, label, [role="slider"], [contenteditable=""], [contenteditable="true"], [data-tab-act]');
+          if (_ic && _ic !== handle) return;
+        }
+        if (ev.preventDefault) ev.preventDefault();   // don't begin a native text selection from the drag handle
         var x0 = ev.clientX, y0 = ev.clientY, ghost = null, zones = null, insEl = null, lblEl = null;
         var target = null, panels = null, active = false;
         function mk() {
@@ -990,9 +995,11 @@
         document.addEventListener('pointermove', move); document.addEventListener('pointerup', up, true);
         document.addEventListener('pointercancel', cancel, true); window.addEventListener('blur', cancel);
         document.addEventListener('keydown', keyf, true);
-      });
+      }
+      handle.addEventListener('pointerdown', startDrag);
       handle.setAttribute('draggable', 'false');
       handle.addEventListener('dragstart', function (ev) { ev.preventDefault(); });   // no native drag stranding the ghost
+      return startDrag;   // exposed so a center tab can begin this exact drag programmatically
     }
     // The edge resize handle drags the whole SIDE (its .vp-stack) bigger/smaller —
     // outer column width (left/right) or band height (top/bottom), shared by every
@@ -1109,6 +1116,10 @@
     panel.classList.add('vp-dockable');
     panel.dataset.vpKey = key;
 
+    // The title bar's (or first drag handle's) programmatic drag-begin, so a center
+    // tab can hand its drag to this panel via ctl.beginDrag — identical dock drag.
+    var _beginDrag = null;
+
     // Slim iTerm-style title bar: the whole bar is the drag handle (move → dock /
     // insert / swap) and carries the × close (+ ↗ pop-out when available). It
     // replaces the old dock-menu button and the floating × corner controls.
@@ -1127,12 +1138,12 @@
       var _pop = titlebar.querySelector('.vp-tb-pop');
       if (_pop) _pop.addEventListener('click', function (e) { e.stopPropagation(); if (!justDragged) opts.popout(); });
       titlebar.querySelector('.vp-tb-close').addEventListener('click', function (e) { e.stopPropagation(); setOpen(false); });
-      initDrag(titlebar);
+      _beginDrag = initDrag(titlebar);
     }
 
     (opts.dragHandles || []).forEach(function (hh) {
       var el = typeof hh === 'string' ? panel.querySelector(hh) : hh;
-      if (el) initDrag(el);
+      if (el) { var sd = initDrag(el); if (!_beginDrag) _beginDrag = sd; }
     });
     initResize();
     // A collapsed panel is a 16px strip that is easy to wedge — especially when it
@@ -1180,6 +1191,10 @@
       // Bind drag-to-dock on a handle added AFTER make() (e.g. a toolbar that is
       // relocated into the panel later). Guards against double-binding.
       addDragHandle: function (el) { if (el && !el._vpDragBound) { el._vpDragBound = true; initDrag(el); } },
+      // Begin this panel's drag-to-dock programmatically from a pointer event (a
+      // center tab handing off its drag). Opens the panel first so a no-target drop
+      // leaves it docked rather than vanished.
+      beginDrag: function (ev) { if (!isOpen()) setOpen(true); if (_beginDrag) _beginDrag(ev, true); },
     };
   }
 

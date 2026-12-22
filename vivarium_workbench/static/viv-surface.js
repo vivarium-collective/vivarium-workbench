@@ -337,7 +337,12 @@
     registry.slice().forEach(placeOnce);
   }
 
-  var api = { register: register, surfaces: surfaces, get: get, place: place, initPopout: initPopout, _init: _init, _placed: [] };
+  // The VivPanelDock controller for a surface once it has been placed in dock mode
+  // (null before then). Lets a center tab materialize a page-mode view as a dock
+  // panel (place(id,'dock')) and then begin its drag (ctl.beginDrag).
+  function controller(id) { var h = handles[id]; return (h && h.ctl) || null; }
+
+  var api = { register: register, surfaces: surfaces, get: get, place: place, controller: controller, initPopout: initPopout, _init: _init, _placed: [] };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.VivSurface = api;
 

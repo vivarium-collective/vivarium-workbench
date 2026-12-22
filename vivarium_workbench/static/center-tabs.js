@@ -71,16 +71,21 @@
       lbl.type = 'button';
       lbl.className = 'viv-center-tab-label';
       lbl.textContent = labelFor(id);
-      lbl.addEventListener('click', function () { activate(id); });
+      lbl.addEventListener('click', function () { if (!tab._vivDidDrag) activate(id); });
       tab.appendChild(lbl);
       var x = document.createElement('button');
       x.type = 'button';
       x.className = 'viv-center-tab-x';
+      x.dataset.tabAct = 'close';   // excluded from the drag handle
       x.setAttribute('aria-label', 'Remove ' + labelFor(id) + ' from the main window');
       x.title = 'Remove from the main window';
       x.textContent = '\u00d7';
       x.addEventListener('click', function (e) { e.stopPropagation(); close(id); });
       tab.appendChild(x);
+      // Drag the tab OUT of the main window → dock the view to a side, using the
+      // real dock drag (ghost + drop zones), identical to a dock tab. A plain click
+      // still activates; the × still closes.
+      tab.addEventListener('pointerdown', function (ev) { startTabDrag(ev, id, tab); });
       strip.appendChild(tab);
     });
   }
@@ -123,6 +128,54 @@
     else showActiveOnly();
   }
 
+  // ── Drag a center tab OUT of the main window → dock it to a side ──────────────
+  // The view is materialized as a real VivPanelDock panel (VivSurface.place dock),
+  // removed from the center group, then its drag is begun via ctl.beginDrag so the
+  // gesture continues with the real dock ghost + drop zones. A move under the
+  // threshold is not a drag (the click activates instead).
+  var DRAG_THRESH = 6;
+
+  function startTabDrag(ev, id, tab) {
+    if (ev.button !== undefined && ev.button !== 0) return;
+    if (ev.target && ev.target.closest && ev.target.closest('[data-tab-act]')) return;  // the ×
+    var x0 = ev.clientX, y0 = ev.clientY;
+    tab._vivDidDrag = false;
+    function mv(m) {
+      if (Math.hypot(m.clientX - x0, m.clientY - y0) < DRAG_THRESH) return;
+      cleanup();
+      tab._vivDidDrag = true;
+      setTimeout(function () { tab._vivDidDrag = false; }, 0);   // let the swallowed click pass
+      dragOut(id, ev);
+    }
+    function upf() { cleanup(); }
+    function cleanup() {
+      document.removeEventListener('pointermove', mv);
+      document.removeEventListener('pointerup', upf, true);
+    }
+    document.addEventListener('pointermove', mv);
+    document.addEventListener('pointerup', upf, true);
+  }
+
+  function dragOut(id, downEv) {
+    var VS = global.VivSurface;
+    var ctl = null;
+    try {
+      if (VS && VS.place) VS.place(id, 'dock');
+      if (VS && VS.controller) ctl = VS.controller(id);
+    } catch (e) { /* dock engine optional */ }
+    if (!ctl) { render(); return; }   // could not materialize a dock panel — leave it in the center
+    var i = state.tabs.indexOf(id);
+    if (i >= 0) {
+      state.tabs.splice(i, 1);
+      if (state.active === id) state.active = state.tabs[i] || state.tabs[i - 1] || null;
+      save();
+    }
+    if (state.active) { render(); if (typeof global._switchPage === 'function') global._switchPage(state.active); }
+    else showActiveOnly();
+    if (ctl.beginDrag) ctl.beginDrag(downEv);
+    else if (ctl.open) ctl.open();
+  }
+
   // Hook from the SPA: when a page-mode surface becomes active, reflect it as the
   // active center tab (adding it if new). Never re-enters _switchPage.
   function onSwitch(id) {
@@ -160,6 +213,7 @@
     has: function (id) { return state.tabs.indexOf(id) >= 0; },
     tabs: function () { return state.tabs.slice(); },
     active: function () { return state.active; },
+    _dragOut: dragOut,   // test seam: drag a center tab out to a dock
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = global.VivCenterTabs;
 })(typeof window !== 'undefined' ? window : this);
