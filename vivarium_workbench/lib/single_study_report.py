@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 from viva_core.html_render import esc as _h
+from vivarium_workbench.lib.mathmd import protect_and_escape as _protect_math
 from vivarium_workbench.lib.single_study_report_rigor import (  # extracted Wave-3b renderers
     _render_measurement_integrity,
     _render_gate_ledger,
@@ -139,7 +140,10 @@ def _multiline(s) -> str:
     breaks, single newlines collapse to a space (mirrors walkthrough.js)."""
     if not s:
         return ""
-    escaped = _h(s)
+    # Protect $…$/$$…$$ math spans before escaping (so KaTeX auto-render typesets
+    # them) while escaping all surrounding prose via _h exactly as before —
+    # additive: prose with no `$` is byte-identical.
+    escaped = _protect_math(s, _h)
     # Collapse paragraphs first to avoid the single-newline pass eating them.
     parts = escaped.split("\n\n")
     return "<br><br>".join(p.replace("\n", " ").strip() for p in parts)
