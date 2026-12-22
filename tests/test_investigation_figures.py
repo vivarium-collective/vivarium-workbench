@@ -395,7 +395,9 @@ def test_gallery_page_includes_native_gallery_html_not_only_declared(tmp_path):
     # ...but the gallery page AND the zip both include the native-gallery HTML now.
     page = figs.build_figures_gallery_page(ws, "inv2")
     assert page is not None, "gallery page must not be None when viz/ HTML figures exist"
-    assert "data:text/html;base64," in page, "the interactive HTML figure must be inlined"
+    # charset=utf-8: a data:text/html URI defaults to US-ASCII, so UTF-8 panels
+    # (—, ·, ≥, Δ…) must declare it or render as mojibake inside the iframe.
+    assert "data:text/html;charset=utf-8;base64," in page, "the interactive HTML figure must be inlined as UTF-8"
     assert figs.build_figures_zip(ws, "inv2") is not None
 
 
@@ -430,7 +432,7 @@ def test_build_study_figures_gallery_page_includes_native_html_panels(tmp_path):
            "<html><body><h1>Mass</h1></body></html>")
     html = figs.build_study_figures_gallery_page(tmp_path, "html-02")
     assert html is not None
-    assert "data:text/html;base64," in html
+    assert "data:text/html;charset=utf-8;base64," in html
 
 
 def test_build_study_figures_gallery_page_none_without_figures(tmp_path):
