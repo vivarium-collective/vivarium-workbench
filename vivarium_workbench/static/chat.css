@@ -428,6 +428,12 @@ body.vp-dragging .vp-titlebar{ cursor:grabbing; }
 .vp-stack-center{ position:absolute; inset:0; z-index:4; flex-direction:column; background:var(--viv-surface, var(--viv-bg, #fff)); }
 .vp-stack-center .vp-stack-lane{ flex-direction:column; }
 .vp-stack-center .vp-lane-sizer{ flex-direction:column; }
+/* The unified center strip (#viv-center-tabs) lists BOTH perspective pages and center-
+   docked panels, so the engine's own in-stack tab strip is suppressed for the center. */
+.vp-stack-center .vp-tabs{ display:none !important; }
+/* While a PAGE is the active center tab, hide the center stack so the page shows through
+   (the stack is absolute over #viv-content; a docked panel tab un-hides it again). */
+body.viv-center-page-active .vp-stack-center{ display:none !important; }
 /* A lane splits the cross axis (--vp-lane-grow) and stacks its panels on the main axis. */
 .vp-stack-lane{ display:flex; min-width:0; min-height:0; flex:var(--vp-lane-grow, 1) 1 0; }
 .vp-stack-left .vp-stack-lane, .vp-stack-right .vp-stack-lane{ flex-direction:column; }

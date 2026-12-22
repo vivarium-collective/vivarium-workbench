@@ -56,17 +56,52 @@
     return !!(document.getElementById('page-' + id) || (t && t.pageSel && document.querySelector(t.pageSel)));
   }
 
+  // ── The center as a dock zone ────────────────────────────────────────────────
+  // A PANEL surface (Study/Graph/Chat/…) can be docked into the main window via the
+  // engine (VivPanelDock, side 'center'). Those live in the same center strip as the
+  // perspective's PAGE surfaces, so the strip is unified: page tabs + center-panel tabs.
+  // The engine keys panels by dockKey (chat: key 'ai', id 'chat'); map back to the id.
+  function idForKey(key) {
+    var T = (VivRailTabs && VivRailTabs.TABS) || [];
+    for (var i = 0; i < T.length; i++) if ((T[i].dockKey || T[i].id) === key) return T[i].id;
+    return key;
+  }
+  function centerPanelIds() {
+    var D = global.VivPanelDock;
+    if (!D || !D.centerKeys) return [];
+    try { return D.centerKeys().map(idForKey); } catch (e) { return []; }
+  }
+  function isCenterPanel(id) { return centerPanelIds().indexOf(id) >= 0; }
+  // Every tab in the strip: the perspective's page surfaces first, then any panel docked
+  // into the center (order the engine reports), de-duplicated.
+  function allIds() {
+    var out = state.tabs.slice();
+    centerPanelIds().forEach(function (id) { if (out.indexOf(id) < 0) out.push(id); });
+    return out;
+  }
+  function ctlFor(id) {
+    var VS = global.VivSurface;
+    try { return (VS && VS.controller) ? VS.controller(id) : null; } catch (e) { return null; }
+  }
+
   function stripEl() { return document.getElementById('viv-center-tabs'); }
 
   function render() {
     var strip = stripEl(); if (!strip) return;
-    var empty = state.tabs.length === 0;
+    var ids = allIds();
+    var empty = ids.length === 0;
     document.body.classList.toggle('viv-center-empty', empty);
+    // Single source of truth for center visibility: a PANEL tab shows the center stack;
+    // a PAGE tab (or the empty placeholder) hides it so the page/placeholder shows.
+    var activePanel = !!(state.active && isCenterPanel(state.active) && !isPageSurface(state.active));
+    document.body.classList.toggle('viv-center-page-active', !activePanel);
+    if (global.VivPanelDock && global.VivPanelDock.setCenterVisible) global.VivPanelDock.setCenterVisible(activePanel);
     strip.innerHTML = '';
     if (empty) { strip.hidden = true; return; }
     strip.hidden = false;
-    state.tabs.forEach(function (id) {
+    ids.forEach(function (id) {
       var on = id === state.active;
+      var panel = isCenterPanel(id) && !isPageSurface(id);   // a page may be dual-rep; prefer page handling
       var tab = document.createElement('div');
       tab.className = 'viv-center-tab' + (on ? ' active' : '');
       tab.dataset.key = id;
@@ -87,10 +122,11 @@
       x.textContent = '\u00d7';
       x.addEventListener('click', function (e) { e.stopPropagation(); close(id); });
       tab.appendChild(x);
-      // Drag the tab OUT of the main window → dock the view to a side, using the
-      // real dock drag (ghost + drop zones), identical to a dock tab. A plain click
-      // still activates; the × still closes.
-      tab.addEventListener('pointerdown', function (ev) { startTabDrag(ev, id, tab); });
+      // Drag the tab OUT of the main window → dock the view to a side, using the real
+      // dock drag (ghost + drop zones). A page uses the page→dock bridge (startTabDrag);
+      // a center-docked panel is already an engine panel, so begin its native drag.
+      if (panel) tab.addEventListener('pointerdown', function (ev) { startPanelTabDrag(ev, id, tab); });
+      else tab.addEventListener('pointerdown', function (ev) { startTabDrag(ev, id, tab); });
       strip.appendChild(tab);
     });
   }
@@ -116,20 +152,43 @@
     activate(id);
   }
 
-  // Make an already-open center surface active (shows its page via the SPA).
-  // keepViews: opening a view into the center never swaps the perspective's side
-  // views (only a PERSPECTIVE click does that).
+  function engineKeyFor(id) { var t = tabOf(id); return (t && t.dockKey) || id; }
+
+  // Make a center tab active. Two kinds share the strip:
+  //  • a PANEL docked into the center → show the center stack with that panel active;
+  //  • a PAGE surface → show its page (SPA .page.active) and hide the center stack.
+  // keepViews: opening a view into the center never swaps the perspective's side views
+  // (only a PERSPECTIVE click does that).
   function activate(id) {
+    var D = global.VivPanelDock;
+    if (isCenterPanel(id) && !isPageSurface(id)) {
+      state.active = id; save();
+      if (D && D.activateCenter) D.activateCenter(engineKeyFor(id));
+      render();   // render() syncs center visibility (stack shown for a panel tab)
+      return;
+    }
     if (state.tabs.indexOf(id) < 0) { add(id); return; }
-    state.active = id; save(); render();
+    state.active = id; save();
+    render();   // render() syncs center visibility (stack hidden for a page tab)
     if (typeof global._switchPage === 'function') global._switchPage(id, { keepViews: true });
   }
 
   // Remove a surface from the center. Last one out → the placeholder.
   function close(id) {
+    // A center-docked PANEL: close it in the engine (it leaves the center stack). The
+    // layout event then re-renders; pick a remaining tab (or the placeholder) here.
+    if (isCenterPanel(id) && !isPageSurface(id)) {
+      var c = ctlFor(id); if (c && c.close) { try { c.close(); } catch (e) { /* ignore */ } }
+      var ids = allIds().filter(function (x) { return x !== id; });
+      if (state.active === id) state.active = ids[ids.length - 1] || null;
+      save();
+      if (state.active) activate(state.active);
+      else showActiveOnly();   // render() (via showActiveOnly) hides the stack + shows the placeholder
+      return;
+    }
     var i = state.tabs.indexOf(id); if (i < 0) return;
     state.tabs.splice(i, 1);
-    if (state.active === id) state.active = state.tabs[i] || state.tabs[i - 1] || null;
+    if (state.active === id) state.active = state.tabs[i] || state.tabs[i - 1] || allIds()[0] || null;
     save();
     if (state.active) activate(state.active);
     else showActiveOnly();
@@ -153,6 +212,31 @@
       tab._vivDidDrag = true;
       setTimeout(function () { tab._vivDidDrag = false; }, 0);   // let the swallowed click pass
       dragOut(id, ev);
+    }
+    function upf() { cleanup(); }
+    function cleanup() {
+      document.removeEventListener('pointermove', mv);
+      document.removeEventListener('pointerup', upf, true);
+    }
+    document.addEventListener('pointermove', mv);
+    document.addEventListener('pointerup', upf, true);
+  }
+
+  // Drag a center-docked PANEL's tab out of the main window. The panel is already an
+  // engine panel, so just begin its native dock drag (ghost + drop zones) — dropping it
+  // on a side moves it there; the layout event re-renders the strip without it.
+  function startPanelTabDrag(ev, id, tab) {
+    if (ev.button !== undefined && ev.button !== 0) return;
+    if (ev.target && ev.target.closest && ev.target.closest('[data-tab-act]')) return;
+    var x0 = ev.clientX, y0 = ev.clientY;
+    tab._vivDidDrag = false;
+    function mv(m) {
+      if (Math.hypot(m.clientX - x0, m.clientY - y0) < DRAG_THRESH) return;
+      cleanup();
+      tab._vivDidDrag = true;
+      setTimeout(function () { tab._vivDidDrag = false; }, 0);
+      var c = ctlFor(id);
+      if (c && c.beginDrag) { try { c.beginDrag(ev); } catch (e) { /* ignore */ } }
     }
     function upf() { cleanup(); }
     function cleanup() {
@@ -236,9 +320,28 @@
     setPerspective(pid || 'default');
   }
 
+  // Keep the unified strip in step with the engine: a panel dragged INTO the center
+  // becomes the active center tab; one dragged OUT (or closed) leaves the strip, and if
+  // it was active another tab takes over. Guarded against the activate→replaceSide→event
+  // re-entry (an already-open panel re-render fires no layout event).
+  var _prevCenter = [];
+  function onLayout() {
+    var cp = centerPanelIds();
+    var added = cp.filter(function (k) { return _prevCenter.indexOf(k) < 0; });
+    _prevCenter = cp;
+    if (added.length) { activate(added[added.length - 1]); return; }
+    var ids = allIds();
+    if (state.active && ids.indexOf(state.active) < 0) {
+      state.active = ids[ids.length - 1] || null;
+      if (state.active) { activate(state.active); return; }
+    }
+    render();
+  }
+
   if (typeof document !== 'undefined') {
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initFromDom);
-    else initFromDom();
+    var _boot = function () { initFromDom(); _prevCenter = centerPanelIds(); if (global.addEventListener) global.addEventListener('viv:panel-layout', onLayout); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _boot);
+    else _boot();
   }
 
   global.VivCenterTabs = {

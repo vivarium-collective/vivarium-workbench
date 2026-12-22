@@ -217,7 +217,15 @@
   }
   function ensureInOrder(side, key) {
     if (laneOf(side, key) >= 0) return;
-    var ls = sideLanes(side); if (!ls.length) ls.push([]);
+    var ls = sideLanes(side);
+    if (side === 'center') {
+      // Center panels are TABS, never a vertical split: fold every center panel into a
+      // single tab group (the main window shows one at a time), the new one active.
+      var keys = (ls[0] ? laneKeys(ls[0]) : []).concat([key]);
+      setSideLanes(side, keys.length > 1 ? [[{ t: keys, active: key }]] : [[key]]);
+      return;
+    }
+    if (!ls.length) ls.push([]);
     ls[ls.length - 1].push(key); setSideLanes(side, ls);          // append to the last lane
   }
   function dropFromAllSides(key, exceptSide) {
@@ -1390,6 +1398,13 @@
                  launcher: e.launcher, isOpen: e.isOpen, setOpen: e.setOpen };
       });
     },
+    // The main window as a dock zone: the ordered keys of OPEN center-docked panels, a
+    // method to bring one to the front (the unified center strip in center-tabs.js drives
+    // this), and a manual show/hide of the center stack (hidden while a PAGE is the active
+    // center tab, so the page shows through instead of the stack covering it).
+    centerKeys: function () { return sideKeys('center').filter(function (k) { var e = registryFor(k); return e && e.isOpen(); }); },
+    activateCenter: function (key) { if (groupOf('center', key)) setActiveTab('center', key); replaceSide('center'); var e = registryFor(key); if (e && !e.isOpen() && e.setOpen) e.setOpen(true); },
+    setCenterVisible: function (on) { var s = STACKS.center; if (s) s.hidden = !on; },
     _onHashChange: onHashChange, _routeSwitch: routeSwitch,
     _laneItemKeys: laneItemKeys, _sideLanes: sideLanes, _groupOf: groupOf, _mergeIntoTab: mergeIntoTab,
     _renderLaneForTest: function (side, lane, openByKey) { return buildLaneEl(side, filterLaneOpen(lane, openByKey), openByKey, true, {}, 1); },
