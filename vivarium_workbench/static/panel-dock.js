@@ -900,7 +900,12 @@
         }
         if (ev.preventDefault) ev.preventDefault();   // don't begin a native text selection from the drag handle
         var x0 = ev.clientX, y0 = ev.clientY, ghost = null, zones = null, insEl = null, lblEl = null;
-        var target = null, panels = null, active = false;
+        var target = null, panels = null, active = false, centerZone = null;
+        // The main-window content area — the drop target for "dock into the center as a tab".
+        function centerRect() {
+          var c = document.getElementById('viv-content') || document.querySelector('.viv-main');
+          return (c && c.getBoundingClientRect) ? c.getBoundingClientRect() : null;
+        }
         function mk() {
           ghost = document.createElement('div');
           ghost.className = 'vp-ghost'; ghost.innerHTML = (opts.ghostIcon || '') + '<span>' + (opts.label || 'Panel') + '</span>';
@@ -908,6 +913,19 @@
           zones.innerHTML = ['left', 'right', 'top', 'bottom'].filter(isAllowed).map(function (z) {
             return '<div class="vp-zone vp-zone-' + z + '" data-zone="' + z + '"><span>Dock ' + z + '</span></div>';
           }).join('');
+          // A center-capable surface (page-backed) can dock INTO the main window as a tab:
+          // show a central zone over the content area. opts.onCenterDrop does the transfer.
+          if (opts.onCenterDrop) {
+            var cr = centerRect();
+            if (cr) {
+              centerZone = document.createElement('div');
+              centerZone.className = 'vp-zone vp-zone-center';
+              centerZone.setAttribute('data-zone', 'center');
+              centerZone.style.cssText = 'left:' + cr.left + 'px;top:' + cr.top + 'px;width:' + (cr.right - cr.left) + 'px;height:' + (cr.bottom - cr.top) + 'px;';
+              centerZone.innerHTML = '<span>Dock as tab</span>';
+              zones.appendChild(centerZone);
+            }
+          }
           insEl = document.createElement('div'); insEl.className = 'vp-insert-line'; insEl.hidden = true;
           lblEl = document.createElement('div'); lblEl.className = 'vp-drop-label'; lblEl.hidden = true;   // says what the drop does
           document.body.appendChild(zones); document.body.appendChild(insEl); document.body.appendChild(lblEl); document.body.appendChild(ghost);
@@ -918,6 +936,7 @@
           Array.prototype.forEach.call(zones.children, function (z) {
             z.classList.toggle('on', !!target && target.kind === 'edge' && z.getAttribute('data-zone') === target.side);
           });
+          if (centerZone) centerZone.classList.toggle('on', !!target && target.kind === 'center');
           var showInd = !!(target && (target.kind === 'insert' || target.kind === 'split'));
           var showTab = !!(target && target.kind === 'tab' && rectFor(target.relKey));
           insEl.hidden = !(showInd || showTab); lblEl.hidden = !(showInd || showTab);
@@ -968,6 +987,16 @@
           if (target && (target.kind === 'insert' || target.kind === 'split') && !isAllowed(target.side)) target = null;
           // A tab target carries no side: validate the destination side of the target panel.
           if (target && target.kind === 'tab') { var _rel = registryFor(target.relKey); if (!_rel || !isAllowed(_rel.getDock())) target = null; }
+          // Center override: pointer over the MIDDLE of the main content area (inset from
+          // the edges, which still edge-dock) → dock into the center tab group. Only when
+          // the drop would otherwise be an edge or nothing, so dropping onto an existing
+          // panel (tab/insert/split) still wins.
+          if (opts.onCenterDrop && centerZone && (!target || target.kind === 'edge')) {
+            var cr = centerRect(), INSET = 44;
+            if (cr && mx >= cr.left + INSET && mx <= cr.right - INSET && my >= cr.top + INSET && my <= cr.bottom - INSET) {
+              target = { kind: 'center' };
+            }
+          }
         }
         function move(m) {
           if (!active) { if (Math.hypot(m.clientX - x0, m.clientY - y0) < THRESH) return; active = true; panels = otherPanelRects(key); mk(); document.body.classList.add('vp-dragging'); }
@@ -982,7 +1011,8 @@
           document.body.classList.remove('vp-dragging'); ghost.remove(); zones.remove(); insEl.remove(); lblEl.remove();
           justDragged = true; setTimeout(function () { justDragged = false; }, 0);   // swallow the click after a drag
           if (commit && target) {
-            if (target.kind === 'edge') { dockTo(target.side, true); if (!isOpen()) setOpen(true); }
+            if (target.kind === 'center') { if (opts.onCenterDrop) opts.onCenterDrop(); }
+            else if (target.kind === 'edge') { dockTo(target.side, true); if (!isOpen()) setOpen(true); }
             else if (target.kind === 'insert') { insertRelativeTo(target.side, target.relKey, target.after); }
             else if (target.kind === 'split') { splitLane(target.side, target.relKey, target.after); }
             else if (target.kind === 'tab') { tabWith(target.relKey); }
@@ -1195,6 +1225,17 @@
       // center tab handing off its drag). Opens the panel first so a no-target drop
       // leaves it docked rather than vanished.
       beginDrag: function (ev) { if (!isOpen()) setOpen(true); if (_beginDrag) _beginDrag(ev, true); },
+      // Tear this panel down entirely: close it, drop it from the saved dock order, and
+      // unregister it (so its key is free to be re-made). With removePanel the panel
+      // element is also removed from the DOM — pass false to keep it (a dual-rep surface
+      // whose panel element must survive for a later re-dock). Used when a surface moves
+      // OUT of its dock and into the center tab group.
+      remove: function (removePanel) {
+        setOpen(false);
+        try { dropFromAllSides(key); } catch (e) { /* ignore */ }
+        for (var ri = 0; ri < REGISTRY.length; ri++) { if (REGISTRY[ri].key === key) { REGISTRY.splice(ri, 1); break; } }
+        if (removePanel !== false && panel && panel.parentNode) panel.parentNode.removeChild(panel);
+      },
     };
   }
 

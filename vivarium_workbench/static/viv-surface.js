@@ -260,6 +260,15 @@
     // kept on the rail. centerLabel is the view's name; fall back to label.
     opts.label = desc.centerLabel || desc.label;
     opts.launcher = a;               // a VIEWS entry for a workspace surface, else the rail link
+    // A center-capable (page-backed) surface can be docked back INTO the main window as a
+    // center tab by dropping it on the central zone. The dock engine calls onCenterDrop on
+    // such a drop; here it re-homes the surface to the center and adds its tab.
+    if (centerCapable(desc)) {
+      opts.onCenterDrop = function () {
+        try { toCenter(id); } catch (e) { /* ignore */ }
+        if (global.VivCenterTabs && global.VivCenterTabs.add) global.VivCenterTabs.add(id);
+      };
+    }
     var ctl = Dock.make(opts);
     h.ctl = ctl;
     // A module that supplies dockOpts owns its own launcher-toggle wiring (studies keeps its
@@ -357,7 +366,47 @@
   // panel (place(id,'dock')) and then begin its drag (ctl.beginDrag).
   function controller(id) { var h = handles[id]; return (h && h.ctl) || null; }
 
-  var api = { register: register, surfaces: surfaces, get: get, place: place, controller: controller, initPopout: initPopout, _init: _init, _placed: [] };
+  // Can this surface live in the center tab group? Only page-backed surfaces (a
+  // #page-<id> section or a pageSel) — the center hosts pages, not bare panels.
+  function centerCapable(desc) {
+    if (!desc) return false;
+    if (desc.pageSel) return true;
+    return !!(document.getElementById && document.getElementById('page-' + desc.id));
+  }
+
+  // Move a center-capable surface OUT of its dock and back into the main window as a
+  // routable center page — the inverse of center-tabs.dragOut. The caller then adds it
+  // to the center tab strip (VivCenterTabs.add). Two cases:
+  //   • page-only surface (buildPagePanel wrapped the page AS the dock body): pull the
+  //     page back out into #viv-content and tear the wrapper + its controller down.
+  //   • dual-rep surface (studies/study: a separate #page-<id> + a native panel): just
+  //     hide the dock; the page already lives in #viv-content. Keep the panel element so
+  //     the surface can be re-docked later.
+  function toCenter(id) {
+    var desc = get(id);
+    if (!desc || !centerCapable(desc)) return false;
+    var h = handles[id];
+    if (h && h.pagePanel) {
+      // Reverse buildPagePanel: lift the page out of the wrapper body, drop the wrapper.
+      var body = h.pageBody, pageEl = body && body.firstChild;
+      if (pageEl) {
+        if (pageEl.classList) pageEl.classList.remove('viv-surface-page-body');
+        if (pageEl.parentNode) pageEl.parentNode.removeChild(pageEl);
+        var content = document.getElementById('viv-content') || document.querySelector('.viv-content');
+        if (content && content.appendChild) content.appendChild(pageEl);
+      }
+      if (h.ctl && h.ctl.remove) { try { h.ctl.remove(true); } catch (e) { /* ignore */ } }
+      h.pagePanel = null; h.pageBody = null; h.pageGrip = null; h.ctl = null;
+    } else if (h && h.ctl) {
+      // Dual-rep: hide the native dock panel but keep it (and its controller) for re-docking.
+      try { if (h.ctl.remove) h.ctl.remove(false); else if (h.ctl.setOpen) h.ctl.setOpen(false); } catch (e) { /* ignore */ }
+      h.ctl = null;
+    }
+    placePage(desc);   // restore the routable #page-<id> + its launcher in #viv-content
+    return true;
+  }
+
+  var api = { register: register, surfaces: surfaces, get: get, place: place, controller: controller, toCenter: toCenter, initPopout: initPopout, _init: _init, _placed: [] };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.VivSurface = api;
 
