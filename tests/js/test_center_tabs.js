@@ -104,10 +104,18 @@ assert.deepStrictEqual(CT.tabs(), []);
 assert.strictEqual(CT.active(), null);
 assert.strictEqual(document.body.classList.contains('viv-center-empty'), true, 'empty center shows the placeholder');
 
-// 6) state persists across a reload (same workspace key)
+// 6) state persists per workspace+perspective (default perspective here)
 CT.add('market');
 assert.ok(CT.has('market'));
-assert.ok(store['viv.center.tabs.default'] && store['viv.center.tabs.default'].indexOf('market') >= 0);
+assert.ok(store['viv.center.tabs.default.default'] && store['viv.center.tabs.default.default'].indexOf('market') >= 0);
+
+// 6b) the center is PER-PERSPECTIVE: switching perspectives swaps the center set,
+//     and a built-in perspective centers its own page by default.
+CT.setPerspective('resources');
+assert.deepStrictEqual(CT.tabs(), ['resources'], 'a perspective centers its own page by default');
+assert.strictEqual(CT.perspective(), 'resources');
+CT.setPerspective('default');          // back: its own set is restored
+assert.ok(CT.has('market'), 'returning to a perspective restores its center set');
 
 // 7) dragging a center tab OUT materializes it as a dock panel (VivSurface.place
 //    'dock'), removes it from the center, and hands the drag to ctl.beginDrag.

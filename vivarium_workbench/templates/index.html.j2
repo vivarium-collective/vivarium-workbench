@@ -1047,7 +1047,10 @@ a.viv-bs-commit:hover { text-decoration: underline; }
          workspace. (Internal rail-group id stays "workspace"; only the label and
          the UX changed.) -->
     <div class="viv-rail-group" data-rail-group="workspace">
-      <div class="viv-rail-group-head">PERSPECTIVES</div>
+      <div class="viv-rail-group-head">
+        <span class="viv-rail-group-head-label">PERSPECTIVES</span>
+        <a href="#" class="viv-rail-head-add" id="viv-new-perspective" role="button" title="New perspective" aria-label="New perspective">+</a>
+      </div>
     <!-- Primary nav -->
     <nav class="viv-rail-section" role="tablist">
       <!-- Investigations: the overview page — and the DEFAULT landing view on
@@ -3310,6 +3313,9 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
 <!-- perspective-router.js: applies a perspective's view-set on nav + persists toggles
      (needs VivPerspectiveViews, VivRailTabs, VivPanelDock — all loaded above). -->
 <script src="assets/perspective-router.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* perspective router unavailable */"></script>
+<!-- perspective-rail.js: render user-created perspectives + the "+ new perspective"
+     action. After perspective-views.js / perspective-router.js. -->
+<script src="assets/perspective-rail.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* perspective rail unavailable */"></script>
 <script src="assets/rail-surface-bootstrap.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail surface bootstrap unavailable */"></script>
 <script src="assets/rail-overflow.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail overflow unavailable */"></script>
 <script src="assets/rail-placement.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail placement unavailable */"></script>

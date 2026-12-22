@@ -5955,14 +5955,14 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
 .viv-rail-group[data-empty] .viv-rail-group-head{ opacity:0.7; }
 /* EXTENSIONS head carries a [+]; lay the label and the [+] on one row. */
 .viv-rail-group-head{ display:flex; align-items:center; justify-content:space-between; }
-.viv-rail-ext-add{
+.viv-rail-ext-add, .viv-rail-head-add{
   flex:0 0 auto; width:16px; height:16px; margin-right:1px; border-radius:4px;
   display:inline-flex; align-items:center; justify-content:center;
   font-size:1.15em; line-height:1; text-decoration:none; color:inherit;
 }
-.viv-rail-ext-add:hover{ background:#e2e6ec; color:#111; }
-:root[data-theme="dark"] .viv-rail-ext-add:hover{ background:#232c3d; color:#eee; }
-.viv-rail.viv-rail-collapsed .viv-rail-ext-add{ display:none; }
+.viv-rail-ext-add:hover, .viv-rail-head-add:hover{ background:#e2e6ec; color:#111; }
+:root[data-theme="dark"] .viv-rail-ext-add:hover, :root[data-theme="dark"] .viv-rail-head-add:hover{ background:#232c3d; color:#eee; }
+.viv-rail.viv-rail-collapsed .viv-rail-ext-add, .viv-rail.viv-rail-collapsed .viv-rail-head-add{ display:none; }
 
 /* ── EXTENSIONS rows: one per plugin (status dot · name · nested launchers) ── */
 .viv-plugin-row{ display:flex; flex-direction:column; align-items:stretch; gap:1px; padding:0; }
@@ -7629,3 +7629,14 @@ body.viv-center-empty #viv-center-empty{
 :root[data-theme="dark"] .viv-center-tab.active{ color:#60a5fa; border-bottom-color:#60a5fa; }
 :root[data-theme="dark"] .viv-center-tab-x:hover{ background:rgba(255,255,255,.1); }
 :root[data-theme="dark"] .viv-center-empty-title{ color:#e6eef8; }
+
+/* User-created perspective rows: a delete (×) that appears on hover, like a tab's. */
+.viv-rail-perspective-user{ position:relative; }
+.viv-rail-perspective-del{
+  all:unset; cursor:pointer; margin-left:auto; padding:0 5px; border-radius:4px;
+  font-size:14px; line-height:1; opacity:0; color:inherit; flex:0 0 auto;
+}
+.viv-rail-perspective-user:hover .viv-rail-perspective-del{ opacity:.5; }
+.viv-rail-perspective-del:hover{ opacity:1; background:rgba(0,0,0,.08); }
+.viv-rail.viv-rail-collapsed .viv-rail-perspective-del{ display:none; }
+:root[data-theme="dark"] .viv-rail-perspective-del:hover{ background:rgba(255,255,255,.12); }

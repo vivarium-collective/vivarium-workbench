@@ -1262,9 +1262,18 @@
     var link = document.querySelector('.menu-link[data-page="' + pageId + '"]');
     if (page) page.classList.add('active');
     if (link) link.classList.add('active');
-    // Reflect the newly-active center page in the main-window tab strip (adds it
-    // if new, makes it active). Pure strip update — never re-enters _switchPage.
-    try { if (window.VivCenterTabs && page) window.VivCenterTabs.onSwitch(pageId); } catch (e) { /* center tabs optional */ }
+    // Center tab strip. A VIEW open (keepViews) reflects the page in the CURRENT
+    // perspective's center; a full PERSPECTIVE switch loads that perspective's own
+    // center set (a user-created "p-…" perspective has no page → empty placeholder).
+    try {
+      if (window.VivCenterTabs) {
+        if (keepViews) { if (page) window.VivCenterTabs.onSwitch(pageId); }
+        else {
+          window._currentPerspective = pageId;
+          if (window.VivCenterTabs.setPerspective) window.VivCenterTabs.setPerspective(pageId);
+        }
+      }
+    } catch (e) { /* center tabs optional */ }
     // Load the faceted Market on switch, and the build_core() registry on
     // Modules / Simulation Setup.
     if (pageId === 'market') {

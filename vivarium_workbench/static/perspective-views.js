@@ -79,6 +79,44 @@
   }
   function save(ws, state) { lsSet(KEY(ws), JSON.stringify(state || {})); }
 
+  // ── User-created perspectives: viv.perspective.custom.<ws> → { id: {label, views[]} } ──
+  // Built-in perspectives come from the rail-tabs registry; these are made at runtime
+  // by the "+ new perspective" action. Their ids are prefixed "p-" (no center page).
+  var CKEY = function (ws) { return 'viv.perspective.custom.' + (ws || 'default'); };
+  function loadCustom(ws) {
+    var raw = lsGet(CKEY(ws || wsName()));
+    if (!raw) return {};
+    try { var o = JSON.parse(raw); return (o && typeof o === 'object') ? o : {}; } catch (e) { return {}; }
+  }
+  function saveCustom(ws, obj) { lsSet(CKEY(ws || wsName()), JSON.stringify(obj || {})); }
+  function slugify(s) {
+    return String(s || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'perspective';
+  }
+  function createPerspective(label) {
+    label = (label && String(label).trim()) || 'New perspective';
+    var ws = wsName(), custom = loadCustom(ws);
+    var base = 'p-' + slugify(label), id = base, n = 2;
+    while (custom[id] || PERSPECTIVE_SET[id]) { id = base + '-' + n; n++; }
+    custom[id] = { label: label, views: [] };
+    saveCustom(ws, custom);
+    return { id: id, label: label };
+  }
+  function removePerspective(id) {
+    var ws = wsName(), custom = loadCustom(ws);
+    if (custom[id]) { delete custom[id]; saveCustom(ws, custom); }
+  }
+  function userPerspectives() {
+    var custom = loadCustom(wsName());
+    return Object.keys(custom).map(function (id) { return { id: id, label: custom[id].label || id }; });
+  }
+  function isCustom(id) { return !!loadCustom(wsName())[id]; }
+  function perspectiveLabel(id) {
+    var custom = loadCustom(wsName());
+    if (custom[id]) return custom[id].label || id;
+    var t = VivRailTabs && VivRailTabs.get ? VivRailTabs.get(id) : null;
+    return (t && t.label) || id;
+  }
+
   // Keep only real view ids, in registry order, de-duplicated — defends every layer
   // against stale/garbage entries (a removed plugin, a hand-edited shared file).
   function sanitize(list) {
@@ -93,6 +131,8 @@
   // Effective open-set: user-local ?? workspace-shared ?? built-in default.
   // Always a fresh array (never a reference into a layer's own storage).
   function viewsFor(perspectiveId) {
+    var custom = loadCustom(wsName());
+    if (custom[perspectiveId]) return sanitize(custom[perspectiveId].views) || [];
     if (!PERSPECTIVE_SET[perspectiveId]) return [];
     var local = sanitize(load(wsName())[perspectiveId]);
     if (local) return local;
@@ -105,11 +145,15 @@
     return viewsFor(perspectiveId).indexOf(viewId) >= 0;
   }
 
-  // Persist the full set for one perspective into the user-local layer.
+  // Persist the full set for one perspective into the user-local layer (or the
+  // custom-perspective store for a user-created perspective).
   function setViewsFor(perspectiveId, viewIds) {
+    var clean = sanitize(viewIds) || [];
+    var custom = loadCustom(wsName());
+    if (custom[perspectiveId]) { custom[perspectiveId].views = clean; saveCustom(wsName(), custom); return; }
     if (!PERSPECTIVE_SET[perspectiveId]) return;
     var st = load(wsName());
-    st[perspectiveId] = sanitize(viewIds) || [];
+    st[perspectiveId] = clean;
     save(wsName(), st);
   }
 
@@ -117,7 +161,7 @@
   // resolved set (so the first adjustment freezes the then-current effective set
   // into the user-local layer, and every later change edits that).
   function toggleView(perspectiveId, viewId, on) {
-    if (!PERSPECTIVE_SET[perspectiveId] || !VIEW_SET[viewId]) return;
+    if ((!PERSPECTIVE_SET[perspectiveId] && !isCustom(perspectiveId)) || !VIEW_SET[viewId]) return;
     var set = viewsFor(perspectiveId);
     var at = set.indexOf(viewId);
     if (on) { if (at < 0) set.push(viewId); }
@@ -136,11 +180,14 @@
 
   var api = {
     PERSPECTIVES: PERSPECTIVES, VIEWS: VIEWS, DEFAULTS: DEFAULTS,
-    isPerspective: function (id) { return !!PERSPECTIVE_SET[id]; },
+    isPerspective: function (id) { return !!PERSPECTIVE_SET[id] || isCustom(id); },
     isView: function (id) { return !!VIEW_SET[id]; },
     viewsFor: viewsFor, isOpen: isOpen,
     setViewsFor: setViewsFor, toggleView: toggleView, resetViewsFor: resetViewsFor,
     setShared: setShared,
+    // User-created perspectives (the "+ new perspective" action).
+    createPerspective: createPerspective, removePerspective: removePerspective,
+    userPerspectives: userPerspectives, isCustom: isCustom, perspectiveLabel: perspectiveLabel,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.VivPerspectiveViews = api;

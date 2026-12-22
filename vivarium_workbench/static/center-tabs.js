@@ -20,7 +20,12 @@
   }
 
   function wsName() { return (global._workspaceName) || 'default'; }
-  function KEY() { return 'viv.center.tabs.' + wsName(); }
+  // The center set is PER-PERSPECTIVE: each perspective owns which views are in its
+  // main window, so switching perspectives swaps the center (and restores it on
+  // return), just like the side views.
+  var curPerspective = null;
+  function perspKey() { return curPerspective || 'default'; }
+  function KEY() { return 'viv.center.tabs.' + wsName() + '.' + perspKey(); }
 
   // Ordered list of surface ids open in the center + the active id.
   var state = { tabs: [], active: null };
@@ -178,6 +183,31 @@
     else if (ctl.open) ctl.open();
   }
 
+  // A perspective's default center: a built-in perspective centers its own page;
+  // a user-created ("p-…") perspective starts empty (the placeholder).
+  function defaultCenterFor(pid) {
+    if (pid && pid !== 'default' && isPageSurface(pid)) return { tabs: [pid], active: pid };
+    return { tabs: [], active: null };
+  }
+
+  // Switch the center to a perspective: load that perspective's own center set
+  // (or seed its default), render, and show its active page (or the placeholder).
+  // Called by the SPA on a full perspective switch (not a keepViews view-open).
+  function setPerspective(pid) {
+    curPerspective = pid || 'default';
+    var raw = null;
+    try { raw = JSON.parse((global.localStorage && localStorage.getItem(KEY())) || 'null'); } catch (e) { /* ignore */ }
+    if (raw && Array.isArray(raw.tabs)) {
+      state = { tabs: raw.tabs.filter(isPageSurface), active: null };
+      state.active = state.tabs.indexOf(raw.active) >= 0 ? raw.active : (state.tabs[0] || null);
+    } else {
+      state = defaultCenterFor(curPerspective);
+    }
+    save(); render();
+    if (state.active && typeof global._switchPage === 'function') global._switchPage(state.active, { keepViews: true });
+    else showActiveOnly();
+  }
+
   // Hook from the SPA: when a page-mode surface becomes active, reflect it as the
   // active center tab (adding it if new). Never re-enters _switchPage.
   function onSwitch(id) {
@@ -186,25 +216,18 @@
     state.active = id; save(); render();
   }
 
-  // Seed from whatever page is already active (so the center isn't spuriously
-  // empty before the first _switchPage), then render.
+  // Seed the center for the starting perspective: prefer the one the SPA set, else
+  // infer it from whatever page is already active, else 'default'.
   function initFromDom() {
-    if (!state.tabs.length) {
+    var pid = global._currentPerspective;
+    if (!pid) {
       var content = document.getElementById('viv-content');
       var act = content && content.querySelector(':scope > .page.active');
-      if (act && act.id && act.id.indexOf('page-') === 0) {
-        var id = act.id.slice('page-'.length);
-        if (isPageSurface(id)) { state.tabs = [id]; state.active = id; save(); }
-      }
-    } else {
-      state.tabs = state.tabs.filter(isPageSurface);
-      if (state.tabs.indexOf(state.active) < 0) state.active = state.tabs[0] || null;
+      if (act && act.id && act.id.indexOf('page-') === 0) pid = act.id.slice('page-'.length);
     }
-    render();
-    if (state.active && typeof global._switchPage === 'function') global._switchPage(state.active);
+    setPerspective(pid || 'default');
   }
 
-  load();
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initFromDom);
     else initFromDom();
@@ -212,6 +235,7 @@
 
   global.VivCenterTabs = {
     add: add, activate: activate, close: close, onSwitch: onSwitch, render: render,
+    setPerspective: setPerspective, perspective: function () { return curPerspective; },
     has: function (id) { return state.tabs.indexOf(id) >= 0; },
     tabs: function () { return state.tabs.slice(); },
     active: function () { return state.active; },
