@@ -290,26 +290,77 @@ def _fig_label(text: str, fallback: str) -> str:
 
 
 _GALLERY_CSS = (
-    ":root{--ink:#1e293b;--soft:#475569;--muted:#94a3b8;--line:#e2e8f0;--bg:#f1f5f9;--teal:#0d9488}"
-    "*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg)}"
-    ".wrap{display:flex;align-items:flex-start;max-width:1400px;margin:0 auto}"
-    "nav{position:sticky;top:0;align-self:flex-start;width:300px;height:100vh;overflow:auto;"
-    "padding:20px 14px;border-right:1px solid var(--line);background:#fff;font-size:13px}"
-    "nav h1{font-size:15px;margin:0 0 4px}nav .sub{color:var(--soft);font-size:12px;margin:0 0 14px}"
-    "nav a{display:block;color:var(--soft);text-decoration:none;padding:3px 8px;border-radius:6px;line-height:1.35}"
-    "nav a:hover{background:var(--bg);color:var(--ink)}nav .s{margin-top:10px;font-weight:600;color:var(--ink)}"
-    "nav .f{padding-left:18px;font-size:12px}main{flex:1;min-width:0;padding:22px 26px}"
-    ".grp{scroll-margin-top:14px}.grp>h2{font-size:17px;margin:26px 0 2px}.grp>.role{color:var(--soft);font-size:12.5px;margin:0 0 12px}"
-    ".card{background:#fff;border:1px solid var(--line);border-radius:12px;margin:14px 0;overflow:hidden;scroll-margin-top:14px}"
-    ".card .bar{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid var(--line);background:#fcfdfe}"
-    ".card .bar .name{font-weight:600;font-size:13px}"
+    ":root{--ink:#1e293b;--soft:#475569;--muted:#94a3b8;--line:#e2e8f0;--bg:#f1f5f9;--teal:#0d9488;--nav:244px}"
+    "*{box-sizing:border-box}html,body{height:100%}"
+    "body{margin:0;font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg)}"
+    # The gallery fills the full viewport (inside the Figures-tab iframe this is the
+    # iframe height) and spans the full width — no centered max-width margins.
+    ".wrap{display:flex;align-items:stretch;min-height:100%}"
+    "nav{position:sticky;top:0;align-self:flex-start;flex:0 0 auto;width:var(--nav);height:100vh;overflow:auto;"
+    "padding:15px 11px;border-right:1px solid var(--line);background:#fff;font-size:13px;transition:width .16s ease}"
+    ".nav-head{display:flex;align-items:center;gap:8px;margin:0 0 2px}"
+    ".nav-head h1{font-size:14px;margin:0;flex:1}"
+    ".subline{color:var(--soft);font-size:11.5px;margin:0 0 10px;padding:0 2px}"
+    ".rail-btn{flex:0 0 auto;font:inherit;font-size:13px;cursor:pointer;border:1px solid var(--line);background:#fff;"
+    "color:var(--soft);border-radius:7px;width:26px;height:26px;line-height:1;display:flex;align-items:center;justify-content:center}"
+    ".rail-btn:hover{background:var(--bg);color:var(--ink)}"
+    "nav .s{display:flex;align-items:center;gap:3px;margin-top:7px}"
+    "nav .s .s-tog{font:inherit;font-size:10px;cursor:pointer;border:0;background:none;color:var(--muted);width:15px;padding:0;line-height:1}"
+    "nav .s>a{flex:1;font-weight:600;color:var(--ink)}"
+    "nav a{display:block;color:var(--soft);text-decoration:none;padding:3px 7px;border-radius:6px;line-height:1.3;"
+    "white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+    "nav a:hover{background:var(--bg);color:var(--ink)}"
+    "nav a.active{background:#e6fffb;color:var(--teal);font-weight:600}"
+    ".f-list{margin:0 0 2px}.f-list.collapsed{display:none}"
+    "nav .f{padding-left:22px;font-size:12px;border-left:2px solid transparent;border-radius:0 6px 6px 0}"
+    "nav .f.active{border-left-color:var(--teal)}"
+    # collapsed thin rail — reclaim width; the ⟨ button flips to expand
+    ".wrap.rail nav{width:38px;padding:13px 4px;overflow:hidden}"
+    ".wrap.rail .nav-head h1,.wrap.rail .subline,.wrap.rail .nav-body{display:none}"
+    ".wrap.rail .rail-btn{transform:rotate(180deg)}"
+    "main{flex:1;min-width:0;padding:16px 22px 42px}"
+    ".hdr h1{font-size:21px;margin:0 0 4px}.hdr p{color:var(--soft);font-size:13px;max-width:900px;margin:0 0 10px}"
+    # sticky toolbar with the Grid/Reading view toggle
+    ".toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;position:sticky;top:0;z-index:20;"
+    "padding:6px 0 9px;margin:0 0 2px;background:linear-gradient(var(--bg) 72%,rgba(241,245,249,0))}"
+    ".viewtog{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:#fff}"
+    ".viewtog .vt{font:inherit;font-size:12.5px;cursor:pointer;border:0;background:#fff;color:var(--soft);padding:6px 15px}"
+    ".viewtog .vt+.vt{border-left:1px solid var(--line)}.viewtog .vt.active{background:var(--teal);color:#fff}"
+    ".grp>h2{font-size:16px;margin:22px 0 2px;scroll-margin-top:62px}.grp{scroll-margin-top:62px}"
+    ".grp>.role{color:var(--soft);font-size:12.5px;margin:0 0 10px}"
+    ".card{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;scroll-margin-top:62px}"
+    ".card .bar{display:flex;align-items:center;gap:10px;padding:8px 13px;border-bottom:1px solid var(--line);background:#fcfdfe}"
+    ".card .bar .name{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
     ".card .bar .dl{margin-left:auto;font:inherit;font-size:12px;cursor:pointer;background:#fff;text-decoration:none;color:var(--teal);"
     "border:1px solid var(--teal);border-radius:999px;padding:3px 11px;white-space:nowrap}"
     ".card .bar .dl+.dl{margin-left:0}"
     ".card .bar .dl:hover{background:var(--teal);color:#fff}.card .bar .dl[disabled]{opacity:.6;cursor:default}"
-    ".card iframe,.card img{width:100%;border:0;display:block}.card img{padding:14px;background:#fff}"
-    ".hdr{padding:24px 26px 0}.hdr h1{font-size:22px;margin:0 0 4px}.hdr p{color:var(--soft);font-size:13.5px;max-width:860px;margin:0}"
-    # --- mobile: the side menu becomes an off-canvas drawer; images go full-width ---
+    ".card .media{position:relative}.card iframe,.card img{width:100%;border:0;display:block}.card img{padding:14px;background:#fff}"
+    ".card .ph{display:none;align-items:center;justify-content:center;flex-direction:column;gap:6px;height:100%;"
+    "color:var(--soft);font-size:12px;text-align:center;padding:10px;"
+    "background:repeating-linear-gradient(45deg,#f8fafc,#f8fafc 10px,#f1f5f9 10px,#f1f5f9 20px)}"
+    ".card .ph .ph-ic{font-size:22px;color:var(--teal)}"
+    # ---- GRID view (default): responsive thumbnails, click → lightbox ----
+    ".view-grid .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(248px,1fr));gap:14px;margin-top:10px}"
+    ".view-grid .card .media{height:172px;overflow:hidden;cursor:zoom-in}"
+    ".view-grid .card .media:hover{background:var(--bg)}"
+    ".view-grid .card img{height:100%;object-fit:contain;padding:8px}"
+    ".view-grid .card iframe{display:none}.view-grid .card[data-html=\"1\"] .ph{display:flex}"
+    ".view-grid .card .bar .dl{display:none}.view-grid .card .bar .name{cursor:zoom-in}"
+    # ---- LIST (reading) view: single column, media inline ----
+    ".view-list .cards{display:block}.view-list .card{margin:14px 0}.view-list .card .ph{display:none}"
+    # ---- lightbox ----
+    ".lb{display:none;position:fixed;inset:0;z-index:80;background:rgba(15,23,42,.74);padding:26px}"
+    ".lb.show{display:flex;flex-direction:column}"
+    ".lb-bar{display:flex;align-items:center;gap:10px;color:#fff;padding:0 2px 10px}"
+    ".lb-bar .lb-title{flex:1;font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+    ".lb-bar button,.lb-bar a{font:inherit;font-size:13px;cursor:pointer;color:#fff;background:rgba(255,255,255,.15);"
+    "border:1px solid rgba(255,255,255,.32);border-radius:8px;padding:5px 12px;text-decoration:none}"
+    ".lb-bar button:hover,.lb-bar a:hover{background:rgba(255,255,255,.3)}"
+    ".lb-stage{flex:1;min-height:0;background:#fff;border-radius:10px;overflow:auto;display:flex;align-items:center;justify-content:center}"
+    ".lb-stage img{max-width:100%;max-height:100%;object-fit:contain;display:block}"
+    ".lb-stage iframe{width:100%;height:100%;border:0;display:block}"
+    # --- mobile: the side menu becomes an off-canvas drawer; grid tightens ---
     ".menu-btn{display:none;position:fixed;top:12px;left:12px;z-index:65;align-items:center;gap:6px;"
     "font:inherit;font-size:13px;font-weight:600;cursor:pointer;border:1px solid var(--line);"
     "background:#fff;color:var(--soft);border-radius:8px;padding:8px 12px;box-shadow:0 2px 8px rgba(0,0,0,.1)}"
@@ -317,43 +368,94 @@ _GALLERY_CSS = (
     ".backdrop{display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:55}"
     ".backdrop.show{display:block}"
     "@media(max-width:760px){"
-    ".wrap{display:block;max-width:none}"
-    ".menu-btn{display:inline-flex}"
+    ".wrap{display:block;min-height:0}"
+    ".menu-btn{display:inline-flex}.rail-btn{display:none}"
     "nav{position:fixed;top:0;left:0;z-index:60;width:84%;max-width:320px;height:100vh;"
     "transform:translateX(-100%);transition:transform .25s ease;will-change:transform;"
     "box-shadow:0 0 28px rgba(0,0,0,.22)}"
-    "nav.open{transform:none}"
-    "nav a{padding:10px 12px;line-height:1.3}nav .f{padding-left:22px;font-size:12.5px}"
-    "main{padding:58px 12px 28px}"
-    ".hdr{padding:0 2px 2px}.hdr h1{font-size:19px}.hdr p{font-size:13px}"
-    ".grp>h2{font-size:16px;margin:22px 0 2px}"
-    ".card{margin:12px 0;border-radius:10px}.card img{padding:6px}"
-    ".card .bar{padding:9px 12px}"
+    "nav.open{transform:none}.wrap.rail nav{width:84%;padding:15px 11px;overflow:auto}"
+    ".wrap.rail .nav-head h1,.wrap.rail .subline,.wrap.rail .nav-body{display:revert}"
+    "nav .f{padding-left:24px;font-size:12.5px}"
+    "main{padding:56px 12px 30px}"
+    ".hdr h1{font-size:19px}.hdr p{font-size:13px}.toolbar{top:0}"
+    ".grp>h2{font-size:16px;margin:20px 0 2px}"
+    ".view-grid .cards{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}"
+    ".view-grid .card .media{height:140px}"
+    ".card{border-radius:10px}.view-list .card img{padding:6px}.card .bar{padding:8px 11px}"
+    ".lb{padding:12px}"
     "#dl-zip-btn{top:auto!important;bottom:14px!important;right:14px!important}"
     "}"
 )
 
 
-# Mobile drawer toggle for the side menu. On phones the nav is an off-canvas
-# drawer (CSS @media above); this opens/closes it and closes it after a jump link
-# is tapped so the chosen figure is immediately in view. Placed in the body BEFORE
-# the zip button so it is kept when `_indexHtml()` strips the zip control from the
-# downloaded copy — the zipped gallery stays mobile-friendly too.
-_GALLERY_NAV_JS = (
-    "<script>"
-    "function __figToggleNav(){var n=document.getElementById('fignav'),"
-    "b=document.getElementById('figbackdrop');if(!n)return;var o=n.classList.toggle('open');"
-    "if(b)b.classList.toggle('show',o);var t=document.querySelector('.menu-btn');"
-    "if(t)t.setAttribute('aria-expanded',o?'true':'false');}"
-    "function __figCloseNav(){var n=document.getElementById('fignav'),"
-    "b=document.getElementById('figbackdrop');if(n)n.classList.remove('open');"
-    "if(b)b.classList.remove('show');var t=document.querySelector('.menu-btn');"
-    "if(t)t.setAttribute('aria-expanded','false');}"
-    "document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('#fignav a');"
-    "if(a)__figCloseNav();});"
-    "document.addEventListener('keydown',function(e){if(e.key==='Escape')__figCloseNav();});"
-    "</script>"
-)
+# The gallery's own UI behaviour, self-contained (no deps): the mobile off-canvas
+# drawer, the desktop collapse-to-rail, per-study collapse in the side nav, the
+# Grid/Reading view toggle, scrollspy that highlights the nav entry in view, and the
+# click-to-zoom lightbox (shared across grid + list). Placed in the body BEFORE the
+# zip button so it survives `_indexHtml()` stripping the zip control from the
+# downloaded copy — the zipped/snapshot gallery keeps all of this.
+_GALLERY_UI_JS = r"""<script>
+(function(){
+  var D=document;
+  function nav(){return D.getElementById('fignav');}
+  function lb(){return D.getElementById('figlb');}
+  // ---- mobile off-canvas drawer ----
+  window.__figToggleNav=function(){var n=nav(),b=D.getElementById('figbackdrop');if(!n)return;
+    var o=n.classList.toggle('open');if(b)b.classList.toggle('show',o);
+    var t=D.querySelector('.menu-btn');if(t)t.setAttribute('aria-expanded',o?'true':'false');};
+  window.__figCloseNav=function(){var n=nav(),b=D.getElementById('figbackdrop');
+    if(n)n.classList.remove('open');if(b)b.classList.remove('show');
+    var t=D.querySelector('.menu-btn');if(t)t.setAttribute('aria-expanded','false');};
+  // ---- desktop: collapse the whole nav to a thin rail (persisted) ----
+  window.__figToggleRail=function(){var w=D.querySelector('.wrap');if(!w)return;
+    var on=w.classList.toggle('rail');try{localStorage.setItem('figRail',on?'1':'0');}catch(e){}};
+  try{if(localStorage.getItem('figRail')==='1'){var w0=D.querySelector('.wrap');if(w0)w0.classList.add('rail');}}catch(e){}
+  // ---- per-study collapse of the figure sub-list in the nav ----
+  window.__figTogStudy=function(btn){var row=btn.closest('.s');if(!row)return;var l=row.nextElementSibling;
+    if(l&&l.classList.contains('f-list')){var c=l.classList.toggle('collapsed');btn.textContent=c?'\u25b8':'\u25be';
+      btn.setAttribute('aria-expanded',c?'false':'true');}};
+  // ---- Grid vs Reading view (persisted; grid is the default) ----
+  window.__figSetView=function(v){var g=D.querySelector('.gallery');if(!g)return;
+    g.classList.toggle('view-grid',v==='grid');g.classList.toggle('view-list',v==='list');
+    D.querySelectorAll('.viewtog .vt').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-view')===v);});
+    try{localStorage.setItem('figView',v);}catch(e){}};
+  try{var _v=localStorage.getItem('figView');if(_v==='list'||_v==='grid')window.__figSetView(_v);}catch(e){}
+  // close drawer after a nav link is chosen
+  D.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('#fignav a');if(a)window.__figCloseNav();});
+  // ---- lightbox (click a card in grid; arrows/esc to navigate) ----
+  var _cards=[],_i=-1;
+  function _render(){var c=_cards[_i];if(!c)return;var L=lb();var stage=L.querySelector('.lb-stage');
+    var arc=c.getAttribute('data-arc')||'',label=c.getAttribute('data-label')||'',html=c.getAttribute('data-html')==='1',svg=c.getAttribute('data-svg')==='1';
+    stage.innerHTML='';var el;if(html){el=D.createElement('iframe');el.setAttribute('loading','eager');}else{el=D.createElement('img');el.alt=label;}
+    el.src=arc;stage.appendChild(el);
+    L.querySelector('.lb-title').textContent=label;
+    var dl=L.querySelector('.lb-dl');dl.href=arc;dl.setAttribute('download','');
+    L.querySelector('.lb-png').style.display=svg?'':'none';L.classList.add('show');}
+  window.__figLbOpen=function(card){_cards=Array.prototype.slice.call(D.querySelectorAll('main .card'));_i=_cards.indexOf(card);if(_i<0)_i=0;_render();};
+  window.__figLbStep=function(d){if(!_cards.length)return;_i=(_i+d+_cards.length)%_cards.length;_render();};
+  window.__figLbClose=function(){var L=lb();if(!L)return;L.classList.remove('show');var s=L.querySelector('.lb-stage');if(s)s.innerHTML='';};
+  window.__figLbPng=function(btn){var img=D.querySelector('#figlb .lb-stage img');var t=D.querySelector('#figlb .lb-title');
+    if(img&&window.__dlFigPngFromImg)window.__dlFigPngFromImg(img,btn,(t?t.textContent:'figure'));};
+  D.addEventListener('click',function(e){var g=D.querySelector('.gallery');if(!g||!g.classList.contains('view-grid'))return;
+    if(e.target.closest('.bar .dl'))return;var card=e.target.closest&&e.target.closest('main .card');if(!card)return;
+    e.preventDefault();window.__figLbOpen(card);});
+  D.addEventListener('keydown',function(e){var L=lb();var open=L&&L.classList.contains('show');
+    if(e.key==='Escape'){if(open)window.__figLbClose();else window.__figCloseNav();}
+    else if(open&&e.key==='ArrowRight')window.__figLbStep(1);
+    else if(open&&e.key==='ArrowLeft')window.__figLbStep(-1);});
+  // ---- scrollspy: highlight the nav entry whose section/figure is at the top ----
+  function _spy(){var links={};D.querySelectorAll('#fignav a[href^="#"]').forEach(function(a){links[decodeURIComponent(a.getAttribute('href').slice(1))]=a;});
+    var targets=D.querySelectorAll('main .grp, main .card');if(!('IntersectionObserver' in window)||!targets.length)return;
+    var vis={};var obs=new IntersectionObserver(function(ents){
+      ents.forEach(function(en){if(en.isIntersecting)vis[en.target.id]=1;else delete vis[en.target.id];});
+      var best=null,bt=1e9;Object.keys(vis).forEach(function(id){var el=D.getElementById(id);if(!el)return;
+        var t=el.getBoundingClientRect().top;if(t<bt){bt=t;best=id;}});
+      Object.keys(links).forEach(function(id){links[id].classList.toggle('active',id===best);});
+    },{rootMargin:'-8% 0px -72% 0px',threshold:0});
+    targets.forEach(function(t){if(t.id)obs.observe(t);});}
+  if(D.readyState!=='loading')_spy();else D.addEventListener('DOMContentLoaded',_spy);
+})();
+</script>"""
 
 
 # A fixed top-right "download this page as .html" control for the standalone
@@ -388,8 +490,8 @@ _GALLERY_DL_BTN = r"""<button id="dl-zip-btn" onclick="__dlFiguresZip(this)" tit
   window.__dlFiguresZip=function(btn){ var old=btn?btn.textContent:''; if(btn){btn.disabled=true;btn.textContent='zipping…';}
     _ensureJSZip().then(function(JSZip){ var zip=new JSZip(), used={}, items=[];
       document.querySelectorAll('main section.grp').forEach(function(sec){ var h=sec.querySelector('h2'); var study=_slug(h?h.textContent:'study');
-        sec.querySelectorAll('.card').forEach(function(card){ var m=card.querySelector('img[src],iframe[src]'); if(!m) return;
-          var src=m.getAttribute('src'); if(!src) return; var nm=card.querySelector('.name');
+        sec.querySelectorAll('.card').forEach(function(card){ var src=card.getAttribute('data-arc'); if(!src) return;
+          var nm=card.querySelector('.name');
           items.push({src:src, study:study, label:_slug(nm?nm.textContent:'figure')}); }); });
       if(!items.length){ if(btn){btn.disabled=false;btn.textContent=old;} alert('No figures found in this gallery.'); return; }
       try{ zip.file('index.html', _indexHtml()); }catch(e){}
@@ -419,12 +521,14 @@ _GALLERY_PNG_JS = r"""<script>
     m=/<svg[^>]*\bheight="([\d.]+)(pt|px)?"/i.exec(txt); if(m) h=parseFloat(m[1])*(m[2]==='pt'?4/3:1);
     if(!(w>0&&h>0)){ var vb=/viewBox="\s*[\d.\-]+[ ,]+[\d.\-]+[ ,]+([\d.]+)[ ,]+([\d.]+)/i.exec(txt); if(vb){ w=w||parseFloat(vb[1]); h=h||parseFloat(vb[2]); } }
     return [w,h]; }
-  window.__dlFigPng=function(btn){
-    var card=btn.closest('.card'); if(!card) return;
-    var img=card.querySelector('img[src]'); if(!img){ alert('This figure cannot be converted to PNG.'); return; }
-    var nm=card.querySelector('.name'); var fname=_slug(nm?nm.textContent:'figure')+'.png';
-    var src=img.getAttribute('src'); var old=btn.textContent; btn.disabled=true; btn.textContent='rendering…';
-    function fail(msg){ btn.disabled=false; btn.textContent=old; alert(msg||'Could not render this figure to PNG.'); }
+  // Core: rasterize a given SVG <img> to PNG. Shared by the list-view card button
+  // (__dlFigPng) and the lightbox (__figLbPng), so ↓ PNG works in every view.
+  window.__dlFigPngFromImg=function(img,btn,fname){
+    if(!img){ alert('This figure cannot be converted to PNG.'); return; }
+    fname=_slug(fname||'figure')+'.png';
+    var src=img.getAttribute('src'); var old=btn?btn.textContent:''; if(btn){ btn.disabled=true; btn.textContent='rendering…'; }
+    function done(){ if(btn){ btn.disabled=false; btn.textContent=old; } }
+    function fail(msg){ done(); alert(msg||'Could not render this figure to PNG.'); }
     fetch(src).then(function(r){ if(!r.ok) throw 0; return r.text(); }).then(function(svgTxt){
       var d=_dims(svgTxt), w=d[0]||img.naturalWidth||img.clientWidth||1200, h=d[1]||img.naturalHeight||img.clientHeight||800, scale=2;
       var im=new Image();
@@ -433,11 +537,16 @@ _GALLERY_PNG_JS = r"""<script>
         var ctx=c.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,c.width,c.height); ctx.drawImage(im,0,0,c.width,c.height);
         c.toBlob(function(blob){ if(!blob){ fail(); return; }
           var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=fname; document.body.appendChild(a); a.click();
-          setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },4000); btn.disabled=false; btn.textContent=old;
+          setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },4000); done();
         },'image/png'); }catch(e){ fail(); } };
       im.onerror=function(){ fail(); };
       im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svgTxt);
     }).catch(function(){ fail('Could not load this figure to convert.'); });
+  };
+  window.__dlFigPng=function(btn){
+    var card=btn.closest('.card'); if(!card) return;
+    var img=card.querySelector('img[src]'); var nm=card.querySelector('.name');
+    window.__dlFigPngFromImg(img, btn, nm?nm.textContent:'figure');
   };
 })();
 </script>"""
@@ -453,15 +562,25 @@ def figures_gallery_index_html(inv_name: str, groups: list[tuple[str, Optional[s
     nav, body = [], []
     for heading, subtitle, items in groups:
         gid = re.sub(r"[^A-Za-z0-9_-]+", "-", heading).strip("-") or "group"
-        nav.append(f'<div class="s"><a href="#{gid}">{_escape(heading)}</a></div>')
+        # Nav: a collapsible study row (▾ toggle + jump link) over its figure sub-list.
+        nav.append('<div class="s">'
+                   '<button class="s-tog" type="button" aria-expanded="true" title="Collapse this study"'
+                   ' onclick="__figTogStudy(this)">&#9662;</button>'
+                   f'<a href="#{gid}">{_escape(heading)}</a></div><div class="f-list">')
         body.append(f'<section class="grp" id="{gid}"><h2>{_escape(heading)}</h2>'
-                    + (f'<p class="role">{_escape(subtitle)}</p>' if subtitle else ""))
+                    + (f'<p class="role">{_escape(subtitle)}</p>' if subtitle else "")
+                    + '<div class="cards">')
         for arc, label, is_html in items:
             aid = re.sub(r"[^A-Za-z0-9_-]+", "-", arc).strip("-")
             nav.append(f'<a class="f" href="#{aid}">{_escape(label)}</a>')
             if is_html:
                 tall = any(k in arc for k in ("three-view", "energy-budget", "internalization", "window", "network"))
-                media = f'<iframe loading="lazy" src="{_escape(arc)}" height="{900 if tall else 640}"></iframe>'
+                # Reading view shows the live iframe; grid view hides it and shows the
+                # lightweight typed placeholder instead (CSS), so a grid of many HTML
+                # figures stays light — the real iframe loads in the lightbox on click.
+                media = (f'<iframe loading="lazy" src="{_escape(arc)}" height="{900 if tall else 640}"></iframe>'
+                         '<div class="ph"><span class="ph-ic">&#9638;</span>Interactive HTML'
+                         '<br>click to open</div>')
             else:
                 media = f'<img loading="lazy" src="{_escape(arc)}" alt="{_escape(label)}">'
             # Offer a rasterized ↓ PNG next to the native download for SVG figures
@@ -485,13 +604,34 @@ def figures_gallery_index_html(inv_name: str, groups: list[tuple[str, Optional[s
                 fmt = _base.rsplit(".", 1)[-1] if "." in _base else ("html" if is_html else "")
             dl_txt = fmt.upper() if fmt else "download"
             dl_title = f"Download this figure ({fmt})" if fmt else "Download this figure"
-            body.append(f'<div class="card" id="{aid}"><div class="bar"><span class="name">{_escape(label)}</span>'
+            # data-* carry the figure to the lightbox + the zip collector, so neither
+            # depends on which view (grid/list) is currently showing the media.
+            body.append(f'<div class="card" id="{aid}" data-arc="{_escape(arc)}" data-label="{_escape(label)}" '
+                        f'data-html="{1 if is_html else 0}" data-svg="{1 if is_svg else 0}">'
+                        f'<div class="bar"><span class="name" title="{_escape(label)}">{_escape(label)}</span>'
                         f'{png_btn}<a class="dl" href="{_escape(arc)}" download title="{_escape(dl_title)}">'
-                        f'&#8595; {_escape(dl_txt)}</a></div>{media}</div>')
-        body.append("</section>")
+                        f'&#8595; {_escape(dl_txt)}</a></div><div class="media">{media}</div></div>')
+        body.append("</div></section>")   # .cards, .grp
+        nav.append("</div>")               # .f-list
     hdr = (f'<div class="hdr"><h1>{_escape(inv_name)} &mdash; figure gallery</h1>'
-           f'<p>{n_fig} figures across {len(groups)} studies. Use the list on the left to jump to any '
-           f'study; each figure has its own &#8595; download.</p></div>')
+           f'<p>{n_fig} figures across {len(groups)} studies. Browse the thumbnail grid and click any figure '
+           f'to view it large; switch to Reading for a single column, or use the list on the left to jump to a '
+           f'study. Each figure has its own &#8595; download.</p>'
+           '<div class="toolbar"><div class="viewtog" role="tablist" aria-label="Figure view">'
+           '<button class="vt active" type="button" data-view="grid" onclick="__figSetView(\'grid\')" '
+           'title="Thumbnail grid of every figure">&#9638; Grid</button>'
+           '<button class="vt" type="button" data-view="list" onclick="__figSetView(\'list\')" '
+           'title="Single-column reading view">&#9776; Reading</button></div></div></div>')
+    # The lightbox: large view of one figure with prev/next, download, PNG and close.
+    lightbox = ('<div id="figlb" class="lb" onclick="if(event.target===this)__figLbClose()">'
+                '<div class="lb-bar"><span class="lb-title"></span>'
+                '<button type="button" onclick="__figLbStep(-1)" title="Previous figure (&larr;)">&#8249; Prev</button>'
+                '<button type="button" onclick="__figLbStep(1)" title="Next figure (&rarr;)">Next &#8250;</button>'
+                '<button class="lb-png" type="button" onclick="__figLbPng(this)" '
+                'title="Download this figure as a PNG raster">&#8595; PNG</button>'
+                '<a class="lb-dl" href="#" download title="Download this figure">&#8595; Download</a>'
+                '<button type="button" onclick="__figLbClose()" title="Close (Esc)">&#10005;</button>'
+                '</div><div class="lb-stage"></div></div>')
     return (f'<!doctype html><html lang=en><head><meta charset=utf-8>'
             f'<meta name=viewport content="width=device-width,initial-scale=1">'
             f'<title>{_escape(inv_name)} — figure gallery</title>'
@@ -502,9 +642,13 @@ def figures_gallery_index_html(inv_name: str, groups: list[tuple[str, Optional[s
             f'aria-controls="fignav" aria-label="Show or hide the figure list">&#9776; Figures</button>'
             f'<div id="figbackdrop" class="backdrop" onclick="__figCloseNav()"></div>'
             f'<div class="wrap">'
-            f'<nav id="fignav"><h1>Figures</h1><p class="sub">{n_fig} figures &middot; {len(groups)} studies</p>'
-            + "".join(nav) + '</nav><main>' + hdr + "".join(body) + '</main></div>'
-            + _GALLERY_NAV_JS + _GALLERY_DL_BTN + _GALLERY_PNG_JS + '</body></html>')
+            f'<nav id="fignav"><div class="nav-head"><h1>Figures</h1>'
+            f'<button class="rail-btn" type="button" onclick="__figToggleRail()" '
+            f'title="Collapse or expand the figure list" aria-label="Collapse or expand the figure list">&#10094;</button>'
+            f'</div><p class="subline">{n_fig} figures &middot; {len(groups)} studies</p>'
+            f'<div class="nav-body">' + "".join(nav) + '</div></nav>'
+            '<main>' + hdr + '<div class="gallery view-grid">' + "".join(body) + '</div></main></div>'
+            + lightbox + _GALLERY_UI_JS + _GALLERY_DL_BTN + _GALLERY_PNG_JS + '</body></html>')
 
 
 def build_figures_gallery_page(ws_root, name: str) -> Optional[str]:
