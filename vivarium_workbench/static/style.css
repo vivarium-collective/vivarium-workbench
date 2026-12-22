@@ -5296,20 +5296,16 @@ details.res-martini[open] > summary { margin-bottom: 5px; }
 #investigation-detail-view.inv-study-open:not(.inv-overview-collapsed) > #investigation-intro,
 #investigation-detail-view.inv-study-open:not(.inv-overview-collapsed) > #investigation-decision-cockpit { display: block !important; }
 
-/* Collapsible "Investigation overview" (inline view, NO study open): the prose
-   blocks (#investigation-intro + #investigation-decision-cockpit) are hidden by
-   default behind #inv-overview-toggle so the graph renders prominently + top-
-   aligned right after the title + toggle. The study-open state hides everything
-   but the graph anyway (rule above), so this only governs the inline view. */
-/* The toggle is a toolbar button (.aig-tb-btn) — left-most item of the inline
-   graph toolbar. A subtle fill marks it as the overview control. */
-#inv-overview-toggle { font-weight: 600; }
-#investigation-detail-view.inv-overview-collapsed > #investigation-intro,
-#investigation-detail-view.inv-overview-collapsed > #investigation-decision-cockpit { display: none; }
-/* Details panel: drag-resize (scrolls within a set height) + collapse. The handle
-   below the panel resizes it; dragging to the top collapses it to a slim bar. This
-   (plus the graph's #aig-resize-bar) replaces the header Details/Graph toggles. */
-#investigation-intro { overflow: auto; min-height: 0; }
+/* RETIRED — the investigation graph is now its own dockable View (graph-panel.js),
+   so the Details panel no longer shares the detail space with it. The brief shows
+   in FULL and the center window scrolls; the collapse / drag-resize / expand
+   affordances are gone. Hide the orphaned controls (the overview toggle moved into
+   the graph panel's toolbar; the resize handle + collapsed re-expand bar below the
+   panel) and let the brief flow at its natural height. */
+#inv-overview-toggle,
+#inv-intro-resize, .inv-intro-resize,
+#inv-intro-collapsed-bar, .inv-intro-collapsed-bar { display: none !important; }
+#investigation-intro { overflow: visible; min-height: 0; }
 .inv-intro-resize { height: 13px; margin: -6px 0 8px; cursor: ns-resize; position: relative; overflow: visible; touch-action: none; }
 .inv-intro-resize::after { content: ''; display: block; width: 46px; height: 3px; border-radius: 2px; background: #cbd5e1; margin: 5px auto; transition: background .12s; }
 .inv-intro-resize:hover::after { background: #94a3b8; }
