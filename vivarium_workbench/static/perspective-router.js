@@ -26,11 +26,21 @@
     try { VivRailTabs = require('./rail-tabs.js'); } catch (e) { /* browser */ }
   }
 
+  // The full universe of surfaces that can live as a DOCK panel: the tool VIEWS plus
+  // the workspace page surfaces (ex-perspective views) — a page view dragged out to a
+  // dock must be reconciled on a perspective switch too, or it carries across. (Its
+  // CENTER representation is owned separately by center-tabs, per perspective.)
+  function universe() {
+    var out = ((PV && PV.VIEWS) || []).slice();
+    ((PV && PV.PERSPECTIVES) || []).forEach(function (id) { if (out.indexOf(id) < 0) out.push(id); });
+    return out;
+  }
+
   // ── Pure reconcile: given the wanted view ids and the currently-open view ids,
-  // which to open and which to close (over the full VIEWS universe). ────────────
-  function plan(wantIds, openIds) {
+  // which to open and which to close (over the dockable universe). ───────────────
+  function plan(wantIds, openIds, allIds) {
     wantIds = wantIds || []; openIds = openIds || [];
-    var views = (PV && PV.VIEWS) || [];
+    var views = allIds || universe();
     var toOpen = [], toClose = [];
     views.forEach(function (id) {
       var shouldOpen = wantIds.indexOf(id) >= 0;
@@ -52,6 +62,12 @@
   // The panel controller ({ isOpen, setOpen, panel }) for a view id, matched by the
   // registry's panelSel element (robust to key naming, e.g. chat↔'ai').
   function ctlForView(id, panels) {
+    // Prefer the dock controller VivSurface tracks — it covers page-backed ex-perspective
+    // views (dragged out to a dock) too, which have no panelSel to match. A surface that
+    // lives in the CENTER has its controller cleared (toCenter), so it reads as not-docked.
+    var VS = global.VivSurface;
+    var sc = VS && VS.controller && VS.controller(id);
+    if (sc && typeof sc.isOpen === 'function') return sc;
     var tab = VivRailTabs && VivRailTabs.get && VivRailTabs.get(id);
     var sel = tab && tab.panelSel;
     var d = doc();
@@ -64,7 +80,7 @@
   }
 
   function openViewsNow(panels) {
-    var views = (PV && PV.VIEWS) || [];
+    var views = universe();
     return views.filter(function (id) {
       var c = ctlForView(id, panels);
       return !!(c && typeof c.isOpen === 'function' && c.isOpen());

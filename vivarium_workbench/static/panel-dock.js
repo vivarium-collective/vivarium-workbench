@@ -1207,6 +1207,7 @@
     return {
       open: function () { setOpen(true); },
       close: function () { setOpen(false); },
+      setOpen: function (o) { setOpen(!!o); },
       toggle: function () { setOpen(!isOpen()); },
       isOpen: isOpen,
       dockTo: dockTo,

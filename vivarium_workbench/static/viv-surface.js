@@ -370,8 +370,17 @@
   // #page-<id> section or a pageSel) — the center hosts pages, not bare panels.
   function centerCapable(desc) {
     if (!desc) return false;
-    if (desc.pageSel) return true;
-    return !!(document.getElementById && document.getElementById('page-' + desc.id));
+    // INTERIM: the page-based center can only safely host a PURE PAGE surface — a
+    // workspace-group perspective page (investigations/resources/market/modules/
+    // simulations/github) that renders its real content into #page-<id> and has no
+    // dock panel of its own. A dual-rep view (studies/study: content renders into the
+    // PANEL, its #page-<id> is empty while docked) would show blank, and a panel-only
+    // view (graph/registry/chat/code) has no page at all. Hosting those in the main
+    // window is the center-as-dock-zone work; until then they do not offer the center
+    // drop (no blank tab, no re-dock duplication).
+    if (desc.group !== 'workspace') return false;
+    return !!((desc.pageSel && document.querySelector(desc.pageSel)) ||
+      (document.getElementById && document.getElementById('page-' + desc.id)));
   }
 
   // Move a center-capable surface OUT of its dock and back into the main window as a
