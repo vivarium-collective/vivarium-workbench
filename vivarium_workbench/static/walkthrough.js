@@ -14071,8 +14071,13 @@
     var figActive = !!(figPanel && figPanel.style.display !== 'none');
     intro.classList.toggle('inv-intro-figures', figActive);
     if (figActive) {
-      var figCap = Math.round(Math.min((window.innerHeight || 800) * 0.82, 1100));
-      intro.style.height = figCap + 'px';
+      // Fill from the panel's own top to near the bottom of the window, so the
+      // gallery ALWAYS adapts to the window size (and to a drag-resize) — no fixed
+      // cap that strands space on a tall window. The .inv-intro-figures flex chain
+      // then stretches the iframe to this height; the gallery scrolls inside it.
+      var top = Math.max(0, intro.getBoundingClientRect().top);
+      var avail = Math.round((window.innerHeight || 800) - top - 16);
+      intro.style.height = Math.max(360, avail) + 'px';
       intro.style.overflow = '';                    // .inv-intro-figures sets overflow:hidden; the frame scrolls
       return;
     }
@@ -14091,6 +14096,18 @@
     }
   }
   window._autofitInvIntro = _autofitInvIntro;
+
+  // Re-fit on window resize so the Gallery tab seamlessly tracks the window size
+  // (the fill height is viewport-relative). Debounced; a no-op when no investigation
+  // detail is open. Wired once.
+  if (!window._invAutofitResizeWired) {
+    window._invAutofitResizeWired = true;
+    var _afT = null;
+    window.addEventListener('resize', function () {
+      if (_afT) clearTimeout(_afT);
+      _afT = setTimeout(function () { try { _autofitInvIntro(); } catch (e) { /* best-effort */ } }, 120);
+    });
+  }
 
   // Fit after an async tab fill (Validation / Needs attention load their bodies
   // after the brief renders), but only when that tab is the one on screen.
