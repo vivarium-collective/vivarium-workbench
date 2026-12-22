@@ -73,6 +73,16 @@
     });
     ctl = h && h.ctl;
 
+    // A module that supplies dockOpts owns its own launcher-toggle wiring (viv-surface
+    // only auto-binds the no-dockOpts path), so bind the rail Graph button here.
+    var tog = el(TOGGLE_ID);
+    if (tog) tog.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      if (!ctl) return;
+      if (ctl.didDrag && ctl.didDrag()) return;
+      ctl.toggle();
+    });
+
     global.GraphPanel = {
       toggle: function () { if (ctl) ctl.toggle(); },
       open: function () { if (ctl) ctl.open(); },
