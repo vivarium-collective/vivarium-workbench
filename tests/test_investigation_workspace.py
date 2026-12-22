@@ -11,23 +11,26 @@ def _js_fn(name):
     return JS[k:j] if j != -1 else JS[k:]
 
 
-def test_investigation_movable_window_machinery_removed():
-    """The investigation page is a MAIN PAGE, not a movable/dockable window. The
-    whole 'Investigation window' machinery is gone: the VivPanelDock graph panel
-    (graph-panel.js), its inline drag title bar, the pop-out window, and the
-    bespoke auto-float-on-study-open dock (aig-dock). The graph lives inline."""
-    # graph-panel.js (the VivPanelDock investigation-graph panel) is deleted.
-    assert not (ROOT / "vivarium_workbench/static/graph-panel.js").exists()
-    # No <script> include, no DOM, no CSS for the panel or its pop-out.
-    assert "graph-panel.js" not in TPL
-    assert 'id="viv-graph-panel"' not in TPL and 'id="viv-graph-body"' not in TPL
+def test_investigation_graph_is_a_movable_view():
+    """The investigation graph is now its OWN movable/dockable View (graph-panel.js
+    on VivPanelDock, in the VIEWS group), not an inline-only block. It reparents
+    #investigation-dag-fs into #viv-graph-panel and registers via VivSurface, so it
+    docks/moves/resizes and participates in the per-perspective view-sets. The old
+    BESPOKE auto-float dock (aig-dock) and the slim inline drag title bar stay gone
+    — the generic VivPanelDock engine replaces them."""
+    # graph-panel.js is present, included, and backed by DOM + CSS.
+    assert (ROOT / "vivarium_workbench/static/graph-panel.js").exists()
+    assert "graph-panel.js" in TPL
+    assert 'id="viv-graph-panel"' in TPL and 'id="viv-graph-body"' in TPL
     css = (ROOT / "vivarium_workbench/static/style.css").read_text(encoding="utf-8")
-    assert ".viv-graph-panel" not in css and ".viv-graph-body" not in css
-    assert "viv-popout-graph" not in css              # no pop-out graph window
-    # The slim draggable "Investigation" title bar is gone (chat.css + JS).
+    assert ".viv-graph-panel" in css
+    assert "GraphPanel" in JS                         # walkthrough drives the panel API
+    # No pop-out-to-window for the graph (it docks/moves/resizes in place).
+    assert "viv-popout-graph" not in css
+    # The slim draggable "Investigation" inline title bar is still gone (chat.css + JS).
     chat_css = (ROOT / "vivarium_workbench/static/chat.css").read_text(encoding="utf-8")
     assert ".vp-titlebar-inline" not in chat_css
-    assert "inv-inline-titlebar" not in JS and "GraphPanel" not in JS
+    assert "inv-inline-titlebar" not in JS
     # The bespoke auto-float dock (aig-dock) and its control are gone — DOM, CSS, JS.
     assert "aig-dock-ctl" not in TPL and "aig-dock-grip" not in TPL
     assert "#investigation-dag-fs.aig-dock" not in css and ".aig-dock-grip" not in css
@@ -261,44 +264,29 @@ def test_inline_graph_hides_prose_when_study_open():
     assert 'id="investigation-dag-fs"' in detail
 
 
-def test_investigation_overview_collapsed_by_default_graph_prominent():
-    """Inline investigation view (no study open): the prose is collapsed by
-    default behind a "▸ Investigation overview" toggle, and the graph renders
-    prominently right after the title + toggle (title · toggle · graph)."""
-    # Template: the toggle is integrated into the graph toolbar (not a standalone
-    # line); with the prose collapsed by default, the visible order is the toolbar
-    # (toggle) directly above the graph. The prose (#investigation-intro) is a
-    # separate block, hidden by the collapse CSS.
-    # The standalone #inv-overview-toggle button was removed: the overview now
-    # collapses by DRAG (the handle below the Details brief) to a slim
-    # "Investigation details" re-expand bar, which sits above the graph and still
-    # calls _toggleInvOverview to pop back open.
-    assert 'id="inv-intro-collapsed-bar"' in TPL
-    assert "_toggleInvOverview()" in TPL
-    assert TPL.index('id="inv-intro-collapsed-bar"') < TPL.index('id="investigation-dag-fs"'), \
-        "the overview collapse bar should be above the graph"
-
-    # CSS: collapsed hides the prose blocks (intro + decision cockpit).
+def test_investigation_overview_always_shown_full():
+    """The investigation graph is its own dockable View now, so the Details brief no
+    longer shares the detail space with it and the collapse / drag-resize / expand
+    affordances are RETIRED: the brief always shows in full and the center window
+    scrolls. The old collapse controls stay in the DOM but are hidden, and
+    _invOverviewCollapsed is hard-wired to never collapse."""
     css = (ROOT / "vivarium_workbench/static/style.css").read_text(encoding="utf-8")
-    assert "#investigation-detail-view.inv-overview-collapsed > #investigation-intro" in css
-    assert "#investigation-detail-view.inv-overview-collapsed > #investigation-decision-cockpit" in css
+    # The collapse-hides-the-prose CSS rule is gone (nothing hides the brief now).
+    assert "#investigation-detail-view.inv-overview-collapsed > #investigation-intro" not in css
+    # The retired controls (overview toggle, drag-resize handle, re-expand bar) are
+    # hidden rather than removed, so no stale control is clickable.
+    assert "#inv-overview-toggle" in css and "display: none" in css
+    assert "#inv-intro-resize" in css and "#inv-intro-collapsed-bar" in css
+    # The brief flows at natural height (no inner scrollbar); the window scrolls.
+    assert "#investigation-intro { overflow: visible;" in css
 
-    # JS: default collapsed (unset -> collapsed) + applied on investigation render
-    # and on exit-to-graph.
+    # JS: the overview never collapses — _invOverviewCollapsed is a constant false,
+    # and the old localStorage-driven default is gone.
     assert "function _invOverviewCollapsed" in JS
     assert "function _applyInvOverviewState" in JS
     oc = JS[JS.index("function _invOverviewCollapsed"): JS.index("function _applyInvOverviewState")]
-    assert "v === null ? false" in oc           # default OPEN when unset (overview shown on entry)
-    assert "inv-overview-collapsed" in oc
-
-    def _fn_body(name):
-        i = JS.index("function %s" % name)
-        j = JS.find("\n  function ", i + 1)
-        return JS[i:j] if j != -1 else JS[i:]
-    # Landing graph-prominent: the detail render + the exit-to-graph reset both
-    # apply the collapsed overview state.
-    assert "_applyInvOverviewState()" in _fn_body("_renderInvestigationDetailInto")
-    assert "_applyInvOverviewState()" in _fn_body("_wsResetStudyTabs")
+    assert "return false;" in oc
+    assert "localStorage.getItem('inv-overview-collapsed')" not in oc
 
 
 def test_needs_attention_is_a_detail_tab():
