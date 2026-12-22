@@ -233,16 +233,19 @@ def git_repo_identity(ws_root) -> dict:
         out["git_sha"] = sha or None
     except Exception:  # noqa: BLE001 — best-effort provenance, never fatal
         pass
-    # Whether the working tree is dirty at launch. `--porcelain` lists both
-    # modified-tracked AND untracked paths, so a study that was never committed
-    # (the exact #1618 bug 10 case) makes this True: the recorded git_sha does
-    # NOT fully capture what ran. None when git is absent / not a repo.
+    # Whether the working tree is dirty at launch: a modified-tracked OR untracked path, so a study that was
+    # never committed (the exact #1618 bug 10 case) makes this True: the recorded git_sha does NOT fully capture
+    # what ran. Generated output (the re-rendered reports/, out/, .pbg/, runs.db) is not an input of a run and
+    # does not count, the same rule a remote run's workspace tag and a build's cleanliness check use
+    # (compose_build._status_entries); a plain `git status` made every workspace look "+uncommitted" once the
+    # workbench had rendered its own report. None when git is absent / not a repo.
     try:
-        status = subprocess.run(
-            ["git", "-C", str(ws_root), "status", "--porcelain"],
-            capture_output=True, text=True, check=True, timeout=5,
-        ).stdout
-        out["dirty"] = bool(status.strip())
+        from vivarium_workbench.lib import compose_build
+
+        changes, nested = compose_build._status_entries(_Path(str(ws_root)))
+        # an untracked git repository inside the workspace (`?? dir/`) is listed apart: a run can import from it
+        # and no commit of this workspace holds it, so it counts as uncommitted too
+        out["dirty"] = bool(changes or nested)
     except Exception:  # noqa: BLE001 — best-effort provenance, never fatal
         pass
     try:

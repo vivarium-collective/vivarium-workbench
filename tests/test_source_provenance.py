@@ -99,6 +99,37 @@ def test_git_repo_identity_reports_dirty(tmp_path):
     assert cr.git_repo_identity(ws)["dirty"] is True
 
 
+def test_git_repo_identity_ignores_generated_output(tmp_path):
+    """The workbench's own output (a re-rendered report, run caches, a runs.db) is not an input of a run: a workspace
+    whose only changes are those is clean, so the Runs table does not mark every run '+uncommitted'. A real change
+    next to them still counts."""
+    ws = tmp_path / "ws"
+    _make_repo(ws)
+    for rel, text in (("reports/index.html", "<html></html>"), (".pbg/registry-catalog/x.json", "{}"),
+                      ("out/cache/a.bin", "x"), ("studies/s1/runs.db", "db")):
+        f = ws / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text)
+    assert cr.git_repo_identity(ws)["dirty"] is False
+    (ws / "studies" / "s1" / "study.yaml").write_text("name: s1\n")
+    assert cr.git_repo_identity(ws)["dirty"] is True
+
+
+def test_git_repo_identity_counts_an_untracked_nested_repo(tmp_path):
+    """A git repository cloned into the workspace without being tracked is code a run can import and no commit of
+    the workspace holds: dirty, though `compose_build.changed_paths` (what a build commits) leaves it out."""
+    import subprocess
+
+    ws = tmp_path / "ws"
+    _make_repo(ws)
+    assert cr.git_repo_identity(ws)["dirty"] is False
+    nested = ws / "vendor" / "foo"
+    nested.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(nested)], check=True)
+    (nested / "f.py").write_text("x = 1\n")
+    assert cr.git_repo_identity(ws)["dirty"] is True
+
+
 def test_manifest_code_version_records_dirty(tmp_path):
     ws = tmp_path / "ws"
     _make_repo(ws)
