@@ -12328,7 +12328,7 @@
       var _figUrl  = (_figCfg.mode === 'snapshot')
         ? _figBase + '/figures/' + encodeURIComponent(_figName) + '/index.html'
         : '/api/investigation/' + encodeURIComponent(_figName) + '/figures.html';
-      tabs.push({ id: 'figures', label: 'Figures', html:
+      tabs.push({ id: 'figures', label: 'Gallery', html:
         '<div class="inv-figures-embed" data-figsrc="' + _esc(_figUrl) + '">' +
           '<div class="inv-figures-embed-bar">' +
             '<a href="' + _esc(_figUrl) + '" target="_blank" rel="noopener" ' +

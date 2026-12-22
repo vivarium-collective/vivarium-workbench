@@ -111,6 +111,15 @@ def test_figures_tab_fills_panel_instead_of_fixed_box():
     assert ".inv-figures-frame" in seg, "the iframe is not made to flex-fill under .inv-intro-figures"
 
 
+def test_figures_tab_labeled_gallery():
+    # The investigation tab reads "Gallery" (the redesigned figure gallery), while
+    # the internal id stays 'figures' so the iframe-fill autofit, lazy-load and
+    # open-in-new-tab keep keying off data-panel="figures".
+    js = (STATIC / "walkthrough.js").read_text()
+    assert "id: 'figures', label: 'Gallery'" in js
+    assert "label: 'Figures'" not in js
+
+
 def test_walkthrough_node_syntax():
     node = shutil.which("node")
     if not node:  # pragma: no cover
