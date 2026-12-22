@@ -22,6 +22,8 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from viva_core._root import workspace_root
 from viva_core.workspace_paths import WorkspacePaths
 
+from vivarium_workbench.lib import perspective_views as _perspective_views
+
 
 def _ws_root() -> Path:
     return workspace_root()
@@ -785,6 +787,10 @@ def render_workspace_report(ws_root: Path | None = None, *, today: str | None = 
         registry=registry,
         registry_warning=registry_warning,
         pbg_doc_json=json.dumps(pbg_doc, indent=2, default=str),
+        # Workspace-shared perspective→views defaults (.pbg/ui/perspectives.json),
+        # injected as window._perspectiveViewsShared and consumed by the frontend
+        # resolver (static/perspective-views.js). {} when the file is absent/invalid.
+        perspective_views_shared=_perspective_views.read_shared(ws_root),
         asset_version=asset_version,
         owner_login=owner.get("login") or "",
         owner_name=owner.get("name") or "",
