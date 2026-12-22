@@ -88,27 +88,38 @@ def test_tab_strip_has_top_collapse_control():
     assert "margin-left: auto" in css[css.index(".inv-brief-collapse"):css.index(".inv-brief-collapse") + 200]
 
 
-def test_figures_tab_fills_panel_instead_of_fixed_box():
-    # The Figures tab embeds an iframe gallery (no measurable "natural" height), so
-    # the fit-or-cap path stranded it in a fixed min(62vh,640px) box — whitespace
-    # below, a tall gallery clipped. _autofitInvIntro gives the panel a viewport
-    # slice and lets the frame fill it via the .inv-intro-figures flex chain.
+def test_figures_tab_fills_panel_and_adapts_to_window():
+    # The Gallery tab embeds an iframe gallery (no measurable "natural" height), so
+    # the fit-or-cap path stranded it in a fixed box. _autofitInvIntro sizes the panel
+    # from its own top to near the window bottom (window-adaptive, not a fixed cap) and
+    # lets the frame fill it via the .inv-intro-figures flex chain.
     js = (STATIC / "walkthrough.js").read_text()
     i_fn = js.index("function _autofitInvIntro(")
-    body = js[i_fn:i_fn + 1100]
-    assert "inv-intro-figures" in body, "autofit does not special-case the Figures tab"
-    assert 'data-panel="figures"' in body, "autofit does not detect the active Figures panel"
-    assert "innerHeight" in body, "Figures fill height is not a viewport fraction"
-    # Expand keeps the fill on Figures (no taller "whole tab" for an iframe to grow to).
-    i_ex = js.index("function _toggleInvIntroExpand(")
-    assert 'data-panel="figures"' in js[i_ex:i_ex + 900], "expand toggle does not guard the Figures tab"
-    # CSS turns the panel into a flex column down to the frame, which grows to fill.
+    body = js[i_fn:i_fn + 1700]
+    assert "inv-intro-figures" in body, "autofit does not special-case the Gallery tab"
+    assert 'data-panel="figures"' in body, "autofit does not detect the active gallery panel"
+    assert "innerHeight" in body, "fill height is not window-relative"
+    assert "getBoundingClientRect" in body, "fill height does not adapt to the panel's own top"
+    # It must re-fit on window resize so the gallery seamlessly tracks the window.
+    assert "addEventListener('resize'" in js and "_autofitInvIntro()" in js
+    # CSS flex chain must thread the REAL nesting — the brief mounts inside
+    # #investigation-detail-description (.inv-brief-host), not as a direct child —
+    # so a direct-child (>) chain would silently fail to stretch the iframe.
     css = (STATIC / "style.css").read_text()
-    assert "#investigation-intro.inv-intro-figures" in css
     i_css = css.index("#investigation-intro.inv-intro-figures")
-    seg = css[i_css:i_css + 600]
+    seg = css[i_css:i_css + 900]
+    assert ".inv-brief-host" in seg, "flex chain skips the .inv-brief-host wrapper → iframe won't fill"
+    assert ".inv-figures-embed" in seg and ".inv-figures-frame" in seg
     assert "flex: 1 1 auto" in seg and "min-height: 0" in seg
-    assert ".inv-figures-frame" in seg, "the iframe is not made to flex-fill under .inv-intro-figures"
+
+
+def test_figures_tab_labeled_gallery():
+    # The investigation tab reads "Gallery" (the redesigned figure gallery), while
+    # the internal id stays 'figures' so the iframe-fill autofit, lazy-load and
+    # open-in-new-tab keep keying off data-panel="figures".
+    js = (STATIC / "walkthrough.js").read_text()
+    assert "id: 'figures', label: 'Gallery'" in js
+    assert "label: 'Figures'" not in js
 
 
 def test_walkthrough_node_syntax():

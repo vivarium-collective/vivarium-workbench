@@ -3247,15 +3247,21 @@ body.pcard-splitting iframe{ pointer-events:none; }
   border-radius: 8px; background: #fff;
 }
 :root[data-theme="dark"] .inv-figures-frame { border-color: var(--border); background: var(--panel, #1e293b); }
-/* Figures tab fills the detail panel. _autofitInvIntro sizes #investigation-intro
-   and adds .inv-intro-figures when the Figures tab is active; the panel then
-   becomes a flex column all the way down to the iframe, which grows to fill the
-   height instead of sitting in a fixed min(62vh,640px) box that clipped a tall
-   gallery and stranded whitespace below it. */
+/* Figures/Gallery tab fills the detail panel. _autofitInvIntro sizes
+   #investigation-intro to the window and adds .inv-intro-figures when the tab is
+   active; the panel then becomes a flex column ALL THE WAY DOWN to the iframe,
+   which grows to fill the height instead of sitting in a fixed min(62vh,640px)
+   box that clipped a tall gallery and stranded whitespace below it.
+   The chain must thread every real wrapper — the brief is mounted inside
+   #investigation-detail-description (.inv-brief-host), NOT as a direct child of
+   #investigation-intro — so these are descendant (not >) selectors; a single
+   broken link leaves the iframe un-stretched. */
 #investigation-intro.inv-intro-figures { display: flex; flex-direction: column; overflow: hidden; }
-#investigation-intro.inv-intro-figures > .inv-brief,
+#investigation-intro.inv-intro-figures .inv-brief-host,
+#investigation-intro.inv-intro-figures .inv-brief,
 #investigation-intro.inv-intro-figures .inv-brief-panels,
-#investigation-intro.inv-intro-figures .inv-brief-panel[data-panel="figures"] {
+#investigation-intro.inv-intro-figures .inv-brief-panel[data-panel="figures"],
+#investigation-intro.inv-intro-figures .inv-figures-embed {
   display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;
 }
 #investigation-intro.inv-intro-figures .inv-figures-frame {

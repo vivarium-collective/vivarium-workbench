@@ -395,7 +395,9 @@ def test_gallery_page_includes_native_gallery_html_not_only_declared(tmp_path):
     # ...but the gallery page AND the zip both include the native-gallery HTML now.
     page = figs.build_figures_gallery_page(ws, "inv2")
     assert page is not None, "gallery page must not be None when viz/ HTML figures exist"
-    assert "data:text/html;base64," in page, "the interactive HTML figure must be inlined"
+    # charset=utf-8: a data:text/html URI defaults to US-ASCII, so UTF-8 panels
+    # (—, ·, ≥, Δ…) must declare it or render as mojibake inside the iframe.
+    assert "data:text/html;charset=utf-8;base64," in page, "the interactive HTML figure must be inlined as UTF-8"
     assert figs.build_figures_zip(ws, "inv2") is not None
 
 
@@ -430,7 +432,7 @@ def test_build_study_figures_gallery_page_includes_native_html_panels(tmp_path):
            "<html><body><h1>Mass</h1></body></html>")
     html = figs.build_study_figures_gallery_page(tmp_path, "html-02")
     assert html is not None
-    assert "data:text/html;base64," in html
+    assert "data:text/html;charset=utf-8;base64," in html
 
 
 def test_build_study_figures_gallery_page_none_without_figures(tmp_path):
@@ -440,3 +442,77 @@ def test_build_study_figures_gallery_page_none_without_figures(tmp_path):
     }))
     assert figs.build_study_figures_gallery_page(tmp_path, "bare-02") is None
     assert figs.build_study_figures_gallery_page(tmp_path, "no-such-study") is None
+
+
+# ── gallery redesign: grid-default + lightbox + collapsible/scroll-synced nav ──
+def _sample_gallery() -> str:
+    return figs.figures_gallery_index_html("inv-atlas", [
+        ("Study 0 — library", "intro", [
+            ("s0/lib.svg", "library", False),      # image (SVG → ↓ PNG)
+            ("s0/net.html", "network", True),      # interactive HTML
+        ]),
+        ("Study 1 — base", None, [("s1/model.svg", "model", False)]),
+    ])
+
+
+def test_gallery_defaults_to_grid_with_view_toggle():
+    html = _sample_gallery()
+    # Grid is the default view, with a Grid/Reading toggle that persists.
+    assert 'class="gallery view-grid"' in html
+    assert "__figSetView('grid')" in html and "__figSetView('list')" in html
+    assert 'class="vt active" type="button" data-view="grid"' in html
+    # Cards live in a per-study .cards grid container.
+    assert html.count('<div class="cards">') == 2
+
+
+def test_gallery_cards_carry_data_for_lightbox_and_zip():
+    html = _sample_gallery()
+    # Every card carries its figure on data-* so the lightbox and the zip collector
+    # work regardless of which view (grid hides the iframe) is on screen.
+    assert 'data-arc="s0/lib.svg" data-label="library" data-html="0" data-svg="1"' in html
+    assert 'data-arc="s0/net.html" data-label="network" data-html="1" data-svg="0"' in html
+    # The zip collector reads data-arc (not img/iframe src, which grid omits).
+    assert "card.getAttribute('data-arc')" in html
+
+
+def test_gallery_html_figure_has_placeholder_and_iframe():
+    html = _sample_gallery()
+    # HTML figures keep the live iframe (reading view) AND a typed placeholder
+    # (grid view shows the placeholder instead of a heavy iframe thumbnail).
+    assert '<iframe loading="lazy" src="s0/net.html"' in html
+    assert 'class="ph"' in html and "Interactive HTML" in html
+
+
+def test_gallery_lightbox_present_with_controls():
+    html = _sample_gallery()
+    assert 'id="figlb"' in html and 'class="lb-stage"' in html
+    for fn in ("__figLbOpen", "__figLbStep", "__figLbClose", "__figLbPng"):
+        assert fn in html, f"missing lightbox fn {fn}"
+    # Lightbox PNG reuses the shared SVG→canvas helper.
+    assert "__dlFigPngFromImg" in html
+
+
+def test_gallery_nav_is_collapsible_and_scroll_synced():
+    html = _sample_gallery()
+    # Compact side-nav: per-study collapse (▾ toggle over a .f-list) + collapse-to-rail.
+    assert 'class="s-tog"' in html and '__figTogStudy' in html
+    assert 'class="f-list"' in html
+    assert "__figToggleRail" in html and 'class="rail-btn"' in html
+    # Scrollspy highlights the nav entry in view (IntersectionObserver).
+    assert "IntersectionObserver" in html
+
+
+def test_gallery_preserves_existing_controls():
+    html = _sample_gallery()
+    # ↓ PNG for SVG, per-figure ↓ download, the fixed zip button, and the mobile drawer.
+    assert "__dlFigPng(this)" in html                      # SVG → PNG
+    assert '<a class="dl" href="s0/lib.svg" download' in html
+    assert 'id="dl-zip-btn"' in html and "__dlFiguresZip" in html
+    assert "__figToggleNav" in html and 'class="menu-btn"' in html
+
+
+def test_gallery_fills_width_no_centered_cap():
+    # The old centered max-width:1400px left wide side margins; the gallery now
+    # spans full width and fills the viewport height.
+    assert "max-width:1400px" not in figs._GALLERY_CSS
+    assert "min-height:100%" in figs._GALLERY_CSS
