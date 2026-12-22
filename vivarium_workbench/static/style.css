@@ -7585,3 +7585,47 @@ details[open] > .mdef-cfg-sum::before{ content:'▾ '; }
   color:var(--text-muted,#6b7280); font-size:0.85em;
 }
 .viv-about-pop-foot a{ color:inherit; text-decoration:underline; }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Center tab strip + empty-center placeholder (center-tabs.js).
+   The main window (.viv-main) is a TAB GROUP over page-mode VIEWS: each open
+   view is a tab (look mirrors the dock .vp-tabs in chat.css); when none are open
+   the Vivarium placeholder shows how to put one there.
+   ──────────────────────────────────────────────────────────────────────────── */
+.viv-center-tabs{
+  display:flex; gap:2px; align-items:flex-end; flex:0 0 auto;
+  min-height:28px; padding:2px 10px 0; box-sizing:border-box;
+  border-bottom:1px solid var(--border,#e2e6eb); background:var(--panel,#fff);
+}
+.viv-center-tab{
+  display:inline-flex; align-items:center; gap:2px;
+  padding:4px 4px 4px 10px; border-bottom:2px solid transparent;
+  color:#6b7280; font-size:12px; cursor:pointer; white-space:nowrap;
+}
+.viv-center-tab:hover{ color:#1f2937; }
+.viv-center-tab.active{ color:#2563eb; border-bottom-color:#2563eb; font-weight:600; }
+.viv-center-tab-label{ all:unset; cursor:pointer; padding:2px 0; }
+.viv-center-tab-x{
+  all:unset; cursor:pointer; line-height:1; font-size:14px; opacity:0;
+  padding:1px 4px; border-radius:3px; color:inherit;
+}
+.viv-center-tab:hover .viv-center-tab-x,
+.viv-center-tab.active .viv-center-tab-x{ opacity:.5; }
+.viv-center-tab-x:hover{ opacity:1; background:rgba(0,0,0,.06); }
+
+.viv-center-empty{ display:none; }
+body.viv-center-empty #viv-content > .page{ display:none !important; }
+body.viv-center-empty #viv-center-empty{
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:14px; min-height:60vh; text-align:center; padding:48px 24px; color:#6b7280;
+}
+.viv-center-empty-logo{ width:76px; height:auto; opacity:.5; }
+.viv-center-empty-title{ font-size:16px; font-weight:600; color:#374151; }
+.viv-center-empty-hint{ font-size:13px; line-height:1.5; max-width:400px; }
+
+:root[data-theme="dark"] .viv-center-tabs{ background:var(--surface,#1b2742); border-bottom-color:var(--border,#324465); }
+:root[data-theme="dark"] .viv-center-tab{ color:#94a3b8; }
+:root[data-theme="dark"] .viv-center-tab:hover{ color:#e2e8f0; }
+:root[data-theme="dark"] .viv-center-tab.active{ color:#60a5fa; border-bottom-color:#60a5fa; }
+:root[data-theme="dark"] .viv-center-tab-x:hover{ background:rgba(255,255,255,.1); }
+:root[data-theme="dark"] .viv-center-empty-title{ color:#e6eef8; }

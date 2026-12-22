@@ -1374,7 +1374,20 @@ a.viv-bs-commit:hover { text-decoration: underline; }
       })();
     </script>
 
+    <!-- Center tab strip: the page-mode VIEWS currently docked in the main window
+         (center-tabs.js). A view here occupies .viv-main; several stack as tabs.
+         Hidden when the center is empty (the placeholder below shows instead). -->
+    <div id="viv-center-tabs" class="viv-center-tabs" role="tablist" aria-label="Main-window views" hidden></div>
+
     <main class="viv-content pages" id="viv-content">
+
+    <!-- Empty-center placeholder: shown (CSS, body.viv-center-empty) only when no
+         view occupies the main window, so an empty center is never confusing. -->
+    <div id="viv-center-empty" class="viv-center-empty" aria-hidden="true">
+      <img class="viv-center-empty-logo" src="assets/vivarium-logo.png{% if asset_version %}?v={{ asset_version }}{% endif %}" alt="" />
+      <div class="viv-center-empty-title">The main window is empty</div>
+      <div class="viv-center-empty-hint">Pick a <strong>Perspective</strong> from the sidebar, or open a <strong>View</strong> to put it here. Any view can live in this central window; drag its tab out to dock it to a side.</div>
+    </div>
 
 <!-- ===== PAGE: AUDIT (read-only L0-L5 reproducibility report) ===== -->
 <section id="page-audit" class="page" data-page="audit">
@@ -3282,6 +3295,10 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
      load before it); rail-tabs is the registry, rail-placement the per-tab store. -->
 <script src="assets/viv-surface.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* viv surface unavailable */"></script>
 <script src="assets/rail-tabs.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail tabs unavailable */"></script>
+<!-- center-tabs.js: the central main window as a TAB GROUP over page-mode views,
+     with the empty-center Vivarium placeholder. Loads after rail-tabs.js (reads
+     the registry for labels + allowed modes). -->
+<script src="assets/center-tabs.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* center tabs unavailable */"></script>
 <!-- Workspace-shared perspective→views defaults (.pbg/ui/perspectives.json), read at
      render time. MUST precede perspective-views.js, whose IIFE reads this on load. -->
 <script>window._perspectiveViewsShared = {{ perspective_views_shared|default({}, true)|tojson }};</script>

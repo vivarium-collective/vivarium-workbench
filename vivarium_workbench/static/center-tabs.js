@@ -1,0 +1,165 @@
+// center-tabs.js — the central main window (.viv-main) as a TAB GROUP over
+// page-mode surfaces.
+//
+// A view in `page` mode occupies the central window; several page-mode views now
+// stack there as TABS (reusing the dock tab-strip look). When no view is in the
+// center, the window shows the Vivarium placeholder with instructions on how to
+// put one there — so an empty main window is never confusing.
+//
+// This is the center counterpart to VivPanelDock's per-side tab groups (a lane
+// member {t:[...],active}); here the lane IS .viv-main. It drives the SPA's
+// existing `.page.active` activation (via _switchPage) rather than reinventing
+// page rendering. Drag-bridge to the side docks and perspective-as-layout build
+// on top of this.
+(function (global) {
+  'use strict';
+
+  var VivRailTabs = global.VivRailTabs;
+  if (!VivRailTabs && typeof require !== 'undefined') {
+    try { VivRailTabs = require('./rail-tabs.js'); } catch (e) { /* browser */ }
+  }
+
+  function wsName() { return (global._workspaceName) || 'default'; }
+  function KEY() { return 'viv.center.tabs.' + wsName(); }
+
+  // Ordered list of surface ids open in the center + the active id.
+  var state = { tabs: [], active: null };
+
+  function load() {
+    try {
+      var raw = JSON.parse((global.localStorage && localStorage.getItem(KEY())) || 'null');
+      if (raw && Array.isArray(raw.tabs)) {
+        state = { tabs: raw.tabs.slice(), active: (raw.tabs.indexOf(raw.active) >= 0 ? raw.active : raw.tabs[0]) || null };
+      }
+    } catch (e) { /* private mode / bad JSON */ }
+  }
+  function save() { try { localStorage.setItem(KEY(), JSON.stringify(state)); } catch (e) { /* ignore */ } }
+
+  function tabOf(id) { return (VivRailTabs && VivRailTabs.get) ? VivRailTabs.get(id) : null; }
+  function labelFor(id) { var t = tabOf(id); return (t && (t.centerLabel || t.label)) || id; }
+
+  // A center-capable surface: has a center page section and allows `page` mode.
+  // Search (⌘K overlay, no page) is excluded.
+  function isPageSurface(id) {
+    if (!id) return false;
+    var t = tabOf(id);
+    if (t) {
+      if (t.id === 'search') return false;
+      var modes = t.allowedModes || [];
+      if (modes.indexOf('page') < 0) return false;
+    }
+    return !!(document.getElementById('page-' + id) || (t && t.pageSel && document.querySelector(t.pageSel)));
+  }
+
+  function stripEl() { return document.getElementById('viv-center-tabs'); }
+
+  function render() {
+    var strip = stripEl(); if (!strip) return;
+    var empty = state.tabs.length === 0;
+    document.body.classList.toggle('viv-center-empty', empty);
+    strip.innerHTML = '';
+    if (empty) { strip.hidden = true; return; }
+    strip.hidden = false;
+    state.tabs.forEach(function (id) {
+      var on = id === state.active;
+      var tab = document.createElement('div');
+      tab.className = 'viv-center-tab' + (on ? ' active' : '');
+      tab.dataset.key = id;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-selected', on ? 'true' : 'false');
+      var lbl = document.createElement('button');
+      lbl.type = 'button';
+      lbl.className = 'viv-center-tab-label';
+      lbl.textContent = labelFor(id);
+      lbl.addEventListener('click', function () { activate(id); });
+      tab.appendChild(lbl);
+      var x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'viv-center-tab-x';
+      x.setAttribute('aria-label', 'Remove ' + labelFor(id) + ' from the main window');
+      x.title = 'Remove from the main window';
+      x.textContent = '\u00d7';
+      x.addEventListener('click', function (e) { e.stopPropagation(); close(id); });
+      tab.appendChild(x);
+      strip.appendChild(tab);
+    });
+  }
+
+  function showActiveOnly() {
+    if (!state.active) {
+      var content = document.getElementById('viv-content');
+      if (content) {
+        var act = content.querySelectorAll(':scope > .page.active');
+        for (var i = 0; i < act.length; i++) act[i].classList.remove('active');
+      }
+      render();
+      return;
+    }
+    render();
+  }
+
+  // Add a surface to the center and make it active (opening it in the main window).
+  function add(id) {
+    if (!isPageSurface(id)) return;
+    if (state.tabs.indexOf(id) < 0) state.tabs.push(id);
+    state.active = id; save();
+    activate(id);
+  }
+
+  // Make an already-open center surface active (shows its page via the SPA).
+  function activate(id) {
+    if (state.tabs.indexOf(id) < 0) { add(id); return; }
+    state.active = id; save(); render();
+    if (typeof global._switchPage === 'function') global._switchPage(id);
+  }
+
+  // Remove a surface from the center. Last one out → the placeholder.
+  function close(id) {
+    var i = state.tabs.indexOf(id); if (i < 0) return;
+    state.tabs.splice(i, 1);
+    if (state.active === id) state.active = state.tabs[i] || state.tabs[i - 1] || null;
+    save();
+    if (state.active) activate(state.active);
+    else showActiveOnly();
+  }
+
+  // Hook from the SPA: when a page-mode surface becomes active, reflect it as the
+  // active center tab (adding it if new). Never re-enters _switchPage.
+  function onSwitch(id) {
+    if (!isPageSurface(id)) return;
+    if (state.tabs.indexOf(id) < 0) state.tabs.push(id);
+    state.active = id; save(); render();
+  }
+
+  // Seed from whatever page is already active (so the center isn't spuriously
+  // empty before the first _switchPage), then render.
+  function initFromDom() {
+    if (!state.tabs.length) {
+      var content = document.getElementById('viv-content');
+      var act = content && content.querySelector(':scope > .page.active');
+      if (act && act.id && act.id.indexOf('page-') === 0) {
+        var id = act.id.slice('page-'.length);
+        if (isPageSurface(id)) { state.tabs = [id]; state.active = id; save(); }
+      }
+    } else {
+      state.tabs = state.tabs.filter(isPageSurface);
+      if (state.tabs.indexOf(state.active) < 0) state.active = state.tabs[0] || null;
+    }
+    render();
+    if (state.active && typeof global._switchPage === 'function') global._switchPage(state.active);
+  }
+
+  load();
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initFromDom);
+    else initFromDom();
+  }
+
+  global.VivCenterTabs = {
+    add: add, activate: activate, close: close, onSwitch: onSwitch, render: render,
+    has: function (id) { return state.tabs.indexOf(id) >= 0; },
+    tabs: function () { return state.tabs.slice(); },
+    active: function () { return state.active; },
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = global.VivCenterTabs;
+})(typeof window !== 'undefined' ? window : this);
