@@ -125,6 +125,14 @@ def run_process(ws_root, address, *, config=None, inputs=None, interval=1.0) -> 
     default — the worker then fills them from the port schema); ``interval`` is
     the update interval for a Process (ignored for a Step). Returns
     ``(payload, status)`` like the other run seams.
+
+    Non-recording probe (Phase 0 / P0.2): a single-``update()`` diagnostic whose
+    outputs are returned inline, with no emitter/store/run_id — intentionally NOT
+    recorded as a run in ``runs.db`` (same class as :func:`check_composite` /
+    :func:`export_composite`); recording a one-shot process probe would clutter
+    the runs DB with non-runs. The seams that DO record a run are
+    :func:`run_composite`, the sweep path (``mcp_server.tool_run_ensemble``), and
+    the study-run path.
     """
     from vivarium_workbench.lib.env_worker_pool import get_pool, EnvWorkerUnavailable
     params = {"address": address, "config": dict(config or {}),
@@ -146,7 +154,10 @@ def check_composite(ws_root, composite_id, *, overrides=None) -> tuple[dict, int
     dashboard's ``/api/composite-contract-audit`` uses), which builds the composite's
     core + a live ``Composite`` so the wiring carries resolved port-type schemas.
     Returns ``(payload, status)``; the payload degrades to ``{status: "unavailable"}``
-    for an unresolvable id, never raises."""
+    for an unresolvable id, never raises.
+
+    Non-recording probe (Phase 0 / P0.2): a structural audit, not a simulation —
+    intentionally NOT recorded in ``runs.db``."""
     from vivarium_workbench.lib.env_worker_pool import get_pool, EnvWorkerUnavailable
     params = {"ref": composite_id, "overrides": dict(overrides or {})}
     try:
@@ -158,7 +169,10 @@ def check_composite(ws_root, composite_id, *, overrides=None) -> tuple[dict, int
 
 def export_composite(ws_root, composite_id, *, overrides=None) -> tuple[dict, int]:
     """``composite_id`` as the document compose-api runs, built in the warm env-worker; nothing is run.
-    Returns ``(payload, status)``: ``{document, addresses}`` on success, ``{error}`` otherwise."""
+    Returns ``(payload, status)``: ``{document, addresses}`` on success, ``{error}`` otherwise.
+
+    Non-recording probe (Phase 0 / P0.2): builds the document but runs nothing —
+    intentionally NOT recorded in ``runs.db``."""
     from vivarium_workbench.lib.env_worker_pool import get_pool, EnvWorkerUnavailable
     params = {"ref": composite_id, "overrides": dict(overrides or {})}
     try:
