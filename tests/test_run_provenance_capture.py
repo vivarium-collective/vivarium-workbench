@@ -71,6 +71,24 @@ def test_save_metadata_no_user_when_not_signed_in(tmp_path, monkeypatch):
     assert row["status"] == "running"
 
 
+def test_simulations_row_exposes_ran_by(tmp_path):
+    """The Simulations view surfaces who ran each run (github_user) as
+    ``ran_by``, read from the queryable column."""
+    from vivarium_workbench.lib.simulations_index import list_simulations
+    ws = tmp_path / "ws"
+    (ws / "studies" / "foo").mkdir(parents=True)
+    conn = cr.connect(ws / "studies" / "foo" / "runs.db")
+    cr.save_metadata(conn, spec_id="pkg.y", run_id="r1", params={}, label="",
+                     started_at=20.0, n_steps=3, log_path=None)
+    conn.execute("UPDATE runs_meta SET github_user='octocat', git_sha='abc123'"
+                 " WHERE run_id='r1'")
+    conn.commit()
+    conn.close()
+    rows = list_simulations(ws)
+    row = next(r for r in rows if r["run_id"] == "r1")
+    assert row["ran_by"] == "octocat"
+
+
 def test_migrate_runs_meta_idempotent(tmp_path):
     """Old 8-column DB gains the new columns exactly once; a second migrate is a
     no-op."""

@@ -121,6 +121,10 @@ class SimRow(BaseModel):
     study_slug: Optional[str] = None
     investigation_slug: Optional[str] = None
     remote_origin: Optional[RemoteOrigin] = None
+    # Who launched the run (GitHub login), for the Simulations view's "Ran by"
+    # column — read from the queryable github_user column, manifest fallback.
+    # None when not recorded (not signed in, or a legacy run).
+    ran_by: Optional[str] = None
     # Source provenance: the repo + commit the run launched from, derived from
     # the run manifest's ``code_version`` (repo/commit/remote_url/package), or
     # the inferred workspace HEAD (``inferred: True``) when the run has no
