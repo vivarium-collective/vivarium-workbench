@@ -463,6 +463,7 @@ def tool_run_ensemble(
     interval: float = 1.0,
     executor: str = "serial",
     max_concurrency: int | None = None,
+    study_slug: str | None = None,
 ) -> dict[str, Any]:
     """Sweep a composite over a parameter grid and gather the result.
 
@@ -498,14 +499,75 @@ def tool_run_ensemble(
     except ImportError:
         return {"error": "run_ensemble needs the viva-basic-processes package "
                          "(pip install viva-basic-processes)"}
+    # Record the sweep as ONE parent run so it stops vanishing from the runs DB
+    # (Phase 0 / P0.2): study-scoped -> the study's runs.db (+ history ledger),
+    # else the workspace scratch DB. The grid lives in params_json. Recording is
+    # best-effort — a failure to record never blocks the sweep from running.
+    run_id, conn = _begin_sweep_run(
+        ws_root, generator, sweep, observable,
+        reduce=reduce, steps=int(steps), interval=float(interval),
+        executor=executor, study_slug=study_slug)
     try:
-        return run_ensemble(
+        result = run_ensemble(
             generator, dict(sweep), observable,
             reduce=reduce, steps=int(steps), interval=float(interval),
             executor=executor, max_concurrency=max_concurrency,
         )
     except (ValueError, RuntimeError) as e:  # bad executor/generator/override, or Ray missing
+        _end_sweep_run(conn, run_id, ws_root, int(steps), "failed")
         return {"error": str(e)}
+    status = "failed" if isinstance(result, dict) and result.get("error") else "completed"
+    _end_sweep_run(conn, run_id, ws_root, int(steps), status)
+    if isinstance(result, dict) and run_id:
+        result.setdefault("run_id", run_id)
+    return result
+
+
+def _begin_sweep_run(ws_root, generator, sweep, observable, *, reduce, steps,
+                     interval, executor, study_slug):
+    """Insert a running parent-run row for a sweep. Returns (run_id, conn) — or
+    (None, None) if recording could not start (best-effort)."""
+    import time
+    import uuid
+    from vivarium_workbench.lib import composite_runs as cr
+    from viva_core.workspace_paths import WorkspacePaths
+    params = {"sweep": dict(sweep or {}), "observable": observable,
+              "reduce": reduce, "steps": steps, "interval": interval,
+              "executor": executor}
+    try:
+        wp = WorkspacePaths.load(ws_root)
+        db_file = (wp.study_dir(study_slug, must_exist=False) / "runs.db"
+                   if study_slug else wp.pbg / "composite-runs.db")
+        run_id = "sweep-" + uuid.uuid4().hex[:12]
+        manifest = cr.build_run_manifest(
+            spec_id=generator, params=params, n_steps=steps, emitter="ensemble",
+            emit_paths=[], runtime={}, origin="local", ws_root=Path(ws_root),
+            study=study_slug)
+        conn = cr.connect(db_file)
+        cr.save_metadata(conn, spec_id=generator, run_id=run_id, params=params,
+                         label="sweep", started_at=time.time(), n_steps=steps,
+                         workspace=Path(ws_root), study_slug=study_slug,
+                         manifest=manifest)
+        return run_id, conn
+    except Exception:  # noqa: BLE001 — recording is best-effort, never blocks a sweep
+        return None, None
+
+
+def _end_sweep_run(conn, run_id, ws_root, steps, status):
+    """Finalize + close a sweep's parent-run row (best-effort)."""
+    if conn is None or not run_id:
+        return
+    from vivarium_workbench.lib import composite_runs as cr
+    try:
+        cr.complete_metadata(conn, run_id=run_id, n_steps=steps, status=status,
+                             workspace=Path(ws_root))
+    except Exception:  # noqa: BLE001
+        pass
+    finally:
+        try:
+            conn.close()
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def tool_rerun(
