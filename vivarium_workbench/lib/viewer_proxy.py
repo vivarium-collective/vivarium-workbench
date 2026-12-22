@@ -30,8 +30,10 @@ from urllib.parse import quote, urlsplit
 
 LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
 
-# request headers passed to the viewer, and response headers passed back
-_FORWARD_REQUEST = ("accept", "content-type", "range", "if-none-match", "if-modified-since")
+# request headers passed to the viewer, and response headers passed back. "origin": the page the browser says sent
+# the request, so a viewer can refuse what another site's page sends it (as it would without the proxy); the
+# workbench itself never sets it
+_FORWARD_REQUEST = ("accept", "content-type", "range", "if-none-match", "if-modified-since", "origin")
 _FORWARD_RESPONSE = ("content-type", "cache-control", "content-disposition", "etag",
                      "last-modified", "content-range", "accept-ranges", "location")
 _CHUNK = 64 * 1024
