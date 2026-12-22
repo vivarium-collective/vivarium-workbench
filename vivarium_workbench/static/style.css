@@ -251,6 +251,12 @@ img{max-width:100%}
 }
 .page{ display:none }
 .page.active{ display:block }
+/* A workspace PAGE section (Investigations, Resources, …) dragged out of the main
+   window BECOMES a dock/window panel's visible body (viv-surface.buildPagePanel).
+   It no longer carries .active (only the center router toggles that), so without
+   this it would stay display:none and the panel would render blank (a white screen).
+   Make the reparented page display as the panel body. */
+.viv-surface-page-body{ display:block !important; }
 .page-title{ margin-top:0 }
 /* Intro/lead text spans the full content width (matching the panels + cards
  * below it) instead of wrapping early at a cramped 680px. */
