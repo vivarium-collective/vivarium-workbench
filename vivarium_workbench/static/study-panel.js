@@ -143,19 +143,11 @@
   // its slim bar once the study fills most of the viewport; dragging it back DOWN
   // reveals the graph again. Hysteresis (66% / 52%) avoids flicker at the boundary.
   var _ctl = null;
-  function _coordinateGraph() {
-    var fs = document.getElementById('investigation-dag-fs');
-    var panel = el(PANEL_ID);
-    if (!fs || !panel || !_ctl || !_ctl.isOpen() || _ctl.getDock() !== 'bottom') return;
-    var vh = global.innerHeight || 900;
-    var frac = panel.getBoundingClientRect().height / vh;
-    var collapsed = fs.classList.contains('aig-collapsed');
-    if (!collapsed && frac > 0.66) {
-      if (typeof global._aigCollapseInline === 'function') global._aigCollapseInline();
-    } else if (collapsed && frac < 0.52) {
-      if (typeof global._aigExpandInline === 'function') global._aigExpandInline();
-    }
-  }
+  // The investigation graph is now its own dockable VIEW (graph-panel.js), no longer
+  // stacked below the Study panel behind a shared divider — so the Study panel no
+  // longer coordinates the graph's collapse/expand. Kept as a no-op in case a stale
+  // caller remains.
+  function _coordinateGraph() { /* no-op: graph is an independent panel now */ }
 
   function setup() {
     var panel = el(PANEL_ID);
@@ -174,13 +166,9 @@
       docks: ['left', 'right', 'bottom', 'top'],
       dragHandles: head ? [head] : [],
       resizeHandle: 'viv-study-resize-handle',
-      defaultDock: 'bottom', defaultSize: { side: 520, bottom: 440 },
+      defaultDock: 'right', defaultSize: { side: 520, bottom: 440 },
       // The dock menu's "pop out" opens the study in a detached browser window.
       popout: function () { detach(popoutURL()); },
-      // Bottom-docked: dragging this window's top divider up/down also collapses /
-      // reveals the investigation graph above it (one unified divider).
-      onResize: function () { _coordinateGraph(); },
-      onDock: function () { _coordinateGraph(); },
       // Closing the Study window clears the graph's "open" marker — unless this is
       // a soft hide (phone bar switch-away), which keeps the study pinned/loaded.
       onClose: function () {

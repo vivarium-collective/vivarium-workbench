@@ -5296,20 +5296,16 @@ details.res-martini[open] > summary { margin-bottom: 5px; }
 #investigation-detail-view.inv-study-open:not(.inv-overview-collapsed) > #investigation-intro,
 #investigation-detail-view.inv-study-open:not(.inv-overview-collapsed) > #investigation-decision-cockpit { display: block !important; }
 
-/* Collapsible "Investigation overview" (inline view, NO study open): the prose
-   blocks (#investigation-intro + #investigation-decision-cockpit) are hidden by
-   default behind #inv-overview-toggle so the graph renders prominently + top-
-   aligned right after the title + toggle. The study-open state hides everything
-   but the graph anyway (rule above), so this only governs the inline view. */
-/* The toggle is a toolbar button (.aig-tb-btn) — left-most item of the inline
-   graph toolbar. A subtle fill marks it as the overview control. */
-#inv-overview-toggle { font-weight: 600; }
-#investigation-detail-view.inv-overview-collapsed > #investigation-intro,
-#investigation-detail-view.inv-overview-collapsed > #investigation-decision-cockpit { display: none; }
-/* Details panel: drag-resize (scrolls within a set height) + collapse. The handle
-   below the panel resizes it; dragging to the top collapses it to a slim bar. This
-   (plus the graph's #aig-resize-bar) replaces the header Details/Graph toggles. */
-#investigation-intro { overflow: auto; min-height: 0; }
+/* RETIRED — the investigation graph is now its own dockable View (graph-panel.js),
+   so the Details panel no longer shares the detail space with it. The brief shows
+   in FULL and the center window scrolls; the collapse / drag-resize / expand
+   affordances are gone. Hide the orphaned controls (the overview toggle moved into
+   the graph panel's toolbar; the resize handle + collapsed re-expand bar below the
+   panel) and let the brief flow at its natural height. */
+#inv-overview-toggle,
+#inv-intro-resize, .inv-intro-resize,
+#inv-intro-collapsed-bar, .inv-intro-collapsed-bar { display: none !important; }
+#investigation-intro { overflow: visible; min-height: 0; }
 .inv-intro-resize { height: 13px; margin: -6px 0 8px; cursor: ns-resize; position: relative; overflow: visible; touch-action: none; }
 .inv-intro-resize::after { content: ''; display: block; width: 46px; height: 3px; border-radius: 2px; background: #cbd5e1; margin: 5px auto; transition: background .12s; }
 .inv-intro-resize:hover::after { background: #94a3b8; }
@@ -5939,7 +5935,14 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
 :root[data-theme="dark"] .viv-rail-dock-sep{ background:#2b3647; }
 .viv-rail-dock-group .viv-rail-theme-footer{ padding:0; border-top:none; display:flex; justify-content:center; }
 
-/* ── Labeled rail groups (WORKSPACE / STUDY TOOLS / EXTENSIONS) ──────────────
+/* ── Search: a standalone top action, set apart from the PERSPECTIVES group ──
+   Search is a different category (a ⌘K palette, not a perspective), so it sits
+   above the first group label with a hairline divider beneath it. */
+.viv-rail-top-actions{ padding-bottom:6px; margin-bottom:2px; border-bottom:1px solid #eceef2; }
+:root[data-theme="dark"] .viv-rail-top-actions{ border-bottom-color:#232c3d; }
+.viv-rail.viv-rail-collapsed .viv-rail-top-actions{ border-bottom:none; }
+
+/* ── Labeled rail groups (PERSPECTIVES / VIEWS / EXTENSIONS) ─────────────────
    A small uppercase header above each group so the rail reads as three zones,
    not one flat list. Hidden when the rail is collapsed to icons. */
 .viv-rail-group{ display:flex; flex-direction:column; }
@@ -7013,6 +7016,44 @@ body.vp-dragging .viv-studies-head{ cursor:grabbing; }
   cursor:pointer; color:#64748b; font-size:0.95em; line-height:1; padding:0;
 }
 .viv-cycle-panel.vp-collapsed .viv-cycle-expand:hover{ background:#eef2ff; color:#3730a3; }
+
+/* ── Investigation graph panel (viv-graph-panel) — the study DAG as a dockable VIEW.
+   Mirrors the sibling dock panels; its body hosts the relocated #investigation-dag-fs
+   (graph-panel.js reparents it here out of the investigation detail). */
+.viv-graph-panel{
+  --viv-graph-w:480px;
+  flex:0 0 var(--viv-graph-w); width:var(--viv-graph-w);
+  min-width:0; display:flex; flex-direction:column;
+  background:var(--panel,#fff); border-left:1px solid var(--border,#e2e6eb);
+  position:relative; overflow:hidden;
+}
+.viv-graph-panel[hidden]{ display:none !important; }
+.viv-graph-panel-inner{ display:flex; flex-direction:column; height:100%; min-height:0; }
+/* Small sub-header row naming the investigation whose graph is shown. */
+.viv-graph-subhead{ flex:0 0 auto; padding:3px 12px; font-size:11px; line-height:1.4;
+  color:var(--text-muted,#64748b); background:var(--panel,#fff);
+  border-bottom:1px solid var(--border,#e2e6eb);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.viv-graph-subhead[hidden]{ display:none !important; }
+.viv-graph-subhead .viv-graph-subhead-label{ font-weight:600; color:var(--text,#334155); }
+.viv-graph-panel.vp-collapsed .viv-graph-subhead{ display:none !important; }
+.viv-graph-body{ flex:1 1 auto; min-height:0; min-width:0; overflow:hidden; display:flex; flex-direction:column; position:relative; }
+/* The relocated graph block fills the panel body; its shell takes the remaining height. */
+.viv-graph-body > #investigation-dag-fs{ display:flex !important; flex-direction:column; flex:1 1 auto; min-height:0; }
+.viv-graph-body #investigation-dag-shell{ flex:1 1 auto; min-height:0; }
+/* Inline-only artifacts, meaningless inside the panel: the graph↔study divider and
+   the slim "Investigation graph" re-expand bar — the panel titlebar + its own resize
+   grip replace them. */
+.viv-graph-body #aig-resize-bar,
+.viv-graph-body .aig-collapsed-bar{ display:none !important; }
+/* Collapsed strip (mirror cycle). */
+.viv-graph-panel.vp-collapsed{ flex:0 0 auto !important; }
+.viv-graph-panel.vp-collapsed[data-dock="left"],
+.viv-graph-panel.vp-collapsed[data-dock="right"]{ width:16px !important; }
+.viv-graph-panel.vp-collapsed[data-dock="top"],
+.viv-graph-panel.vp-collapsed[data-dock="bottom"]{ height:16px !important; min-height:0 !important; }
+.viv-graph-panel.vp-collapsed .viv-graph-head,
+.viv-graph-panel.vp-collapsed .viv-graph-body{ display:none !important; }
 /* Body hosts the relocated study-browser section; it scrolls when the study list
    is long. The hosted section keeps its own .viv-rail-* styling. */
 .viv-studies-body{ flex:1 1 auto; min-height:0; min-width:0; overflow:auto; position:relative; display:flex; flex-direction:column; }

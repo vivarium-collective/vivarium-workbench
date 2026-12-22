@@ -1025,15 +1025,12 @@ a.viv-bs-commit:hover { text-decoration: underline; }
          of the scroll region, ChatGPT-sidebar style. -->
     <div class="viv-rail-scroll">
 
-    <!-- WORKSPACE group: the SPA pages -->
-    <div class="viv-rail-group" data-rail-group="workspace">
-      <div class="viv-rail-group-head">WORKSPACE</div>
-    <!-- Primary nav -->
-    <nav class="viv-rail-section" role="tablist">
-      <!-- Search: opens the global search palette (studies, catalog, registry,
-           runs, resources). Not a page — an action styled as a nav tab, so it
-           carries no data-page and never takes the active state. ⌘K also opens
-           it. Moved here from the header magnifier. -->
+    <!-- Search: a top-level action set apart from the Perspectives nav — a
+         DIFFERENT category. It opens the global search palette (studies, catalog,
+         registry, runs, resources) via ⌘K and is NOT a perspective, so it sits
+         above the PERSPECTIVES label, outside any rail group. Not a page: carries
+         no data-page and never takes the active state. -->
+    <nav class="viv-rail-section viv-rail-top-actions" role="group" aria-label="Search">
       <a href="#" id="rail-search" class="viv-rail-link viv-rail-search-link" role="button"
          title="Search everything (⌘K)" aria-label="Search the workbench"
          onclick="event.preventDefault();(window._vivOpenGlobalSearch||_vivToggleRailSearch)();return false;">
@@ -1044,6 +1041,15 @@ a.viv-bs-commit:hover { text-decoration: underline; }
         </span>
         <span class="viv-rail-link-label">Search</span>
       </a>
+    </nav>
+
+    <!-- PERSPECTIVES group: the SPA pages — each a full-window view of the
+         workspace. (Internal rail-group id stays "workspace"; only the label and
+         the UX changed.) -->
+    <div class="viv-rail-group" data-rail-group="workspace">
+      <div class="viv-rail-group-head">PERSPECTIVES</div>
+    <!-- Primary nav -->
+    <nav class="viv-rail-section" role="tablist">
       <!-- Investigations: the overview page — and the DEFAULT landing view on
            workbench load ('investigations', set in walkthrough.js). Moved to the
            TOP of the nav, directly under Search. Branching-fan (DAG) icon. -->
@@ -1121,9 +1127,12 @@ a.viv-bs-commit:hover { text-decoration: underline; }
          lived in the primary nav. The nav groups (WORKSPACE / STUDY TOOLS /
          EXTENSIONS) stack straight down from the top; the active investigation's
          study list follows and takes the remaining scroll height. -->
-    <!-- STUDY TOOLS group: browsers + tools -->
+    <!-- VIEWS group: browsers + tools that open as dockable panels. Each
+         perspective owns its own set of open views (see perspective-views.js);
+         switching perspectives swaps the view-set. (Internal rail-group id stays
+         "study-tools"; only the label and the per-perspective UX changed.) -->
     <div class="viv-rail-group" data-rail-group="study-tools">
-      <div class="viv-rail-group-head">STUDY TOOLS</div>
+      <div class="viv-rail-group-head">VIEWS</div>
     <nav class="viv-rail-dock-group" role="group" aria-label="Dockable panels">
       <a href="#" id="viv-studies-toggle" class="viv-rail-link" role="button" aria-pressed="false" title="Studies browser">
         <span class="viv-rail-link-icon">
@@ -1143,6 +1152,17 @@ a.viv-bs-commit:hover { text-decoration: underline; }
           </svg>
         </span>
         <span class="viv-rail-link-label">Study</span>
+      </a>
+      <!-- Graph: the investigation's study DAG, extracted from the detail into its own
+           movable/dockable view (graph-panel.js reparents #investigation-dag-fs here). -->
+      <a href="#" id="viv-graph-toggle" class="viv-rail-link" role="button" aria-pressed="false" title="Investigation graph — the study DAG for the open investigation">
+        <span class="viv-rail-link-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="viv-rail-link-svg">
+            <!-- a small node-graph: three boxes linked left→right -->
+            <rect x="2.5" y="9.5" width="6" height="5" rx="1"/><rect x="15.5" y="3.5" width="6" height="5" rx="1"/><rect x="15.5" y="15.5" width="6" height="5" rx="1"/><path d="M8.5 11.3 15.5 6.3M8.5 12.7l7 5"/>
+          </svg>
+        </span>
+        <span class="viv-rail-link-label">Graph</span>
       </a>
       <a href="#" id="viv-cycle-toggle" class="viv-rail-link" role="button" aria-pressed="false" title="Discovery engine cycle — run the cycle on the loaded investigation">
         <span class="viv-rail-link-icon">
@@ -2736,6 +2756,34 @@ a.viv-bs-commit:hover { text-decoration: underline; }
     </div>
   </aside>
 
+  <!-- Investigation graph panel: hosts the study DAG as a movable/dockable VIEW.
+       graph-panel.js reparents the existing #investigation-dag-fs block into
+       #viv-graph-body at init (so all the aig-* rendering keeps working by id). -->
+  <aside id="viv-graph-panel" class="viv-graph-panel" aria-label="Investigation graph" hidden>
+    <div class="viv-graph-panel-inner">
+      <div class="vp-resize" id="viv-graph-resize-handle" tabindex="0"
+           role="separator" aria-orientation="vertical" aria-label="Resize investigation graph panel"
+           title="Drag to resize · double-click to widen"></div>
+      <div class="viv-graph-head vp-head" title="Drag to dock left / right / bottom / top">
+        <span class="vp-title">Investigation graph</span>
+        <span class="vp-spacer"></span>
+        <button class="vp-icon" type="button" data-act="dock" title="Move or pop out panel" aria-label="Move or pop out panel"
+                onclick="window.GraphPanel&&GraphPanel.dockMenu(this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+        </button>
+        <button class="vp-icon" type="button" title="Close" aria-label="Close investigation graph panel"
+                onclick="window.GraphPanel&&GraphPanel.toggle()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <!-- Small sub-header naming which investigation's graph is shown. Filled by
+           GraphPanel.setInvestigation(...) when an investigation detail loads;
+           hidden while empty. -->
+      <div class="viv-graph-subhead" id="viv-graph-subhead" hidden></div>
+      <div class="viv-graph-body" id="viv-graph-body"></div>
+    </div>
+  </aside>
+
 </div> <!-- /.viv-layout -->
 
 <!-- ============================================================ -->
@@ -3190,6 +3238,9 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
      AFTER panel-dock.js (engine), composite-card.js + walkthrough.js (the card
      renderers + _showRegistryCard it drives), and data-source.js. -->
 <script src="assets/registry-panel.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* registry panel unavailable */"></script>
+<!-- graph-panel.js: the investigation DAG as its own dockable VIEW (reparents
+     #investigation-dag-fs; registers via VivSurface like the other panels). -->
+<script src="assets/graph-panel.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* graph panel unavailable */"></script>
 <script src="assets/mobile-nav.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* mobile-nav unavailable */"></script>
 <!-- mobile-panels.js: phone-only bottom bar that launches + switches the dockable
      panels (Studies/Chat/Code/Graph). Loads AFTER the panels it drives. -->
@@ -3231,6 +3282,14 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
      load before it); rail-tabs is the registry, rail-placement the per-tab store. -->
 <script src="assets/viv-surface.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* viv surface unavailable */"></script>
 <script src="assets/rail-tabs.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail tabs unavailable */"></script>
+<!-- Workspace-shared perspective→views defaults (.pbg/ui/perspectives.json), read at
+     render time. MUST precede perspective-views.js, whose IIFE reads this on load. -->
+<script>window._perspectiveViewsShared = {{ perspective_views_shared|default({}, true)|tojson }};</script>
+<!-- perspective-views.js: per-perspective VIEW-SET store/resolver (reads VivRailTabs). -->
+<script src="assets/perspective-views.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* perspective views unavailable */"></script>
+<!-- perspective-router.js: applies a perspective's view-set on nav + persists toggles
+     (needs VivPerspectiveViews, VivRailTabs, VivPanelDock — all loaded above). -->
+<script src="assets/perspective-router.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* perspective router unavailable */"></script>
 <script src="assets/rail-surface-bootstrap.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail surface bootstrap unavailable */"></script>
 <script src="assets/rail-overflow.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail overflow unavailable */"></script>
 <script src="assets/rail-placement.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail placement unavailable */"></script>

@@ -29,8 +29,11 @@ def test_walkthrough_defines_and_exports_autofit():
     for exp in ("window._autofitInvIntro = _autofitInvIntro;",
                 "window._toggleInvIntroExpand = _toggleInvIntroExpand;"):
         assert exp in js, f"missing export {exp}"
-    # The cap is a viewport fraction so tall tabs scroll instead of dominating.
-    assert "_invIntroCap" in js and "innerHeight" in js
+    # The per-tab viewport cap was retired: the brief flows at its full natural
+    # height and the center window scrolls (the Figures tab still gets a
+    # window-relative fill height — hence innerHeight remains).
+    assert "_invIntroCap" not in js
+    assert "innerHeight" in js
 
 
 def test_tab_switch_refits_and_clears_sticky_expand():

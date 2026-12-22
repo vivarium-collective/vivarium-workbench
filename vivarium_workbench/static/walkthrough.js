@@ -1322,6 +1322,14 @@
     if (pageId === 'audit' && typeof window._loadAudit === 'function') {
       _loadAudit();
     }
+    // Perspectives own their open VIEWS. Reconcile the dockable panels to THIS
+    // perspective's saved view-set (user-local ?? workspace-shared ?? default) so
+    // switching perspectives swaps the views instead of carrying them across and
+    // piling up. Runs LAST — after panel-dock's hashchange routeSwitch and the
+    // per-page loaders above — so it is the authority on what stays open.
+    if (window.VivPerspectiveRouter && typeof window.VivPerspectiveRouter.onPerspective === 'function') {
+      window.VivPerspectiveRouter.onPerspective(pageId);
+    }
   }
 
   function _initMenuNav() {
@@ -13053,6 +13061,8 @@
         // study graph on any fetch failure (graceful — identical to before).
         (function () {
           var slug = d.slug || d.name || name;
+          // Name the investigation in the graph panel's sub-header row.
+          try { if (window.GraphPanel) window.GraphPanel.setInvestigation(d.title || d.name || slug); } catch (_) { /* ignore */ }
           if (!slug) { _renderInvestigationDag(d.studies || []); return; }
           _dagInvSlug = slug;
           _dagTriggerBySlug = {};
@@ -13083,7 +13093,12 @@
             .then(function (graph) {
               _renderInvestigationDag(d.studies || [], (graph && graph.chains) || {}, (graph && graph.study_edges) || []);
             })
-            .catch(function () { _renderInvestigationDag(d.studies || []); });
+            .catch(function () { _renderInvestigationDag(d.studies || []); })
+            // Fit the Graph panel to THIS investigation's DAG, once — a fresh
+            // per-investigation render. Re-renders from zoom / card moves / band
+            // changes do NOT fit (they'd snap the user's view back). Guarded: fits
+            // only while the panel is open and only when the investigation changed.
+            .then(function () { try { if (window.GraphPanel) window.GraphPanel.fitForInvestigation(slug); } catch (_) { /* ignore */ } });
         })();
         // SP5: needs-attention panel (deterministic scan, code-computed, AI-free).
         _renderInvNeedsAttention(name);
@@ -14025,77 +14040,36 @@
   // COLLAPSED; the user's choice is remembered. Only governs the inline view —
   // the study-open state hides the prose regardless.
   function _invOverviewCollapsed() {
-    // Default OPEN: entering an investigation shows the overview at the top; it
-    // collapses when a study is opened.
-    try { var v = localStorage.getItem('inv-overview-collapsed'); return v === null ? false : v === '1'; }
-    catch (e) { return false; }
+    // The investigation graph is now its own dockable View (graph-panel.js), so the
+    // Details panel no longer competes with it for space and never collapses — the
+    // brief always shows in full and the center window scrolls. Retired: the
+    // collapse/expand/resize affordances (kept as no-ops to avoid churn).
+    return false;
   }
-  // Drag-resize the Details panel (#investigation-intro): the panel scrolls within
-  // a set height, and dragging the handle up past the panel collapses it (same
-  // state the Details toggle uses). Height persists in localStorage; wiring is
-  // idempotent (re-applies the stored height on every render).
+  // Retired: the Details panel no longer resizes or collapses — the investigation
+  // graph is its own dockable View now, so the brief doesn't share the detail
+  // space with it. The brief flows at its natural height and the center window
+  // scrolls. Kept as a no-op (called from _applyInvOverviewState) that clears any
+  // fixed height a previous build persisted, so the panel isn't left clamped.
   function _wireInvIntroResize() {
-    var handle = document.getElementById('inv-intro-resize');
     var intro = document.getElementById('investigation-intro');
-    if (!handle || !intro) return;
-    try {
-      var h = parseInt(localStorage.getItem('inv-overview-height') || '', 10);
-      if (h > 0) { intro.style.height = h + 'px'; intro.style.overflow = 'auto'; }
-    } catch (e) { /* ignore */ }
-    if (handle._wired) return;
-    handle._wired = true;
-    handle.addEventListener('pointerdown', function (ev) {
-      ev.preventDefault();
-      var startY = ev.clientY, startH = intro.getBoundingClientRect().height, moved = false;
-      intro.style.overflow = 'auto';
-      try { handle.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
-      function _collapse() {
-        intro.style.height = '';
-        try { localStorage.setItem('inv-overview-collapsed', '1'); } catch (e2) { /* ignore */ }
-        _applyInvOverviewState();
-      }
-      function mv(e) {
-        if (Math.abs(e.clientY - startY) > 3) moved = true;
-        var nh = startH + (e.clientY - startY);
-        if (nh < 44) { _collapse(); up(); return; }   // dragged up past the panel -> collapse
-        intro.style.height = nh + 'px';
-      }
-      function up() {
-        document.removeEventListener('pointermove', mv);
-        document.removeEventListener('pointerup', up);
-        void moved;   // click-to-collapse removed (too reactive); use the collapse button
-        try { if (intro.style.height) localStorage.setItem('inv-overview-height', parseInt(intro.style.height, 10)); } catch (e) { /* ignore */ }
-      }
-      document.addEventListener('pointermove', mv);
-      document.addEventListener('pointerup', up);
-    });
+    if (intro) { intro.style.height = ''; intro.style.overflow = ''; }
   }
 
-  // Per-tab auto-fit for the Details panel (#investigation-intro). The panel
-  // shows ONE brief tab at a time (Overview / Findings / Decisions / Validation /
-  // Needs attention …), and the tabs differ wildly in length. A single fixed
-  // height therefore leaves whitespace under a short tab and cuts off (or forces
-  // a scroll through) a long one. `_autofitInvIntro` sizes the panel to the
-  // ACTIVE tab: short tabs shrink to their content (no whitespace); tall tabs are
-  // capped at a viewport fraction and scroll within (no cut-off). The ▼ expand
-  // button removes the cap for the current tab (show-everything inline).
-  function _invIntroCap() { return Math.round(Math.min((window.innerHeight || 800) * 0.72, 760)); }
-
+  // Size the Details panel (#investigation-intro) for the active tab. The brief
+  // now flows at its FULL natural height and the center window scrolls — no
+  // per-tab cap, no inner scrollbar, no collapse. The one exception is the Figures
+  // tab: its iframe gallery has no measurable natural height, so it still gets a
+  // viewport-fill height (via .inv-intro-figures) and scrolls inside the frame.
   function _autofitInvIntro() {
     var intro = document.getElementById('investigation-intro');
     if (!intro) return;
-    if (_invOverviewCollapsed()) return;            // collapsed → nothing to size
-    // Figures holds an iframe gallery with no measurable "natural" height, so the
-    // fit-or-cap path below strands it in whitespace. Give the panel a generous
-    // slice of the viewport and let the gallery fill it (via .inv-intro-figures),
-    // so a tall gallery scrolls inside the frame instead of being clipped.
     var figPanel = intro.querySelector('.inv-brief-panel[data-panel="figures"]');
     var figActive = !!(figPanel && figPanel.style.display !== 'none');
     intro.classList.toggle('inv-intro-figures', figActive);
     if (figActive) {
       // Fill from the panel's own top to near the bottom of the window, so the
-      // gallery ALWAYS adapts to the window size (and to a drag-resize) — no fixed
-      // cap that strands space on a tall window. The .inv-intro-figures flex chain
+      // gallery ALWAYS adapts to the window size. The .inv-intro-figures flex chain
       // then stretches the iframe to this height; the gallery scrolls inside it.
       var top = Math.max(0, intro.getBoundingClientRect().top);
       var avail = Math.round((window.innerHeight || 800) - top - 16);
@@ -14103,19 +14077,9 @@
       intro.style.overflow = '';                    // .inv-intro-figures sets overflow:hidden; the frame scrolls
       return;
     }
-    if (intro._invExpandedFull) return;             // user chose "show everything" → honor until next switch
-    // Measure the active tab's natural height unconstrained, then fit-or-cap.
-    intro.style.height = 'auto';
-    intro.style.overflow = 'visible';
-    var natural = intro.scrollHeight;
-    var cap = _invIntroCap();
-    if (natural <= cap + 4) {
-      intro.style.height = '';                      // fits → natural height (no whitespace, no scrollbar)
-      intro.style.overflow = '';
-    } else {
-      intro.style.height = cap + 'px';              // too tall → cap + scroll (no cut-off)
-      intro.style.overflow = 'auto';
-    }
+    // Every other tab: flow at natural height, let the center window scroll.
+    intro.style.height = '';
+    intro.style.overflow = '';
   }
   window._autofitInvIntro = _autofitInvIntro;
 
@@ -15703,12 +15667,22 @@
   }
   window._updateBothCollapsed = _updateBothCollapsed;
   function _aigCollapseInline() {
+    // The graph now lives in its own dockable VIEW (graph-panel.js); "collapse" =
+    // close that panel. Fall back to the old inline collapse only if the panel is
+    // unavailable.
+    if (window.GraphPanel) { try { window.GraphPanel.close(); } catch (e) { /* ignore */ } _aigSyncGraphToggle(); return; }
     var fs = document.getElementById('investigation-dag-fs');
     if (fs) fs.classList.add('aig-collapsed');
     _aigSyncGraphToggle();
     _updateBothCollapsed();
   }
   function _aigExpandInline() {
+    // "Expand" = open the graph VIEW panel (which relayouts + fits on open).
+    if (window.GraphPanel) {
+      try { window.GraphPanel.open(); if (window.GraphPanel.relayout) window.GraphPanel.relayout(); } catch (e) { /* ignore */ }
+      _aigSyncGraphToggle();
+      return;
+    }
     var fs = document.getElementById('investigation-dag-fs');
     if (fs) fs.classList.remove('aig-collapsed');
     _updateBothCollapsed();
@@ -15726,6 +15700,8 @@
   // either by the collapsed class OR by having zero height (no study / fresh
   // render before auto-fill), so judge by real visibility, not just the class.
   function _aigGraphShown() {
+    // Shown = the graph VIEW panel is open.
+    if (window.GraphPanel) { try { return window.GraphPanel.isOpen(); } catch (e) { return false; } }
     var fs = document.getElementById('investigation-dag-fs');
     if (!fs || fs.classList.contains('aig-collapsed')) return false;
     var sh = document.getElementById('investigation-dag-shell');
