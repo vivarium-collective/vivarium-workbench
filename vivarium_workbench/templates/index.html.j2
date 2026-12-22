@@ -1025,15 +1025,12 @@ a.viv-bs-commit:hover { text-decoration: underline; }
          of the scroll region, ChatGPT-sidebar style. -->
     <div class="viv-rail-scroll">
 
-    <!-- WORKSPACE group: the SPA pages -->
-    <div class="viv-rail-group" data-rail-group="workspace">
-      <div class="viv-rail-group-head">WORKSPACE</div>
-    <!-- Primary nav -->
-    <nav class="viv-rail-section" role="tablist">
-      <!-- Search: opens the global search palette (studies, catalog, registry,
-           runs, resources). Not a page — an action styled as a nav tab, so it
-           carries no data-page and never takes the active state. ⌘K also opens
-           it. Moved here from the header magnifier. -->
+    <!-- Search: a top-level action set apart from the Perspectives nav — a
+         DIFFERENT category. It opens the global search palette (studies, catalog,
+         registry, runs, resources) via ⌘K and is NOT a perspective, so it sits
+         above the PERSPECTIVES label, outside any rail group. Not a page: carries
+         no data-page and never takes the active state. -->
+    <nav class="viv-rail-section viv-rail-top-actions" role="group" aria-label="Search">
       <a href="#" id="rail-search" class="viv-rail-link viv-rail-search-link" role="button"
          title="Search everything (⌘K)" aria-label="Search the workbench"
          onclick="event.preventDefault();(window._vivOpenGlobalSearch||_vivToggleRailSearch)();return false;">
@@ -1044,6 +1041,15 @@ a.viv-bs-commit:hover { text-decoration: underline; }
         </span>
         <span class="viv-rail-link-label">Search</span>
       </a>
+    </nav>
+
+    <!-- PERSPECTIVES group: the SPA pages — each a full-window view of the
+         workspace. (Internal rail-group id stays "workspace"; only the label and
+         the UX changed.) -->
+    <div class="viv-rail-group" data-rail-group="workspace">
+      <div class="viv-rail-group-head">PERSPECTIVES</div>
+    <!-- Primary nav -->
+    <nav class="viv-rail-section" role="tablist">
       <!-- Investigations: the overview page — and the DEFAULT landing view on
            workbench load ('investigations', set in walkthrough.js). Moved to the
            TOP of the nav, directly under Search. Branching-fan (DAG) icon. -->
@@ -1121,9 +1127,12 @@ a.viv-bs-commit:hover { text-decoration: underline; }
          lived in the primary nav. The nav groups (WORKSPACE / STUDY TOOLS /
          EXTENSIONS) stack straight down from the top; the active investigation's
          study list follows and takes the remaining scroll height. -->
-    <!-- STUDY TOOLS group: browsers + tools -->
+    <!-- VIEWS group: browsers + tools that open as dockable panels. Each
+         perspective owns its own set of open views (see perspective-views.js);
+         switching perspectives swaps the view-set. (Internal rail-group id stays
+         "study-tools"; only the label and the per-perspective UX changed.) -->
     <div class="viv-rail-group" data-rail-group="study-tools">
-      <div class="viv-rail-group-head">STUDY TOOLS</div>
+      <div class="viv-rail-group-head">VIEWS</div>
     <nav class="viv-rail-dock-group" role="group" aria-label="Dockable panels">
       <a href="#" id="viv-studies-toggle" class="viv-rail-link" role="button" aria-pressed="false" title="Studies browser">
         <span class="viv-rail-link-icon">

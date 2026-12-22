@@ -5939,7 +5939,14 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
 :root[data-theme="dark"] .viv-rail-dock-sep{ background:#2b3647; }
 .viv-rail-dock-group .viv-rail-theme-footer{ padding:0; border-top:none; display:flex; justify-content:center; }
 
-/* ── Labeled rail groups (WORKSPACE / STUDY TOOLS / EXTENSIONS) ──────────────
+/* ── Search: a standalone top action, set apart from the PERSPECTIVES group ──
+   Search is a different category (a ⌘K palette, not a perspective), so it sits
+   above the first group label with a hairline divider beneath it. */
+.viv-rail-top-actions{ padding-bottom:6px; margin-bottom:2px; border-bottom:1px solid #eceef2; }
+:root[data-theme="dark"] .viv-rail-top-actions{ border-bottom-color:#232c3d; }
+.viv-rail.viv-rail-collapsed .viv-rail-top-actions{ border-bottom:none; }
+
+/* ── Labeled rail groups (PERSPECTIVES / VIEWS / EXTENSIONS) ─────────────────
    A small uppercase header above each group so the rail reads as three zones,
    not one flat list. Hidden when the rail is collapsed to icons. */
 .viv-rail-group{ display:flex; flex-direction:column; }
