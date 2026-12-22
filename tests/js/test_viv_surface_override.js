@@ -32,7 +32,11 @@ const link = mk('rail-resources'); link.setAttribute('data-page', 'resources'); 
 const link2 = mk('rail-modules'); link2.setAttribute('data-page', 'modules'); link2.setAttribute('href', '#modules');
 const pageMod = el('page-modules', content); pageMod.classList.add('page'); pageMod.classList.add('active');
 const marketLink = mk('rail-market'); marketLink.setAttribute('data-page', 'market');
-const byId = { 'viv-content': content, 'page-resources': page, 'rail-resources': link, 'rail-modules': link2, 'page-modules': pageMod, 'rail-market': marketLink };
+// VIEWS entries (views-rail adds one per ex-perspective surface). In the modular model
+// THESE are the dock/window launchers for a workspace surface — never the Perspective link.
+const vRes = mk('viv-view-resources'); vRes.setAttribute('data-page', 'resources'); vRes.setAttribute('href', '#resources');
+const vMod = mk('viv-view-modules'); vMod.setAttribute('data-page', 'modules'); vMod.setAttribute('href', '#modules');
+const byId = { 'viv-content': content, 'page-resources': page, 'rail-resources': link, 'rail-modules': link2, 'page-modules': pageMod, 'rail-market': marketLink, 'viv-view-resources': vRes, 'viv-view-modules': vMod };
 const bySel = { '.viv-layout': layout };
 globalThis.document = { body: el('body'), getElementById: (i) => byId[i] || null,
   createElement: (tag) => el('', null),
@@ -58,17 +62,21 @@ assert(page.parentNode.classList.contains('viv-plugin-panel-body'), 'page sits i
 assert(made[0].resizeHandle, 'the built panel has a resize grip');
 assert(!page.classList.contains('page') && !page.classList.contains('active'));
 assert.strictEqual(page.getAttribute('data-page'), null);
-assert(!link.classList.contains('menu-link'));
-assert.strictEqual(link.getAttribute('data-page'), null);
-assert.strictEqual(link.getAttribute('href'), null);
+// The PERSPECTIVE link is untouched (stays a perspective switcher); the VIEWS entry is
+// the launcher that gets demoted.
+assert(link.classList.contains('menu-link'), 'Perspective link stays a switcher');
+assert.strictEqual(link.getAttribute('data-page'), 'resources', 'Perspective link keeps data-page');
+assert(!vRes.classList.contains('menu-link'), 'the VIEWS entry is demoted (the dock launcher)');
+assert.strictEqual(vRes.getAttribute('data-page'), null);
 
-// window override: launcher becomes a button, markers stripped
+// window override: the VIEWS entry becomes the popout button; the Perspective link is untouched.
 S.place('modules', 'window');
 assert(!pageMod.classList.contains('page') && !pageMod.classList.contains('active'));
-assert(!link2.classList.contains('menu-link'));
-assert.strictEqual(link2.getAttribute('data-page'), null);
-assert.strictEqual(link2.getAttribute('href'), null);
-assert.strictEqual(link2.getAttribute('role'), 'button');
+assert(link2.classList.contains('menu-link'), 'Perspective link stays a switcher');
+assert.strictEqual(link2.getAttribute('data-page'), 'modules', 'Perspective link keeps data-page');
+assert.notStrictEqual(link2.getAttribute('role'), 'button');
+assert(!vMod.classList.contains('menu-link'), 'the VIEWS entry is demoted');
+assert.strictEqual(vMod.getAttribute('role'), 'button', 'the VIEWS entry becomes the popout button');
 
 // hardening: workspace page with misplaced el never gets a viv-surface click handler
 S.place('market', 'page');

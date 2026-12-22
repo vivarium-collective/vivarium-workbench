@@ -225,6 +225,13 @@
     var h = handles[id] || (handles[id] = { id: id, ctl: null });
     var sel = desc.launcherSel || desc.railSel;
     var a = sel ? document.querySelector(sel) : null;
+    // A WORKSPACE page surface is a Perspective. Its Perspective rail link must stay a
+    // perspective switcher — it must NOT be demoted (neutralizePage) or carry the
+    // view-open highlight. When such a surface is docked as a VIEW, its VIEWS entry
+    // (#viv-view-<id>) is the launcher that gets demoted + highlighted + toggled; if the
+    // view is put away (no VIEWS entry) there is simply no launcher, and the Perspective
+    // link is left untouched.
+    if (desc.group === 'workspace') a = document.getElementById('viv-view-' + id) || null;
     // Page-only WORKSPACE surface: build the panel it lacks; else dock the panel element in place.
     var el, pageGrip = null;
     if (desc.group === 'workspace' && isPageSection(raw)) {
@@ -249,13 +256,14 @@
     opts.mainEl = document.querySelector('.viv-main');
     opts.key = desc.dockKey || id;   // dockKey preserves a legacy saved-layout key (e.g. chat: id 'chat', key 'ai')
     opts.label = desc.label;
-    opts.launcher = a;
+    opts.launcher = a;               // a VIEWS entry for a workspace surface, else the rail link
     var ctl = Dock.make(opts);
     h.ctl = ctl;
     // A module that supplies dockOpts owns its own launcher-toggle wiring (studies keeps its
     // tog.addEventListener with userToggled/didDrag). viv-surface only auto-binds a toggle for
-    // the legacy no-dockOpts path, so it never double-binds a module-managed launcher.
-    if (a && ctl && !desc.dockOpts && !a._vivSurfaceDockBound) {
+    // the legacy no-dockOpts path, and never for a workspace page surface — views-rail owns the
+    // VIEWS-entry click — so it never double-binds a managed launcher.
+    if (a && ctl && !desc.dockOpts && desc.group !== 'workspace' && !a._vivSurfaceDockBound) {
       a._vivSurfaceDockBound = true;
       a.addEventListener('click', function (e) {
         if (e && e.preventDefault) e.preventDefault();
@@ -274,6 +282,10 @@
         document.body.classList.contains('viv-popout-pagemode')) return;
     var sel = desc.launcherSel || desc.railSel;
     var a = sel ? document.querySelector(sel) : null;
+    // As in placeDock: a WORKSPACE page surface is a Perspective, so its popout launcher
+    // is the VIEWS entry (#viv-view-<id>), never the Perspective rail link (which stays a
+    // perspective switcher). No VIEWS entry → no launcher, Perspective link untouched.
+    if (desc.group === 'workspace') a = document.getElementById('viv-view-' + id) || null;
     var winEl = resolveEl(desc, 'panel');
     neutralizePage(winEl, a, id);
     neutralizeDualPage(desc, winEl);
