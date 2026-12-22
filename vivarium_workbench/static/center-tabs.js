@@ -179,8 +179,9 @@
     }
     if (state.active) { render(); if (typeof global._switchPage === 'function') global._switchPage(state.active, { keepViews: true }); }
     else showActiveOnly();
-    if (ctl.beginDrag) ctl.beginDrag(downEv);
-    else if (ctl.open) ctl.open();
+    // Begin the real dock drag; contain any gesture/relayout error so a hiccup here
+    // never leaves the view stranded (it is already docked + open).
+    try { if (ctl.beginDrag) ctl.beginDrag(downEv); else if (ctl.open) ctl.open(); } catch (e) { if (ctl.open) { try { ctl.open(); } catch (e2) { /* ignore */ } } }
   }
 
   // A perspective's default center: a built-in perspective centers its own page;
@@ -197,12 +198,19 @@
     curPerspective = pid || 'default';
     var raw = null;
     try { raw = JSON.parse((global.localStorage && localStorage.getItem(KEY())) || 'null'); } catch (e) { /* ignore */ }
-    if (raw && Array.isArray(raw.tabs)) {
-      state = { tabs: raw.tabs.filter(isPageSurface), active: null };
-      state.active = state.tabs.indexOf(raw.active) >= 0 ? raw.active : (state.tabs[0] || null);
-    } else {
-      state = defaultCenterFor(curPerspective);
+    state = null;
+    if (raw && Array.isArray(raw.tabs) && raw.tabs.length) {
+      var tabs = raw.tabs.filter(isPageSurface);
+      if (tabs.length) {
+        state = { tabs: tabs, active: tabs.indexOf(raw.active) >= 0 ? raw.active : tabs[0] };
+      }
     }
+    // Empty / missing / all-stale stored center → the perspective's default. A built-in
+    // perspective ALWAYS re-centers its own page here, so it is never stranded on a
+    // blank main window — e.g. after its tab was dragged out to a dock in a previous
+    // session (a dock panel for a page surface is not rebuilt on load). A user-created
+    // perspective legitimately defaults to empty (the placeholder).
+    if (!state || !state.tabs.length) state = defaultCenterFor(curPerspective);
     save(); render();
     if (state.active && typeof global._switchPage === 'function') global._switchPage(state.active, { keepViews: true });
     else showActiveOnly();

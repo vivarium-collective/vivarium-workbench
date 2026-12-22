@@ -117,6 +117,13 @@ assert.strictEqual(CT.perspective(), 'resources');
 CT.setPerspective('default');          // back: its own set is restored
 assert.ok(CT.has('market'), 'returning to a perspective restores its center set');
 
+// 6c) self-heal: a stored EMPTY center for a BUILT-IN perspective re-centers its own
+//     page on load, so it is never stranded blank (e.g. after its tab was dragged out).
+store['viv.center.tabs.default.resources'] = JSON.stringify({ tabs: [], active: null });
+CT.setPerspective('resources');
+assert.deepStrictEqual(CT.tabs(), ['resources'], 'empty stored center self-heals to the perspective page');
+CT.setPerspective('default');
+
 // 7) dragging a center tab OUT materializes it as a dock panel (VivSurface.place
 //    'dock'), removes it from the center, and hands the drag to ctl.beginDrag.
 const placed = [];
