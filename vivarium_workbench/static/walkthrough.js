@@ -1235,8 +1235,13 @@
   // Menu navigation (v0.3.5)
   // -------------------------------------------------------------------------
 
-  function _switchPage(pageId) {
+  function _switchPage(pageId, opts) {
     pageId = pageId || 'resources';
+    // opts.keepViews: show this page in the center WITHOUT reconciling the open
+    // VIEWS to a perspective's set. A PERSPECTIVE click loads the whole layout
+    // (view-set swap); a VIEW click just opens that surface into the current
+    // layout's center, leaving the side views in place.
+    var keepViews = !!(opts && opts.keepViews);
     // Back-compat: the former "Inputs" page (#workspace-inputs) was merged into
     // the unified "Resources" tab. Old hashes/links resolve to it.
     if (pageId === 'workspace-inputs') pageId = 'resources';
@@ -1330,7 +1335,7 @@
     // switching perspectives swaps the views instead of carrying them across and
     // piling up. Runs LAST — after panel-dock's hashchange routeSwitch and the
     // per-page loaders above — so it is the authority on what stays open.
-    if (window.VivPerspectiveRouter && typeof window.VivPerspectiveRouter.onPerspective === 'function') {
+    if (!keepViews && window.VivPerspectiveRouter && typeof window.VivPerspectiveRouter.onPerspective === 'function') {
       window.VivPerspectiveRouter.onPerspective(pageId);
     }
   }

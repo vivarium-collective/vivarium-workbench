@@ -112,10 +112,12 @@
   }
 
   // Make an already-open center surface active (shows its page via the SPA).
+  // keepViews: opening a view into the center never swaps the perspective's side
+  // views (only a PERSPECTIVE click does that).
   function activate(id) {
     if (state.tabs.indexOf(id) < 0) { add(id); return; }
     state.active = id; save(); render();
-    if (typeof global._switchPage === 'function') global._switchPage(id);
+    if (typeof global._switchPage === 'function') global._switchPage(id, { keepViews: true });
   }
 
   // Remove a surface from the center. Last one out → the placeholder.
@@ -170,7 +172,7 @@
       if (state.active === id) state.active = state.tabs[i] || state.tabs[i - 1] || null;
       save();
     }
-    if (state.active) { render(); if (typeof global._switchPage === 'function') global._switchPage(state.active); }
+    if (state.active) { render(); if (typeof global._switchPage === 'function') global._switchPage(state.active, { keepViews: true }); }
     else showActiveOnly();
     if (ctl.beginDrag) ctl.beginDrag(downEv);
     else if (ctl.open) ctl.open();

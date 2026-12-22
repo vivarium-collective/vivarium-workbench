@@ -3299,6 +3299,9 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
      with the empty-center Vivarium placeholder. Loads after rail-tabs.js (reads
      the registry for labels + allowed modes). -->
 <script src="assets/center-tabs.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* center tabs unavailable */"></script>
+<!-- views-rail.js: list every surface (incl. the ex-perspectives) under VIEWS;
+     opening one puts it in the current layout's center. After center-tabs.js. -->
+<script src="assets/views-rail.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* views rail unavailable */"></script>
 <!-- Workspace-shared perspective→views defaults (.pbg/ui/perspectives.json), read at
      render time. MUST precede perspective-views.js, whose IIFE reads this on load. -->
 <script>window._perspectiveViewsShared = {{ perspective_views_shared|default({}, true)|tojson }};</script>
