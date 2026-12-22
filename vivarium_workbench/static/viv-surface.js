@@ -269,6 +269,11 @@
         if (global.VivCenterTabs && global.VivCenterTabs.add) global.VivCenterTabs.add(id);
       };
     }
+    // A PANEL surface (Study/Graph/Chat/Registry/… — not a workspace perspective page)
+    // docks into the main window as a real center tab via the engine: the center stack
+    // hosts its existing panel element (no rebuild, so no blank tab and no double-layer).
+    // Page surfaces keep the page-based center path above (onCenterDrop).
+    if (desc.group !== 'workspace') opts.centerDock = true;
     var ctl = Dock.make(opts);
     h.ctl = ctl;
     // A module that supplies dockOpts owns its own launcher-toggle wiring (studies keeps its

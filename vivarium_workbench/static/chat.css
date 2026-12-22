@@ -422,6 +422,12 @@ body.vp-dragging .vp-titlebar{ cursor:grabbing; }
 .vp-stack[hidden]{ display:none !important; }
 .vp-stack-left, .vp-stack-right{ flex:0 0 auto; flex-direction:row; height:100%; }    /* lanes side by side; width set inline */
 .vp-stack-top, .vp-stack-bottom{ flex:0 0 auto; flex-direction:column; width:100%; }  /* lanes stacked; height set inline */
+/* The center stack: the MAIN WINDOW as a dock zone. It fills #viv-content (over the
+   pages) and is shown only while it holds panels; its lanes stack vertically and a
+   single lane fills, so a center-docked panel (or tab group) takes the whole window. */
+.vp-stack-center{ position:absolute; inset:0; z-index:4; flex-direction:column; background:var(--viv-surface, var(--viv-bg, #fff)); }
+.vp-stack-center .vp-stack-lane{ flex-direction:column; }
+.vp-stack-center .vp-lane-sizer{ flex-direction:column; }
 /* A lane splits the cross axis (--vp-lane-grow) and stacks its panels on the main axis. */
 .vp-stack-lane{ display:flex; min-width:0; min-height:0; flex:var(--vp-lane-grow, 1) 1 0; }
 .vp-stack-left .vp-stack-lane, .vp-stack-right .vp-stack-lane{ flex-direction:column; }

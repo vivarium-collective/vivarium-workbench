@@ -117,6 +117,11 @@
   // same side (iTerm-style) a drag must see its siblings and a shared order. Each
   // make() registers its instance; order persists in localStorage per side.
   var REGISTRY = [];
+  // Every place a panel can be docked: the four edges PLUS the center (the main window
+  // as a dock zone). The lane/tab-group persistence is generic over the side name, so
+  // 'center' reuses sideLanes/replaceSide/removeFromSide unchanged; only its container
+  // placement and sizing are special-cased (ensureStack, no edge grip, no size clamp).
+  var ALL_SIDES = ['left', 'right', 'top', 'bottom', 'center'];
   function loadOrder() { try { return JSON.parse(localStorage.getItem('viv.dock.order') || '{}') || {}; } catch (e) { return {}; } }
   function saveOrder(o) { try { localStorage.setItem('viv.dock.order', JSON.stringify(o)); } catch (e) { /* private mode */ } }
   // Per-side layout is a list of LANES. On a left/right side a lane is a COLUMN and
@@ -196,7 +201,7 @@
   }
   function mergeIntoTab(side, dragKey, relKey) {
     if (dragKey === relKey || laneOf(side, relKey) < 0) return;
-    ['left', 'right', 'top', 'bottom'].forEach(function (s) { removeFromSide(s, dragKey); });
+    ALL_SIDES.forEach(function (s) { removeFromSide(s, dragKey); });
     var ls = sideLanes(side);
     for (var i = 0; i < ls.length; i++) for (var j = 0; j < ls[i].length; j++) {
       var it = ls[i][j];
@@ -216,7 +221,7 @@
     ls[ls.length - 1].push(key); setSideLanes(side, ls);          // append to the last lane
   }
   function dropFromAllSides(key, exceptSide) {
-    ['left', 'right', 'top', 'bottom'].forEach(function (s) { if (s !== exceptSide) removeFromSide(s, key); });
+    ALL_SIDES.forEach(function (s) { if (s !== exceptSide) removeFromSide(s, key); });
     // Same-side edge drop of a GROUPED member: pull it out of its group (ungrouped keeps its slot).
     if (exceptSide && groupOf(exceptSide, key)) removeFromSide(exceptSide, key);
   }
@@ -436,6 +441,15 @@
     if (!s || !s.isConnected) {
       if (!s) { s = document.createElement('div'); s.className = 'vp-stack vp-stack-' + side; s.dataset.side = side; STACKS[side] = s; }
     }
+    // The center stack fills the main content box (over the pages) and is NOT edge-sized:
+    // it lives inside #viv-content so it sits between the top/bottom bands automatically,
+    // and shows only when it holds panels (replaceSide toggles s.hidden).
+    if (side === 'center') {
+      var host = (document.getElementById && document.getElementById('viv-content')) ||
+        (document.querySelector && document.querySelector('.viv-main'));
+      if (host && host.appendChild) { if (host.style) host.style.position = host.style.position || 'relative'; if (s.parentNode !== host) host.appendChild(s); }
+      return s;
+    }
     var L = layoutEl(), M = mainElGet();
     if (!L || !M) return s;
     // Place the container in the correct layout slot (idempotent).
@@ -566,7 +580,9 @@
       // they hide it and rebalance via the lane sizer instead. Lanes flow in DOM
       // order (row/column, not reversed): main-facing is lane 0 for right/bottom
       // (main is to the left/above), the last lane for left/top.
-      var mainFacing = (side === 'right' || side === 'bottom') ? (li === 0) : (li === lanes.length - 1);
+      // The center fills the main box and resizes nothing, so no lane there is "main-facing"
+      // (an edge grip would try to drag a side width that does not exist).
+      var mainFacing = side !== 'center' && ((side === 'right' || side === 'bottom') ? (li === 0) : (li === lanes.length - 1));
       if (li > 0) {
         var lz = document.createElement('div');
         lz.className = 'vp-lane-sizer'; lz.dataset.side = side;
@@ -577,7 +593,7 @@
     });
     s.hidden = !lanes.length;
   }
-  function replaceAllSides() { ['left', 'right', 'top', 'bottom'].forEach(replaceSide); }
+  function replaceAllSides() { ALL_SIDES.forEach(replaceSide); }
 
   // Persist the live flex-grow of each open panel on `side` (after a split drag).
   function persistGrows(side) {
@@ -692,6 +708,9 @@
     // A panel may restrict which edges it docks to (opts.docks). The investigation
     // graph forbids 'top' so it can never push the investigation header off-screen.
     var ALLOWED = (opts.docks && opts.docks.length) ? opts.docks.filter(C.validDock) : C.DOCKS.slice();
+    // opts.centerDock lets this panel dock into the main window (the center zone). It is
+    // never a DEFAULT edge, so it is added only to the allow-list, not to `def` below.
+    if (opts.centerDock && ALLOWED.indexOf('center') < 0) ALLOWED.push('center');
     function isAllowed(z) { return C.validDock(z) && ALLOWED.indexOf(z) >= 0; }
     var def = isAllowed(opts.defaultDock) ? opts.defaultDock : (isAllowed('right') ? 'right' : ALLOWED[0]);
     var dock = isAllowed(lsGet(K.dock, def)) ? lsGet(K.dock, def) : def;
@@ -901,6 +920,10 @@
         if (ev.preventDefault) ev.preventDefault();   // don't begin a native text selection from the drag handle
         var x0 = ev.clientX, y0 = ev.clientY, ghost = null, zones = null, insEl = null, lblEl = null;
         var target = null, panels = null, active = false, centerZone = null;
+        // This panel can be dropped into the main window as a tab when it docks to the
+        // center (opts.centerDock → isAllowed('center'), the engine hosts it in the center
+        // stack) OR when it is a page-backed surface with a custom onCenterDrop transfer.
+        var canCenter = isAllowed('center') || !!opts.onCenterDrop;
         // The main-window content area — the drop target for "dock into the center as a tab".
         function centerRect() {
           var c = document.getElementById('viv-content') || document.querySelector('.viv-main');
@@ -913,9 +936,10 @@
           zones.innerHTML = ['left', 'right', 'top', 'bottom'].filter(isAllowed).map(function (z) {
             return '<div class="vp-zone vp-zone-' + z + '" data-zone="' + z + '"><span>Dock ' + z + '</span></div>';
           }).join('');
-          // A center-capable surface (page-backed) can dock INTO the main window as a tab:
-          // show a central zone over the content area. opts.onCenterDrop does the transfer.
-          if (opts.onCenterDrop) {
+          // A center-capable surface can dock INTO the main window as a tab: show a central
+          // zone over the content area. The drop either docks to 'center' (engine) or runs
+          // opts.onCenterDrop (page-backed transfer) — see end().
+          if (canCenter) {
             var cr = centerRect();
             if (cr) {
               centerZone = document.createElement('div');
@@ -991,7 +1015,7 @@
           // the edges, which still edge-dock) → dock into the center tab group. Only when
           // the drop would otherwise be an edge or nothing, so dropping onto an existing
           // panel (tab/insert/split) still wins.
-          if (opts.onCenterDrop && centerZone && (!target || target.kind === 'edge')) {
+          if (canCenter && centerZone && (!target || target.kind === 'edge')) {
             var cr = centerRect(), INSET = 44;
             if (cr && mx >= cr.left + INSET && mx <= cr.right - INSET && my >= cr.top + INSET && my <= cr.bottom - INSET) {
               target = { kind: 'center' };
@@ -1011,7 +1035,12 @@
           document.body.classList.remove('vp-dragging'); ghost.remove(); zones.remove(); insEl.remove(); lblEl.remove();
           justDragged = true; setTimeout(function () { justDragged = false; }, 0);   // swallow the click after a drag
           if (commit && target) {
-            if (target.kind === 'center') { if (opts.onCenterDrop) opts.onCenterDrop(); }
+            if (target.kind === 'center') {
+              // Prefer a real center dock (engine hosts the panel in the center stack);
+              // fall back to a page-backed surface's custom transfer.
+              if (isAllowed('center')) { dockTo('center', true); if (!isOpen()) setOpen(true); }
+              else if (opts.onCenterDrop) opts.onCenterDrop();
+            }
             else if (target.kind === 'edge') { dockTo(target.side, true); if (!isOpen()) setOpen(true); }
             else if (target.kind === 'insert') { insertRelativeTo(target.side, target.relKey, target.after); }
             else if (target.kind === 'split') { splitLane(target.side, target.relKey, target.after); }

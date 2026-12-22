@@ -675,7 +675,10 @@
 
   // ── Docking (PyCharm-style: a panel can dock left, right, bottom or top) ─────────────
   var DOCKS = ['left', 'right', 'bottom', 'top'];
-  function validDock(d) { return DOCKS.indexOf(d) >= 0; }
+  // 'center' is a valid dock DESTINATION (the main window as a dock zone) but is NOT an
+  // EDGE: it is deliberately kept out of DOCKS so the edge-zone iteration, chat's own
+  // left/right/top/bottom drag, and the fit/clamp math never treat it as a side.
+  function validDock(d) { return d === 'center' || DOCKS.indexOf(d) >= 0; }
   // Which drop zone is the pointer over? Bottom/top bands first, then the left/right
   // thirds; the middle is "cancel". (Zones are shown as edge overlays while dragging.)
   function dropZone(x, y, w, h) {
@@ -729,6 +732,8 @@
   // window size.
   function clampDock(dock, size, vw, vh) {
     var n = Math.round(+size) || 0;
+    if (dock === 'center') return n;   // the center fills the main area; it is not edge-sized
+
     if (dock === 'bottom' || dock === 'top') return Math.max(110, Math.min(n, Math.max(110, Math.floor(vh * 0.7))));
     var cap = Math.floor(vw * 0.88);                            // a docked panel may take up to 88%
     // of the window, so the panel it sits beside (e.g. the investigation next to a
