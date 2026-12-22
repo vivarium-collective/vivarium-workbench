@@ -26,21 +26,17 @@
     catch (e) { try { if (typeof global._aigFit === 'function') global._aigFit(); } catch (e2) { /* ignore */ } }
   }
 
-  // The DAG renders when an investigation opens — which can be AFTER this panel is
-  // open. Watch the nodes container and fit whenever it (re)renders while the panel
-  // is open, so a freshly-rendered graph is always fit to the panel instead of
-  // overflowing at its natural (large) scale. Debounced.
-  var _fitT = null;
-  function _scheduleFit() {
-    if (!(ctl && ctl.isOpen && ctl.isOpen())) return;
-    if (_fitT) { try { clearTimeout(_fitT); } catch (e) { /* ignore */ } }
-    _fitT = setTimeout(relayoutAndFit, 90);
-  }
-  function _observeNodes() {
-    var nodes = el('investigation-dag-nodes');
-    if (!nodes || !global.MutationObserver) return;
-    try { new global.MutationObserver(_scheduleFit).observe(nodes, { childList: true }); }
-    catch (e) { /* ignore */ }
+  // Fit the graph to the panel ONCE when a NEW investigation's DAG is shown — NOT on
+  // every re-render. _renderInvestigationDag re-wipes/rebuilds the nodes on zoom, a
+  // card move/resize, a band change, etc.; re-fitting on those would snap the user's
+  // zoom/scroll back to the fit view. walkthrough.js calls fitForInvestigation(slug)
+  // only on the fresh per-investigation render (the detail-load path).
+  var _fittedInv = null;
+  function fitForInvestigation(slug) {
+    if (!(ctl && ctl.isOpen && ctl.isOpen())) { _fittedInv = null; return; }
+    if (slug && slug === _fittedInv) return;   // already fitted this investigation — leave the user's view
+    _fittedInv = slug || null;
+    setTimeout(relayoutAndFit, 60);
   }
 
   function init() {
@@ -69,6 +65,7 @@
         onOpen: function () { setTimeout(relayoutAndFit, 60); },
         onDock: function () { setTimeout(relayoutAndFit, 60); },
         onResize: function () { relayoutAndFit(); },
+        onClose: function () { _fittedInv = null; },   // re-open re-fits the current investigation
       },
     });
     ctl = h && h.ctl;
@@ -92,9 +89,8 @@
       collapse: function () { if (ctl) ctl.collapse(); },
       expand: function () { if (ctl) ctl.expand(); },
       relayout: relayoutAndFit,
+      fitForInvestigation: fitForInvestigation,
     };
-
-    _observeNodes();
   }
 
   if (typeof document !== 'undefined') {

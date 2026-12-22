@@ -13091,7 +13091,12 @@
             .then(function (graph) {
               _renderInvestigationDag(d.studies || [], (graph && graph.chains) || {}, (graph && graph.study_edges) || []);
             })
-            .catch(function () { _renderInvestigationDag(d.studies || []); });
+            .catch(function () { _renderInvestigationDag(d.studies || []); })
+            // Fit the Graph panel to THIS investigation's DAG, once — a fresh
+            // per-investigation render. Re-renders from zoom / card moves / band
+            // changes do NOT fit (they'd snap the user's view back). Guarded: fits
+            // only while the panel is open and only when the investigation changed.
+            .then(function () { try { if (window.GraphPanel) window.GraphPanel.fitForInvestigation(slug); } catch (_) { /* ignore */ } });
         })();
         // SP5: needs-attention panel (deterministic scan, code-computed, AI-free).
         _renderInvNeedsAttention(name);
