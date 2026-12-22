@@ -1259,7 +1259,12 @@
     document.querySelectorAll('.page').forEach(function(s) { s.classList.remove('active'); });
     document.querySelectorAll('.menu-link').forEach(function(a) { a.classList.remove('active'); });
     var page = document.getElementById('page-' + pageId);
-    var link = document.querySelector('.menu-link[data-page="' + pageId + '"]');
+    // The PERSPECTIVE rail highlight tracks the current perspective, not the active center
+    // tab: opening a perspective page (e.g. Process) as a VIEW into the current perspective's
+    // center (keepViews) must NOT move the highlight off Investigate. Only a full perspective
+    // switch (no keepViews) moves it to pageId.
+    var hlPage = (keepViews && window._currentPerspective) ? window._currentPerspective : pageId;
+    var link = document.querySelector('.menu-link[data-page="' + hlPage + '"]');
     if (page) page.classList.add('active');
     if (link) link.classList.add('active');
     // Center tab strip. A VIEW open (keepViews) reflects the page in the CURRENT

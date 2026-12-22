@@ -320,16 +320,19 @@
     setPerspective(pid || 'default');
   }
 
-  // Keep the unified strip in step with the engine: a panel dragged INTO the center
-  // becomes the active center tab; one dragged OUT (or closed) leaves the strip, and if
-  // it was active another tab takes over. Guarded against the activate→replaceSide→event
-  // re-entry (an already-open panel re-render fires no layout event).
-  var _prevCenter = [];
+  // A panel docked INTO the center (an explicit user intent — the engine fires
+  // viv:center-dock ONLY from dockTo('center')) becomes the active center tab. Kept
+  // SEPARATE from the generic layout event so reconcile/restore never steal focus from
+  // the page or panel the user is actually looking at (which showed a page as "blank").
+  function onCenterDock(ev) {
+    var key = ev && ev.detail && ev.detail.key;
+    var id = key ? idForKey(key) : null;
+    if (id) activate(id);
+  }
+  // A generic layout change only RECONCILES the strip: re-render to drop a panel that left
+  // the center (dragged out / closed), and if the active tab is gone, fall back to a
+  // remaining one (or the placeholder). It never promotes a newly-appeared panel.
   function onLayout() {
-    var cp = centerPanelIds();
-    var added = cp.filter(function (k) { return _prevCenter.indexOf(k) < 0; });
-    _prevCenter = cp;
-    if (added.length) { activate(added[added.length - 1]); return; }
     var ids = allIds();
     if (state.active && ids.indexOf(state.active) < 0) {
       state.active = ids[ids.length - 1] || null;
@@ -339,7 +342,13 @@
   }
 
   if (typeof document !== 'undefined') {
-    var _boot = function () { initFromDom(); _prevCenter = centerPanelIds(); if (global.addEventListener) global.addEventListener('viv:panel-layout', onLayout); };
+    var _boot = function () {
+      initFromDom();
+      if (global.addEventListener) {
+        global.addEventListener('viv:center-dock', onCenterDock);
+        global.addEventListener('viv:panel-layout', onLayout);
+      }
+    };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _boot);
     else _boot();
   }

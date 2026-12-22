@@ -802,6 +802,12 @@
       if (persist) lsSet(K.dock, zone);
       dropFromAllSides(key, zone);           // moving sides → drop stale order entries
       if (isOpen()) { place(zone); syncVars(); }
+      // Docking INTO the center is an explicit user intent to show this panel in the main
+      // window: announce it so the unified center strip makes it the active tab. (Generic
+      // layout events can't be used for that — reconcile/restore also fire them.)
+      if (zone === 'center' && global.dispatchEvent) {
+        try { global.dispatchEvent(new CustomEvent('viv:center-dock', { detail: { key: key } })); } catch (e) { /* older DOM */ }
+      }
       if (opts.onDock) opts.onDock(zone);
     }
     // Insert this panel INTO relKey's lane, before/after relKey (stack in the same
