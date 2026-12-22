@@ -640,6 +640,58 @@ def complete_metadata(conn, *, run_id, n_steps, status, workspace=None,
             "event": "completed" if status == "completed" else "failed",
             "completed_at": completed_at, "n_steps": n_steps, "status": status,
         })
+    # Retain this run in the study's version-controlled run-history ledger
+    # (P0.4). Only study-scoped runs (a runs.db under studies/<slug>/) have a
+    # study to retain into; a workspace-level scratch DB (.pbg/composite-runs.db)
+    # has none. Best-effort — ledgering never blocks completion.
+    _append_run_history_for(conn, run_id)
+
+
+def _study_dir_for_db(db_path: Path) -> Path | None:
+    """The study directory owning a runs.db at ``.../studies/<slug>/runs.db``
+    (both root and nested ``investigations/<inv>/studies/<slug>`` layouts), or
+    ``None`` for a non-study DB (e.g. ``.pbg/composite-runs.db``)."""
+    parent = db_path.parent
+    return parent if parent.parent.name == "studies" else None
+
+
+def _db_path_of(conn) -> Path | None:
+    """The filesystem path of a connection's main database, or None."""
+    try:
+        for _seq, name, fname in conn.execute("PRAGMA database_list"):
+            if name == "main" and fname:
+                return Path(fname)
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def _append_run_history_for(conn, run_id: str) -> None:
+    """Append this run's provenance to its study's history.jsonl ledger."""
+    try:
+        db_path = _db_path_of(conn)
+        if db_path is None:
+            return
+        study_dir = _study_dir_for_db(db_path)
+        if study_dir is None:
+            return
+        row = conn.execute(
+            "SELECT run_id, spec_id, label, params_json, started_at, "
+            "completed_at, status, n_steps, github_user, git_sha, git_dirty, "
+            "env_id, result_fingerprint FROM runs_meta WHERE run_id=?",
+            (run_id,),
+        ).fetchone()
+        if row is None:
+            return
+        d = dict(row)
+        try:
+            d["params"] = json.loads(d.pop("params_json") or "{}")
+        except (TypeError, ValueError):
+            d["params"] = {}
+        from vivarium_workbench.lib import run_history_ledger
+        run_history_ledger.append_run_history(study_dir, d)
+    except Exception:  # noqa: BLE001 — never block completion on ledgering
+        pass
 
 
 def delete_run(conn: sqlite3.Connection, *, run_id: str,
