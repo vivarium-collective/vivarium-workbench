@@ -1153,6 +1153,17 @@ a.viv-bs-commit:hover { text-decoration: underline; }
         </span>
         <span class="viv-rail-link-label">Study</span>
       </a>
+      <!-- Graph: the investigation's study DAG, extracted from the detail into its own
+           movable/dockable view (graph-panel.js reparents #investigation-dag-fs here). -->
+      <a href="#" id="viv-graph-toggle" class="viv-rail-link" role="button" aria-pressed="false" title="Investigation graph — the study DAG for the open investigation">
+        <span class="viv-rail-link-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="viv-rail-link-svg">
+            <!-- a small node-graph: three boxes linked left→right -->
+            <rect x="2.5" y="9.5" width="6" height="5" rx="1"/><rect x="15.5" y="3.5" width="6" height="5" rx="1"/><rect x="15.5" y="15.5" width="6" height="5" rx="1"/><path d="M8.5 11.3 15.5 6.3M8.5 12.7l7 5"/>
+          </svg>
+        </span>
+        <span class="viv-rail-link-label">Graph</span>
+      </a>
       <a href="#" id="viv-cycle-toggle" class="viv-rail-link" role="button" aria-pressed="false" title="Discovery engine cycle — run the cycle on the loaded investigation">
         <span class="viv-rail-link-icon">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="viv-rail-link-svg">
@@ -2745,6 +2756,30 @@ a.viv-bs-commit:hover { text-decoration: underline; }
     </div>
   </aside>
 
+  <!-- Investigation graph panel: hosts the study DAG as a movable/dockable VIEW.
+       graph-panel.js reparents the existing #investigation-dag-fs block into
+       #viv-graph-body at init (so all the aig-* rendering keeps working by id). -->
+  <aside id="viv-graph-panel" class="viv-graph-panel" aria-label="Investigation graph" hidden>
+    <div class="viv-graph-panel-inner">
+      <div class="vp-resize" id="viv-graph-resize-handle" tabindex="0"
+           role="separator" aria-orientation="vertical" aria-label="Resize investigation graph panel"
+           title="Drag to resize · double-click to widen"></div>
+      <div class="viv-graph-head vp-head" title="Drag to dock left / right / bottom / top">
+        <span class="vp-title">Investigation graph</span>
+        <span class="vp-spacer"></span>
+        <button class="vp-icon" type="button" data-act="dock" title="Move or pop out panel" aria-label="Move or pop out panel"
+                onclick="window.GraphPanel&&GraphPanel.dockMenu(this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+        </button>
+        <button class="vp-icon" type="button" title="Close" aria-label="Close investigation graph panel"
+                onclick="window.GraphPanel&&GraphPanel.toggle()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="viv-graph-body" id="viv-graph-body"></div>
+    </div>
+  </aside>
+
 </div> <!-- /.viv-layout -->
 
 <!-- ============================================================ -->
@@ -3199,6 +3234,9 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
      AFTER panel-dock.js (engine), composite-card.js + walkthrough.js (the card
      renderers + _showRegistryCard it drives), and data-source.js. -->
 <script src="assets/registry-panel.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* registry panel unavailable */"></script>
+<!-- graph-panel.js: the investigation DAG as its own dockable VIEW (reparents
+     #investigation-dag-fs; registers via VivSurface like the other panels). -->
+<script src="assets/graph-panel.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* graph panel unavailable */"></script>
 <script src="assets/mobile-nav.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* mobile-nav unavailable */"></script>
 <!-- mobile-panels.js: phone-only bottom bar that launches + switches the dockable
      panels (Studies/Chat/Code/Graph). Loads AFTER the panels it drives. -->

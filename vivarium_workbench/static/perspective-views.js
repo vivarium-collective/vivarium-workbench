@@ -41,7 +41,7 @@
   // The product decision (user-approved). A perspective absent here opens no views;
   // Study / Discovery / Chat are available everywhere but off until opened.
   var DEFAULTS = {
-    investigations: ['studies', 'study'],   // Studies browser (left) + the open Study (right)
+    investigations: ['studies', 'study', 'graph'],  // Studies (left) + Study (right) + Graph (bottom)
     modules: ['registry', 'code'],      // "Process"
     market: ['registry'],               // "Catalog"
     resources: [],

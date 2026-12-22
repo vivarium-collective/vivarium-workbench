@@ -7020,6 +7020,36 @@ body.vp-dragging .viv-studies-head{ cursor:grabbing; }
   cursor:pointer; color:#64748b; font-size:0.95em; line-height:1; padding:0;
 }
 .viv-cycle-panel.vp-collapsed .viv-cycle-expand:hover{ background:#eef2ff; color:#3730a3; }
+
+/* ── Investigation graph panel (viv-graph-panel) — the study DAG as a dockable VIEW.
+   Mirrors the sibling dock panels; its body hosts the relocated #investigation-dag-fs
+   (graph-panel.js reparents it here out of the investigation detail). */
+.viv-graph-panel{
+  --viv-graph-w:480px;
+  flex:0 0 var(--viv-graph-w); width:var(--viv-graph-w);
+  min-width:0; display:flex; flex-direction:column;
+  background:var(--panel,#fff); border-left:1px solid var(--border,#e2e6eb);
+  position:relative; overflow:hidden;
+}
+.viv-graph-panel[hidden]{ display:none !important; }
+.viv-graph-panel-inner{ display:flex; flex-direction:column; height:100%; min-height:0; }
+.viv-graph-body{ flex:1 1 auto; min-height:0; min-width:0; overflow:hidden; display:flex; flex-direction:column; position:relative; }
+/* The relocated graph block fills the panel body; its shell takes the remaining height. */
+.viv-graph-body > #investigation-dag-fs{ display:flex !important; flex-direction:column; flex:1 1 auto; min-height:0; }
+.viv-graph-body #investigation-dag-shell{ flex:1 1 auto; min-height:0; }
+/* Inline-only artifacts, meaningless inside the panel: the graph↔study divider and
+   the slim "Investigation graph" re-expand bar — the panel titlebar + its own resize
+   grip replace them. */
+.viv-graph-body #aig-resize-bar,
+.viv-graph-body .aig-collapsed-bar{ display:none !important; }
+/* Collapsed strip (mirror cycle). */
+.viv-graph-panel.vp-collapsed{ flex:0 0 auto !important; }
+.viv-graph-panel.vp-collapsed[data-dock="left"],
+.viv-graph-panel.vp-collapsed[data-dock="right"]{ width:16px !important; }
+.viv-graph-panel.vp-collapsed[data-dock="top"],
+.viv-graph-panel.vp-collapsed[data-dock="bottom"]{ height:16px !important; min-height:0 !important; }
+.viv-graph-panel.vp-collapsed .viv-graph-head,
+.viv-graph-panel.vp-collapsed .viv-graph-body{ display:none !important; }
 /* Body hosts the relocated study-browser section; it scrolls when the study list
    is long. The hosted section keeps its own .viv-rail-* styling. */
 .viv-studies-body{ flex:1 1 auto; min-height:0; min-width:0; overflow:auto; position:relative; display:flex; flex-direction:column; }

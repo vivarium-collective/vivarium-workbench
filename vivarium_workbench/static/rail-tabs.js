@@ -59,6 +59,11 @@
     { id: 'study', group: S, pageSel: '#page-study', panelSel: '#viv-study-panel',
       railSel: '#viv-study-toggle', label: 'Study',
       defaultMode: 'dock', allowedModes: ALL },
+    // graph — the investigation study DAG, extracted from the detail into its own
+    // dockable panel (graph-panel.js reparents #investigation-dag-fs into it).
+    { id: 'graph', group: S, pageSel: null, panelSel: '#viv-graph-panel',
+      railSel: '#viv-graph-toggle', label: 'Graph',
+      defaultMode: 'dock', allowedModes: ALL },
     { id: 'registry', group: S, pageSel: null, panelSel: '#viv-registry-panel',
       railSel: '#viv-registry-toggle', label: 'Registry',
       defaultMode: 'dock', allowedModes: ALL },

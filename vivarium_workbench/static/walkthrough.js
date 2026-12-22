@@ -15711,12 +15711,22 @@
   }
   window._updateBothCollapsed = _updateBothCollapsed;
   function _aigCollapseInline() {
+    // The graph now lives in its own dockable VIEW (graph-panel.js); "collapse" =
+    // close that panel. Fall back to the old inline collapse only if the panel is
+    // unavailable.
+    if (window.GraphPanel) { try { window.GraphPanel.close(); } catch (e) { /* ignore */ } _aigSyncGraphToggle(); return; }
     var fs = document.getElementById('investigation-dag-fs');
     if (fs) fs.classList.add('aig-collapsed');
     _aigSyncGraphToggle();
     _updateBothCollapsed();
   }
   function _aigExpandInline() {
+    // "Expand" = open the graph VIEW panel (which relayouts + fits on open).
+    if (window.GraphPanel) {
+      try { window.GraphPanel.open(); if (window.GraphPanel.relayout) window.GraphPanel.relayout(); } catch (e) { /* ignore */ }
+      _aigSyncGraphToggle();
+      return;
+    }
     var fs = document.getElementById('investigation-dag-fs');
     if (fs) fs.classList.remove('aig-collapsed');
     _updateBothCollapsed();
@@ -15734,6 +15744,8 @@
   // either by the collapsed class OR by having zero height (no study / fresh
   // render before auto-fill), so judge by real visibility, not just the class.
   function _aigGraphShown() {
+    // Shown = the graph VIEW panel is open.
+    if (window.GraphPanel) { try { return window.GraphPanel.isOpen(); } catch (e) { return false; } }
     var fs = document.getElementById('investigation-dag-fs');
     if (!fs || fs.classList.contains('aig-collapsed')) return false;
     var sh = document.getElementById('investigation-dag-shell');

@@ -60,7 +60,9 @@ t('registers study surface with rail launcher + page/dock/window modes', () => {
   assert.strictEqual(o.resizeHandle, 'viv-study-resize-handle');
   assert.strictEqual(o.defaultDock, 'right');
   assert.deepStrictEqual(o.defaultSize, { side: 520, bottom: 440 });
-  ['popout', 'onResize', 'onDock', 'onClose'].forEach((k) => assert.strictEqual(typeof o[k], 'function', k));
+  // onResize/onDock removed: the Study panel no longer coordinates the investigation
+  // graph (the graph is its own dockable VIEW now — graph-panel.js).
+  ['popout', 'onClose'].forEach((k) => assert.strictEqual(typeof o[k], 'function', k));
 });
 
 t('open / _openStudyPanel go through ctl', () => {

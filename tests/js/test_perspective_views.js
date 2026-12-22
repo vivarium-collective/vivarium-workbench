@@ -29,7 +29,7 @@ assert.deepStrictEqual(
 // VIEWS = the study-tools group.
 assert.deepStrictEqual(
   PV.VIEWS,
-  ['studies', 'study', 'registry', 'cycle', 'chat', 'code'],
+  ['studies', 'study', 'graph', 'registry', 'cycle', 'chat', 'code'],
   'VIEWS derived from the study-tools group');
 assert.strictEqual(PV.isPerspective('modules'), true, 'modules is a perspective');
 assert.strictEqual(PV.isPerspective('search'), false, 'search is not a perspective');
@@ -37,7 +37,7 @@ assert.strictEqual(PV.isView('registry'), true, 'registry is a view');
 assert.strictEqual(PV.isView('modules'), false, 'modules is not a view');
 
 // --- built-in defaults (the approved map) apply with empty storage ---
-assert.deepStrictEqual(PV.viewsFor('investigations'), ['studies', 'study'], 'Investigate → Studies + Study');
+assert.deepStrictEqual(PV.viewsFor('investigations'), ['studies', 'study', 'graph'], 'Investigate → Studies + Study + Graph');
 assert.deepStrictEqual(PV.viewsFor('modules'), ['registry', 'code'], 'Process → Registry + Code');
 assert.deepStrictEqual(PV.viewsFor('market'), ['registry'], 'Catalog → Registry');
 assert.deepStrictEqual(PV.viewsFor('resources'), [], 'Resources → none');
