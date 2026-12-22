@@ -174,7 +174,7 @@
       docks: ['left', 'right', 'bottom', 'top'],
       dragHandles: head ? [head] : [],
       resizeHandle: 'viv-study-resize-handle',
-      defaultDock: 'bottom', defaultSize: { side: 520, bottom: 440 },
+      defaultDock: 'right', defaultSize: { side: 520, bottom: 440 },
       // The dock menu's "pop out" opens the study in a detached browser window.
       popout: function () { detach(popoutURL()); },
       // Bottom-docked: dragging this window's top divider up/down also collapses /

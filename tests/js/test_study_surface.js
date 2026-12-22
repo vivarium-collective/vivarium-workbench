@@ -58,7 +58,7 @@ t('registers study surface with rail launcher + page/dock/window modes', () => {
   assert.ok(o.docks.includes('bottom'));
   assert.deepStrictEqual(o.dragHandles, [head]);
   assert.strictEqual(o.resizeHandle, 'viv-study-resize-handle');
-  assert.strictEqual(o.defaultDock, 'bottom');
+  assert.strictEqual(o.defaultDock, 'right');
   assert.deepStrictEqual(o.defaultSize, { side: 520, bottom: 440 });
   ['popout', 'onResize', 'onDock', 'onClose'].forEach((k) => assert.strictEqual(typeof o[k], 'function', k));
 });

@@ -37,7 +37,7 @@ assert.strictEqual(PV.isView('registry'), true, 'registry is a view');
 assert.strictEqual(PV.isView('modules'), false, 'modules is not a view');
 
 // --- built-in defaults (the approved map) apply with empty storage ---
-assert.deepStrictEqual(PV.viewsFor('investigations'), ['studies'], 'Investigate → Studies');
+assert.deepStrictEqual(PV.viewsFor('investigations'), ['studies', 'study'], 'Investigate → Studies + Study');
 assert.deepStrictEqual(PV.viewsFor('modules'), ['registry', 'code'], 'Process → Registry + Code');
 assert.deepStrictEqual(PV.viewsFor('market'), ['registry'], 'Catalog → Registry');
 assert.deepStrictEqual(PV.viewsFor('resources'), [], 'Resources → none');
