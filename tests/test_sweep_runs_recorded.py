@@ -58,6 +58,29 @@ def test_ensemble_sweep_records_into_study_db_when_scoped(tmp_path, monkeypatch)
     assert (ws / "studies" / "foo" / "runs" / "history.jsonl").exists()
 
 
+def test_ensemble_unexpected_error_marks_failed_not_running(tmp_path, monkeypatch):
+    """An unexpected exception from run_ensemble (not Value/RuntimeError) must
+    still finalize the parent row as 'failed' — never leave it stuck 'running'
+    (and must not leak the open connection). The error still propagates."""
+    import pytest
+    import viva_basic_processes.ensemble as ens
+
+    def boom(*_a, **_k):
+        raise KeyError("explode")
+
+    monkeypatch.setattr(ens, "run_ensemble", boom)
+    from vivarium_workbench.lib import mcp_server
+    ws = tmp_path / "ws"
+    (ws / ".pbg").mkdir(parents=True)
+    with pytest.raises(KeyError):
+        mcp_server.tool_run_ensemble(ws, "pkg.mod.gen", sweep={"x": [0]},
+                                     observable="a.b", steps=2)
+    conn = cr.connect(ws / ".pbg" / "composite-runs.db")
+    rows = conn.execute("SELECT status FROM runs_meta").fetchall()
+    conn.close()
+    assert len(rows) == 1 and rows[0]["status"] == "failed"
+
+
 def test_ensemble_missing_args_records_nothing(tmp_path):
     """A sweep that never runs (bad args) records no run."""
     from vivarium_workbench.lib import mcp_server

@@ -8,8 +8,24 @@ manifest_json.code_version. See docs/plans Phase 0.
 import subprocess
 import time
 
+import pytest
+
 from vivarium_workbench.lib import composite_runs as cr
 from vivarium_workbench.lib import github_auth
+
+
+@pytest.fixture(autouse=True)
+def _clear_gh_user_cache():
+    """The run's github_user lookup is memoized per process; clear it around
+    each test so a monkeypatched _gh_login is reflected (and no cross-test
+    bleed)."""
+    fn = getattr(cr, "_github_user_for_runs", None)
+    if fn is not None:
+        fn.cache_clear()
+    yield
+    fn = getattr(cr, "_github_user_for_runs", None)
+    if fn is not None:
+        fn.cache_clear()
 
 
 def _init_git_repo(path):
@@ -87,6 +103,25 @@ def test_simulations_row_exposes_ran_by(tmp_path):
     rows = list_simulations(ws)
     row = next(r for r in rows if r["run_id"] == "r1")
     assert row["ran_by"] == "octocat"
+
+
+def test_github_user_lookup_memoized_per_process(tmp_path, monkeypatch):
+    """build_run_manifest must not shell out `gh api user` on every run: the
+    github_user lookup is memoized, so many manifest builds hit _gh_login once
+    (it blocks up to 5s offline — a per-run regression otherwise)."""
+    calls = {"n": 0}
+
+    def counting():
+        calls["n"] += 1
+        return "octocat"
+
+    monkeypatch.setattr(github_auth, "_gh_login", counting)
+    ws = _init_git_repo(tmp_path / "ws")
+    for _ in range(3):
+        cr.build_run_manifest(spec_id="demo", params={}, n_steps=1,
+                              emitter="sqlite", emit_paths=[], runtime={},
+                              origin="local", ws_root=ws)
+    assert calls["n"] == 1
 
 
 def test_migrate_runs_meta_idempotent(tmp_path):

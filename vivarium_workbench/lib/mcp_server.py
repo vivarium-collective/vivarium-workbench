@@ -516,6 +516,9 @@ def tool_run_ensemble(
     except (ValueError, RuntimeError) as e:  # bad executor/generator/override, or Ray missing
         _end_sweep_run(conn, run_id, ws_root, int(steps), "failed")
         return {"error": str(e)}
+    except Exception:  # any other failure: finalize the row as failed + close the
+        _end_sweep_run(conn, run_id, ws_root, int(steps), "failed")  # conn, never
+        raise                                                        # leave it 'running'
     status = "failed" if isinstance(result, dict) and result.get("error") else "completed"
     _end_sweep_run(conn, run_id, ws_root, int(steps), status)
     if isinstance(result, dict) and run_id:
@@ -534,6 +537,7 @@ def _begin_sweep_run(ws_root, generator, sweep, observable, *, reduce, steps,
     params = {"sweep": dict(sweep or {}), "observable": observable,
               "reduce": reduce, "steps": steps, "interval": interval,
               "executor": executor}
+    conn = None
     try:
         wp = WorkspacePaths.load(ws_root)
         db_file = (wp.study_dir(study_slug, must_exist=False) / "runs.db"
@@ -550,6 +554,11 @@ def _begin_sweep_run(ws_root, generator, sweep, observable, *, reduce, steps,
                          manifest=manifest)
         return run_id, conn
     except Exception:  # noqa: BLE001 — recording is best-effort, never blocks a sweep
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:  # noqa: BLE001
+                pass
         return None, None
 
 

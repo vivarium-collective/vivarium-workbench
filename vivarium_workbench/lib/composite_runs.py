@@ -8,6 +8,7 @@ A run's `simulation_id` and our `run_id` are the same string by convention:
     `<spec_id>__<unix-epoch-int>__<6-hex-chars>`
 """
 from __future__ import annotations
+import functools
 import hashlib
 import json
 import sqlite3
@@ -292,6 +293,23 @@ def _declared_simulator_packages(ws_root, study) -> list[str]:
         return []
 
 
+@functools.lru_cache(maxsize=1)
+def _github_user_for_runs() -> str | None:
+    """The GitHub login to stamp on runs this process records, looked up once.
+
+    ``github_auth._gh_login()`` shells out ``gh api user`` (a network call,
+    ``timeout=5``) — on the warm fast-path and per sweep that would re-run on
+    every manifest build, blocking up to 5s when offline-but-gh-authed. Memoize
+    it per process: a server's user doesn't change mid-session, and run
+    provenance is a point-in-time fact (a restart refreshes). Tests clear the
+    cache. Best-effort: any failure yields ``None``."""
+    try:
+        from vivarium_workbench.lib import github_auth
+        return github_auth._gh_login()
+    except Exception:  # noqa: BLE001 — never block a run on an auth lookup
+        return None
+
+
 def build_run_manifest(*, spec_id, params, n_steps, emitter, emit_paths,
                        runtime, origin, study=None, pkg=None,
                        generation_id=None, ws_root=None,
@@ -350,13 +368,10 @@ def build_run_manifest(*, spec_id, params, n_steps, emitter, emit_paths,
     repo = git_repo_identity(ws_root)
     git_sha = repo.get("git_sha")
     # GitHub identity of whoever launched the run (Phase 0 / P0.1 — "who ran
-    # it", previously captured nowhere). Best-effort: NULL when not signed in,
-    # and an auth-lookup failure never blocks a run.
-    try:
-        from vivarium_workbench.lib import github_auth
-        github_user = github_auth._gh_login()
-    except Exception:  # noqa: BLE001 — never block a run on an auth lookup
-        github_user = None
+    # it", previously captured nowhere). Best-effort + memoized per process:
+    # NULL when not signed in, never blocks a run, and never re-shells `gh api
+    # user` on the warm fast-path / per sweep (it can block up to 5s offline).
+    github_user = _github_user_for_runs()
 
     pkg_version = None
     if pkg:
