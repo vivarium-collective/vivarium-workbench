@@ -1935,6 +1935,8 @@ def _build_parser(commands: "Sequence[Command] | None" = None) -> argparse.Argum
         commands = _provider_commands()
     parser = _Parser(prog="vivarium-workbench")
     parser.no_provider_hint = not commands
+    from vivarium_workbench import __version__
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_serve = sub.add_parser("serve", help="Serve the dashboard for a workspace")
