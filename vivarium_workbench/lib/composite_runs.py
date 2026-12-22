@@ -44,6 +44,14 @@ CREATE INDEX IF NOT EXISTS idx_runs_meta_spec ON runs_meta(spec_id);
 # predates the detached-runs rework but is migrated through the same path.
 _NEW_COLUMNS = {
     "sim_name": "TEXT",
+    # Provenance (Phase 0 / P0.1): who launched the run (GitHub login,
+    # best-effort — NULL when not signed in) and the git commit + dirty flag
+    # promoted out of manifest_json.code_version into queryable columns, so the
+    # Simulations view and the version-controlled run-history ledger can read
+    # "who / which commit" without parsing JSON. Nullable: legacy runs have NULL.
+    "github_user": "TEXT",
+    "git_sha": "TEXT",
+    "git_dirty": "INTEGER",
     "pid": "INTEGER",
     "progress_step": "INTEGER",
     "log_path": "TEXT",
@@ -341,6 +349,14 @@ def build_run_manifest(*, spec_id, params, n_steps, emitter, emit_paths,
     """
     repo = git_repo_identity(ws_root)
     git_sha = repo.get("git_sha")
+    # GitHub identity of whoever launched the run (Phase 0 / P0.1 — "who ran
+    # it", previously captured nowhere). Best-effort: NULL when not signed in,
+    # and an auth-lookup failure never blocks a run.
+    try:
+        from vivarium_workbench.lib import github_auth
+        github_user = github_auth._gh_login()
+    except Exception:  # noqa: BLE001 — never block a run on an auth lookup
+        github_user = None
 
     pkg_version = None
     if pkg:
@@ -455,6 +471,8 @@ def build_run_manifest(*, spec_id, params, n_steps, emitter, emit_paths,
         "generation_id": generation_id,
         "code_version": {
             "git_sha": git_sha,
+            # Who launched the run (GitHub login); None when not signed in.
+            "github_user": github_user,
             # Whether the workspace tree was dirty at launch. True means the
             # recorded git_sha does NOT fully capture what ran — e.g. the study
             # was never committed (issue #1618, bug 10). None when not a git repo.
@@ -545,14 +563,24 @@ def save_metadata(conn, *, spec_id, run_id, params, label, started_at,
             env_id_val = env_fingerprint.env_id(manifest["env"])
         except Exception:  # noqa: BLE001 — best-effort, never block a run
             env_id_val = None
+    # Provenance columns (P0.1) promoted out of manifest_json.code_version so
+    # they are queryable without parsing JSON. Best-effort: a legacy caller
+    # with no manifest leaves all three NULL.
+    _cv = (manifest or {}).get("code_version") or {}
+    _gh_user = _cv.get("github_user")
+    _git_sha = _cv.get("git_sha")
+    _git_dirty = _cv.get("git_dirty")
+    _git_dirty_int = None if _git_dirty is None else (1 if _git_dirty else 0)
     conn.execute(
         "INSERT INTO runs_meta "
         "(run_id, spec_id, label, params_json, started_at, status, "
-        " n_steps, log_path, progress_step, generation_id, manifest_json, env_id) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
+        " n_steps, log_path, progress_step, generation_id, manifest_json, env_id, "
+        " github_user, git_sha, git_dirty) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)",
         (run_id, spec_id, label, json.dumps(params or {}),
          started_at, "running", n_steps, log_path, generation_id,
-         json.dumps(manifest) if manifest else None, env_id_val),
+         json.dumps(manifest) if manifest else None, env_id_val,
+         _gh_user, _git_sha, _git_dirty_int),
     )
     conn.commit()
     if workspace is not None:
