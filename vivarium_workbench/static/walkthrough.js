@@ -1322,6 +1322,14 @@
     if (pageId === 'audit' && typeof window._loadAudit === 'function') {
       _loadAudit();
     }
+    // Perspectives own their open VIEWS. Reconcile the dockable panels to THIS
+    // perspective's saved view-set (user-local ?? workspace-shared ?? default) so
+    // switching perspectives swaps the views instead of carrying them across and
+    // piling up. Runs LAST — after panel-dock's hashchange routeSwitch and the
+    // per-page loaders above — so it is the authority on what stays open.
+    if (window.VivPerspectiveRouter && typeof window.VivPerspectiveRouter.onPerspective === 'function') {
+      window.VivPerspectiveRouter.onPerspective(pageId);
+    }
   }
 
   function _initMenuNav() {

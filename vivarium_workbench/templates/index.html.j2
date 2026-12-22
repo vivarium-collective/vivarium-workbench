@@ -3240,6 +3240,11 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
      load before it); rail-tabs is the registry, rail-placement the per-tab store. -->
 <script src="assets/viv-surface.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* viv surface unavailable */"></script>
 <script src="assets/rail-tabs.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail tabs unavailable */"></script>
+<!-- perspective-views.js: per-perspective VIEW-SET store/resolver (reads VivRailTabs). -->
+<script src="assets/perspective-views.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* perspective views unavailable */"></script>
+<!-- perspective-router.js: applies a perspective's view-set on nav + persists toggles
+     (needs VivPerspectiveViews, VivRailTabs, VivPanelDock — all loaded above). -->
+<script src="assets/perspective-router.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* perspective router unavailable */"></script>
 <script src="assets/rail-surface-bootstrap.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail surface bootstrap unavailable */"></script>
 <script src="assets/rail-overflow.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail overflow unavailable */"></script>
 <script src="assets/rail-placement.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail placement unavailable */"></script>
