@@ -81,7 +81,7 @@ assert.strictEqual(document.body.classList.contains('viv-center-empty'), false);
 assert.strictEqual(switched[switched.length - 1], 'investigations');
 
 // 2) the center label for Investigate's view is "Investigations", not "Investigate"
-assert.deepStrictEqual(labels(), ['Investigations']);
+assert.deepStrictEqual(labels(), ['Investigation']);
 
 // 3) onSwitch reflects a second page as a new active tab (no _switchPage re-entry)
 const before = switched.length;

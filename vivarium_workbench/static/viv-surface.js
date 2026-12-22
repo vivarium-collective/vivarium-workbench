@@ -255,7 +255,10 @@
     opts.layout = document.querySelector('.viv-layout');
     opts.mainEl = document.querySelector('.viv-main');
     opts.key = desc.dockKey || id;   // dockKey preserves a legacy saved-layout key (e.g. chat: id 'chat', key 'ai')
-    opts.label = desc.label;
+    // The docked/floating panel title names the VIEW (its noun), so investigations
+    // reads "Investigation" here — not "Investigate", which is the PERSPECTIVE verb
+    // kept on the rail. centerLabel is the view's name; fall back to label.
+    opts.label = desc.centerLabel || desc.label;
     opts.launcher = a;               // a VIEWS entry for a workspace surface, else the rail link
     var ctl = Dock.make(opts);
     h.ctl = ctl;

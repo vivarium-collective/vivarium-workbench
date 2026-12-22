@@ -108,10 +108,10 @@
     // Off adds viv-rail-hidden → the entry leaves the rail but stays reachable from the
     // "⋯ More" popover (rail-overflow surfaces hidden entries). `extra` is an optional
     // trailing control (e.g. Delete for a user perspective).
-    function domRow(el, extra) {
-      var eid = entryIdOf(el, null); if (!eid) return;
-      var labelEl = el.querySelector && el.querySelector('.viv-rail-link-label, .viv-plugin-row-name');
-      var name = (labelEl && labelEl.textContent) || eid;
+    function domRow(el, extra, nameOverride, idOverride) {
+      var eid = idOverride || entryIdOf(el, null); if (!eid) return;
+      var labelEl = el && el.querySelector && el.querySelector('.viv-rail-link-label, .viv-plugin-row-name');
+      var name = nameOverride || (labelEl && labelEl.textContent) || eid;
       var hid = isHidden(eid);
       addRow(eid, name, [{ key: 'on', label: 'On' }, { key: 'off', label: 'Off' }], hid ? 'off' : 'on', function (key) {
         writeHidden(eid, key === 'off');
@@ -138,11 +138,16 @@
       domRow(el, del);
     });
 
-    // ── VIEWS ── the dockable tool panels (placement) plus every surface listed under
-    // VIEWS (the ex-perspective panels views-rail adds). Turning one Off puts it away —
-    // it leaves the rail but is still reachable from "⋯ More".
+    // ── VIEWS ── every surface listed under VIEWS. These are all simple On / Off:
+    // On = shown in the rail's VIEWS list, Off = hidden but still reachable from the
+    // "⋯ More" popover. Placement (center tab vs. side dock vs. window) is chosen by
+    // DRAGGING a view, not here — so this menu is purely which views are visible.
     sectionHead('Views');
-    TABS.forEach(function (tab) { if (tab.group !== 'workspace') tabRow(tab); });
+    TABS.forEach(function (tab) {
+      if (tab.group === 'workspace') return;
+      var el = rail && rail.querySelector && rail.querySelector(tab.railSel);
+      domRow(el, null, tab.label || tab.id, entryIdOf(el, tab.id));
+    });
     var viewEx = rail ? [].slice.call(rail.querySelectorAll('.viv-rail-view-ex')) : [];
     viewEx.forEach(function (el) { domRow(el, null); });
 

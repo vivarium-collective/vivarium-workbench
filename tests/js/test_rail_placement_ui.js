@@ -60,15 +60,22 @@ const sections = container.querySelectorAll('.viv-tabs-section').map((s) => s.te
 assert.ok(sections.indexOf('Perspectives') >= 0, 'has a Perspectives section');
 assert.ok(sections.indexOf('Views') >= 0, 'has a Views section');
 
-// each row has exactly one active segment, reflecting modeOf(id) (not "off", since
-// nothing is hidden here), plus a trailing "Off" segment.
+// each row has exactly one active segment, plus a trailing "Off" segment.
+// PERSPECTIVES rows carry the placement modes (active == modeOf); VIEWS rows are
+// simple On/Off (active == 'on' when not hidden), since placement is by drag.
 rows.forEach(function (row) {
   const id = row.getAttribute('data-tab');
+  const tab = T.get(id);
   const segs = row.querySelectorAll('.viv-seg-btn');
   assert.ok(segs.some((b) => b.getAttribute('data-mode') === 'off'), id + ' has an Off segment');
   const active = segs.filter((b) => b.getAttribute('aria-pressed') === 'true');
   assert.strictEqual(active.length, 1, id + ' has exactly one active segment');
-  assert.strictEqual(active[0].getAttribute('data-mode'), P.modeOf(id), id + ' active == modeOf');
+  if (tab && tab.group === 'workspace') {
+    assert.strictEqual(active[0].getAttribute('data-mode'), P.modeOf(id), id + ' perspective active == modeOf');
+  } else {
+    assert.strictEqual(active[0].getAttribute('data-mode'), 'on', id + ' view row active == on');
+    assert.strictEqual(segs.length, 2, id + ' view row is On/Off only');
+  }
 });
 
 // search offers its single placement (Page) + Off = two segments

@@ -26,7 +26,7 @@
     // ── PERSPECTIVES — full-window pages (data-page links → center #page-* sections) ──
     { id: 'investigations', group: W, pageSel: '#page-investigations', panelSel: null,
       railSel: '.viv-rail-link[data-page="investigations"]', label: 'Investigate',
-      centerLabel: 'Investigations', defaultMode: 'page', allowedModes: ALL },
+      centerLabel: 'Investigation', defaultMode: 'page', allowedModes: ALL },
     { id: 'resources', group: W, pageSel: '#page-resources', panelSel: null,
       railSel: '#rail-resources', label: 'Resources',
       defaultMode: 'page', allowedModes: ALL },
