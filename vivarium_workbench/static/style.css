@@ -256,7 +256,13 @@ img{max-width:100%}
    It no longer carries .active (only the center router toggles that), so without
    this it would stay display:none and the panel would render blank (a white screen).
    Make the reparented page display as the panel body. */
-.viv-surface-page-body{ display:block !important; }
+.viv-surface-page-body{ display:block !important; overflow:auto; }
+/* …and it is a FLEX child of the dock lane. A full-page section has wide intrinsic
+   content, so with the default min-width:auto it refuses to shrink and the dock lane
+   blows out to the whole page width — covering the viewport white. min-width/height:0
+   lets the dock size the panel to its allotted width and the page scrolls inside. */
+.viv-surface-page-panel, .viv-surface-page-body{ min-width:0; min-height:0; }
+.viv-surface-page-panel{ max-width:100%; }
 .page-title{ margin-top:0 }
 /* Intro/lead text spans the full content width (matching the panels + cards
  * below it) instead of wrapping early at a cramped 680px. */
