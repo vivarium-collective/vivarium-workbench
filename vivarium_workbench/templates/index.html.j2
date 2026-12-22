@@ -18,6 +18,33 @@
      live server and every published read-only bundle via publish.py. -->
 <link rel="stylesheet" href="assets/responsive.css{% if asset_version %}?v={{ asset_version }}{% endif %}">
 <link rel="stylesheet" href="assets/search-palette.css{% if asset_version %}?v={{ asset_version }}{% endif %}">
+<!-- KaTeX (vendored 0.16.11, no CDN) so report prose typesets $…$/$$…$$ math
+     offline. Ships to the live server and every published read-only bundle via
+     publish.py (assets/vendor/katex/, fonts resolve relatively from the css). -->
+<link rel="stylesheet" href="assets/vendor/katex/katex.min.css{% if asset_version %}?v={{ asset_version }}{% endif %}">
+<script defer src="assets/vendor/katex/katex.min.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script defer src="assets/vendor/katex/contrib/auto-render.min.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script>
+  // Typeset inline ($…$) and display ($$…$$) math inside `el` (default: whole
+  // body). walkthrough.js calls window.__typesetMath(host) after it injects the
+  // investigation background/glossary + study prose; we also run it once on load
+  // for any static content. Non-fatal: if KaTeX is unavailable the prose simply
+  // shows literal $…$ rather than breaking the page.
+  window.__typesetMath = function (el) {
+    try {
+      if (typeof renderMathInElement !== 'function') return;
+      renderMathInElement(el || document.body, {
+        delimiters: [
+          { left: '$$', right: '$$', display: true },
+          { left: '$', right: '$', display: false }
+        ],
+        throwOnError: false,
+        ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
+      });
+    } catch (e) { /* leave prose as-is */ }
+  };
+  window.addEventListener('DOMContentLoaded', function () { window.__typesetMath(document.body); });
+</script>
 <!-- Apply the saved light/dark theme before first paint (no flash of light). -->
 <script>(function(){try{var t=localStorage.getItem('viv.theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
 <!-- item 41: when this tab was spawned via ?workspace=/?build= (workspace-picker.js's
