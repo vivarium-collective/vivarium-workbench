@@ -85,7 +85,6 @@ class _WithFullContract:
     contract = {
         "summary": "Binds ligand to TF.",
         "description": "Longer prose.",
-        "status": "",
         "math": ["dX/dt = -k*X"],
         "symbols": {"X": "species count (counts)"},
         "inputs": {"bulk": "Reads ligand + TF counts."},
