@@ -13,11 +13,26 @@
 
   var PANEL_ID = 'viv-graph-panel';
   var BODY_ID = 'viv-graph-body';
+  var SUBHEAD_ID = 'viv-graph-subhead';
   var TOGGLE_ID = 'viv-graph-toggle';
   var GRAPH_ID = 'investigation-dag-fs';
   var ctl = null;
 
   function el(id) { return document.getElementById(id); }
+
+  // Fill the small sub-header row with the name of the investigation whose graph is
+  // shown (walkthrough.js calls this when an investigation detail loads). An empty
+  // title hides the row.
+  function setInvestigation(title) {
+    var sub = el(SUBHEAD_ID);
+    if (!sub) return;
+    var t = (title == null) ? '' : String(title).trim();
+    if (!t) { sub.hidden = true; sub.textContent = ''; return; }
+    sub.innerHTML = '<span class="viv-graph-subhead-label">Investigation:</span> ';
+    sub.appendChild(document.createTextNode(t));   // textContent path — never inject title as HTML
+    sub.title = t;
+    sub.hidden = false;
+  }
 
   // Re-layout the DAG for the panel's current size/dock, then fit it to view.
   function relayoutAndFit() {
@@ -90,6 +105,7 @@
       expand: function () { if (ctl) ctl.expand(); },
       relayout: relayoutAndFit,
       fitForInvestigation: fitForInvestigation,
+      setInvestigation: setInvestigation,
     };
   }
 

@@ -2776,6 +2776,10 @@ a.viv-bs-commit:hover { text-decoration: underline; }
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
       </div>
+      <!-- Small sub-header naming which investigation's graph is shown. Filled by
+           GraphPanel.setInvestigation(...) when an investigation detail loads;
+           hidden while empty. -->
+      <div class="viv-graph-subhead" id="viv-graph-subhead" hidden></div>
       <div class="viv-graph-body" id="viv-graph-body"></div>
     </div>
   </aside>

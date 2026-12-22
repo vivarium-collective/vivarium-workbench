@@ -13061,6 +13061,8 @@
         // study graph on any fetch failure (graceful — identical to before).
         (function () {
           var slug = d.slug || d.name || name;
+          // Name the investigation in the graph panel's sub-header row.
+          try { if (window.GraphPanel) window.GraphPanel.setInvestigation(d.title || d.name || slug); } catch (_) { /* ignore */ }
           if (!slug) { _renderInvestigationDag(d.studies || []); return; }
           _dagInvSlug = slug;
           _dagTriggerBySlug = {};

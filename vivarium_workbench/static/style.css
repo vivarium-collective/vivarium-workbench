@@ -7029,6 +7029,14 @@ body.vp-dragging .viv-studies-head{ cursor:grabbing; }
 }
 .viv-graph-panel[hidden]{ display:none !important; }
 .viv-graph-panel-inner{ display:flex; flex-direction:column; height:100%; min-height:0; }
+/* Small sub-header row naming the investigation whose graph is shown. */
+.viv-graph-subhead{ flex:0 0 auto; padding:3px 12px; font-size:11px; line-height:1.4;
+  color:var(--text-muted,#64748b); background:var(--panel,#fff);
+  border-bottom:1px solid var(--border,#e2e6eb);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.viv-graph-subhead[hidden]{ display:none !important; }
+.viv-graph-subhead .viv-graph-subhead-label{ font-weight:600; color:var(--text,#334155); }
+.viv-graph-panel.vp-collapsed .viv-graph-subhead{ display:none !important; }
 .viv-graph-body{ flex:1 1 auto; min-height:0; min-width:0; overflow:hidden; display:flex; flex-direction:column; position:relative; }
 /* The relocated graph block fills the panel body; its shell takes the remaining height. */
 .viv-graph-body > #investigation-dag-fs{ display:flex !important; flex-direction:column; flex:1 1 auto; min-height:0; }
