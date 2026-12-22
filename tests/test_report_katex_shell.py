@@ -35,6 +35,18 @@ def test_every_katex_asset_reference_is_vendored_not_cdn():
         assert "vendor/katex/" in r, f"index.html.j2: non-vendored katex ref {r!r}"
 
 
+def test_typeset_offers_collision_free_delimiters_and_no_broad_load_scan():
+    # KaTeX's own $-scan runs over the final DOM, so ordinary prose with two
+    # dollar signs ("$5 locally and $40 on the cluster") would mis-typeset. Two
+    # mitigations in the shell: offer \(..\)/\[..\] as collision-free delimiters
+    # alongside $…$, and don't scan the whole page on load — the explicit
+    # walkthrough.js __typesetMath(host) triggers cover the injected prose, so a
+    # stray $ elsewhere in the UI is never typeset.
+    h = _shell("index.html.j2")
+    assert r"\\(" in h and r"\\[" in h, "collision-free \\(..\\) delimiters missing"
+    assert "__typesetMath(document.body)" not in h, "broad load-time body scan not narrowed"
+
+
 def test_vendored_katex_assets_exist_on_disk():
     base = Path(vivarium_workbench.__file__).parent / "static" / "vendor" / "katex"
     assert (base / "katex.min.css").is_file()
