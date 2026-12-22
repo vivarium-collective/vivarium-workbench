@@ -3240,13 +3240,27 @@ body.pcard-splitting iframe{ pointer-events:none; }
    of /api/investigation/<name>/figures.html). Fixed, viewport-relative height that
    stays under _invIntroCap() (min(72vh, 760px)) so the gallery scrolls INSIDE the
    frame rather than forcing an outer scrollbar on the details panel. */
-.inv-figures-embed { display: flex; flex-direction: column; gap: 8px; }
-.inv-figures-embed-bar { display: flex; justify-content: flex-end; }
+.inv-figures-embed { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1 1 auto; }
+.inv-figures-embed-bar { display: flex; justify-content: flex-end; flex: 0 0 auto; }
 .inv-figures-frame {
   width: 100%; height: min(62vh, 640px); border: 1px solid #e2e8f0;
   border-radius: 8px; background: #fff;
 }
 :root[data-theme="dark"] .inv-figures-frame { border-color: var(--border); background: var(--panel, #1e293b); }
+/* Figures tab fills the detail panel. _autofitInvIntro sizes #investigation-intro
+   and adds .inv-intro-figures when the Figures tab is active; the panel then
+   becomes a flex column all the way down to the iframe, which grows to fill the
+   height instead of sitting in a fixed min(62vh,640px) box that clipped a tall
+   gallery and stranded whitespace below it. */
+#investigation-intro.inv-intro-figures { display: flex; flex-direction: column; overflow: hidden; }
+#investigation-intro.inv-intro-figures > .inv-brief,
+#investigation-intro.inv-intro-figures .inv-brief-panels,
+#investigation-intro.inv-intro-figures .inv-brief-panel[data-panel="figures"] {
+  display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;
+}
+#investigation-intro.inv-intro-figures .inv-figures-frame {
+  flex: 1 1 auto; height: auto; min-height: 240px;
+}
 
 /* ── Decisions tab · Zone A — unified "Awaiting your decision" queue ───────── */
 .dec-wrap { padding: 2px 0 4px; }
