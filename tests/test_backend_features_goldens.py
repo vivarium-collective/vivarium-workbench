@@ -92,9 +92,9 @@ GOLDEN_ORIGINS = {
     "local-run": None,
 }
 #: sha256 of the whole stripped payload's canonical JSON (taken on the base; tmp paths and source_ref removed).
-GOLDEN_SHA256 = "fd0cb54ba1e9c94dd4b8897a544b89b12348c5fe756c305e9085c0c112d82187"
+GOLDEN_SHA256 = "ddcf357da4732ba588bdaa58792c7520e1a49cb3462417e4eaca306004554d9e"
 #: The same for the library build publish.py bakes into ``simulations.json`` (raw rows, not SimRow-validated).
-GOLDEN_BUILD_SHA256 = "15fbbfd7eb19306ae790c13576736b71ae2d154ec90e6f48282146bdf26303c2"
+GOLDEN_BUILD_SHA256 = "8cb07b0ee7cbc4eb9255dd8f714e52aba197f34ea86a29e78aad17e8d75d2e52"
 
 
 def _canonical(body: dict, ws) -> str:

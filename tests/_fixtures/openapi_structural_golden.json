@@ -20338,6 +20338,17 @@
           ],
           "title": "Progress Step"
         },
+        "ran_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ran By"
+        },
         "ran_on": {
           "anyOf": [
             {

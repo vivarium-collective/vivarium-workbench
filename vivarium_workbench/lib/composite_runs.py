@@ -8,6 +8,7 @@ A run's `simulation_id` and our `run_id` are the same string by convention:
     `<spec_id>__<unix-epoch-int>__<6-hex-chars>`
 """
 from __future__ import annotations
+import functools
 import hashlib
 import json
 import sqlite3
@@ -44,6 +45,14 @@ CREATE INDEX IF NOT EXISTS idx_runs_meta_spec ON runs_meta(spec_id);
 # predates the detached-runs rework but is migrated through the same path.
 _NEW_COLUMNS = {
     "sim_name": "TEXT",
+    # Provenance (Phase 0 / P0.1): who launched the run (GitHub login,
+    # best-effort — NULL when not signed in) and the git commit + dirty flag
+    # promoted out of manifest_json.code_version into queryable columns, so the
+    # Simulations view and the version-controlled run-history ledger can read
+    # "who / which commit" without parsing JSON. Nullable: legacy runs have NULL.
+    "github_user": "TEXT",
+    "git_sha": "TEXT",
+    "git_dirty": "INTEGER",
     "pid": "INTEGER",
     "progress_step": "INTEGER",
     "log_path": "TEXT",
@@ -284,6 +293,23 @@ def _declared_simulator_packages(ws_root, study) -> list[str]:
         return []
 
 
+@functools.lru_cache(maxsize=1)
+def _github_user_for_runs() -> str | None:
+    """The GitHub login to stamp on runs this process records, looked up once.
+
+    ``github_auth._gh_login()`` shells out ``gh api user`` (a network call,
+    ``timeout=5``) — on the warm fast-path and per sweep that would re-run on
+    every manifest build, blocking up to 5s when offline-but-gh-authed. Memoize
+    it per process: a server's user doesn't change mid-session, and run
+    provenance is a point-in-time fact (a restart refreshes). Tests clear the
+    cache. Best-effort: any failure yields ``None``."""
+    try:
+        from vivarium_workbench.lib import github_auth
+        return github_auth._gh_login()
+    except Exception:  # noqa: BLE001 — never block a run on an auth lookup
+        return None
+
+
 def build_run_manifest(*, spec_id, params, n_steps, emitter, emit_paths,
                        runtime, origin, study=None, pkg=None,
                        generation_id=None, ws_root=None,
@@ -341,6 +367,11 @@ def build_run_manifest(*, spec_id, params, n_steps, emitter, emit_paths,
     """
     repo = git_repo_identity(ws_root)
     git_sha = repo.get("git_sha")
+    # GitHub identity of whoever launched the run (Phase 0 / P0.1 — "who ran
+    # it", previously captured nowhere). Best-effort + memoized per process:
+    # NULL when not signed in, never blocks a run, and never re-shells `gh api
+    # user` on the warm fast-path / per sweep (it can block up to 5s offline).
+    github_user = _github_user_for_runs()
 
     pkg_version = None
     if pkg:
@@ -455,6 +486,8 @@ def build_run_manifest(*, spec_id, params, n_steps, emitter, emit_paths,
         "generation_id": generation_id,
         "code_version": {
             "git_sha": git_sha,
+            # Who launched the run (GitHub login); None when not signed in.
+            "github_user": github_user,
             # Whether the workspace tree was dirty at launch. True means the
             # recorded git_sha does NOT fully capture what ran — e.g. the study
             # was never committed (issue #1618, bug 10). None when not a git repo.
@@ -545,14 +578,24 @@ def save_metadata(conn, *, spec_id, run_id, params, label, started_at,
             env_id_val = env_fingerprint.env_id(manifest["env"])
         except Exception:  # noqa: BLE001 — best-effort, never block a run
             env_id_val = None
+    # Provenance columns (P0.1) promoted out of manifest_json.code_version so
+    # they are queryable without parsing JSON. Best-effort: a legacy caller
+    # with no manifest leaves all three NULL.
+    _cv = (manifest or {}).get("code_version") or {}
+    _gh_user = _cv.get("github_user")
+    _git_sha = _cv.get("git_sha")
+    _git_dirty = _cv.get("git_dirty")
+    _git_dirty_int = None if _git_dirty is None else (1 if _git_dirty else 0)
     conn.execute(
         "INSERT INTO runs_meta "
         "(run_id, spec_id, label, params_json, started_at, status, "
-        " n_steps, log_path, progress_step, generation_id, manifest_json, env_id) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
+        " n_steps, log_path, progress_step, generation_id, manifest_json, env_id, "
+        " github_user, git_sha, git_dirty) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)",
         (run_id, spec_id, label, json.dumps(params or {}),
          started_at, "running", n_steps, log_path, generation_id,
-         json.dumps(manifest) if manifest else None, env_id_val),
+         json.dumps(manifest) if manifest else None, env_id_val,
+         _gh_user, _git_sha, _git_dirty_int),
     )
     conn.commit()
     if workspace is not None:
@@ -612,6 +655,58 @@ def complete_metadata(conn, *, run_id, n_steps, status, workspace=None,
             "event": "completed" if status == "completed" else "failed",
             "completed_at": completed_at, "n_steps": n_steps, "status": status,
         })
+    # Retain this run in the study's version-controlled run-history ledger
+    # (P0.4). Only study-scoped runs (a runs.db under studies/<slug>/) have a
+    # study to retain into; a workspace-level scratch DB (.pbg/composite-runs.db)
+    # has none. Best-effort — ledgering never blocks completion.
+    _append_run_history_for(conn, run_id)
+
+
+def _study_dir_for_db(db_path: Path) -> Path | None:
+    """The study directory owning a runs.db at ``.../studies/<slug>/runs.db``
+    (both root and nested ``investigations/<inv>/studies/<slug>`` layouts), or
+    ``None`` for a non-study DB (e.g. ``.pbg/composite-runs.db``)."""
+    parent = db_path.parent
+    return parent if parent.parent.name == "studies" else None
+
+
+def _db_path_of(conn) -> Path | None:
+    """The filesystem path of a connection's main database, or None."""
+    try:
+        for _seq, name, fname in conn.execute("PRAGMA database_list"):
+            if name == "main" and fname:
+                return Path(fname)
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def _append_run_history_for(conn, run_id: str) -> None:
+    """Append this run's provenance to its study's history.jsonl ledger."""
+    try:
+        db_path = _db_path_of(conn)
+        if db_path is None:
+            return
+        study_dir = _study_dir_for_db(db_path)
+        if study_dir is None:
+            return
+        row = conn.execute(
+            "SELECT run_id, spec_id, label, params_json, started_at, "
+            "completed_at, status, n_steps, github_user, git_sha, git_dirty, "
+            "env_id, result_fingerprint FROM runs_meta WHERE run_id=?",
+            (run_id,),
+        ).fetchone()
+        if row is None:
+            return
+        d = dict(row)
+        try:
+            d["params"] = json.loads(d.pop("params_json") or "{}")
+        except (TypeError, ValueError):
+            d["params"] = {}
+        from vivarium_workbench.lib import run_history_ledger
+        run_history_ledger.append_run_history(study_dir, d)
+    except Exception:  # noqa: BLE001 — never block completion on ledgering
+        pass
 
 
 def delete_run(conn: sqlite3.Connection, *, run_id: str,

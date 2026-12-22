@@ -367,6 +367,22 @@ def _inferred_workspace_source(workspace) -> dict | None:
     }
 
 
+def _ran_by_from_row(row) -> str | None:
+    """Who launched the run (GitHub login): the queryable ``github_user`` column
+    first, falling back to the manifest's ``code_version.github_user`` for a row
+    written before that column existed. None when neither is set."""
+    keys = row.keys()
+    if "github_user" in keys and row["github_user"]:
+        return row["github_user"]
+    if "manifest_json" in keys and row["manifest_json"]:
+        try:
+            cv = (json.loads(row["manifest_json"]) or {}).get("code_version") or {}
+            return cv.get("github_user") or None
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
 def _row_to_dict(row, db_path_str: str) -> dict:
     """Convert a runs_meta SELECT row to the public dict shape."""
     # Parse provenance JSON (may be absent in legacy DBs or None).
@@ -430,6 +446,11 @@ def _row_to_dict(row, db_path_str: str) -> dict:
         "investigation_slug": None,
         "remote_origin": remote_origin,
         "ran_on": ran_on,
+        # Who launched the run (GitHub login), for the Simulations view's
+        # "Ran by" column. Read from the queryable github_user column, falling
+        # back to the manifest's code_version for a row written before that
+        # column existed. None when not recorded / not signed in.
+        "ran_by": _ran_by_from_row(row),
         # Source provenance (repo + commit the run launched from), read from the
         # manifest's code_version. None here for a manifest-less legacy row —
         # list_simulations() then backfills the inferred workspace source so the
@@ -534,7 +555,7 @@ def _read_runs_meta(db_path: Path, db_path_str: str) -> list[dict]:
         rows = conn.execute(
             "SELECT run_id, spec_id, sim_name, label, status, n_steps, "
             "progress_step, started_at, completed_at, params_json, "
-            "emitter_path, capabilities_json, manifest_json "
+            "emitter_path, capabilities_json, manifest_json, github_user "
             "FROM runs_meta ORDER BY started_at DESC"
         ).fetchall()
         # Attach capabilities WHILE conn is still open, so a completed run

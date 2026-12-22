@@ -142,6 +142,17 @@
       'style="color:#b91c1c;font-size:12px;white-space:nowrap;">⚠ <code style="font-size:11px;color:inherit;">' + esc(short) + "</code></span>";
   }
 
+  // Ran-by cell — the GitHub login of whoever launched the run (row.ran_by,
+  // from the runs_meta github_user column). Carries an html() accessor in
+  // STUDY_COLS so a workspace where no run recorded a user drops the column
+  // rather than showing a column of dashes.
+  function ranByCell(row) {
+    var u = row && row.ran_by;
+    if (!u) return '<span style="color:#9ca3af;">—</span>';
+    return '<span title="' + esc("Ran by " + u) +
+      '" style="font-size:12px;color:#374151;">' + esc(u) + "</span>";
+  }
+
   // Source cell — the repo + commit the run launched from (source provenance,
   // attached server-side by lib/simulations_index.py as `row.source_ref` from
   // the run manifest's code_version, or the inferred workspace HEAD). Shows
@@ -1164,6 +1175,7 @@
       '">' + esc(runLabel) + "</code>", "overflow:hidden;");
     if (keep("composite")) cells += td(composite(row), "overflow:hidden;");
     if (keep("source")) cells += td(sourceCell(row), "overflow:hidden;");
+    if (keep("ranby")) cells += td(ranByCell(row), "overflow:hidden;");
     if (keep("config")) cells += td(config(row), "overflow:hidden;max-width:320px;");
     if (keep("location")) cells += td(location(row), "overflow:hidden;");
     if (keep("origin")) cells += td(originPill(row));
@@ -1192,6 +1204,9 @@
     // Source (repo@commit) — carries an html() accessor so an all-"—" column
     // (a workspace with no resolvable checkout) is dropped like Location/Emitter.
     { label: "Source", key: "source", id: "source", html: function (row) { return sourceCell(row); } },
+    // Ran by (github login) — html() accessor so an all-"—" column (no run
+    // recorded a user) is dropped like Source/Location/Emitter.
+    { label: "Ran by", key: "ranby", id: "ranby", html: function (row) { return ranByCell(row); } },
     { label: "Config", key: "config", id: "config" },
     // `html` = the same render fn used for the cell. dropEmptyColumns() only
     // considers columns that carry one (see below) — Location/Emitter render
@@ -1378,7 +1393,7 @@
   window.SimTable = {
     esc: esc, statusChip: statusChip, statusMeta: statusMeta, normalizeStatus: normalizeStatus, emitterPill: emitterPill, originPill: originPill,
     originLabel: originLabel, fmtTime: fmtTime, location: location, study: study,
-    investigation: investigation, composite: composite, sourceCell: sourceCell, toolsCell: toolsCell,
+    investigation: investigation, composite: composite, sourceCell: sourceCell, ranByCell: ranByCell, toolsCell: toolsCell,
     renderRow: renderRow, renderTable: renderTable, dropEmptyColumns: dropEmptyColumns,
     rowWhere: _rowWhere, whereQuery: _whereQuery, actionList: _actionList,
     globalActions: _globalActions,
