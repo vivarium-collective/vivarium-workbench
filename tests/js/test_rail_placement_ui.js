@@ -51,9 +51,14 @@ globalThis._workspaceName = 'wsUI';
 const container = el('div');
 UI.render(container);
 
-// one row per tab (no plugins present in this bare harness)
+// one row per tab (no plugins / view-ex / user-perspectives in this bare harness)
 const rows = container.querySelectorAll('.viv-tabs-row');
 assert.strictEqual(rows.length, T.TABS.length, 'one row per tab, got ' + rows.length);
+
+// rows are grouped under Perspectives + Views section headers
+const sections = container.querySelectorAll('.viv-tabs-section').map((s) => s.textContent);
+assert.ok(sections.indexOf('Perspectives') >= 0, 'has a Perspectives section');
+assert.ok(sections.indexOf('Views') >= 0, 'has a Views section');
 
 // each row has exactly one active segment, reflecting modeOf(id) (not "off", since
 // nothing is hidden here), plus a trailing "Off" segment.

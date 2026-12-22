@@ -6104,6 +6104,21 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
 /* "Off" reads as muted/removed, not a placement choice — slate when active. */
 .viv-seg-btn.viv-seg-off{ color:#9aa1ab; }
 .viv-seg-btn.viv-seg-off[aria-pressed="true"]{ background:#64748b; color:#fff; }
+/* Section headers inside the Tabs customize panel: PERSPECTIVES / VIEWS / EXTENSIONS. */
+.viv-tabs-section{
+  font-size:0.68em; font-weight:700; letter-spacing:.07em; text-transform:uppercase;
+  color:#9aa1ab; margin:12px 2px 2px; padding-top:8px; border-top:1px solid #f1f3f6;
+}
+.viv-tabs-section:first-child{ margin-top:0; padding-top:0; border-top:0; }
+:root[data-theme="dark"] .viv-tabs-section{ color:#6b7687; border-top-color:#232c3a; }
+/* Delete control for a user-created perspective row. */
+.viv-tabs-del{
+  all:unset; cursor:pointer; flex:0 0 auto; font-size:0.9em; color:#b4461f;
+  padding:2px 7px; border-radius:6px;
+}
+.viv-tabs-del:hover{ background:#fbe9e2; color:#8f3416; }
+:root[data-theme="dark"] .viv-tabs-del{ color:#f0a58a; }
+:root[data-theme="dark"] .viv-tabs-del:hover{ background:#3a241c; color:#ffbca3; }
 :root[data-theme="dark"] .viv-seg-btn.viv-seg-off[aria-pressed="true"]{ background:#475569; color:#fff; }
 
 .viv-rail-customize-pop{ margin-top:8px; padding-top:8px; border-top:1px solid #ececec; }
