@@ -7640,7 +7640,11 @@ details[open] > .mdef-cfg-sum::before{ content:'▾ '; }
 .viv-center-tab.active .viv-center-tab-x{ opacity:.5; }
 .viv-center-tab-x:hover{ opacity:1; background:rgba(0,0,0,.06); }
 
-.viv-center-empty{ display:none; }
+/* Hide the placeholder by DEFAULT. Scope to the element's ID, never the bare
+   `.viv-center-empty` class: the <body> also carries the class `viv-center-empty`
+   (center-tabs toggles it as the empty-state flag), so `.viv-center-empty{display:none}`
+   would hide the BODY itself — collapsing the whole app to a blank white screen. */
+#viv-center-empty{ display:none; }
 body.viv-center-empty #viv-content > .page{ display:none !important; }
 body.viv-center-empty #viv-center-empty{
   display:flex; flex-direction:column; align-items:center; justify-content:center;
