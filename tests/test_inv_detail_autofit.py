@@ -88,6 +88,29 @@ def test_tab_strip_has_top_collapse_control():
     assert "margin-left: auto" in css[css.index(".inv-brief-collapse"):css.index(".inv-brief-collapse") + 200]
 
 
+def test_figures_tab_fills_panel_instead_of_fixed_box():
+    # The Figures tab embeds an iframe gallery (no measurable "natural" height), so
+    # the fit-or-cap path stranded it in a fixed min(62vh,640px) box — whitespace
+    # below, a tall gallery clipped. _autofitInvIntro gives the panel a viewport
+    # slice and lets the frame fill it via the .inv-intro-figures flex chain.
+    js = (STATIC / "walkthrough.js").read_text()
+    i_fn = js.index("function _autofitInvIntro(")
+    body = js[i_fn:i_fn + 1100]
+    assert "inv-intro-figures" in body, "autofit does not special-case the Figures tab"
+    assert 'data-panel="figures"' in body, "autofit does not detect the active Figures panel"
+    assert "innerHeight" in body, "Figures fill height is not a viewport fraction"
+    # Expand keeps the fill on Figures (no taller "whole tab" for an iframe to grow to).
+    i_ex = js.index("function _toggleInvIntroExpand(")
+    assert 'data-panel="figures"' in js[i_ex:i_ex + 900], "expand toggle does not guard the Figures tab"
+    # CSS turns the panel into a flex column down to the frame, which grows to fill.
+    css = (STATIC / "style.css").read_text()
+    assert "#investigation-intro.inv-intro-figures" in css
+    i_css = css.index("#investigation-intro.inv-intro-figures")
+    seg = css[i_css:i_css + 600]
+    assert "flex: 1 1 auto" in seg and "min-height: 0" in seg
+    assert ".inv-figures-frame" in seg, "the iframe is not made to flex-fill under .inv-intro-figures"
+
+
 def test_walkthrough_node_syntax():
     node = shutil.which("node")
     if not node:  # pragma: no cover

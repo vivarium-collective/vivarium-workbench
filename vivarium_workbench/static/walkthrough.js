@@ -14063,6 +14063,19 @@
     var intro = document.getElementById('investigation-intro');
     if (!intro) return;
     if (_invOverviewCollapsed()) return;            // collapsed → nothing to size
+    // Figures holds an iframe gallery with no measurable "natural" height, so the
+    // fit-or-cap path below strands it in whitespace. Give the panel a generous
+    // slice of the viewport and let the gallery fill it (via .inv-intro-figures),
+    // so a tall gallery scrolls inside the frame instead of being clipped.
+    var figPanel = intro.querySelector('.inv-brief-panel[data-panel="figures"]');
+    var figActive = !!(figPanel && figPanel.style.display !== 'none');
+    intro.classList.toggle('inv-intro-figures', figActive);
+    if (figActive) {
+      var figCap = Math.round(Math.min((window.innerHeight || 800) * 0.82, 1100));
+      intro.style.height = figCap + 'px';
+      intro.style.overflow = '';                    // .inv-intro-figures sets overflow:hidden; the frame scrolls
+      return;
+    }
     if (intro._invExpandedFull) return;             // user chose "show everything" → honor until next switch
     // Measure the active tab's natural height unconstrained, then fit-or-cap.
     intro.style.height = 'auto';
@@ -14097,6 +14110,12 @@
     if (_invOverviewCollapsed()) {                  // expand implies "show it"
       try { localStorage.setItem('inv-overview-collapsed', '0'); } catch (e) { /* ignore */ }
       _applyInvOverviewState();
+    }
+    // Figures already fills the panel; it has no taller "whole tab" to grow to, so
+    // keep the fill fit rather than dropping to a content height the iframe lacks.
+    var _figP = intro.querySelector('.inv-brief-panel[data-panel="figures"]');
+    if (_figP && _figP.style.display !== 'none') {
+      intro._invExpandedFull = false; _autofitInvIntro(); _syncInvIntroExpandBtn(); return;
     }
     if (intro._invExpandedFull) {
       intro._invExpandedFull = false;               // back to the capped per-tab fit
