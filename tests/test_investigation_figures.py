@@ -330,6 +330,26 @@ def test_build_figures_gallery_page_embeds_figures_inline(tmp_path):
     assert "fig-07" in html and "fig-99" in html
 
 
+def test_gallery_html_data_uris_declare_utf8(tmp_path):
+    """HTML figures are embedded as data:text/html URIs read inside a nested
+    iframe. A text/html data URI with NO charset parameter is decoded as Latin-1
+    by the browser, so legitimate scientific Unicode (—, ✓, Δ, →, ×, ±, subscripts)
+    renders as mojibake (the Figures tab showed â€", âœ", â”€). The media type MUST
+    carry ;charset=utf-8 so the nested figure decodes as UTF-8."""
+    ws = _make_html_ws(tmp_path)
+    # a real figure with the scientific Unicode that mojibaked
+    _write(ws / "studies" / "html-01" / "viz" / "mass.html",
+           "<h3>mass — Δ vs ref ✓ ×2</h3>")
+    html = figs.build_figures_gallery_page(ws, "inv")
+    assert html is not None
+    # the HTML figures are embedded as text/html data URIs ...
+    assert "data:text/html" in html
+    # ... every one declares UTF-8 ...
+    assert "data:text/html;charset=utf-8;base64," in html
+    # ... and none is left charset-less (the mojibake source).
+    assert "data:text/html;base64," not in html
+
+
 def test_build_figures_gallery_page_none_without_figures(tmp_path):
     """No figures → None (the route turns this into a 404), never a broken page."""
     inv = {"name": "empty", "title": "Empty", "studies": []}
@@ -395,7 +415,7 @@ def test_gallery_page_includes_native_gallery_html_not_only_declared(tmp_path):
     # ...but the gallery page AND the zip both include the native-gallery HTML now.
     page = figs.build_figures_gallery_page(ws, "inv2")
     assert page is not None, "gallery page must not be None when viz/ HTML figures exist"
-    assert "data:text/html;base64," in page, "the interactive HTML figure must be inlined"
+    assert "data:text/html;charset=utf-8;base64," in page, "the interactive HTML figure must be inlined (UTF-8)"
     assert figs.build_figures_zip(ws, "inv2") is not None
 
 
@@ -430,7 +450,7 @@ def test_build_study_figures_gallery_page_includes_native_html_panels(tmp_path):
            "<html><body><h1>Mass</h1></body></html>")
     html = figs.build_study_figures_gallery_page(tmp_path, "html-02")
     assert html is not None
-    assert "data:text/html;base64," in html
+    assert "data:text/html;charset=utf-8;base64," in html
 
 
 def test_build_study_figures_gallery_page_none_without_figures(tmp_path):

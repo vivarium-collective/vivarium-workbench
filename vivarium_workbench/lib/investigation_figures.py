@@ -520,7 +520,9 @@ def build_figures_gallery_page(ws_root, name: str) -> Optional[str]:
     _MIME = {
         ".svg": "image/svg+xml", ".png": "image/png", ".gif": "image/gif",
         ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
-        ".html": "text/html",
+        # charset=utf-8 so the nested figure iframe decodes as UTF-8, not Latin-1
+        # (a bare text/html data URI mojibakes scientific Unicode: —, ✓, Δ, →, ±).
+        ".html": "text/html;charset=utf-8",
     }
     ws_root = Path(ws_root).resolve()
     figs = build_investigation_figures(ws_root, name)
@@ -617,7 +619,7 @@ def build_figures_gallery_page(ws_root, name: str) -> Optional[str]:
                 if arc in seen_arc:
                     continue
                 seen_arc.add(arc)
-                du = "data:text/html;base64," + base64.b64encode(html.encode("utf-8")).decode("ascii")
+                du = "data:text/html;charset=utf-8;base64," + base64.b64encode(html.encode("utf-8")).decode("ascii")
                 gallery.setdefault(slug, []).append((du, _fig_label(html, pname), True, Path(pname).stem))
         except Exception:  # noqa: BLE001 — one bad study never breaks the gallery
             continue
@@ -960,7 +962,9 @@ def build_study_figures_gallery_page(ws_root, slug: str) -> Optional[str]:
     _MIME = {
         ".svg": "image/svg+xml", ".png": "image/png", ".gif": "image/gif",
         ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
-        ".html": "text/html",
+        # charset=utf-8 so the nested figure iframe decodes as UTF-8, not Latin-1
+        # (a bare text/html data URI mojibakes scientific Unicode: —, ✓, Δ, →, ±).
+        ".html": "text/html;charset=utf-8",
     }
     ws_root = Path(ws_root).resolve()
     _, spec = _load_study(ws_root, slug)
@@ -1008,7 +1012,7 @@ def build_study_figures_gallery_page(ws_root, slug: str) -> Optional[str]:
             if arc in seen_arc:
                 continue
             seen_arc.add(arc)
-            du = "data:text/html;base64," + base64.b64encode(html.encode("utf-8")).decode("ascii")
+            du = "data:text/html;charset=utf-8;base64," + base64.b64encode(html.encode("utf-8")).decode("ascii")
             items.append((du, _fig_label(html, pname), True, Path(pname).stem))
     except Exception:  # noqa: BLE001 — a view helper must never raise
         pass
