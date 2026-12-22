@@ -9909,6 +9909,21 @@
     return _ifsCache;
   }
 
+  // Decide what _loadInvestigationSets should do once the iset list has loaded,
+  // so an async list-load can never clobber an investigation the user already
+  // has open (a ?investigation= deep-link / refresh opens it on a 50 ms timer —
+  // see tests/js/test_investigation_deeplink_not_clobbered.js):
+  //   'keep'        — a valid investigation is already open; leave it be
+  //   {open:<name>} — open this one (the lone-investigation case)
+  //   'list'        — show the chooser (several isets and none open; the default)
+  function _isetListLoadAction(isets, openInv) {
+    var names = (isets || []).map(function (i) { return i && i.name; });
+    if (openInv && names.indexOf(openInv) !== -1) return 'keep';
+    if (names.length === 1) return { open: names[0] };
+    return 'list';
+  }
+  window._isetListLoadAction = _isetListLoadAction;
+
   function _loadInvestigationSets() {
     var list = document.getElementById('investigations-list');
     if (list) {
@@ -9941,14 +9956,21 @@
         // is exactly one investigation (a one-item list is pointless).
         var switchBtn = document.getElementById('investigation-switch-btn');
         if (switchBtn) switchBtn.style.display = window._isetIndex.length > 1 ? '' : 'none';
-        // List-first: clicking the Investigations menu always returns to the
-        // card list. Auto-open ONLY when there is exactly one investigation
-        // (a one-item list is pointless); cards and deep-links open a detail
-        // explicitly via _openInvestigationDetail. (Previously this auto-opened
-        // the "current" investigation, so the menu never returned to the list.)
-        if (window._isetIndex.length === 1) {
-          if (typeof _showInvestigationWorkspace === 'function') _showInvestigationWorkspace(window._isetIndex[0].name);
-          else _openInvestigationDetail(window._isetIndex[0].name);
+        // List-first: clicking the Investigations menu returns to the card list
+        // (that path clears _currentIset via _closeInvestigationDetail first, so
+        // we land on 'list' below). But an investigation the user ALREADY has
+        // open — a ?investigation= deep-link or a refresh opened it on a 50 ms
+        // timer — must survive this async list-load: without the 'keep' branch, a
+        // workspace with several isets fell straight to _showInvestigationList(),
+        // which hides the detail view and clears _currentIset, blanking the
+        // just-opened investigation until the user clicked it in the sidebar.
+        var _openInv = window._currentIset || window._wsInvestigation || '';
+        var _act = _isetListLoadAction(window._isetIndex, _openInv);
+        if (_act === 'keep') {
+          /* a valid detail is already open — leave it untouched */
+        } else if (_act && _act.open) {
+          if (typeof _showInvestigationWorkspace === 'function') _showInvestigationWorkspace(_act.open);
+          else _openInvestigationDetail(_act.open);
         } else {
           _showInvestigationList();
         }
