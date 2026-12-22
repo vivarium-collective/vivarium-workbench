@@ -11903,6 +11903,28 @@
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
+  // Inline markdown (**bold** / *italic* / `code`) that is math-aware. $…$ and
+  // $$…$$ spans are lifted out BEFORE the markdown pass so a `*` or `_` inside
+  // TeX is not mangled into <em>/<strong>, their body is escaped with _escInv
+  // (so <>& stay inert), and the raw $ delimiters are spliced back — KaTeX reads
+  // the entity-decoded text node, and _escInv never touches `$`, so the mirror of
+  // mathmd.render_prose_with_math holds. An inline $…$ requires a balanced closer
+  // with no whitespace just inside either delimiter, so a lone/price "$5" is left
+  // literal. The window.__typesetMath call (after the opening is injected) then
+  // runs renderMathInElement over the result.
+  var _MATH_SPAN_RE = /\$\$[\s\S]*?\$\$|\$(?!\s)[^$\n]*?[^\s$]\$/g;
+  function _invMarkdownInline(s) {
+    var math = [];
+    s = String(s == null ? '' : s).replace(_MATH_SPAN_RE, function (m) {
+      return '\u0000K' + (math.push(_escInv(m)) - 1) + '\u0000';
+    });
+    s = _escInv(s);
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');   // *italic* (after **bold**)
+    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    return s.replace(/\u0000K(\d+)\u0000/g, function (_, i) { return math[+i]; });
+  }
+
   // Light Markdown subset for the lead paragraph. Supports:
   //   blank-line paragraph breaks · bulleted lists ("- " or "* ") ·
   //   numbered lists ("N. ") · **bold** · `inline code`.
@@ -11911,13 +11933,7 @@
   function _renderInvLeadMarkdown(text) {
     var lines = text.split('\n');
     var html = '', i = 0;
-    function inline(s) {
-      s = _escInv(s);
-      s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-      s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');   // *italic* (after **bold**)
-      s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
-      return s;
-    }
+    var inline = _invMarkdownInline;   // math-aware inline markdown
     while (i < lines.length) {
       var line = lines[i];
       if (/^\s*$/.test(line)) { i++; continue; }
@@ -12110,13 +12126,7 @@
       var m = t.match(/^.*?[.!](?=\s)/);
       return m ? m[0] : t;
     };
-    var _invInline = function(s) {
-      s = _escInv(s);
-      s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-      s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
-      s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
-      return s;
-    };
+    var _invInline = _invMarkdownInline;   // math-aware inline markdown
     // Headline = the investigation title (falls back to the driving question);
     // the full what_is_this renders below as markdown prose (the introduction).
     var headline = (d.title && d.title !== d.name) ? d.title
@@ -13047,6 +13057,10 @@
         // Decisions) — all from `d`. The plan-progress board now lives inside its
         // own compact tab (not appended as a separate board below).
         leadEl.innerHTML = _renderInvOpening(d);
+        // Typeset $…$/$$…$$ math across the whole opening (brief, overview,
+        // background prose, glossary) now that it is in the DOM. No-op if KaTeX
+        // is unavailable — the prose just shows literal $…$.
+        if (window.__typesetMath) { try { window.__typesetMath(leadEl); } catch (_) {} }
         // Fit the Details panel to the default (Overview) tab, deferred one frame
         // so the brief has laid out. Each later tab switch re-fits (_invBriefTab).
         if (window.requestAnimationFrame) requestAnimationFrame(function () { try { _autofitInvIntro(); _syncInvIntroExpandBtn(); } catch (_) {} });
