@@ -1394,9 +1394,14 @@
         // Page-mode plugins register their page id here (plugin-loader.js makePageView),
         // so #plugin-<id> is a valid hash instead of falling back to investigations.
         validPages = validPages.concat(window.__vivPluginPages || []);
+        // A PERSPECTIVE hash is also valid — including a user-created one ("p-…"),
+        // which has no page element and so isn't in validPages. Without this the
+        // hashchange from switching to a new perspective fell back to investigations,
+        // so the new (empty) perspective never opened.
+        var isPersp = !!(window.VivPerspectiveViews && window.VivPerspectiveViews.isPerspective && window.VivPerspectiveViews.isPerspective(h));
         // Default landing view is Studies (the #investigations page) when there's
         // no (or an unknown) hash.
-        _switchPage(validPages.indexOf(h) >= 0 ? h : 'investigations');
+        _switchPage(h && (validPages.indexOf(h) >= 0 || isPersp) ? h : 'investigations');
       }
       window.addEventListener('hashchange', fromHash);
       fromHash();
