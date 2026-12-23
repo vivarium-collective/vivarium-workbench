@@ -110,11 +110,12 @@ def test_spine_summary_removed_question_promoted():
     # The "Spine at a glance" panel is gone — no placeholder, no class.
     assert 'id="spine-summary"' not in html
     assert 'class="spine-summary"' not in html
-    # Replaced by the promoted purpose.question headline, which sits ABOVE
-    # the tab nav (same "read it before you dig in" position the spine
-    # panel used to occupy).
+    # Replaced by the purpose.question, now rendered uncollapsed as the first
+    # block of the Overview panel (it was briefly promoted into the header; it
+    # moved down into Overview so it needn't be clamped/collapsed). It therefore
+    # sits BELOW the tab nav, inside #panel-overview.
     assert 'id="study-question-headline"' in html
-    assert html.index('id="study-question-headline"') < html.index('class="study-tabs"')
+    assert html.index('id="study-question-headline"') > html.index('class="study-tabs"')
 
 
 def test_readiness_panel_replaces_spine_summary():

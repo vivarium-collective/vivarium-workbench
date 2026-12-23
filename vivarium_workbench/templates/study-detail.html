@@ -80,20 +80,10 @@
   <h1 class="study-title" style="margin:0">
     {% if name_chip %}<span class="study-num-chip" style="font-size:0.5em; font-weight:700; color:#64748b; background:#f1f5f9; padding:3px 9px; border-radius:9999px; vertical-align:middle; margin-right:8px">{{ name_chip }}</span>{% endif %}<span class="study-name" id="study-name" data-slug="{{ name }}" data-study-kind="{{ study.kind }}" title="{{ name }}" data-edit-kind="study" data-edit-field="title" data-edit-value="{{ study.title or '' }}" data-edit-label="Title">{{ display_name }}</span>
   </h1>
-  {% if _q and (_q | trim) != (display_name | trim) %}<p id="study-question-headline" class="study-question-headline q-collapsed" title="{{ _q }}" data-edit-kind="study" data-edit-field="question" data-edit-value="{{ study.question }}" data-edit-multiline data-edit-label="Question"><button type="button" class="q-toggle" aria-expanded="false" title="Show / hide the research question" onclick="window._toggleStudyQuestion && window._toggleStudyQuestion(event)"><span class="q-glyph">Q</span><span class="q-caret" aria-hidden="true">▸</span></button><span class="study-question-headline-text">{{ _q }}</span></p>{% endif %}
+  {# The research question is no longer promoted into the header. It now lives,
+     uncollapsed, as the first block of the Overview panel (see the "Question"
+     .ctr-block in #panel-overview) — the header stays to the title + status row. #}
 </header>
-<script>
-// Collapsible research question: toggle the one-line clamp on the Q headline.
-// stopPropagation so clicking the Q glyph never opens the inline-edit on the <p>.
-window._toggleStudyQuestion = function (ev) {
-  if (ev) { ev.stopPropagation(); ev.preventDefault(); }
-  var p = document.getElementById('study-question-headline');
-  if (!p) return;
-  var collapsed = p.classList.toggle('q-collapsed');
-  var btn = p.querySelector('.q-toggle');
-  if (btn) btn.setAttribute('aria-expanded', String(!collapsed));
-};
-</script>
 
 {# Composite-resolution lint banner moved OUT of .study-sticky-head (it now
    renders just below the pinned header+tabs) so it scrolls away with the content
@@ -766,6 +756,15 @@ h1.study-title{font-size:1.35em;line-height:1.26;font-weight:700}
       .study-overview .ov-src .ov-src-t{color:#334155}
     </style>
 
+    {# Research question — relocated here from the header (uncollapsed, editable).
+       Only when it adds over the title (same guard the header used). #}
+    {% if _q and (_q | trim) != (display_name | trim) %}
+    <div class="ctr-block">
+      <h2 class="overview-label ctr-h">Question</h2>
+      <p id="study-question-headline" class="ctr-text" data-edit-kind="study" data-edit-field="question" data-edit-value="{{ study.question }}" data-edit-multiline data-edit-label="Question"><span class="study-question-headline-text">{{ _q }}</span></p>
+    </div>
+    {% endif %}
+
     <div class="ctr-block">
       <h2 class="overview-label ctr-h">Claim</h2>
       <p class="ctr-text" data-edit-kind="study" data-edit-field="claim" data-edit-value="{{ study.claim }}" data-edit-multiline data-edit-label="Claim">{{ study.claim or study.question or '' }}</p>
@@ -774,12 +773,13 @@ h1.study-title{font-size:1.35em;line-height:1.26;font-weight:700}
       {% endif %}
     </div>
 
-    {% if study.question or study.hypothesis %}
+    {# The question now has its own block above, so this section no longer
+       repeats it — it carries the hypothesis alone, when there is one. #}
+    {% if study.hypothesis %}
     <div class="ctr-block">
       <h2 class="overview-label ctr-h">Background</h2>
       <div class="ctr-meta">
-        {% if study.question %}<div class="ctr-meta-row"><span class="ctr-meta-k">Question</span> <span class="ctr-meta-item" data-edit-kind="study" data-edit-field="question" data-edit-value="{{ study.question }}" data-edit-multiline data-edit-label="Question">{{ study.question }}</span></div>{% endif %}
-        {% if study.hypothesis %}<div class="ctr-meta-row"><span class="ctr-meta-k">Hypothesis</span> <span class="ctr-meta-item" data-edit-kind="study" data-edit-field="hypothesis" data-edit-value="{{ study.hypothesis }}" data-edit-multiline data-edit-label="Hypothesis">{{ study.hypothesis }}</span></div>{% endif %}
+        <div class="ctr-meta-row"><span class="ctr-meta-k">Hypothesis</span> <span class="ctr-meta-item" data-edit-kind="study" data-edit-field="hypothesis" data-edit-value="{{ study.hypothesis }}" data-edit-multiline data-edit-label="Hypothesis">{{ study.hypothesis }}</span></div>
       </div>
     </div>
     {% endif %}
