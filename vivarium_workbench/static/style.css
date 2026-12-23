@@ -6899,6 +6899,18 @@ body.vp-dragging .viv-code-head{ cursor:grabbing; }
   padding:0;
 }
 #page-study.active > .viv-study-body{ flex:1 1 auto; min-height:0; }
+/* Studies as a CENTER TAB uses the SAME compact browser the dock shows
+   (#viv-rail-studies-section, relocated in by studies-panel.js' syncStudiesSurface),
+   NOT #page-studies' own full-grid browse page — so the main window matches the
+   dockable side window. Hide every native child of the page and let the relocated
+   section fill + scroll. */
+#page-studies.studies-compact{
+  height:100%; min-height:0;
+  display:flex; flex-direction:column;
+  padding:0;
+}
+#page-studies.studies-compact > :not(#viv-rail-studies-section){ display:none !important; }
+#page-studies.studies-compact > #viv-rail-studies-section{ flex:1 1 auto; min-height:0; width:100%; overflow:auto; }
 /* Collapsed strip: an obvious click/drag bar (same as the graph panel). */
 .viv-study-expand{ display:none; }
 .viv-study-panel.vp-collapsed{ flex:0 0 auto !important; }
