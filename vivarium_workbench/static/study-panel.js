@@ -285,9 +285,10 @@
           if (!ctl.isOpen()) ctl.open();
           ctl.expand();
         } else {
-          // Page placement: route to the #page-study center page.
+          // Page placement: open the #page-study surface in the CURRENT
+          // perspective's center (keepViews), never a perspective switch.
           try { global.location.hash = '#study'; } catch (e) { /* ignore */ }
-          if (typeof global._switchPage === 'function') global._switchPage('study');
+          if (typeof global._switchPage === 'function') global._switchPage('study', { keepViews: true });
         }
       },
       // "← Back" from a single study to the studies list, WITHOUT closing the tab
