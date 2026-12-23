@@ -8797,17 +8797,18 @@
 
   window._railOpenInvestigationDetail = function (name) {
     _recordInvOpen(name);
-    document.querySelectorAll('.page').forEach(function (s) { s.classList.remove('active'); });
-    document.querySelectorAll('.menu-link').forEach(function (a) { a.classList.remove('active'); });
-    var page = document.getElementById('page-investigations');
-    var link = document.querySelector('.menu-link[data-page="investigations"]');
-    if (page) page.classList.add('active');
-    if (link) link.classList.add('active');
+    // Page/center activation is handled downstream by _showInvestigationWorkspace
+    // → _showWorkspace, which opens page-investigations in the CURRENT perspective's
+    // center (keepViews) without hijacking the perspective. (Previously this raw-
+    // toggled .page.active here, which bypassed center-tabs and stole the layout.)
     // Route through the workspace so the graph + objective render inside
     // #ws-context (where _renderInvestigationDetailInto relocates the shared
     // detail-view node), not the retired standalone page-level detail view.
     if (typeof _showInvestigationWorkspace === 'function') _showInvestigationWorkspace(name);
-    else if (typeof _openInvestigationDetail === 'function') _openInvestigationDetail(name);
+    else if (typeof _openInvestigationDetail === 'function') {
+      if (typeof _switchPage === 'function') _switchPage('investigations', { keepViews: true });
+      _openInvestigationDetail(name);
+    }
   };
 
   // -------------------------------------------------------------------------
@@ -10425,17 +10426,23 @@
 
   function _showWorkspace() {
     // The workspace surface (#iset-workspace / #ws-context) lives inside
-    // #page-investigations. Activate that host page first — mirrors
-    // _railOpenInvestigationDetail's manual page/menu activation — so callers
-    // that land here from another page (e.g. the rail's study sublinks, or a
-    // leftover _switchPage('studies') call) don't render the workspace onto
-    // a hidden page.
-    document.querySelectorAll('.page').forEach(function (s) { s.classList.remove('active'); });
-    document.querySelectorAll('.menu-link').forEach(function (a) { a.classList.remove('active'); });
-    var hostPage = document.getElementById('page-investigations');
-    var hostLink = document.querySelector('.menu-link[data-page="investigations"]');
-    if (hostPage) hostPage.classList.add('active');
-    if (hostLink) hostLink.classList.add('active');
+    // #page-investigations. Open that host page in the CURRENT perspective's
+    // center (keepViews) rather than a raw .page/.menu-link toggle: the raw
+    // toggle bypassed the perspective/center-tabs system, so opening an
+    // investigation from the shared Studies panel while in another perspective
+    // (e.g. Resources) hijacked the center to show the investigation and left
+    // the rail highlight desynced. _switchPage activates page-investigations and
+    // reflects it as a center tab WITHOUT moving the perspective highlight.
+    if (typeof _switchPage === 'function') {
+      _switchPage('investigations', { keepViews: true });
+    } else {
+      document.querySelectorAll('.page').forEach(function (s) { s.classList.remove('active'); });
+      document.querySelectorAll('.menu-link').forEach(function (a) { a.classList.remove('active'); });
+      var hostPage = document.getElementById('page-investigations');
+      var hostLink = document.querySelector('.menu-link[data-page="investigations"]');
+      if (hostPage) hostPage.classList.add('active');
+      if (hostLink) hostLink.classList.add('active');
+    }
 
     var ex = document.getElementById('iset-explore');
     var ws = document.getElementById('iset-workspace');
