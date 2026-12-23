@@ -100,7 +100,8 @@
   // docked into a shared tab group — #page-study went .active but EMPTY (the body
   // was still in the hidden dock panel), rendering blank. Keep the body wherever the
   // active surface is: in #page-study when that page is active, otherwise in the dock
-  // panel. Driven by a MutationObserver on #page-study's class (see setup).
+  // panel. Driven by the one-shot viv:page-switch event (see setup) — NOT a
+  // MutationObserver on the class, which ping-pongs against neutralizePage.
   function syncStudyBody() {
     var body = el('viv-study-body'); if (!body) return;
     var pageEl = el('page-study');
