@@ -76,12 +76,13 @@ window.addEventListener('pageshow', function (e) {
   if (e.persisted) { window.location.reload(); }
 });
 </script>
-<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
-<script src="https://cdn.jsdelivr.net/npm/d3-weighted-voronoi@1"></script>
-<script src="https://cdn.jsdelivr.net/npm/d3-voronoi-map@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/d3-voronoi-treemap@1"></script>
-<script src="https://unpkg.com/escher@1.7.3/dist/escher.min.js"></script>
+<!-- Plotly (one lazy use in walkthrough.js) and Escher (used only by the separate
+     whole-cell-explorer package, which loads its own copy) are `defer`red so they no
+     longer block the <head>/first paint; they finish loading before DOMContentLoaded,
+     well before any chart renders. The d3 core + three d3-voronoi plugins were removed
+     entirely — nothing in the frontend references them (dead ~280KB of blocking JS). -->
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js" defer></script>
+<script src="https://unpkg.com/escher@1.7.3/dist/escher.min.js" defer></script>
 <style>
 /* item 41: workspace-spawn boot overlay. Shown only via the [data-ws-boot="1"]
  * attribute the pre-paint script above stamps on <html> — never toggled by JS,
