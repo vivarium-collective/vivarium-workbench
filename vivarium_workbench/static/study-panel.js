@@ -85,6 +85,33 @@
     syncArchiveBtn();
   }
 
+  // Dual-representation sync. #viv-study-body (the studies list + the open-study
+  // iframe) is a SINGLE element shared between the dock panel and the #page-study
+  // center page. The setup-time relocate only covered static 'page' placement, so
+  // when Study was shown as a center TAB sharing the strip with another view — or
+  // docked into a shared tab group — #page-study went .active but EMPTY (the body
+  // was still in the hidden dock panel), rendering blank. Keep the body wherever the
+  // active surface is: in #page-study when that page is active, otherwise in the dock
+  // panel. Driven by a MutationObserver on #page-study's class (see setup).
+  function syncStudyBody() {
+    var body = el('viv-study-body'); if (!body) return;
+    var pageEl = el('page-study');
+    var panelEl = el(PANEL_ID);
+    var pageActive = !!(pageEl && pageEl.classList.contains('active'));
+    if (pageActive && pageEl) {
+      // When Study's placement is 'dock' (the default), viv-surface's placeDock ran
+      // neutralizePage() on #page-study — it STRIPPED the `page` class and set hidden,
+      // so .page.active never matched and the center tab rendered 0×0. Re-promote it to
+      // a real page here, since it is the active center surface right now.
+      pageEl.classList.add('page');
+      if (pageEl.hidden) pageEl.hidden = false;
+      if (body.parentNode !== pageEl) { pageEl.appendChild(body); try { pageEl.style.padding = '0'; } catch (e) { /* ignore */ } }
+    } else if (panelEl && body.parentNode !== panelEl) {
+      panelEl.appendChild(body);   // back to the dock panel (its last child, where the template places it)
+    }
+    reflectEmpty();
+  }
+
   // Per-investigation Archive/Restore control in the panel header. Visible only
   // when the open study is a member of the currently-open investigation and the
   // backend is live (POST). walkthrough.js owns the state + the action; this just
@@ -376,17 +403,16 @@
       reflectEmpty();                             // render the studies list when opened empty
     });
 
-    // PAGE placement (Settings → Tabs): no dock ctl. Relocate the study body (the
-    // list + the detail iframe + Back bar) into the #page-study center section so
-    // the Study tab renders as a full page mirroring Investigate. viv-surface's
-    // placePage has already wired the rail launcher to route to #study.
-    if (!ctl && studyMode() === 'page') {
-      var pageEl = el('page-study'), bodyEl = el('viv-study-body');
-      if (pageEl && bodyEl && bodyEl.parentNode !== pageEl) {
-        pageEl.appendChild(bodyEl);
-        try { pageEl.style.padding = '0'; } catch (e) { /* ignore */ }
-      }
+    // Keep #viv-study-body wherever the active surface is (dock panel vs #page-study
+    // center page) — not only for static 'page' placement, but whenever Study is
+    // shown as a center TAB, so it renders in a shared strip instead of going blank.
+    // Driven by the one-shot viv:page-switch event (dispatched by _switchPage), NOT a
+    // MutationObserver on the class — observing + re-adding the `page` class that
+    // viv-surface's neutralizePage strips ping-pongs into an infinite mutation loop.
+    if (typeof global.addEventListener === 'function') {
+      global.addEventListener('viv:page-switch', function () { syncStudyBody(); });
     }
+    syncStudyBody();
 
     // Render the landing studies list now, so the Study tab shows it immediately
     // (both the dock panel and the #page-study page share this same body).

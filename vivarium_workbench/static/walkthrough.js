@@ -1267,6 +1267,10 @@
     var link = document.querySelector('.menu-link[data-page="' + hlPage + '"]');
     if (page) page.classList.add('active');
     if (link) link.classList.add('active');
+    // Notify dual-representation views (e.g. Study) that the active page changed, so
+    // they can move their single shared body into whichever surface is now shown.
+    // One-shot per switch — deliberately NOT a reactive observer (that ping-pongs).
+    try { window.dispatchEvent(new CustomEvent('viv:page-switch', { detail: { page: pageId, keepViews: !!keepViews } })); } catch (e) { /* ignore */ }
     // Center tab strip. A VIEW open (keepViews) reflects the page in the CURRENT
     // perspective's center; a full PERSPECTIVE switch loads that perspective's own
     // center set (a user-created "p-…" perspective has no page → empty placeholder).
@@ -4018,6 +4022,12 @@
   function _registryBrowseAll() {
     var page = document.getElementById('page-modules');
     if (page) page.classList.remove('registry-focus');
+    // Clear the focused-card host. Without this the card's .pcard-fullwindow keeps the
+    // host visible through a `.viv-content:has(.pcard-fullwindow) #registry-focus-host`
+    // override even after registry-focus is removed, leaving a stray minimized card
+    // strip above the browse list (the "weird leftover window").
+    var _fh = document.getElementById('registry-focus-host');
+    if (_fh) _fh.innerHTML = '';
     // the full in-place zoom was replaced by the single-card Process view, so the
     // browse list only ever shows one of the two lower views.
     if (window._registryZoom === 'full') window._registryZoom = 'grid';

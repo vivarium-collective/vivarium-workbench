@@ -93,7 +93,9 @@
   //    Run), which carry rich handlers, and are returned home before any strip wipe.
   //  • The Process/Composite page gets a SYNTHETIC Back (its only promotable action),
   //    since its focus card re-renders — a synthetic button can't be stranded.
-  // Returns { kind:'move'|'synthetic', nodes:[...] } for the active page, or null.
+  // Returns { left:[...], right:[...] } for the active page, or null. `left` nodes
+  // sit at the far LEFT of the strip (a Back control, browser-style); `right` nodes
+  // right-align as the window's action cluster.
   function buildPromoted() {
     var pid = state.active;
     if (pid === 'investigations') {
@@ -104,7 +106,8 @@
       var back = document.getElementById('ws-back');
       var nav = document.querySelector('.inv-header-nav');
       if (!back || !nav) return null;
-      return { kind: 'move', nodes: [back, nav] };
+      // Back on the left; the + Study / Edit / Shortcuts / Run cluster on the right.
+      return { left: [back], right: [nav] };
     }
     if (pid === 'modules') {
       var page = document.getElementById('page-modules');
@@ -115,17 +118,18 @@
       btn.innerHTML = '<span aria-hidden="true">\u25c2</span> Back';
       btn.title = 'Back to the full registry';
       btn.addEventListener('click', function () { if (global._registryBrowseAll) global._registryBrowseAll(); });
-      return { kind: 'synthetic', nodes: [btn] };
+      return { left: [btn], right: [] };
     }
     return null;
   }
-  // Return the investigation's real controls to the in-page bar (only if they are
-  // currently in the slot), then remove the slot — any synthetic button goes with it.
+  // Return the investigation's real controls to the in-page bar (only if one is
+  // currently in a promoted slot), then remove both slots — synthetic nodes go too.
   function demoteActions() {
-    var slot = document.getElementById('viv-center-actions');
-    if (!slot) return;
+    var lslot = document.getElementById('viv-center-actions-left');
+    var rslot = document.getElementById('viv-center-actions');
+    if (!lslot && !rslot) return;
     var back = document.getElementById('ws-back');
-    if (back && back.closest && back.closest('#viv-center-actions')) {
+    if (back && back.closest && back.closest('.viv-center-actions')) {   // class matches either slot
       var bar = document.querySelector('.inv-header-bar');
       var nav = document.querySelector('.inv-header-nav');
       var title = document.getElementById('ws-title');
@@ -134,16 +138,27 @@
         if (nav) bar.appendChild(nav);
       }
     }
-    if (slot.parentNode) slot.parentNode.removeChild(slot);
+    if (lslot && lslot.parentNode) lslot.parentNode.removeChild(lslot);
+    if (rslot && rslot.parentNode) rslot.parentNode.removeChild(rslot);
   }
   function promoteActions() {
     var built = buildPromoted(); if (!built) return;
     var strip = stripEl(); if (!strip) return;
-    var slot = document.createElement('div');
-    slot.id = 'viv-center-actions';
-    slot.className = 'viv-center-actions';
-    built.nodes.forEach(function (n) { slot.appendChild(n); });
-    strip.appendChild(slot);
+    var left = built.left || [], right = built.right || [];
+    if (left.length) {
+      var ls = document.createElement('div');
+      ls.id = 'viv-center-actions-left';
+      ls.className = 'viv-center-actions viv-center-actions-left';
+      left.forEach(function (n) { ls.appendChild(n); });
+      strip.insertBefore(ls, strip.firstChild);   // far left, before the tabs
+    }
+    if (right.length) {
+      var rs = document.createElement('div');
+      rs.id = 'viv-center-actions';
+      rs.className = 'viv-center-actions';
+      right.forEach(function (n) { rs.appendChild(n); });
+      strip.appendChild(rs);
+    }
   }
   // Public: re-sync promotion WITHOUT a full strip re-render (e.g. when an
   // investigation or a composite card opens/closes); render() splits this around its

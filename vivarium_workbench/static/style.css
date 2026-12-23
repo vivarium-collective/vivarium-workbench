@@ -7656,6 +7656,9 @@ details[open] > .mdef-cfg-sum::before{ content:'▾ '; }
   margin-left:auto; align-self:center; display:inline-flex; align-items:center;
   gap:4px; padding-bottom:2px;
 }
+/* The Back control sits at the far LEFT of the strip (before the tabs), not pushed
+   right — a browser-style back affordance. */
+.viv-center-actions-left{ margin-left:0; margin-right:8px; }
 .viv-center-actions #ws-title,
 .viv-center-actions #ws-status{ display:none; }           /* the tab already labels it */
 .viv-center-actions .inv-header-nav{ display:inline-flex; align-items:center; gap:4px; }
