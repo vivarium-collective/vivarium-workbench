@@ -125,6 +125,15 @@ CT.setPerspective('resources');
 assert.deepStrictEqual(CT.tabs(), ['resources', 'market'], 'empty stored center self-heals to the perspective page (+ merged secondaries)');
 CT.setPerspective('default');
 
+// 6d) self-heal: a stored center that LOST the perspective's own page (e.g. an
+//     earlier investigation-open hijack saved [investigations] over the Resources
+//     center) is treated as stale and re-seeds the perspective's default, so the
+//     Resources perspective never opens showing only the Investigation.
+store['viv.center.tabs.default.resources'] = JSON.stringify({ tabs: ['investigations'], active: 'investigations' });
+CT.setPerspective('resources');
+assert.deepStrictEqual(CT.tabs(), ['resources', 'market'], 'a center missing its own page re-seeds the perspective default');
+CT.setPerspective('default');
+
 // 7) dragging a center tab OUT materializes it as a dock panel (VivSurface.place
 //    'dock'), removes it from the center, and hands the drag to ctl.beginDrag.
 const placed = [];

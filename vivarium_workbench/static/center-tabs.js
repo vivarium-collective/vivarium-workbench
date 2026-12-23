@@ -299,7 +299,8 @@
       // over the Resources center, so Resources opened showing only the Investigation —
       // treat the stored center as stale and fall through to the perspective's default
       // (Resources + Catalog) instead of restoring a center built around the wrong page.
-      var ownPage = isPageSurface(curPerspective) ? curPerspective : null;
+      var ownPage = (curPerspective && curPerspective !== 'default' && isPageSurface(curPerspective))
+        ? curPerspective : null;
       if (ownPage && tabs.indexOf(ownPage) < 0) tabs = [];
       if (tabs.length) {
         state = { tabs: tabs, active: tabs.indexOf(raw.active) >= 0 ? raw.active : tabs[0] };
