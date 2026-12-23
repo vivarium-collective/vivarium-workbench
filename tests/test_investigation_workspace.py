@@ -365,9 +365,12 @@ def test_showworkspace_activates_investigations_page():
     # (mirroring _railOpenInvestigationDetail's manual page/menu activation)
     # so callers landing here from another page don't render the workspace
     # onto a hidden page.
-    w = JS[JS.index("function _showWorkspace"): JS.index("function _showWorkspace") + 900]
+    w = JS[JS.index("function _showWorkspace"): JS.index("function _showWorkspace") + 1600]
     assert "page-investigations" in w
-    assert "classList.add('active')" in w
+    # _showWorkspace activates the Investigate page via _switchPage('investigations')
+    # (which adds the .active class centrally) rather than toggling .active itself; the
+    # no-_switchPage fallback below still does the manual classList.add('active').
+    assert "_switchPage('investigations')" in w
 
 
 # ── item 69 phase 2 — analyses-to-run: free-text textarea -> multi-select ────

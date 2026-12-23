@@ -65,6 +65,13 @@
     // Move the graph block out of the investigation detail and into the panel body.
     // (Reparenting OUT of #page-investigations also protects it from detail re-renders.)
     if (graph && graph.parentElement !== body) body.appendChild(graph);
+    // The DAG now lives in the Graph PANEL, not in #page-investigations. The legacy
+    // "study-open" compaction (style.css .inv-study-open) hid the overview to keep
+    // only the inline graph as a nav strip — but the graph is gone from the page, so
+    // that rule would blank the center. Mark the detail view so the overview (intro +
+    // decision cockpit) stays visible: in this layout the center IS the overview.
+    var detailEl = el('investigation-detail-view');
+    if (detailEl && detailEl.classList) detailEl.classList.add('inv-graph-paneled');
 
     var head = panel.querySelector('.viv-graph-head');
     var h = global.VivSurface.register({

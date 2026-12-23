@@ -58,9 +58,15 @@ function isVisible(rail, id) {
 
 const C = require('../../vivarium_workbench/static/rail-customize.js');
 
-// per-workspace isolation
+// per-workspace isolation. A workspace with no saved state gets the built-in
+// DEFAULT_HIDDEN (Registry + Code launchers hidden from the VIEWS menu); A's own
+// override (viv-cycle-toggle) must not leak into B.
+const DEFAULT_HIDDEN = [
+  'viv-registry-toggle', 'viv-code-toggle',
+  'viv-view-investigations', 'viv-view-resources', 'viv-view-simulations', 'viv-view-github',
+];
 C.saveCustomize('wsA', { order: {}, hidden: ['viv-cycle-toggle'] });
-assert.deepStrictEqual(C.loadCustomize('wsB').hidden, [], "A's state is not seen in B");
+assert.deepStrictEqual(C.loadCustomize('wsB').hidden, DEFAULT_HIDDEN, "fresh B → defaults; A's state not seen in B");
 assert.deepStrictEqual(C.loadCustomize('wsA').hidden, ['viv-cycle-toggle'], 'A keeps its own state');
 
 // Any item is hideable now — WORKSPACE pages included (reachability is guaranteed
@@ -84,7 +90,7 @@ assert.deepStrictEqual(C.computeOverflow(['a', 'b'], 5), { visible: ['a', 'b'], 
 C.saveCustomize('wsA', { order: {}, hidden: ['viv-cycle-toggle'] });
 C.saveCustomize('wsB', { order: {}, hidden: ['viv-registry-toggle'] });
 C.resetCustomize('wsA');
-assert.deepStrictEqual(C.loadCustomize('wsA').hidden, [], 'A reset');
+assert.deepStrictEqual(C.loadCustomize('wsA').hidden, DEFAULT_HIDDEN, 'A reset → built-in defaults');
 assert.deepStrictEqual(C.loadCustomize('wsB').hidden, ['viv-registry-toggle'], 'B untouched by A reset');
 
 console.log('ok test_rail_customize');

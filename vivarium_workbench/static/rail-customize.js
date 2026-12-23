@@ -23,6 +23,17 @@
   // customizable (hide/reorder) along with every other entry.
   var ENTRY_SEL = '.viv-rail-link, .viv-plugin-row';
   var KEY = function (ws) { return 'viv.rail.customize.' + (ws || 'default'); };
+  // Entries hidden from the rail by DEFAULT. The launcher is removed from the VIEWS
+  // menu, but the surface stays reachable another way — Registry docks in the Process
+  // perspective; each page keeps its Perspective entry and (for Composite) its view
+  // launcher. The user can re-show any of these in Customize; it persists, and Reset
+  // restores this. Covers the study-tool toggles plus the page-as-view launchers
+  // (views-rail.js: 'viv-view-<id>') the user asked to keep out of the menu — all but
+  // Composite (modules), which stays openable as a center tab from any perspective.
+  var DEFAULT_HIDDEN = [
+    'viv-registry-toggle', 'viv-code-toggle',
+    'viv-view-investigations', 'viv-view-resources', 'viv-view-simulations', 'viv-view-github',
+  ];
 
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
@@ -30,7 +41,8 @@
 
   function loadCustomize(ws) {
     var raw = lsGet(KEY(ws));
-    var out = { order: {}, hidden: [] };
+    // No saved state → the built-in defaults (Registry/Code hidden from the menu).
+    var out = { order: {}, hidden: DEFAULT_HIDDEN.slice() };
     if (!raw) return out;
     try {
       var o = JSON.parse(raw);

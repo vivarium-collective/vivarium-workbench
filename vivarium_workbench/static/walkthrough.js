@@ -1235,8 +1235,13 @@
   // Menu navigation (v0.3.5)
   // -------------------------------------------------------------------------
 
-  function _switchPage(pageId) {
+  function _switchPage(pageId, opts) {
     pageId = pageId || 'resources';
+    // opts.keepViews: show this page in the center WITHOUT reconciling the open
+    // VIEWS to a perspective's set. A PERSPECTIVE click loads the whole layout
+    // (view-set swap); a VIEW click just opens that surface into the current
+    // layout's center, leaving the side views in place.
+    var keepViews = !!(opts && opts.keepViews);
     // Back-compat: the former "Inputs" page (#workspace-inputs) was merged into
     // the unified "Resources" tab. Old hashes/links resolve to it.
     if (pageId === 'workspace-inputs') pageId = 'resources';
@@ -1254,9 +1259,39 @@
     document.querySelectorAll('.page').forEach(function(s) { s.classList.remove('active'); });
     document.querySelectorAll('.menu-link').forEach(function(a) { a.classList.remove('active'); });
     var page = document.getElementById('page-' + pageId);
-    var link = document.querySelector('.menu-link[data-page="' + pageId + '"]');
-    if (page) page.classList.add('active');
+    // The PERSPECTIVE rail highlight tracks the current perspective, not the active center
+    // tab: opening a perspective page (e.g. Process) as a VIEW into the current perspective's
+    // center (keepViews) must NOT move the highlight off Investigate. Only a full perspective
+    // switch (no keepViews) moves it to pageId.
+    var hlPage = (keepViews && window._currentPerspective) ? window._currentPerspective : pageId;
+    var link = document.querySelector('.menu-link[data-page="' + hlPage + '"]');
+    if (page) {
+      page.classList.add('active');
+      // Dual-representation pages (Study, Studies, Graph) that default to a DOCK get
+      // neutralized by viv-surface's placeDock — it strips the `page` class and sets
+      // `hidden` so #page-<id> doesn't show in the page flow. Showing one as a center
+      // TAB makes it the active surface, so restore it to a real, visible page here;
+      // otherwise .page.active never matches and the tab renders blank (0×0).
+      page.classList.add('page');
+      if (page.hidden) page.hidden = false;
+    }
     if (link) link.classList.add('active');
+    // Notify dual-representation views (e.g. Study) that the active page changed, so
+    // they can move their single shared body into whichever surface is now shown.
+    // One-shot per switch — deliberately NOT a reactive observer (that ping-pongs).
+    try { window.dispatchEvent(new CustomEvent('viv:page-switch', { detail: { page: pageId, keepViews: !!keepViews } })); } catch (e) { /* ignore */ }
+    // Center tab strip. A VIEW open (keepViews) reflects the page in the CURRENT
+    // perspective's center; a full PERSPECTIVE switch loads that perspective's own
+    // center set (a user-created "p-…" perspective has no page → empty placeholder).
+    try {
+      if (window.VivCenterTabs) {
+        if (keepViews) { if (page) window.VivCenterTabs.onSwitch(pageId); }
+        else {
+          window._currentPerspective = pageId;
+          if (window.VivCenterTabs.setPerspective) window.VivCenterTabs.setPerspective(pageId);
+        }
+      }
+    } catch (e) { /* center tabs optional */ }
     // Load the faceted Market on switch, and the build_core() registry on
     // Modules / Simulation Setup.
     if (pageId === 'market') {
@@ -1314,9 +1349,13 @@
       }
     }
     if (pageId === 'investigations') {
-      // Clicking the Investigations tab always returns to the top-level list,
-      // even when an investigation detail is currently open.
-      if (typeof _closeInvestigationDetail === 'function') _closeInvestigationDetail();
+      // A FULL navigation to Investigations (the rail link / a perspective switch,
+      // keepViews false) returns to the top-level list, even when an investigation
+      // detail is open. But a keepViews re-show — activating the Investigation
+      // CENTER TAB, which just re-displays #page-investigations in place — must
+      // PRESERVE the open investigation; closing it here left the center tab blank
+      // (the detail view hidden, the browse list not shown).
+      if (!keepViews && typeof _closeInvestigationDetail === 'function') _closeInvestigationDetail();
       _loadInvestigationSets();
     }
     if (pageId === 'audit' && typeof window._loadAudit === 'function') {
@@ -1327,7 +1366,7 @@
     // switching perspectives swaps the views instead of carrying them across and
     // piling up. Runs LAST — after panel-dock's hashchange routeSwitch and the
     // per-page loaders above — so it is the authority on what stays open.
-    if (window.VivPerspectiveRouter && typeof window.VivPerspectiveRouter.onPerspective === 'function') {
+    if (!keepViews && window.VivPerspectiveRouter && typeof window.VivPerspectiveRouter.onPerspective === 'function') {
       window.VivPerspectiveRouter.onPerspective(pageId);
     }
   }
@@ -1377,9 +1416,14 @@
         // Page-mode plugins register their page id here (plugin-loader.js makePageView),
         // so #plugin-<id> is a valid hash instead of falling back to investigations.
         validPages = validPages.concat(window.__vivPluginPages || []);
+        // A PERSPECTIVE hash is also valid — including a user-created one ("p-…"),
+        // which has no page element and so isn't in validPages. Without this the
+        // hashchange from switching to a new perspective fell back to investigations,
+        // so the new (empty) perspective never opened.
+        var isPersp = !!(window.VivPerspectiveViews && window.VivPerspectiveViews.isPerspective && window.VivPerspectiveViews.isPerspective(h));
         // Default landing view is Studies (the #investigations page) when there's
         // no (or an unknown) hash.
-        _switchPage(validPages.indexOf(h) >= 0 ? h : 'investigations');
+        _switchPage(h && (validPages.indexOf(h) >= 0 || isPersp) ? h : 'investigations');
       }
       window.addEventListener('hashchange', fromHash);
       fromHash();
@@ -3894,7 +3938,8 @@
   // open — shared by the card-grid "Explore" button and the "pop back in" target.
   function _enterMaxcardMode(address, kind) {
     var isComposite = (kind !== 'process');
-    if (typeof _switchPage === 'function') _switchPage('modules');
+    // Open in the current perspective's center (keepViews), not a perspective switch.
+    if (typeof _switchPage === 'function') _switchPage('modules', { keepViews: true });
     window._registryZoom = 'full';
     try { localStorage.setItem('viv.registryZoom', 'full'); } catch (e) { /* private mode */ }
     if (typeof _setRegistryTab === 'function') _setRegistryTab(isComposite ? 'composite' : 'process');
@@ -3937,7 +3982,10 @@
     var page = document.getElementById('page-modules');
     if (page) page.classList.add('registry-focus');
     window._registrySelected = address;
-    if (typeof _switchPage === 'function') _switchPage('modules');
+    // Open the Process/Composite surface as a tab in the CURRENT perspective
+    // (keepViews) rather than force-switching to the Process perspective — the
+    // user opened Explore from wherever they were and expects to stay there.
+    if (typeof _switchPage === 'function') _switchPage('modules', { keepViews: true });
     var isComposite = (kind === 'composite');
     var host = document.getElementById('registry-focus-host');
     if (!host) return;
@@ -3955,10 +4003,11 @@
         if (e) html = _renderRegistryEntryFull(e);
       }
       if (html) {
-        var bar = '<div class="registry-focus-bar">' +
-          '<button type="button" class="btn-link registry-back-all" onclick="_registryBrowseAll()" title="Show the full registry list">◂ Back to full registry</button>' +
-          '<span class="registry-focus-crumb" title="' + _escAddr(address) + '">' + _escAddr(address) + '</span></div>';
-        host.innerHTML = bar + '<div class="reg-cards reg-cards-full popcard-single">' + html + '</div>';
+        // The old in-card "◂ Back to full registry" bar (with a crumb repeating the
+        // full address, redundant with the card header below) is gone: the center
+        // window's menu bar now carries a single "Back" for this page (see
+        // center-tabs.js buildPromoted → _registryBrowseAll).
+        host.innerHTML = '<div class="reg-cards reg-cards-full popcard-single">' + html + '</div>';
         if (typeof _observeRunnableCards === 'function') _observeRunnableCards(host);
         if (isComposite) {
           // Open with the bigraph graph fully showing (not the compact run/outputs
@@ -3986,6 +4035,12 @@
   function _registryBrowseAll() {
     var page = document.getElementById('page-modules');
     if (page) page.classList.remove('registry-focus');
+    // Clear the focused-card host. Without this the card's .pcard-fullwindow keeps the
+    // host visible through a `.viv-content:has(.pcard-fullwindow) #registry-focus-host`
+    // override even after registry-focus is removed, leaving a stray minimized card
+    // strip above the browse list (the "weird leftover window").
+    var _fh = document.getElementById('registry-focus-host');
+    if (_fh) _fh.innerHTML = '';
     // the full in-place zoom was replaced by the single-card Process view, so the
     // browse list only ever shows one of the two lower views.
     if (window._registryZoom === 'full') window._registryZoom = 'grid';
@@ -8766,17 +8821,18 @@
 
   window._railOpenInvestigationDetail = function (name) {
     _recordInvOpen(name);
-    document.querySelectorAll('.page').forEach(function (s) { s.classList.remove('active'); });
-    document.querySelectorAll('.menu-link').forEach(function (a) { a.classList.remove('active'); });
-    var page = document.getElementById('page-investigations');
-    var link = document.querySelector('.menu-link[data-page="investigations"]');
-    if (page) page.classList.add('active');
-    if (link) link.classList.add('active');
+    // Page/center activation is handled downstream by _showInvestigationWorkspace
+    // → _showWorkspace, which opens page-investigations in the CURRENT perspective's
+    // center (keepViews) without hijacking the perspective. (Previously this raw-
+    // toggled .page.active here, which bypassed center-tabs and stole the layout.)
     // Route through the workspace so the graph + objective render inside
     // #ws-context (where _renderInvestigationDetailInto relocates the shared
     // detail-view node), not the retired standalone page-level detail view.
     if (typeof _showInvestigationWorkspace === 'function') _showInvestigationWorkspace(name);
-    else if (typeof _openInvestigationDetail === 'function') _openInvestigationDetail(name);
+    else if (typeof _openInvestigationDetail === 'function') {
+      if (typeof _switchPage === 'function') _switchPage('investigations', { keepViews: true });
+      _openInvestigationDetail(name);
+    }
   };
 
   // -------------------------------------------------------------------------
@@ -10389,27 +10445,50 @@
     // re-render needed.
     var list = document.getElementById('investigations-list');
     if (list) list.style.display = '';
+    // Back to the browse list → the per-investigation actions no longer apply, so
+    // return them from the center menu bar to the (now-hidden) in-page header.
+    if (window.VivCenterTabs && window.VivCenterTabs.syncPromoted) window.VivCenterTabs.syncPromoted();
   }
   window._showExplore = _showExplore;
 
   function _showWorkspace() {
     // The workspace surface (#iset-workspace / #ws-context) lives inside
-    // #page-investigations. Activate that host page first — mirrors
-    // _railOpenInvestigationDetail's manual page/menu activation — so callers
-    // that land here from another page (e.g. the rail's study sublinks, or a
-    // leftover _switchPage('studies') call) don't render the workspace onto
-    // a hidden page.
-    document.querySelectorAll('.page').forEach(function (s) { s.classList.remove('active'); });
-    document.querySelectorAll('.menu-link').forEach(function (a) { a.classList.remove('active'); });
-    var hostPage = document.getElementById('page-investigations');
-    var hostLink = document.querySelector('.menu-link[data-page="investigations"]');
-    if (hostPage) hostPage.classList.add('active');
-    if (hostLink) hostLink.classList.add('active');
+    // #page-investigations, which is the Investigate PERSPECTIVE's own page.
+    // Investigations therefore belong to the Investigate perspective — not
+    // injected into whatever perspective happens to be open. The Studies panel is
+    // docked in other perspectives too (e.g. Resources), so opening an
+    // investigation NAVIGATES to the Investigate perspective rather than clobbering
+    // Resources' Resources+Catalog center. (A view like Composite opens in place;
+    // a perspective like Investigate is a destination — the distinction the user
+    // drew.) If we're already on Investigate, just show the page in place.
+    if (typeof _switchPage === 'function') {
+      if (window._currentPerspective && window._currentPerspective !== 'investigations') {
+        // Keep the nav hash in sync with the perspective (nav is hash-driven): set
+        // it BEFORE _switchPage, mirroring the perspective rail's switchTo. Without
+        // this the hash stays on the old perspective (e.g. #resources), so clicking
+        // that perspective's rail link later sets an UNCHANGED hash → no hashchange
+        // → you'd be stuck unable to switch back out of Investigate.
+        try { window.location.hash = '#investigations'; } catch (e) { /* ignore */ }
+        _switchPage('investigations');                        // full perspective switch
+      } else {
+        _switchPage('investigations', { keepViews: true });   // already here — show the page
+      }
+    } else {
+      document.querySelectorAll('.page').forEach(function (s) { s.classList.remove('active'); });
+      document.querySelectorAll('.menu-link').forEach(function (a) { a.classList.remove('active'); });
+      var hostPage = document.getElementById('page-investigations');
+      var hostLink = document.querySelector('.menu-link[data-page="investigations"]');
+      if (hostPage) hostPage.classList.add('active');
+      if (hostLink) hostLink.classList.add('active');
+    }
 
     var ex = document.getElementById('iset-explore');
     var ws = document.getElementById('iset-workspace');
     if (ex) ex.style.display = 'none';
     if (ws) ws.style.display = '';
+    // An investigation is now open → lift its header actions (Back / + Study / Edit /
+    // Shortcuts / Run) up into the center window's tab-strip menu bar.
+    if (window.VivCenterTabs && window.VivCenterTabs.syncPromoted) window.VivCenterTabs.syncPromoted();
   }
   window._showWorkspace = _showWorkspace;
 

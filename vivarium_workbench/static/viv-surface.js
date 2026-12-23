@@ -134,6 +134,12 @@
         a._vivSurfaceNavBound = true;
         a.addEventListener('click', function (e) {
           if (e && e.preventDefault) e.preventDefault();
+          // An extension/plugin page opens as a center TAB in the CURRENT perspective
+          // (VivCenterTabs → _switchPage with keepViews), so it never takes over or
+          // replaces the perspective the user is in — they can drag the tab out to its
+          // own window afterwards. Fall back to a plain page switch only if the center
+          // tab strip is unavailable.
+          if (global.VivCenterTabs && global.VivCenterTabs.add) { global.VivCenterTabs.add(id); return; }
           try { global.location.hash = '#' + id; } catch (x) { /* ignore */ }
           if (typeof global._switchPage === 'function') global._switchPage(id);
         });
@@ -225,6 +231,13 @@
     var h = handles[id] || (handles[id] = { id: id, ctl: null });
     var sel = desc.launcherSel || desc.railSel;
     var a = sel ? document.querySelector(sel) : null;
+    // A WORKSPACE page surface is a Perspective. Its Perspective rail link must stay a
+    // perspective switcher — it must NOT be demoted (neutralizePage) or carry the
+    // view-open highlight. When such a surface is docked as a VIEW, its VIEWS entry
+    // (#viv-view-<id>) is the launcher that gets demoted + highlighted + toggled; if the
+    // view is put away (no VIEWS entry) there is simply no launcher, and the Perspective
+    // link is left untouched.
+    if (desc.group === 'workspace') a = document.getElementById('viv-view-' + id) || null;
     // Page-only WORKSPACE surface: build the panel it lacks; else dock the panel element in place.
     var el, pageGrip = null;
     if (desc.group === 'workspace' && isPageSection(raw)) {
@@ -248,14 +261,32 @@
     opts.layout = document.querySelector('.viv-layout');
     opts.mainEl = document.querySelector('.viv-main');
     opts.key = desc.dockKey || id;   // dockKey preserves a legacy saved-layout key (e.g. chat: id 'chat', key 'ai')
-    opts.label = desc.label;
-    opts.launcher = a;
+    // The docked/floating panel title names the VIEW (its noun), so investigations
+    // reads "Investigation" here — not "Investigate", which is the PERSPECTIVE verb
+    // kept on the rail. centerLabel is the view's name; fall back to label.
+    opts.label = desc.centerLabel || desc.label;
+    opts.launcher = a;               // a VIEWS entry for a workspace surface, else the rail link
+    // A center-capable (page-backed) surface can be docked back INTO the main window as a
+    // center tab by dropping it on the central zone. The dock engine calls onCenterDrop on
+    // such a drop; here it re-homes the surface to the center and adds its tab.
+    if (centerCapable(desc)) {
+      opts.onCenterDrop = function () {
+        try { toCenter(id); } catch (e) { /* ignore */ }
+        if (global.VivCenterTabs && global.VivCenterTabs.add) global.VivCenterTabs.add(id);
+      };
+    }
+    // A PANEL surface (Study/Graph/Chat/Registry/… — not a workspace perspective page)
+    // docks into the main window as a real center tab via the engine: the center stack
+    // hosts its existing panel element (no rebuild, so no blank tab and no double-layer).
+    // Page surfaces keep the page-based center path above (onCenterDrop).
+    if (desc.group !== 'workspace') opts.centerDock = true;
     var ctl = Dock.make(opts);
     h.ctl = ctl;
     // A module that supplies dockOpts owns its own launcher-toggle wiring (studies keeps its
     // tog.addEventListener with userToggled/didDrag). viv-surface only auto-binds a toggle for
-    // the legacy no-dockOpts path, so it never double-binds a module-managed launcher.
-    if (a && ctl && !desc.dockOpts && !a._vivSurfaceDockBound) {
+    // the legacy no-dockOpts path, and never for a workspace page surface — views-rail owns the
+    // VIEWS-entry click — so it never double-binds a managed launcher.
+    if (a && ctl && !desc.dockOpts && desc.group !== 'workspace' && !a._vivSurfaceDockBound) {
       a._vivSurfaceDockBound = true;
       a.addEventListener('click', function (e) {
         if (e && e.preventDefault) e.preventDefault();
@@ -274,6 +305,10 @@
         document.body.classList.contains('viv-popout-pagemode')) return;
     var sel = desc.launcherSel || desc.railSel;
     var a = sel ? document.querySelector(sel) : null;
+    // As in placeDock: a WORKSPACE page surface is a Perspective, so its popout launcher
+    // is the VIEWS entry (#viv-view-<id>), never the Perspective rail link (which stays a
+    // perspective switcher). No VIEWS entry → no launcher, Perspective link untouched.
+    if (desc.group === 'workspace') a = document.getElementById('viv-view-' + id) || null;
     var winEl = resolveEl(desc, 'panel');
     neutralizePage(winEl, a, id);
     neutralizeDualPage(desc, winEl);
@@ -337,7 +372,61 @@
     registry.slice().forEach(placeOnce);
   }
 
-  var api = { register: register, surfaces: surfaces, get: get, place: place, initPopout: initPopout, _init: _init, _placed: [] };
+  // The VivPanelDock controller for a surface once it has been placed in dock mode
+  // (null before then). Lets a center tab materialize a page-mode view as a dock
+  // panel (place(id,'dock')) and then begin its drag (ctl.beginDrag).
+  function controller(id) { var h = handles[id]; return (h && h.ctl) || null; }
+
+  // Can this surface live in the center tab group? Only page-backed surfaces (a
+  // #page-<id> section or a pageSel) — the center hosts pages, not bare panels.
+  function centerCapable(desc) {
+    if (!desc) return false;
+    // INTERIM: the page-based center can only safely host a PURE PAGE surface — a
+    // workspace-group perspective page (investigations/resources/market/modules/
+    // simulations/github) that renders its real content into #page-<id> and has no
+    // dock panel of its own. A dual-rep view (studies/study: content renders into the
+    // PANEL, its #page-<id> is empty while docked) would show blank, and a panel-only
+    // view (graph/registry/chat/code) has no page at all. Hosting those in the main
+    // window is the center-as-dock-zone work; until then they do not offer the center
+    // drop (no blank tab, no re-dock duplication).
+    if (desc.group !== 'workspace') return false;
+    return !!((desc.pageSel && document.querySelector(desc.pageSel)) ||
+      (document.getElementById && document.getElementById('page-' + desc.id)));
+  }
+
+  // Move a center-capable surface OUT of its dock and back into the main window as a
+  // routable center page — the inverse of center-tabs.dragOut. The caller then adds it
+  // to the center tab strip (VivCenterTabs.add). Two cases:
+  //   • page-only surface (buildPagePanel wrapped the page AS the dock body): pull the
+  //     page back out into #viv-content and tear the wrapper + its controller down.
+  //   • dual-rep surface (studies/study: a separate #page-<id> + a native panel): just
+  //     hide the dock; the page already lives in #viv-content. Keep the panel element so
+  //     the surface can be re-docked later.
+  function toCenter(id) {
+    var desc = get(id);
+    if (!desc || !centerCapable(desc)) return false;
+    var h = handles[id];
+    if (h && h.pagePanel) {
+      // Reverse buildPagePanel: lift the page out of the wrapper body, drop the wrapper.
+      var body = h.pageBody, pageEl = body && body.firstChild;
+      if (pageEl) {
+        if (pageEl.classList) pageEl.classList.remove('viv-surface-page-body');
+        if (pageEl.parentNode) pageEl.parentNode.removeChild(pageEl);
+        var content = document.getElementById('viv-content') || document.querySelector('.viv-content');
+        if (content && content.appendChild) content.appendChild(pageEl);
+      }
+      if (h.ctl && h.ctl.remove) { try { h.ctl.remove(true); } catch (e) { /* ignore */ } }
+      h.pagePanel = null; h.pageBody = null; h.pageGrip = null; h.ctl = null;
+    } else if (h && h.ctl) {
+      // Dual-rep: hide the native dock panel but keep it (and its controller) for re-docking.
+      try { if (h.ctl.remove) h.ctl.remove(false); else if (h.ctl.setOpen) h.ctl.setOpen(false); } catch (e) { /* ignore */ }
+      h.ctl = null;
+    }
+    placePage(desc);   // restore the routable #page-<id> + its launcher in #viv-content
+    return true;
+  }
+
+  var api = { register: register, surfaces: surfaces, get: get, place: place, controller: controller, toCenter: toCenter, initPopout: initPopout, _init: _init, _placed: [] };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.VivSurface = api;
 

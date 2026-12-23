@@ -14,18 +14,12 @@
     try { if (!VivRailPlacement) VivRailPlacement = require('./rail-placement.js'); } catch (e) { /* browser */ }
   }
 
-  var MODE_LABEL = { page: 'Page', dock: 'Panel', window: 'Window' };
   function doc() { return global.document || null; }
   function wsName() { return (global._workspaceName) || 'default'; }
   function railEl() { var d = doc(); return d ? (d.querySelector('.viv-rail') || d.getElementById('viv-rail')) : null; }
   function entryIdOf(el, fallback) {
     return (el && (el.id || (el.dataset && (el.dataset.page || el.dataset.plugin)))) || fallback;
   }
-  function effectiveMode(tab) {
-    var m = VivRailPlacement && VivRailPlacement.modeOf && VivRailPlacement.modeOf(tab.id);
-    return (m === 'page' || m === 'dock' || m === 'window') ? m : tab.defaultMode;
-  }
-
   // Build the unified rows into `container` (replacing any prior contents).
   function render(container) {
     var d = doc();
@@ -49,7 +43,7 @@
       if (rail && VC.applyCustomize) VC.applyCustomize(rail, st);
     }
 
-    function addRow(rowId, label, segs, activeKey, onPick) {
+    function addRow(rowId, label, segs, activeKey, onPick, extra) {
       var r = d.createElement('div'); r.classList.add('viv-tabs-row');
       if (r.setAttribute) r.setAttribute('data-tab', rowId);
       var lab = d.createElement('span'); lab.classList.add('viv-tabs-label'); lab.textContent = label;
@@ -72,43 +66,77 @@
         seg.appendChild(b);
       });
       r.appendChild(seg);
+      if (extra) r.appendChild(extra);
       container.appendChild(r);
     }
 
-    // Built-in tabs: [allowed placement modes] + Off.
-    VivRailTabs.TABS.forEach(function (tab) {
-      var el = rail && rail.querySelector && rail.querySelector(tab.railSel);
-      var eid = entryIdOf(el, tab.id);
-      var hid = isHidden(eid);
-      var mode = effectiveMode(tab);
-      var active = hid ? 'off' : mode;
-      var segs = (tab.allowedModes || ['page']).map(function (m) { return { key: m, label: MODE_LABEL[m] || m }; });
-      segs.push({ key: 'off', label: 'Off' });
-      addRow(tab.id, tab.label || tab.id, segs, active, function (key) {
-        if (key === 'off') { writeHidden(eid, true); render(container); return; }
-        // A placement pick: ensure the tab is visible, then set the mode.
-        if (hid) writeHidden(eid, false);           // un-hide (live)
-        if (key !== effectiveMode(tab)) {
-          rememberReopen(container);                // re-open the Tabs settings after the reload
-          VivRailPlacement.setMode(tab.id, key);    // persists + reloads (applies un-hide too)
-        } else {
-          render(container);                        // only un-hid, no mode change — refresh live
-        }
-      });
-    });
+    function sectionHead(title) {
+      var h = d.createElement('div');
+      h.classList.add('viv-tabs-section');
+      h.textContent = title;
+      container.appendChild(h);
+    }
 
-    // Plugins (EXTENSIONS rows) have no placement — a simple On / Off.
-    var plugins = rail ? [].slice.call(rail.querySelectorAll('.viv-plugin-row')) : [];
-    plugins.forEach(function (el) {
-      var eid = entryIdOf(el, null); if (!eid) return;
-      var labelEl = el.querySelector && el.querySelector('.viv-plugin-row-name, .viv-rail-link-label');
-      var name = (labelEl && labelEl.textContent) || eid;
+    // One DOM-only entry row (a view-ex panel or a user perspective): simple On / Off.
+    // Off adds viv-rail-hidden → the entry leaves the rail but stays reachable from the
+    // "⋯ More" popover (rail-overflow surfaces hidden entries). `extra` is an optional
+    // trailing control (e.g. Delete for a user perspective).
+    function domRow(el, extra, nameOverride, idOverride) {
+      var eid = idOverride || entryIdOf(el, null); if (!eid) return;
+      var labelEl = el && el.querySelector && el.querySelector('.viv-rail-link-label, .viv-plugin-row-name');
+      var name = nameOverride || (labelEl && labelEl.textContent) || eid;
       var hid = isHidden(eid);
       addRow(eid, name, [{ key: 'on', label: 'On' }, { key: 'off', label: 'Off' }], hid ? 'off' : 'on', function (key) {
         writeHidden(eid, key === 'off');
         render(container);
-      });
+      }, extra);
+    }
+
+    var TABS = VivRailTabs.TABS || [];
+
+    // ── PERSPECTIVES ── the workspace-group tabs (each a perspective/layout) and any
+    // user-created perspectives. A perspective IS a layout, not a dockable surface, so
+    // Page/Panel/Window is meaningless here — the only choice is whether it is shown in
+    // the PERSPECTIVES rail (On) or hidden under "⋯ More" (Off), exactly like Views.
+    sectionHead('Perspectives');
+    TABS.forEach(function (tab) {
+      if (tab.group !== 'workspace') return;
+      if (tab.secondaryOf) return;   // merged into another perspective as a center tab, not its own
+      var el = rail && rail.querySelector && rail.querySelector(tab.railSel);
+      domRow(el, null, tab.label || tab.id, entryIdOf(el, tab.id));
     });
+    var userPersp = rail ? [].slice.call(rail.querySelectorAll('.viv-rail-perspective-user')) : [];
+    userPersp.forEach(function (el) {
+      var eid = entryIdOf(el, null);
+      var del = d.createElement('button');
+      del.type = 'button'; del.classList.add('viv-tabs-del'); del.textContent = 'Delete';
+      del.addEventListener('click', function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        if (global.VivPerspectiveRail && global.VivPerspectiveRail.removePerspective) global.VivPerspectiveRail.removePerspective(eid);
+        render(container);
+      });
+      domRow(el, del);
+    });
+
+    // ── VIEWS ── every surface listed under VIEWS. These are all simple On / Off:
+    // On = shown in the rail's VIEWS list, Off = hidden but still reachable from the
+    // "⋯ More" popover. Placement (center tab vs. side dock vs. window) is chosen by
+    // DRAGGING a view, not here — so this menu is purely which views are visible.
+    sectionHead('Views');
+    TABS.forEach(function (tab) {
+      if (tab.group === 'workspace') return;
+      var el = rail && rail.querySelector && rail.querySelector(tab.railSel);
+      domRow(el, null, tab.label || tab.id, entryIdOf(el, tab.id));
+    });
+    var viewEx = rail ? [].slice.call(rail.querySelectorAll('.viv-rail-view-ex')) : [];
+    viewEx.forEach(function (el) { domRow(el, null); });
+
+    // ── EXTENSIONS ── plugins (On / Off; no placement).
+    var plugins = rail ? [].slice.call(rail.querySelectorAll('.viv-plugin-row')) : [];
+    if (plugins.length) {
+      sectionHead('Extensions');
+      plugins.forEach(function (el) { domRow(el, null); });
+    }
     container.scrollTop = keepScroll;
   }
 

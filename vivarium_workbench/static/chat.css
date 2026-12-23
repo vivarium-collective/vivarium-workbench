@@ -367,6 +367,17 @@ body.vp-dragging iframe{ pointer-events:none; }
 .vp-zone-bottom{ left:0; right:0; bottom:0; height:28%; }
 .vp-zone-top{ left:0; right:0; top:0; height:20%; }
 :root[data-theme="dark"] .vp-zone{ color:#a5b4fc; border-color:#818cf8; }
+/* Center drop zone: dock a panel INTO the main window as a tab. Positioned over the
+   content area by inline left/top/width/height; sits above the edge zones (appended
+   last). Solid border so it reads as a distinct "drop here to make it a tab" target. */
+.vp-zone-center{ border-style:solid; background:rgba(99,102,241,.08); opacity:.6; }
+.vp-zone-center.on{ background:rgba(99,102,241,.26); opacity:1; }
+/* The "+ Add tab" variant shown over the center tab bar when the main window is
+   already occupied: a slim bar (not a big box over the page), emphasized along its
+   bottom edge so it reads as "drop onto the tab strip". */
+.vp-zone-center-bar{ border-style:dashed; border-width:0 0 2px 0; background:rgba(99,102,241,.06);
+  align-items:center; opacity:.72; font-weight:600; }
+.vp-zone-center-bar.on{ background:rgba(99,102,241,.24); border-bottom-width:3px; opacity:1; }
 /* Insertion line (reorder/co-dock) + swap highlight shown during a panel drag. */
 .vp-insert-line{ position:fixed; z-index:3002; pointer-events:none; background:#4f46e5; border-radius:3px; box-shadow:0 0 0 1px rgba(255,255,255,.6), 0 2px 8px rgba(79,70,229,.5); }
 /* Floating chip at the drop indicator that names the action (Stack above/below, New column/row). */
@@ -417,6 +428,18 @@ body.vp-dragging .vp-titlebar{ cursor:grabbing; }
 .vp-stack[hidden]{ display:none !important; }
 .vp-stack-left, .vp-stack-right{ flex:0 0 auto; flex-direction:row; height:100%; }    /* lanes side by side; width set inline */
 .vp-stack-top, .vp-stack-bottom{ flex:0 0 auto; flex-direction:column; width:100%; }  /* lanes stacked; height set inline */
+/* The center stack: the MAIN WINDOW as a dock zone. It fills #viv-content (over the
+   pages) and is shown only while it holds panels; its lanes stack vertically and a
+   single lane fills, so a center-docked panel (or tab group) takes the whole window. */
+.vp-stack-center{ position:absolute; inset:0; z-index:4; flex-direction:column; background:var(--viv-surface, var(--viv-bg, #fff)); }
+.vp-stack-center .vp-stack-lane{ flex-direction:column; }
+.vp-stack-center .vp-lane-sizer{ flex-direction:column; }
+/* The unified center strip (#viv-center-tabs) lists BOTH perspective pages and center-
+   docked panels, so the engine's own in-stack tab strip is suppressed for the center. */
+.vp-stack-center .vp-tabs{ display:none !important; }
+/* While a PAGE is the active center tab, hide the center stack so the page shows through
+   (the stack is absolute over #viv-content; a docked panel tab un-hides it again). */
+body.viv-center-page-active .vp-stack-center{ display:none !important; }
 /* A lane splits the cross axis (--vp-lane-grow) and stacks its panels on the main axis. */
 .vp-stack-lane{ display:flex; min-width:0; min-height:0; flex:var(--vp-lane-grow, 1) 1 0; }
 .vp-stack-left .vp-stack-lane, .vp-stack-right .vp-stack-lane{ flex-direction:column; }

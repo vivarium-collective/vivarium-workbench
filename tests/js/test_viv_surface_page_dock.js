@@ -83,6 +83,12 @@ pageRes.setAttribute('data-page', 'resources'); content.appendChild(pageRes);
 const launcher = doc.el('a'); launcher.id = 'rail-resources';
 launcher.classList.add('menu-link'); launcher.setAttribute('data-page', 'resources');
 launcher.setAttribute('href', '#resources'); mainEl.appendChild(launcher);
+// The VIEWS entry for this surface (views-rail adds one per ex-perspective surface).
+// In the modular model THIS — not the Perspective link — is the dock launcher.
+const viewLink = doc.el('a'); viewLink.id = 'viv-view-resources';
+viewLink.classList.add('menu-link'); viewLink.classList.add('viv-rail-view-ex');
+viewLink.setAttribute('data-page', 'resources'); viewLink.setAttribute('href', '#resources');
+mainEl.appendChild(viewLink);
 doc._root.appendChild(layout);
 
 const made = [];
@@ -108,12 +114,17 @@ assert.ok(o.panel.querySelector('.viv-plugin-panel-body'), 'the built panel has 
 assert.ok(o.resizeHandle, 'the built panel has a resize grip');
 assert.strictEqual(o.key, 'resources');
 assert.strictEqual(o.label, 'Resources');
-assert.strictEqual(o.launcher, launcher);
+// The launcher (open-highlight + demotion) is the VIEWS entry, NOT the Perspective link.
+assert.strictEqual(o.launcher, viewLink, 'the dock launcher is the VIEWS entry, not the Perspective link');
 
 // The inner page is neutralized so the SPA router no longer shows it as a center page.
 assert.ok(!pageRes.classList.contains('page'), 'inner page loses the .page class');
 assert.strictEqual(pageRes.dataset.page, undefined, 'inner page loses data-page');
-assert.ok(!launcher.classList.contains('menu-link'), 'launcher stops being a page link');
+// The PERSPECTIVE link is left untouched — it must stay a perspective switcher.
+assert.ok(launcher.classList.contains('menu-link'), 'the Perspective link stays a page/perspective switcher');
+assert.strictEqual(launcher.dataset.page, 'resources', 'the Perspective link keeps its data-page');
+// The VIEWS-entry launcher IS demoted (it becomes the dock toggle, not a center page link).
+assert.ok(!viewLink.classList.contains('menu-link'), 'the VIEWS-entry launcher is demoted');
 // neutralizePage() hides the section (hidden=true); once it becomes the panel body it
 // must be un-hidden, or the docked panel renders empty (regression w/ the dual-page hide).
 assert.strictEqual(pageRes.hidden, false, 'the page inside the built panel is visible, not hidden');

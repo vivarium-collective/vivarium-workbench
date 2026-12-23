@@ -60,6 +60,34 @@
     return true;
   }
 
+  // Dual-representation sync, mirroring study-panel.js. The compact study browser
+  // (#viv-rail-studies-section — the search field + the dependency-ordered study
+  // tree) is a SINGLE element. Show it in whichever surface is active: the
+  // #page-studies CENTER TAB when that page is active, otherwise the dock panel
+  // body. In the center tab, hide #page-studies' own full-grid browse chrome
+  // (title / lead / filter-sort toolbar / big cards) via `.studies-compact`, so the
+  // main window looks EXACTLY like the dockable side window. Driven by the one-shot
+  // viv:page-switch event (dispatched by _switchPage).
+  function syncStudiesSurface() {
+    var sec = el(SECTION_ID); if (!sec) return;
+    var pageEl = el('page-studies');
+    var body = el(BODY_ID);
+    var pageActive = !!(pageEl && pageEl.classList.contains('active'));
+    if (pageActive && pageEl) {
+      if (sec.parentNode !== pageEl) pageEl.appendChild(sec);
+      sec.hidden = false;
+      var head = el('viv-rail-studies-head'); if (head) head.hidden = false;
+      pageEl.classList.add('studies-compact');
+    } else {
+      // Not the active center page. Return the section to the dock body ONLY in dock
+      // mode (ctl present); in explicit page/window placement (ctl null) leave it
+      // where it is so init doesn't yank it out of the rail.
+      if (ctl && body && sec.parentNode !== body) body.appendChild(sec);
+      sec.hidden = false;
+      if (pageEl) pageEl.classList.remove('studies-compact');
+    }
+  }
+
   function hasStudies() {
     var host = el(LIST_ID);
     // Study leaves are rendered as `a[data-study-name]` (the .viv-rail-sublink
@@ -170,6 +198,14 @@
     // where applyDefault leaves it closed). In page/window mode (ctl null) do NOT move it — the
     // #page-studies section stays as the page. The onOpen handler also calls it (idempotent).
     if (ctl) sectionIntoPanel();
+
+    // Keep the compact section in whichever surface is active (dock body vs the
+    // #page-studies center tab), so the main-window Studies tab shows the same
+    // browser as the dockable side window — not #page-studies' own full-grid page.
+    if (typeof global.addEventListener === 'function') {
+      global.addEventListener('viv:page-switch', function () { syncStudiesSurface(); });
+    }
+    syncStudiesSurface();
 
     // Public API — mirrors window.ProcessCode.* so the panel
     // header buttons and the rail tab can call it. The user-facing entry points
