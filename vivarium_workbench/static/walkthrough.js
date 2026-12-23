@@ -13057,12 +13057,9 @@
         // Decisions) — all from `d`. The plan-progress board now lives inside its
         // own compact tab (not appended as a separate board below).
         leadEl.innerHTML = _renderInvOpening(d);
-        // Typeset $…$/$$…$$ math across the whole opening (brief, overview,
-        // background prose, glossary) now that it is in the DOM. No-op if KaTeX
-        // is unavailable — the prose just shows literal $…$.
+        // Typeset $…$/$$…$$ math across the opening now it is in the DOM (no-op without KaTeX).
         if (window.__typesetMath) { try { window.__typesetMath(leadEl); } catch (_) {} }
-        // Fit the Details panel to the default (Overview) tab, deferred one frame
-        // so the brief has laid out. Each later tab switch re-fits (_invBriefTab).
+        // Fit to the default (Overview) tab, one frame later (brief laid out); tabs re-fit.
         if (window.requestAnimationFrame) requestAnimationFrame(function () { try { _autofitInvIntro(); _syncInvIntroExpandBtn(); } catch (_) {} });
         else { try { _autofitInvIntro(); } catch (_) {} }
 

@@ -574,11 +574,19 @@ def _normalize_asset_urls(html: str) -> str:
             return m.group(0)
 
         # Split off any query string (e.g. a ?v= cache-bust stamp), normalize the
-        # path to /assets/<basename>, then RE-APPEND the query. Dropping it
-        # defeated the asset_version cache-busting and left browsers running
-        # stale JS/CSS after a server update (e.g. the Edit toggle vanishing).
+        # path, then RE-APPEND the query. Dropping it defeated the asset_version
+        # cache-busting and left browsers running stale JS/CSS after a server
+        # update (e.g. the Edit toggle vanishing).
         url_no_qs, sep, qs = url.partition("?")
-        basename  = url_no_qs.rsplit("/", 1)[-1]
+        # A ref already under assets/ (the home-template convention, flat OR nested —
+        # e.g. the vendored assets/vendor/katex/katex.min.css) keeps its full subpath;
+        # only the root-relative study-detail convention (/study-detail.js) is a bare
+        # file that must be relocated to /assets/<basename>. Flattening the nested
+        # vendored tree to /assets/<basename> 404s the published bundle.
+        stripped = url_no_qs.lstrip("./")
+        if stripped.startswith("assets/"):
+            return f'{attr}="/{stripped}{sep}{qs}"'
+        basename = url_no_qs.rsplit("/", 1)[-1]
         return f'{attr}="/assets/{basename}{sep}{qs}"'
 
     return re.sub(

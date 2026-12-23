@@ -47,6 +47,25 @@ def test_typeset_offers_collision_free_delimiters_and_no_broad_load_scan():
     assert "__typesetMath(document.body)" not in h, "broad load-time body scan not narrowed"
 
 
+def test_normalize_asset_urls_preserves_nested_vendor_subpath():
+    # The vendored KaTeX lives at assets/vendor/katex/* (nested), unlike the flat
+    # assets/<file>.js frontend. _normalize_asset_urls must preserve that subpath —
+    # flattening it to /assets/katex.min.css references a file that is not there, so
+    # the published bundle (and the live /studies route) 404 on the stylesheet.
+    from vivarium_workbench.lib.report import _normalize_asset_urls
+
+    out = _normalize_asset_urls(
+        '<link href="assets/vendor/katex/katex.min.css?v=9">'
+        '<script src="assets/vendor/katex/katex.min.js"></script>'
+        '<script src="assets/client.js"></script>'       # flat stays flat
+        '<script src="/study-detail.js"></script>'       # root-relative → /assets/<base>
+    )
+    assert 'href="/assets/vendor/katex/katex.min.css?v=9"' in out
+    assert 'src="/assets/vendor/katex/katex.min.js"' in out
+    assert 'src="/assets/client.js"' in out
+    assert 'src="/assets/study-detail.js"' in out
+
+
 def test_vendored_katex_assets_exist_on_disk():
     base = Path(vivarium_workbench.__file__).parent / "static" / "vendor" / "katex"
     assert (base / "katex.min.css").is_file()
