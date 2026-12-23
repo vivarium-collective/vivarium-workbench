@@ -1340,9 +1340,13 @@
       }
     }
     if (pageId === 'investigations') {
-      // Clicking the Investigations tab always returns to the top-level list,
-      // even when an investigation detail is currently open.
-      if (typeof _closeInvestigationDetail === 'function') _closeInvestigationDetail();
+      // A FULL navigation to Investigations (the rail link / a perspective switch,
+      // keepViews false) returns to the top-level list, even when an investigation
+      // detail is open. But a keepViews re-show — activating the Investigation
+      // CENTER TAB, which just re-displays #page-investigations in place — must
+      // PRESERVE the open investigation; closing it here left the center tab blank
+      // (the detail view hidden, the browse list not shown).
+      if (!keepViews && typeof _closeInvestigationDetail === 'function') _closeInvestigationDetail();
       _loadInvestigationSets();
     }
     if (pageId === 'audit' && typeof window._loadAudit === 'function') {

@@ -83,6 +83,14 @@
       if (!has) renderStudyList();
     }
     syncArchiveBtn();
+    // When Study is the active center tab, (un)promote its action buttons to the tab
+    // strip to match the open/list state — promote on open, drop on back-to-list.
+    try {
+      if (global.VivCenterTabs && global.VivCenterTabs.active &&
+          global.VivCenterTabs.active() === 'study' && global.VivCenterTabs.syncPromoted) {
+        global.VivCenterTabs.syncPromoted();
+      }
+    } catch (e) { /* center tabs optional */ }
   }
 
   // Dual-representation sync. #viv-study-body (the studies list + the open-study

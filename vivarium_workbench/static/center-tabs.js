@@ -109,6 +109,22 @@
       // Back on the left; the + Study / Edit / Shortcuts / Run cluster on the right.
       return { left: [back], right: [nav] };
     }
+    if (pid === 'study') {
+      // Study as a center PAGE tab: lift its REAL action buttons (Back / Edit /
+      // Shortcuts / Run / Archive — relocated by study-panel into the dock panel's
+      // own, now-hidden, titlebar) up into the strip, so the strip is its menu bar,
+      // matching the investigation promotion. Only while a single study is open
+      // (syncArchiveBtn drives their display then); the iframe keeps just its status
+      // badges. Back on the left, the rest right-aligned.
+      var sopen = !!(global.StudyPanel && global.StudyPanel.current && global.StudyPanel.current());
+      if (!sopen) return null;
+      var sback = document.getElementById('viv-study-back');
+      if (!sback) return null;
+      var sright = ['viv-study-edit', 'viv-study-shortcuts', 'viv-study-run', 'viv-study-archive']
+        .map(function (id) { return document.getElementById(id); })
+        .filter(function (el2) { return el2 && el2.style.display !== 'none'; });
+      return { left: [sback], right: sright };
+    }
     if (pid === 'modules') {
       var page = document.getElementById('page-modules');
       if (!(page && page.classList && page.classList.contains('registry-focus'))) return null;
@@ -136,6 +152,18 @@
       if (bar) {
         if (title) bar.insertBefore(back, title); else bar.insertBefore(back, bar.firstChild);
         if (nav) bar.appendChild(nav);
+      }
+    }
+    // Return promoted STUDY buttons to the dock panel's titlebar (their home, set by
+    // study-panel's relocateStudyActions) before the strip is wiped, else the wipe
+    // destroys them.
+    var sback = document.getElementById('viv-study-back');
+    if (sback && sback.closest && sback.closest('.viv-center-actions')) {
+      var tb = document.querySelector('#viv-study-panel .vp-titlebar') || document.getElementById('viv-study-panel');
+      if (tb) {
+        var sa = tb.querySelector ? (tb.querySelector('.vp-tb-pop') || tb.querySelector('.vp-tb-close')) : null;
+        ['viv-study-back', 'viv-study-edit', 'viv-study-shortcuts', 'viv-study-run', 'viv-study-archive']
+          .forEach(function (id) { var e2 = document.getElementById(id); if (e2) tb.insertBefore(e2, sa); });
       }
     }
     if (lslot && lslot.parentNode) lslot.parentNode.removeChild(lslot);
