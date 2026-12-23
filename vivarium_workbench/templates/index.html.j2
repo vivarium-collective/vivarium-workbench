@@ -708,7 +708,9 @@ body.snapshot.viv-ro-dismissed .viv-ro-pill { display: inline-flex; }
 .viv-act { display: flex; align-items: center; gap: 16px; padding: 11px 2px; border-top: 1px solid #f1f3f5; }
 .viv-act:first-child { border-top: none; }
 .viv-act[hidden] { display: none; }
-.viv-act-text { flex: 1; min-width: 0; }
+/* Cap the label column so the action button sits just after the text instead of
+   being flung to the far-right edge of a wide page, away from its label. */
+.viv-act-text { flex: 0 1 560px; min-width: 0; max-width: 560px; }
 .viv-act-name { font-size: 13.5px; font-weight: 600; color: #1f2937; }
 .viv-act-desc { font-size: 12.5px; color: #8a94a6; margin-top: 2px; line-height: 1.4; }
 .viv-act-go { flex: none; min-width: 132px; text-align: center; justify-content: center; }
