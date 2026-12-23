@@ -21,7 +21,11 @@
   function exPerspectiveIds() {
     var tabs = (VivRailTabs && VivRailTabs.TABS) || [];
     return tabs
-      .filter(function (t) { return t.group === 'workspace' && t.pageSel && t.id !== 'search'; })
+      .filter(function (t) {
+        // A center-page workspace surface, but not Search (page-less) and not one
+        // merged into another perspective as a center tab (secondaryOf, e.g. Catalog).
+        return t.group === 'workspace' && t.pageSel && t.id !== 'search' && !t.secondaryOf;
+      })
       .map(function (t) { return t.id; });
   }
 

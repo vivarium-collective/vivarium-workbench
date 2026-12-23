@@ -271,7 +271,16 @@
   // A perspective's default center: a built-in perspective centers its own page;
   // a user-created ("p-…") perspective starts empty (the placeholder).
   function defaultCenterFor(pid) {
-    if (pid && pid !== 'default' && isPageSurface(pid)) return { tabs: [pid], active: pid };
+    if (pid && pid !== 'default' && isPageSurface(pid)) {
+      var tabs = [pid];
+      // Fold in any merged "secondary" page surfaces (e.g. Catalog is secondaryOf
+      // 'resources' → Resources opens with a Resources + Catalog tab pair).
+      var T = (VivRailTabs && VivRailTabs.TABS) || [];
+      T.forEach(function (t) {
+        if (t.secondaryOf === pid && isPageSurface(t.id) && tabs.indexOf(t.id) < 0) tabs.push(t.id);
+      });
+      return { tabs: tabs, active: pid };
+    }
     return { tabs: [], active: null };
   }
 

@@ -21,11 +21,12 @@ const PV = require('../../vivarium_workbench/static/perspective-views.js');
 globalThis._workspaceName = 'wsA';
 
 // --- the id sets are derived from the registry (single source of truth) ---
-// PERSPECTIVES = workspace-group tabs that own a center page (search is page-less → excluded).
+// PERSPECTIVES = workspace-group tabs that own a center page (search is page-less →
+// excluded; market = Catalog is merged into Resources as a center tab → excluded).
 assert.deepStrictEqual(
   PV.PERSPECTIVES,
-  ['investigations', 'resources', 'market', 'modules', 'simulations', 'github'],
-  'PERSPECTIVES derived from the workspace group (search excluded)');
+  ['investigations', 'resources', 'modules', 'simulations', 'github'],
+  'PERSPECTIVES derived from the workspace group (search + merged secondaries excluded)');
 // VIEWS = the study-tools group.
 assert.deepStrictEqual(
   PV.VIEWS,
@@ -38,9 +39,8 @@ assert.strictEqual(PV.isView('modules'), false, 'modules is not a view');
 
 // --- built-in defaults (the approved map) apply with empty storage ---
 assert.deepStrictEqual(PV.viewsFor('investigations'), ['studies', 'study', 'graph'], 'Investigate → Studies + Study + Graph');
-assert.deepStrictEqual(PV.viewsFor('modules'), ['registry', 'code'], 'Process → Registry + Code');
-assert.deepStrictEqual(PV.viewsFor('market'), ['registry'], 'Catalog → Registry');
-assert.deepStrictEqual(PV.viewsFor('resources'), [], 'Resources → none');
+assert.deepStrictEqual(PV.viewsFor('modules'), ['registry'], 'Process → Registry (docked left) + Composite in main');
+assert.deepStrictEqual(PV.viewsFor('resources'), [], 'Resources → none (Resources + Catalog are center tabs)');
 assert.deepStrictEqual(PV.viewsFor('simulations'), [], 'Runs DB → none');
 assert.deepStrictEqual(PV.viewsFor('github'), [], 'Branch → none');
 // isOpen is the per-(perspective,view) read the router/toggles use.
@@ -49,7 +49,7 @@ assert.strictEqual(PV.isOpen('modules', 'studies'), false, 'studies closed in Pr
 
 // --- a result is a copy, never the live default array (mutating it must not poison) ---
 PV.viewsFor('modules').push('chat');
-assert.deepStrictEqual(PV.viewsFor('modules'), ['registry', 'code'], 'default array is not aliased');
+assert.deepStrictEqual(PV.viewsFor('modules'), ['registry'], 'default array is not aliased');
 
 // --- user-local override wins over the default, per workspace ---
 PV.setViewsFor('resources', ['chat']);
@@ -80,7 +80,7 @@ PV.setViewsFor('simulations', ['code']);
 assert.deepStrictEqual(PV.viewsFor('simulations'), ['code'],
   'user-local still wins over shared');
 // A perspective the shared map does not mention falls through to the built-in default.
-assert.deepStrictEqual(PV.viewsFor('market'), ['registry'],
+assert.deepStrictEqual(PV.viewsFor('modules'), ['registry'],
   'shared map silent on a perspective → built-in default');
 
 // --- resetViewsFor clears the user-local override, falling back through the layers ---

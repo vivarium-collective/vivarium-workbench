@@ -110,9 +110,10 @@ assert.ok(CT.has('market'));
 assert.ok(store['viv.center.tabs.default.default'] && store['viv.center.tabs.default.default'].indexOf('market') >= 0);
 
 // 6b) the center is PER-PERSPECTIVE: switching perspectives swaps the center set,
-//     and a built-in perspective centers its own page by default.
+//     and a built-in perspective centers its own page by default. Resources folds in
+//     its merged secondary page (Catalog = market, secondaryOf:'resources').
 CT.setPerspective('resources');
-assert.deepStrictEqual(CT.tabs(), ['resources'], 'a perspective centers its own page by default');
+assert.deepStrictEqual(CT.tabs(), ['resources', 'market'], 'a perspective centers its own page (+ merged secondaries) by default');
 assert.strictEqual(CT.perspective(), 'resources');
 CT.setPerspective('default');          // back: its own set is restored
 assert.ok(CT.has('market'), 'returning to a perspective restores its center set');
@@ -121,7 +122,7 @@ assert.ok(CT.has('market'), 'returning to a perspective restores its center set'
 //     page on load, so it is never stranded blank (e.g. after its tab was dragged out).
 store['viv.center.tabs.default.resources'] = JSON.stringify({ tabs: [], active: null });
 CT.setPerspective('resources');
-assert.deepStrictEqual(CT.tabs(), ['resources'], 'empty stored center self-heals to the perspective page');
+assert.deepStrictEqual(CT.tabs(), ['resources', 'market'], 'empty stored center self-heals to the perspective page (+ merged secondaries)');
 CT.setPerspective('default');
 
 // 7) dragging a center tab OUT materializes it as a dock panel (VivSurface.place

@@ -5307,6 +5307,13 @@ details.res-martini[open] > summary { margin-bottom: 5px; }
    precede the graph in the DOM, so they appear above it. */
 #investigation-detail-view.inv-study-open:not(.inv-overview-collapsed) > #investigation-intro,
 #investigation-detail-view.inv-study-open:not(.inv-overview-collapsed) > #investigation-decision-cockpit { display: block !important; }
+/* Modular layout: the DAG has been reparented into the Graph PANEL (graph-panel.js
+   adds .inv-graph-paneled), so the center #page-investigations is purely the
+   OVERVIEW. The .inv-study-open compaction above would then blank it (it keeps only
+   the now-relocated inline graph). Keep the overview visible regardless of the
+   study-open / collapsed state — the center IS the investigation overview here. */
+#investigation-detail-view.inv-graph-paneled.inv-study-open > #investigation-intro,
+#investigation-detail-view.inv-graph-paneled.inv-study-open > #investigation-decision-cockpit { display: block !important; }
 
 /* RETIRED — the investigation graph is now its own dockable View (graph-panel.js),
    so the Details panel no longer shares the detail space with it. The brief shows

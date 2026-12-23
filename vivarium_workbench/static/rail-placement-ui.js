@@ -101,6 +101,7 @@
     sectionHead('Perspectives');
     TABS.forEach(function (tab) {
       if (tab.group !== 'workspace') return;
+      if (tab.secondaryOf) return;   // merged into another perspective as a center tab, not its own
       var el = rail && rail.querySelector && rail.querySelector(tab.railSel);
       domRow(el, null, tab.label || tab.id, entryIdOf(el, tab.id));
     });

@@ -39,16 +39,17 @@ globalThis.VivCenterTabs = { add(id) { opened.push(id); } };
 
 const VR = require('../../vivarium_workbench/static/views-rail.js');
 
-// 1) every ex-perspective surface (page-owning workspace tab, not Search) is listed
+// 1) every ex-perspective surface (page-owning workspace tab, not Search, not a
+//    merged secondary like Catalog=market) is listed
 assert.deepStrictEqual(
   VR.exPerspectiveIds().sort(),
-  ['github', 'investigations', 'market', 'modules', 'resources', 'simulations'].sort()
+  ['github', 'investigations', 'modules', 'resources', 'simulations'].sort()
 );
 
 // 2) build() appended one View launcher per ex-perspective, into the VIEWS group
 VR.build();
 const views = group.children.filter((c) => c.classList.contains('viv-rail-view-ex'));
-assert.strictEqual(views.length, 6, 'a View launcher per ex-perspective surface');
+assert.strictEqual(views.length, 5, 'a View launcher per ex-perspective surface');
 // register them by id so idempotency can be checked
 views.forEach((v) => { byId[v.id] = v; });
 
@@ -59,6 +60,6 @@ assert.deepStrictEqual(opened, ['investigations'], 'clicking a View opens it in 
 
 // 4) build() is idempotent (no duplicate rows on a refresh)
 VR.build();
-assert.strictEqual(group.children.filter((c) => c.classList.contains('viv-rail-view-ex')).length, 6);
+assert.strictEqual(group.children.filter((c) => c.classList.contains('viv-rail-view-ex')).length, 5);
 
 console.log('test_views_rail.js: all assertions passed');

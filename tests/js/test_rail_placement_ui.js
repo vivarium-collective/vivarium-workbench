@@ -51,9 +51,12 @@ globalThis._workspaceName = 'wsUI';
 const container = el('div');
 UI.render(container);
 
-// one row per tab (no plugins / view-ex / user-perspectives in this bare harness)
+// one row per tab (no plugins / view-ex / user-perspectives in this bare harness).
+// Tabs merged into another perspective as a center tab (secondaryOf, e.g. Catalog)
+// are NOT their own perspective, so they get no row.
 const rows = container.querySelectorAll('.viv-tabs-row');
-assert.strictEqual(rows.length, T.TABS.length, 'one row per tab, got ' + rows.length);
+const expectedRows = T.TABS.filter(function (t) { return !t.secondaryOf; }).length;
+assert.strictEqual(rows.length, expectedRows, 'one row per non-secondary tab, got ' + rows.length);
 
 // rows are grouped under Perspectives + Views section headers
 const sections = container.querySelectorAll('.viv-tabs-section').map((s) => s.textContent);

@@ -29,7 +29,7 @@
   // PERSPECTIVES = workspace-group tabs that own a center page (Search is page-less
   // and is a top-level action, not a perspective → excluded). VIEWS = study-tools.
   var PERSPECTIVES = TABS
-    .filter(function (t) { return t.group === 'workspace' && t.pageSel; })
+    .filter(function (t) { return t.group === 'workspace' && t.pageSel && !t.secondaryOf; })
     .map(function (t) { return t.id; });
   var VIEWS = TABS
     .filter(function (t) { return t.group === 'study-tools'; })
@@ -42,9 +42,8 @@
   // Study / Discovery / Chat are available everywhere but off until opened.
   var DEFAULTS = {
     investigations: ['studies', 'study', 'graph'],  // Studies (left) + Study (right) + Graph (bottom)
-    modules: ['registry', 'code'],      // "Process"
-    market: ['registry'],               // "Catalog"
-    resources: [],
+    modules: ['registry'],              // "Process": Registry docked left + Composite in main
+    resources: [],                      // Resources + Catalog center tabs; no default side views
     simulations: [],                    // "Runs DB"
     github: [],                         // "Branch"
   };
