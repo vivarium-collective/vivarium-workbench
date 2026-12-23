@@ -3921,7 +3921,8 @@
   // open — shared by the card-grid "Explore" button and the "pop back in" target.
   function _enterMaxcardMode(address, kind) {
     var isComposite = (kind !== 'process');
-    if (typeof _switchPage === 'function') _switchPage('modules');
+    // Open in the current perspective's center (keepViews), not a perspective switch.
+    if (typeof _switchPage === 'function') _switchPage('modules', { keepViews: true });
     window._registryZoom = 'full';
     try { localStorage.setItem('viv.registryZoom', 'full'); } catch (e) { /* private mode */ }
     if (typeof _setRegistryTab === 'function') _setRegistryTab(isComposite ? 'composite' : 'process');
@@ -3964,7 +3965,10 @@
     var page = document.getElementById('page-modules');
     if (page) page.classList.add('registry-focus');
     window._registrySelected = address;
-    if (typeof _switchPage === 'function') _switchPage('modules');
+    // Open the Process/Composite surface as a tab in the CURRENT perspective
+    // (keepViews) rather than force-switching to the Process perspective — the
+    // user opened Explore from wherever they were and expects to stay there.
+    if (typeof _switchPage === 'function') _switchPage('modules', { keepViews: true });
     var isComposite = (kind === 'composite');
     var host = document.getElementById('registry-focus-host');
     if (!host) return;
