@@ -44,7 +44,10 @@ def test_unified_tabs_trigger_and_distinct_reset():
     assert 'viv-rail-tabs-trigger' in TPL              # the single unified Tabs trigger
     # The Tabs reset is DISTINCT from the dock panels' "Reset layout".
     assert 'viv-rail-tabs-reset' in TPL
-    assert 'Reset layout' in TPL                        # ...and the separate dock-panels reset still exists
+    # ...and the separate dock-panels reset still exists (relabeled from the old
+    # "Reset layout" to "Reset to default layout"; same _vivResetPanels handler).
+    assert 'Reset to default layout' in TPL
+    assert '_vivResetPanels' in TPL
 
 
 def test_old_extensions_overflow_removed():
