@@ -1140,6 +1140,25 @@ def _render_home_html(ws_root: Path, *, hub_shell: bool = False) -> str:
 # Core builder
 # ---------------------------------------------------------------------------
 
+# Nested static subdirs that the file-only asset loops skip but the bundle needs.
+# vendor/ holds the vendored KaTeX (css/js/fonts) the offline report typesets with.
+_VENDORED_STATIC_SUBDIRS = ("vendor",)
+
+
+def _copy_vendored_static_subdirs(assets_dir) -> None:
+    """Ship the allowlisted nested static subdirs (``vendor/``) into the bundle.
+
+    The main asset copy loops take flat ``static/`` files only; these nested asset
+    trees (the vendored KaTeX) must be copied recursively or the published bundle
+    404s on ``assets/vendor/katex/*`` and math renders as literal ``$…$`` offline.
+    """
+    from vivarium_workbench.lib.static_serving import STATIC_DIR
+    for name in _VENDORED_STATIC_SUBDIRS:
+        d = STATIC_DIR / name
+        if d.is_dir():
+            shutil.copytree(d, Path(assets_dir) / name, dirs_exist_ok=True)
+
+
 def build_shell(out_dir, *, base_path: str = "/app") -> dict:
     """Build the **hub shell**: the frontend assets + a workspace-agnostic
     ``index.html`` whose ``__DASH_CONFIG__`` is chosen from the URL at runtime.
@@ -1175,6 +1194,7 @@ def build_shell(out_dir, *, base_path: str = "/app") -> dict:
         if src.is_file():
             shutil.copy2(src, assets_dir / src.name)
             n_assets += 1
+    _copy_vendored_static_subdirs(assets_dir)
 
     # 2. Copy the bigraph-loom dist (read-only Explorer), best-effort — the shell
     #    is still useful without it, exactly as a bundle is.
@@ -2243,6 +2263,7 @@ def _do_build(
     for src in STATIC_DIR.iterdir():
         if src.is_file():
             shutil.copy2(src, assets_dir / src.name)
+    _copy_vendored_static_subdirs(assets_dir)
 
     # Copy bigraph-loom dist → bundle/bigraph-loom/ (read-only loom ?static=1 mode).
     # Skipped gracefully when the vendored bundle hasn't been built in this environment.

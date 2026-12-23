@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 from viva_core.html_render import esc as _h
+from vivarium_workbench.lib.mathmd import protect_and_escape as _protect_math
 from vivarium_workbench.lib.single_study_report_rigor import (  # extracted Wave-3b renderers
     _render_measurement_integrity,
     _render_gate_ledger,
@@ -139,7 +140,10 @@ def _multiline(s) -> str:
     breaks, single newlines collapse to a space (mirrors walkthrough.js)."""
     if not s:
         return ""
-    escaped = _h(s)
+    # Protect $…$/$$…$$ math spans before escaping (so KaTeX auto-render typesets
+    # them) while escaping all surrounding prose via _h exactly as before —
+    # additive: prose with no `$` is byte-identical.
+    escaped = _protect_math(s, _h)
     # Collapse paragraphs first to avoid the single-newline pass eating them.
     parts = escaped.split("\n\n")
     return "<br><br>".join(p.replace("\n", " ").strip() for p in parts)
@@ -2179,6 +2183,30 @@ def _render_html(study_spec: dict, viz_entries: list[dict],
   .footer {{ margin-top:48px; padding-top:16px; border-top:1px solid var(--border, #e2e8f0);
             color:var(--text-muted, #64748b); font-size:0.85em }}
 </style>
+<!-- Vendored KaTeX: typeset $…$/$$…$$ in this standalone study report. Assets
+     resolve from the app root live (the catch-all /assets strip) and the
+     published bundle ships them; a raw file:// download has no server, so math
+     there stays literal (deferred with the investigation-report.html single-file
+     export, which needs inlined fonts). -->
+<link rel="stylesheet" href="/assets/vendor/katex/katex.min.css">
+<script defer src="/assets/vendor/katex/katex.min.js"></script>
+<script defer src="/assets/vendor/katex/contrib/auto-render.min.js"></script>
+<script>
+  window.addEventListener('DOMContentLoaded', function () {{
+    try {{
+      if (typeof renderMathInElement === 'function') {{
+        renderMathInElement(document.body, {{
+          delimiters: [
+            {{left: '$$', right: '$$', display: true}},
+            {{left: '$', right: '$', display: false}}
+          ],
+          throwOnError: false,
+          ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
+        }});
+      }}
+    }} catch (e) {{}}
+  }});
+</script>
 </head>
 <body>
 {sticky_html}

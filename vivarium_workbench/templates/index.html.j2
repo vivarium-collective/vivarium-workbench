@@ -18,6 +18,41 @@
      live server and every published read-only bundle via publish.py. -->
 <link rel="stylesheet" href="assets/responsive.css{% if asset_version %}?v={{ asset_version }}{% endif %}">
 <link rel="stylesheet" href="assets/search-palette.css{% if asset_version %}?v={{ asset_version }}{% endif %}">
+<!-- KaTeX (vendored 0.16.11, no CDN) so report prose typesets $…$/$$…$$ math
+     offline. Ships to the live server and every published read-only bundle via
+     publish.py (assets/vendor/katex/, fonts resolve relatively from the css). -->
+<link rel="stylesheet" href="assets/vendor/katex/katex.min.css{% if asset_version %}?v={{ asset_version }}{% endif %}">
+<script defer src="assets/vendor/katex/katex.min.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script defer src="assets/vendor/katex/contrib/auto-render.min.js{% if asset_version %}?v={{ asset_version }}{% endif %}"></script>
+<script>
+  // Typeset inline ($…$) and display ($$…$$) math inside `el`. walkthrough.js
+  // calls window.__typesetMath(host) after it injects the investigation
+  // background/glossary + study prose — that targeted call is the ONLY trigger.
+  //
+  // We deliberately do NOT scan document.body on load. KaTeX's auto-render runs
+  // its own $-scan over every text node of whatever element it is given, so a
+  // whole-page scan would mis-typeset ordinary prose that merely contains two
+  // dollar signs (e.g. "$5 locally and $40 on the cluster" → "5 locally and" set
+  // as math). Scoping to the injected prose hosts keeps stray $ in the UI chrome
+  // literal. For prose that genuinely needs inline math next to dollar amounts,
+  // authors can use the collision-free \(…\) / \[…\] delimiters below instead of
+  // $…$. Non-fatal: if KaTeX is unavailable the prose shows literal $…$.
+  window.__typesetMath = function (el) {
+    try {
+      if (typeof renderMathInElement !== 'function') return;
+      renderMathInElement(el || document.body, {
+        delimiters: [
+          { left: '$$', right: '$$', display: true },
+          { left: '\\[', right: '\\]', display: true },
+          { left: '$', right: '$', display: false },
+          { left: '\\(', right: '\\)', display: false }
+        ],
+        throwOnError: false,
+        ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
+      });
+    } catch (e) { /* leave prose as-is */ }
+  };
+</script>
 <!-- Apply the saved light/dark theme before first paint (no flash of light). -->
 <script>(function(){try{var t=localStorage.getItem('viv.theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
 <!-- item 41: when this tab was spawned via ?workspace=/?build= (workspace-picker.js's

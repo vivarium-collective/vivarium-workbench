@@ -49,16 +49,24 @@ def _copy_assets(target_dir: Path) -> None:
     After extraction from pbg-template, asset sources live inside the
     installed ``vivarium_workbench`` package — not under the workspace's
     ``scripts/`` tree. We copy the flat top-level files in
-    ``vivarium_workbench/static/`` (everything except the nested
-    ``bigraph-loom/`` viewer, which the server streams directly).
+    ``vivarium_workbench/static/`` plus a small allowlist of nested asset dirs
+    (currently ``vendor/`` — the vendored KaTeX the offline report needs). The
+    heavy nested ``bigraph-loom/`` viewer is still skipped (the server streams
+    it directly).
     """
     import vivarium_workbench as _pkg
     static_dir = Path(_pkg.__file__).parent / "static"
+    # Nested static subdirs that must ship in the published bundle (recursively).
+    _VENDORED_SUBDIRS = {"vendor"}
     target_dir.mkdir(parents=True, exist_ok=True)
     if static_dir.is_dir():
         for path in static_dir.iterdir():
-            if path.is_dir() or path.name.startswith("."):
-                continue  # skip nested dirs (e.g. bigraph-loom/) and dotfiles
+            if path.name.startswith("."):
+                continue  # dotfiles
+            if path.is_dir():
+                if path.name in _VENDORED_SUBDIRS:
+                    shutil.copytree(path, target_dir / path.name, dirs_exist_ok=True)
+                continue  # other nested dirs (e.g. bigraph-loom/) are streamed live
             shutil.copy2(path, target_dir / path.name)
 
 
@@ -566,11 +574,19 @@ def _normalize_asset_urls(html: str) -> str:
             return m.group(0)
 
         # Split off any query string (e.g. a ?v= cache-bust stamp), normalize the
-        # path to /assets/<basename>, then RE-APPEND the query. Dropping it
-        # defeated the asset_version cache-busting and left browsers running
-        # stale JS/CSS after a server update (e.g. the Edit toggle vanishing).
+        # path, then RE-APPEND the query. Dropping it defeated the asset_version
+        # cache-busting and left browsers running stale JS/CSS after a server
+        # update (e.g. the Edit toggle vanishing).
         url_no_qs, sep, qs = url.partition("?")
-        basename  = url_no_qs.rsplit("/", 1)[-1]
+        # A ref already under assets/ (the home-template convention, flat OR nested —
+        # e.g. the vendored assets/vendor/katex/katex.min.css) keeps its full subpath;
+        # only the root-relative study-detail convention (/study-detail.js) is a bare
+        # file that must be relocated to /assets/<basename>. Flattening the nested
+        # vendored tree to /assets/<basename> 404s the published bundle.
+        stripped = url_no_qs.lstrip("./")
+        if stripped.startswith("assets/"):
+            return f'{attr}="/{stripped}{sep}{qs}"'
+        basename = url_no_qs.rsplit("/", 1)[-1]
         return f'{attr}="/assets/{basename}{sep}{qs}"'
 
     return re.sub(
