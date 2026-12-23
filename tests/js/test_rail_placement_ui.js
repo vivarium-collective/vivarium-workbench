@@ -60,34 +60,24 @@ const sections = container.querySelectorAll('.viv-tabs-section').map((s) => s.te
 assert.ok(sections.indexOf('Perspectives') >= 0, 'has a Perspectives section');
 assert.ok(sections.indexOf('Views') >= 0, 'has a Views section');
 
-// each row has exactly one active segment, plus a trailing "Off" segment.
-// PERSPECTIVES rows carry the placement modes (active == modeOf); VIEWS rows are
-// simple On/Off (active == 'on' when not hidden), since placement is by drag.
+// Every row — PERSPECTIVES and VIEWS alike — is now simple On/Off: a perspective is a
+// layout, not a dockable surface, so Page/Panel/Window is meaningless there. On = shown
+// in the rail; Off = hidden under "⋯ More". Placement (center/side/window) is by DRAG.
 rows.forEach(function (row) {
   const id = row.getAttribute('data-tab');
-  const tab = T.get(id);
   const segs = row.querySelectorAll('.viv-seg-btn');
+  assert.strictEqual(segs.length, 2, id + ' row is On/Off only');
+  assert.ok(segs.some((b) => b.getAttribute('data-mode') === 'on'), id + ' has an On segment');
   assert.ok(segs.some((b) => b.getAttribute('data-mode') === 'off'), id + ' has an Off segment');
   const active = segs.filter((b) => b.getAttribute('aria-pressed') === 'true');
   assert.strictEqual(active.length, 1, id + ' has exactly one active segment');
-  if (tab && tab.group === 'workspace') {
-    assert.strictEqual(active[0].getAttribute('data-mode'), P.modeOf(id), id + ' perspective active == modeOf');
-  } else {
-    assert.strictEqual(active[0].getAttribute('data-mode'), 'on', id + ' view row active == on');
-    assert.strictEqual(segs.length, 2, id + ' view row is On/Off only');
-  }
+  assert.strictEqual(active[0].getAttribute('data-mode'), 'on', id + ' active == on (not hidden)');
 });
 
-// search offers its single placement (Page) + Off = two segments
-const searchRow = rows.filter((r) => r.getAttribute('data-tab') === 'search')[0];
-assert.ok(searchRow, 'search has a row');
-assert.strictEqual(searchRow.querySelectorAll('.viv-seg-btn').length, 2, 'search offers Page + Off');
-
-// clicking simulations' Panel segment re-places it to dock
-const simRow = container.querySelectorAll('.viv-tabs-row').filter((r) => r.getAttribute('data-tab') === 'simulations')[0];
-const panelBtn = simRow.querySelectorAll('.viv-seg-btn').filter((b) => b.getAttribute('data-mode') === 'dock')[0];
-panelBtn.click();
-assert.strictEqual(P.modeOf('simulations'), 'dock', 'clicking Panel sets dock');
-assert.ok(reloaded > 0, 'setMode reloaded to realize the new placement');
+// A perspective row (workspace group) is On/Off too — no placement segments.
+const procRow = rows.filter((r) => r.getAttribute('data-tab') === 'modules')[0];
+assert.ok(procRow, 'Process (modules) perspective has a row');
+const procModes = procRow.querySelectorAll('.viv-seg-btn').map((b) => b.getAttribute('data-mode'));
+assert.deepStrictEqual(procModes.sort(), ['off', 'on'], 'Process perspective row is On/Off, no Page/Panel/Window');
 
 console.log('ok test_rail_placement_ui');

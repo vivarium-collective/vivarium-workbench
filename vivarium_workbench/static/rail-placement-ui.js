@@ -14,18 +14,12 @@
     try { if (!VivRailPlacement) VivRailPlacement = require('./rail-placement.js'); } catch (e) { /* browser */ }
   }
 
-  var MODE_LABEL = { page: 'Page', dock: 'Panel', window: 'Window' };
   function doc() { return global.document || null; }
   function wsName() { return (global._workspaceName) || 'default'; }
   function railEl() { var d = doc(); return d ? (d.querySelector('.viv-rail') || d.getElementById('viv-rail')) : null; }
   function entryIdOf(el, fallback) {
     return (el && (el.id || (el.dataset && (el.dataset.page || el.dataset.plugin)))) || fallback;
   }
-  function effectiveMode(tab) {
-    var m = VivRailPlacement && VivRailPlacement.modeOf && VivRailPlacement.modeOf(tab.id);
-    return (m === 'page' || m === 'dock' || m === 'window') ? m : tab.defaultMode;
-  }
-
   // Build the unified rows into `container` (replacing any prior contents).
   function render(container) {
     var d = doc();
@@ -83,27 +77,6 @@
       container.appendChild(h);
     }
 
-    // One built-in tab row: its allowed placement modes + Off (hide → "⋯ More").
-    function tabRow(tab) {
-      var el = rail && rail.querySelector && rail.querySelector(tab.railSel);
-      var eid = entryIdOf(el, tab.id);
-      var hid = isHidden(eid);
-      var mode = effectiveMode(tab);
-      var active = hid ? 'off' : mode;
-      var segs = (tab.allowedModes || ['page']).map(function (m) { return { key: m, label: MODE_LABEL[m] || m }; });
-      segs.push({ key: 'off', label: 'Off' });
-      addRow(tab.id, tab.label || tab.id, segs, active, function (key) {
-        if (key === 'off') { writeHidden(eid, true); render(container); return; }
-        if (hid) writeHidden(eid, false);           // un-hide (live)
-        if (key !== effectiveMode(tab)) {
-          rememberReopen(container);                // re-open the Tabs settings after the reload
-          VivRailPlacement.setMode(tab.id, key);    // persists + reloads (applies un-hide too)
-        } else {
-          render(container);                        // only un-hid, no mode change — refresh live
-        }
-      });
-    }
-
     // One DOM-only entry row (a view-ex panel or a user perspective): simple On / Off.
     // Off adds viv-rail-hidden → the entry leaves the rail but stays reachable from the
     // "⋯ More" popover (rail-overflow surfaces hidden entries). `extra` is an optional
@@ -122,9 +95,15 @@
     var TABS = VivRailTabs.TABS || [];
 
     // ── PERSPECTIVES ── the workspace-group tabs (each a perspective/layout) and any
-    // user-created perspectives (On / Off, with Delete).
+    // user-created perspectives. A perspective IS a layout, not a dockable surface, so
+    // Page/Panel/Window is meaningless here — the only choice is whether it is shown in
+    // the PERSPECTIVES rail (On) or hidden under "⋯ More" (Off), exactly like Views.
     sectionHead('Perspectives');
-    TABS.forEach(function (tab) { if (tab.group === 'workspace') tabRow(tab); });
+    TABS.forEach(function (tab) {
+      if (tab.group !== 'workspace') return;
+      var el = rail && rail.querySelector && rail.querySelector(tab.railSel);
+      domRow(el, null, tab.label || tab.id, entryIdOf(el, tab.id));
+    });
     var userPersp = rail ? [].slice.call(rail.querySelectorAll('.viv-rail-perspective-user')) : [];
     userPersp.forEach(function (el) {
       var eid = entryIdOf(el, null);
