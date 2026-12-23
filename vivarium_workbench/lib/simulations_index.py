@@ -189,14 +189,16 @@ def _study_pack_capabilities(study_slug) -> list[str]:
             caps.append("atlas_pack")
     except Exception:  # noqa: BLE001 — best-effort; never break capability derivation
         pass
-    # A Simularium trajectory (viz/**/*.simularium) is a study-level artifact its
+    # A Simularium trajectory (viz/*.simularium) is a study-level artifact its
     # runs produced — advertise it per-run so the Simularium Viewer tool matches
-    # the run in the Runs table + a study's Simulation table. Nested-aware via
-    # the same scanner the tool uses.
+    # the run in the Runs table + a study's Simulation table. Scan only THIS
+    # study's own viz/ tree (nested-aware), never a whole-workspace walk per run:
+    # the old scan walked every study's dir (incl. raw run output) on every run
+    # row and hung the dashboard on open (viva-core>=0.0.19 study_trajectories).
     try:
-        from viva_core.analysis_tools_simularium import (
-            studies_with_simularium)
-        if any(s["study"] == str(study_slug) for s in studies_with_simularium(ws)):
+        from viva_core.analysis_tools_simularium import study_trajectories
+        study_dir = WorkspacePaths.load(ws).study_dir(str(study_slug), must_exist=True)
+        if study_trajectories(study_dir):
             caps.append("simularium")
     except Exception:  # noqa: BLE001
         pass
