@@ -974,11 +974,16 @@
               centerZone.className = 'vp-zone vp-zone-center';
               centerZone.setAttribute('data-zone', 'center');
               if (occupied) {
+                // Anchor the "+ Add tab" target to the tab STRIP itself (sr), not to
+                // #viv-content (cr) — the content pane starts BELOW the strip, so using
+                // cr.top drew the highlight one row too low (below the tabs). Cover the
+                // strip's own row, with a small floor so a very short strip stays hittable.
                 var sr = strip.getBoundingClientRect();
-                var barB = Math.max(sr.bottom, cr.top + 30);
-                centerHit = { l: cr.left, t: cr.top, r: cr.right, b: barB };
+                var barT = sr.top;
+                var barB = Math.max(sr.bottom, sr.top + 28);
+                centerHit = { l: cr.left, t: barT, r: cr.right, b: barB };
                 centerZone.classList.add('vp-zone-center-bar');
-                centerZone.style.cssText = 'left:' + cr.left + 'px;top:' + cr.top + 'px;width:' + (cr.right - cr.left) + 'px;height:' + (barB - cr.top) + 'px;';
+                centerZone.style.cssText = 'left:' + cr.left + 'px;top:' + barT + 'px;width:' + (cr.right - cr.left) + 'px;height:' + (barB - barT) + 'px;';
                 centerZone.innerHTML = '<span>+ Add tab</span>';
                 // The bar spans the full content width, so push every edge band that
                 // would meet it (top, and left/right when a top-dock has shoved the bar
