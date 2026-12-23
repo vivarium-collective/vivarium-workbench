@@ -10426,15 +10426,26 @@
 
   function _showWorkspace() {
     // The workspace surface (#iset-workspace / #ws-context) lives inside
-    // #page-investigations. Open that host page in the CURRENT perspective's
-    // center (keepViews) rather than a raw .page/.menu-link toggle: the raw
-    // toggle bypassed the perspective/center-tabs system, so opening an
-    // investigation from the shared Studies panel while in another perspective
-    // (e.g. Resources) hijacked the center to show the investigation and left
-    // the rail highlight desynced. _switchPage activates page-investigations and
-    // reflects it as a center tab WITHOUT moving the perspective highlight.
+    // #page-investigations, which is the Investigate PERSPECTIVE's own page.
+    // Investigations therefore belong to the Investigate perspective — not
+    // injected into whatever perspective happens to be open. The Studies panel is
+    // docked in other perspectives too (e.g. Resources), so opening an
+    // investigation NAVIGATES to the Investigate perspective rather than clobbering
+    // Resources' Resources+Catalog center. (A view like Composite opens in place;
+    // a perspective like Investigate is a destination — the distinction the user
+    // drew.) If we're already on Investigate, just show the page in place.
     if (typeof _switchPage === 'function') {
-      _switchPage('investigations', { keepViews: true });
+      if (window._currentPerspective && window._currentPerspective !== 'investigations') {
+        // Keep the nav hash in sync with the perspective (nav is hash-driven): set
+        // it BEFORE _switchPage, mirroring the perspective rail's switchTo. Without
+        // this the hash stays on the old perspective (e.g. #resources), so clicking
+        // that perspective's rail link later sets an UNCHANGED hash → no hashchange
+        // → you'd be stuck unable to switch back out of Investigate.
+        try { window.location.hash = '#investigations'; } catch (e) { /* ignore */ }
+        _switchPage('investigations');                        // full perspective switch
+      } else {
+        _switchPage('investigations', { keepViews: true });   // already here — show the page
+      }
     } else {
       document.querySelectorAll('.page').forEach(function (s) { s.classList.remove('active'); });
       document.querySelectorAll('.menu-link').forEach(function (a) { a.classList.remove('active'); });
