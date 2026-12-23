@@ -372,6 +372,12 @@ body.vp-dragging iframe{ pointer-events:none; }
    last). Solid border so it reads as a distinct "drop here to make it a tab" target. */
 .vp-zone-center{ border-style:solid; background:rgba(99,102,241,.08); opacity:.6; }
 .vp-zone-center.on{ background:rgba(99,102,241,.26); opacity:1; }
+/* The "+ Add tab" variant shown over the center tab bar when the main window is
+   already occupied: a slim bar (not a big box over the page), emphasized along its
+   bottom edge so it reads as "drop onto the tab strip". */
+.vp-zone-center-bar{ border-style:dashed; border-width:0 0 2px 0; background:rgba(99,102,241,.06);
+  align-items:center; opacity:.72; font-weight:600; }
+.vp-zone-center-bar.on{ background:rgba(99,102,241,.24); border-bottom-width:3px; opacity:1; }
 /* Insertion line (reorder/co-dock) + swap highlight shown during a panel drag. */
 .vp-insert-line{ position:fixed; z-index:3002; pointer-events:none; background:#4f46e5; border-radius:3px; box-shadow:0 0 0 1px rgba(255,255,255,.6), 0 2px 8px rgba(79,70,229,.5); }
 /* Floating chip at the drop indicator that names the action (Stack above/below, New column/row). */

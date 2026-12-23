@@ -934,6 +934,10 @@
         if (ev.preventDefault) ev.preventDefault();   // don't begin a native text selection from the drag handle
         var x0 = ev.clientX, y0 = ev.clientY, ghost = null, zones = null, insEl = null, lblEl = null;
         var target = null, panels = null, active = false, centerZone = null;
+        // The rect that triggers a center drop, set in mk() to EXACTLY the drawn
+        // center zone (empty center → the middle gap; occupied center → the tab bar),
+        // so compute() hit-tests the same region the user sees highlighted.
+        var centerHit = null;
         // This panel can be dropped into the main window as a tab when it docks to the
         // center (opts.centerDock → isAllowed('center'), the engine hosts it in the center
         // stack) OR when it is a page-backed surface with a custom onCenterDrop transfer.
@@ -950,17 +954,52 @@
           zones.innerHTML = ['left', 'right', 'top', 'bottom'].filter(isAllowed).map(function (z) {
             return '<div class="vp-zone vp-zone-' + z + '" data-zone="' + z + '"><span>Dock ' + z + '</span></div>';
           }).join('');
-          // A center-capable surface can dock INTO the main window as a tab: show a central
-          // zone over the content area. The drop either docks to 'center' (engine) or runs
-          // opts.onCenterDrop (page-backed transfer) — see end().
+          // A center-capable surface can dock INTO the main window. The edge zones keep
+          // the dock-math bands (dropZone: left<33% · right>67% · top<20% · bottom>72%),
+          // and the center target fills what's left — the dead MIDDLE where dropZone
+          // returns null — so the five regions never overlap (the old full-content
+          // center box sat on top of every edge band, piling up their borders/labels).
+          // It is CONTEXT-SENSITIVE (the ask):
+          //   • EMPTY center  → a box in the middle gap ("Dock here").
+          //   • OCCUPIED center → the center tab BAR ("+ Add tab"); the middle stays a
+          //     dead no-op (you add to the center via the bar), and the top edge band
+          //     is trimmed to start below the bar so the two don't overlap.
+          // compute() hit-tests centerHit, set to EXACTLY the drawn zone.
           if (canCenter) {
             var cr = centerRect();
             if (cr) {
+              var strip = document.getElementById('viv-center-tabs');
+              var occupied = !!(strip && !strip.hidden && strip.children && strip.children.length);
               centerZone = document.createElement('div');
               centerZone.className = 'vp-zone vp-zone-center';
               centerZone.setAttribute('data-zone', 'center');
-              centerZone.style.cssText = 'left:' + cr.left + 'px;top:' + cr.top + 'px;width:' + (cr.right - cr.left) + 'px;height:' + (cr.bottom - cr.top) + 'px;';
-              centerZone.innerHTML = '<span>Dock as tab</span>';
+              if (occupied) {
+                var sr = strip.getBoundingClientRect();
+                var barB = Math.max(sr.bottom, cr.top + 30);
+                centerHit = { l: cr.left, t: cr.top, r: cr.right, b: barB };
+                centerZone.classList.add('vp-zone-center-bar');
+                centerZone.style.cssText = 'left:' + cr.left + 'px;top:' + cr.top + 'px;width:' + (cr.right - cr.left) + 'px;height:' + (barB - cr.top) + 'px;';
+                centerZone.innerHTML = '<span>+ Add tab</span>';
+                // The bar spans the full content width, so push every edge band that
+                // would meet it (top, and left/right when a top-dock has shoved the bar
+                // down into their 20%–72% range) to START below the bar — no overlap.
+                var bandTop = Math.max(innerHeight * 0.20, barB), bandBot = innerHeight * 0.72;
+                var topZ = zones.querySelector('.vp-zone-top');
+                var leftZ = zones.querySelector('.vp-zone-left');
+                var rightZ = zones.querySelector('.vp-zone-right');
+                var w33 = Math.round(innerWidth * 0.33), w67 = Math.round(innerWidth * 0.67);
+                if (topZ) topZ.style.cssText = 'left:0;top:' + barB + 'px;width:' + innerWidth + 'px;height:' + Math.max(0, innerHeight * 0.20 - barB) + 'px;';
+                if (leftZ) leftZ.style.cssText = 'left:0;top:' + bandTop + 'px;width:' + w33 + 'px;height:' + Math.max(0, bandBot - bandTop) + 'px;';
+                if (rightZ) rightZ.style.cssText = 'left:' + w67 + 'px;top:' + bandTop + 'px;width:' + (innerWidth - w67) + 'px;height:' + Math.max(0, bandBot - bandTop) + 'px;';
+              } else {
+                // The middle gap dropZone leaves open: x∈[33%,67%], y∈[20%,72%] of the
+                // viewport, clamped to the content area.
+                var gl = Math.max(cr.left, innerWidth * 0.33), gr = Math.min(cr.right, innerWidth * 0.67);
+                var gt = Math.max(cr.top, innerHeight * 0.20), gb = Math.min(cr.bottom, innerHeight * 0.72);
+                centerHit = { l: gl, t: gt, r: gr, b: gb };
+                centerZone.style.cssText = 'left:' + gl + 'px;top:' + gt + 'px;width:' + (gr - gl) + 'px;height:' + (gb - gt) + 'px;';
+                centerZone.innerHTML = '<span>Dock here</span>';
+              }
               zones.appendChild(centerZone);
             }
           }
@@ -1029,9 +1068,8 @@
           // the edges, which still edge-dock) → dock into the center tab group. Only when
           // the drop would otherwise be an edge or nothing, so dropping onto an existing
           // panel (tab/insert/split) still wins.
-          if (canCenter && centerZone && (!target || target.kind === 'edge')) {
-            var cr = centerRect(), INSET = 44;
-            if (cr && mx >= cr.left + INSET && mx <= cr.right - INSET && my >= cr.top + INSET && my <= cr.bottom - INSET) {
+          if (canCenter && centerZone && centerHit && (!target || target.kind === 'edge')) {
+            if (mx >= centerHit.l && mx <= centerHit.r && my >= centerHit.t && my <= centerHit.b) {
               target = { kind: 'center' };
             }
           }
