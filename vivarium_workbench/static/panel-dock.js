@@ -70,15 +70,23 @@
     }
   } catch (e) { /* private mode — defaults apply without persistence */ }
 
-  // User-facing recovery: clear ALL remembered panel state (open / dock side /
-  // size / lane geometry) and reload, returning every docked panel to its default
-  // layout. For escaping a wedged or confusing arrangement (e.g. an empty panel or
-  // leftover space). Wired to the "Reset panel layout" button in Settings. The
-  // viv.panels.reset.* flags are kept so the one-time migrations don't re-run.
+  // User-facing recovery: clear remembered LAYOUT state (panel open / dock side /
+  // size / lane geometry, perspective view-sets, center tabs, rail customization)
+  // and reload, returning every window, dock and perspective to its shipped default
+  // layout — e.g. Registry docked left in the Process perspective. Wired to the
+  // "Reset to default layout" button in Settings; also the clean recovery from the
+  // stale-state drift the one-time schema reset patches.
+  //
+  // It is a LAYOUT reset, not a factory wipe: the user's theme and registry search
+  // survive (KEEP). The viv.panels.reset.* flags are kept so one-time migrations
+  // don't re-run.
   global._vivResetPanels = function () {
     try {
+      var KEEP = { 'viv.theme': 1, 'viv.registry.query': 1 };
       Object.keys(localStorage).forEach(function (k) {
-        if (k.indexOf('viv.') === 0 && k.indexOf('viv.panels.reset.') !== 0) localStorage.removeItem(k);
+        if (k.indexOf('viv.') === 0 && k.indexOf('viv.panels.reset.') !== 0 && !KEEP[k]) {
+          localStorage.removeItem(k);
+        }
       });
     } catch (e) { /* private mode — nothing persisted to clear */ }
     location.reload();
