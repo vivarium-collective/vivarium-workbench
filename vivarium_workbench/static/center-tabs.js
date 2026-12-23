@@ -41,7 +41,18 @@
   function save() { try { localStorage.setItem(KEY(), JSON.stringify(state)); } catch (e) { /* ignore */ } }
 
   function tabOf(id) { return (VivRailTabs && VivRailTabs.get) ? VivRailTabs.get(id) : null; }
-  function labelFor(id) { var t = tabOf(id); return (t && (t.centerLabel || t.label)) || id; }
+  function labelFor(id) {
+    var t = tabOf(id);
+    if (t && (t.centerLabel || t.label)) return t.centerLabel || t.label;
+    // Plugin/extension surfaces aren't in the static rail-tabs list; their title
+    // lives on the VivSurface descriptor (register({ label: spec.title })).
+    try {
+      var VS = global.VivSurface;
+      var s = VS && VS.get && VS.get(id);
+      if (s && (s.centerLabel || s.label)) return s.centerLabel || s.label;
+    } catch (e) { /* ignore */ }
+    return id;
+  }
 
   // A center-capable surface: has a center page section and allows `page` mode.
   // Search (⌘K overlay, no page) is excluded.

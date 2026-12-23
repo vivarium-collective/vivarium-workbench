@@ -134,6 +134,12 @@
         a._vivSurfaceNavBound = true;
         a.addEventListener('click', function (e) {
           if (e && e.preventDefault) e.preventDefault();
+          // An extension/plugin page opens as a center TAB in the CURRENT perspective
+          // (VivCenterTabs → _switchPage with keepViews), so it never takes over or
+          // replaces the perspective the user is in — they can drag the tab out to its
+          // own window afterwards. Fall back to a plain page switch only if the center
+          // tab strip is unavailable.
+          if (global.VivCenterTabs && global.VivCenterTabs.add) { global.VivCenterTabs.add(id); return; }
           try { global.location.hash = '#' + id; } catch (x) { /* ignore */ }
           if (typeof global._switchPage === 'function') global._switchPage(id);
         });
