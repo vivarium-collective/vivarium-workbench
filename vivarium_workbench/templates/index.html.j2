@@ -27,7 +27,7 @@
      reappear). Bump VIV_LAYOUT_SCHEMA to clear ONLY the layout keys once, before any
      layout module reads localStorage; the theme + other prefs are untouched. -->
 <script>(function(){try{
-  var SCHEMA='2026-12-22-modular-1';
+  var SCHEMA='2026-12-22-modular-2';
   if(localStorage.getItem('viv.layout.schema')===SCHEMA)return;
   // Clear LAYOUT state only (center tabs, dock order/stack sizes, rail customize +
   // placement, perspective view-sets, and each panel's open/dock/size) — not content
