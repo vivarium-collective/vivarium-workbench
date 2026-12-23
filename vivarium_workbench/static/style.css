@@ -6884,6 +6884,21 @@ body.vp-dragging .viv-code-head{ cursor:grabbing; }
 .viv-study-title strong{ font-size:.95em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .viv-study-body{ flex:1 1 auto; min-height:0; min-width:0; overflow:hidden; position:relative; }
 .viv-study-frame{ width:100%; height:100%; border:0; display:block; }
+/* Study shown as a CENTER PAGE TAB. #page-study hosts the same single
+   #viv-study-body as the dock panel, but a .page is display:block and grows to
+   its content, so the body (flex:1) has no flex-column parent and the detail
+   iframe (.viv-study-frame{height:100%}) has no definite height to resolve
+   against — it collapses to a short box with the rest of the detail clipped
+   behind an inner scrollbar. Give the active study page the center viewport's
+   height as a flex column so the body fills it; then the list (overflow:auto,
+   height:100%) and the detail iframe both fill and scroll internally, exactly
+   like the dock placement. */
+#page-study.active{
+  height:100%; min-height:0;
+  display:flex; flex-direction:column;
+  padding:0;
+}
+#page-study.active > .viv-study-body{ flex:1 1 auto; min-height:0; }
 /* Collapsed strip: an obvious click/drag bar (same as the graph panel). */
 .viv-study-expand{ display:none; }
 .viv-study-panel.vp-collapsed{ flex:0 0 auto !important; }
