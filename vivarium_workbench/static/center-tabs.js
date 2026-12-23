@@ -88,52 +88,67 @@
 
   // ── Promote a center PAGE's header actions up into the tab strip (right-aligned),
   // so the strip reads as that window's menu bar — the move the Study dock makes when
-  // it promotes its actions into its titlebar. Today the Investigation page opts in
-  // (Back / + Study / Edit / Shortcuts / Run). The buttons are always moved HOME
-  // before any strip re-render, so strip.innerHTML='' never destroys them.
-  function invActionEls() {
-    var bar = document.querySelector('.inv-header-bar');
-    if (!bar) return null;
-    // back / nav may currently sit in the promoted strip slot OR in the bar — find
-    // them wherever they are (getElementById / a global class query), never only
-    // under the bar, or demote would lose them to the slot removal.
-    var back = document.getElementById('ws-back');
-    var nav = document.querySelector('.inv-header-nav');
-    if (!back || !nav) return null;
-    return { bar: bar, back: back, nav: nav, title: document.getElementById('ws-title') };
+  // it promotes its actions into its titlebar. Pages opt in via buildPromoted():
+  //  • Investigations lift their REAL controls (Back / + Study / Edit / Shortcuts /
+  //    Run), which carry rich handlers, and are returned home before any strip wipe.
+  //  • The Process/Composite page gets a SYNTHETIC Back (its only promotable action),
+  //    since its focus card re-renders — a synthetic button can't be stranded.
+  // Returns { kind:'move'|'synthetic', nodes:[...] } for the active page, or null.
+  function buildPromoted() {
+    var pid = state.active;
+    if (pid === 'investigations') {
+      // Only while an investigation WORKSPACE is open (its detail is shown) — not
+      // merely when _currentIset is set (that stays set on the browse list).
+      var ws = document.getElementById('iset-workspace');
+      if (!(ws && ws.offsetParent !== null)) return null;
+      var back = document.getElementById('ws-back');
+      var nav = document.querySelector('.inv-header-nav');
+      if (!back || !nav) return null;
+      return { kind: 'move', nodes: [back, nav] };
+    }
+    if (pid === 'modules') {
+      var page = document.getElementById('page-modules');
+      if (!(page && page.classList && page.classList.contains('registry-focus'))) return null;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'viv-center-back';
+      btn.innerHTML = '<span aria-hidden="true">\u25c2</span> Back';
+      btn.title = 'Back to the full registry';
+      btn.addEventListener('click', function () { if (global._registryBrowseAll) global._registryBrowseAll(); });
+      return { kind: 'synthetic', nodes: [btn] };
+    }
+    return null;
   }
+  // Return the investigation's real controls to the in-page bar (only if they are
+  // currently in the slot), then remove the slot — any synthetic button goes with it.
   function demoteActions() {
     var slot = document.getElementById('viv-center-actions');
     if (!slot) return;
-    var E = invActionEls();
-    if (E) {
-      // return to the bar in its native order: Back first, the nav cluster last.
-      if (E.title) E.bar.insertBefore(E.back, E.title); else E.bar.insertBefore(E.back, E.bar.firstChild);
-      E.bar.appendChild(E.nav);
+    var back = document.getElementById('ws-back');
+    if (back && back.closest && back.closest('#viv-center-actions')) {
+      var bar = document.querySelector('.inv-header-bar');
+      var nav = document.querySelector('.inv-header-nav');
+      var title = document.getElementById('ws-title');
+      if (bar) {
+        if (title) bar.insertBefore(back, title); else bar.insertBefore(back, bar.firstChild);
+        if (nav) bar.appendChild(nav);
+      }
     }
     if (slot.parentNode) slot.parentNode.removeChild(slot);
   }
-  function invPromotable() {
-    if (state.active !== 'investigations') return false;
-    // Only while an investigation WORKSPACE is actually open (its detail is shown).
-    // Not merely when _currentIset is set — that stays set on the browse list, where
-    // the per-investigation actions don't apply and must return to the in-page bar.
-    var ws = document.getElementById('iset-workspace');
-    return !!(ws && ws.offsetParent !== null);
-  }
-  function promoteInv() {
-    var E = invActionEls(); if (!E) return;
+  function promoteActions() {
+    var built = buildPromoted(); if (!built) return;
     var strip = stripEl(); if (!strip) return;
     var slot = document.createElement('div');
     slot.id = 'viv-center-actions';
     slot.className = 'viv-center-actions';
-    slot.appendChild(E.back);
-    slot.appendChild(E.nav);
+    built.nodes.forEach(function (n) { slot.appendChild(n); });
     strip.appendChild(slot);
   }
   // Public: re-sync promotion WITHOUT a full strip re-render (e.g. when an
-  // investigation opens/closes); render() splits this around its innerHTML wipe.
-  function syncPromoted() { demoteActions(); if (invPromotable()) promoteInv(); }
+  // investigation or a composite card opens/closes); render() splits this around its
+  // innerHTML wipe.
+  function syncPromoted() { demoteActions(); promoteActions(); }
 
   function render() {
     var strip = stripEl(); if (!strip) return;
@@ -179,7 +194,7 @@
       else tab.addEventListener('pointerdown', function (ev) { startTabDrag(ev, id, tab); });
       strip.appendChild(tab);
     });
-    if (invPromotable()) promoteInv();   // lift the active page's actions into the strip
+    promoteActions();   // lift the active page's actions into the strip (if any)
   }
 
   function showActiveOnly() {

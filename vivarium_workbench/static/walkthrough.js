@@ -3986,10 +3986,11 @@
         if (e) html = _renderRegistryEntryFull(e);
       }
       if (html) {
-        var bar = '<div class="registry-focus-bar">' +
-          '<button type="button" class="btn-link registry-back-all" onclick="_registryBrowseAll()" title="Show the full registry list">◂ Back to full registry</button>' +
-          '<span class="registry-focus-crumb" title="' + _escAddr(address) + '">' + _escAddr(address) + '</span></div>';
-        host.innerHTML = bar + '<div class="reg-cards reg-cards-full popcard-single">' + html + '</div>';
+        // The old in-card "◂ Back to full registry" bar (with a crumb repeating the
+        // full address, redundant with the card header below) is gone: the center
+        // window's menu bar now carries a single "Back" for this page (see
+        // center-tabs.js buildPromoted → _registryBrowseAll).
+        host.innerHTML = '<div class="reg-cards reg-cards-full popcard-single">' + html + '</div>';
         if (typeof _observeRunnableCards === 'function') _observeRunnableCards(host);
         if (isComposite) {
           // Open with the bigraph graph fully showing (not the compact run/outputs
