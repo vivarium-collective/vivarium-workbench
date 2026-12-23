@@ -7647,6 +7647,31 @@ details[open] > .mdef-cfg-sum::before{ content:'▾ '; }
 .viv-center-tab.active .viv-center-tab-x{ opacity:.5; }
 .viv-center-tab-x:hover{ opacity:1; background:rgba(0,0,0,.06); }
 
+/* Promoted page actions: the active center PAGE can lift its header controls up
+   beside the tabs (right-aligned), so the center strip reads as that window's menu
+   bar — the same move the Study dock makes when it promotes its actions into its
+   titlebar. The Investigation page opts in (Back / + Study / Edit / Shortcuts /
+   Run) via center-tabs.js when an investigation is open. */
+.viv-center-actions{
+  margin-left:auto; align-self:center; display:inline-flex; align-items:center;
+  gap:4px; padding-bottom:2px;
+}
+.viv-center-actions #ws-title,
+.viv-center-actions #ws-status{ display:none; }           /* the tab already labels it */
+.viv-center-actions .inv-header-nav{ display:inline-flex; align-items:center; gap:4px; }
+.viv-center-actions button,
+.viv-center-actions #ws-actions > *{
+  margin:0; font:inherit; font-size:11px; line-height:1; padding:3px 9px;
+  border-radius:5px; border:1px solid var(--border,#cbd5e1); background:var(--panel,#f8fafc);
+  color:#475569; cursor:pointer; white-space:nowrap;
+}
+.viv-center-actions button:hover,
+.viv-center-actions #ws-actions > *:hover{ background:#eef2f7; }
+:root[data-theme="dark"] .viv-center-actions button,
+:root[data-theme="dark"] .viv-center-actions #ws-actions > *{
+  color:#cbd5e1; border-color:var(--border,#324465); background:var(--surface,#1b2742);
+}
+
 /* Hide the placeholder by DEFAULT. Scope to the element's ID, never the bare
    `.viv-center-empty` class: the <body> also carries the class `viv-center-empty`
    (center-tabs toggles it as the empty-state flag), so `.viv-center-empty{display:none}`

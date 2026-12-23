@@ -10421,6 +10421,9 @@
     // re-render needed.
     var list = document.getElementById('investigations-list');
     if (list) list.style.display = '';
+    // Back to the browse list → the per-investigation actions no longer apply, so
+    // return them from the center menu bar to the (now-hidden) in-page header.
+    if (window.VivCenterTabs && window.VivCenterTabs.syncPromoted) window.VivCenterTabs.syncPromoted();
   }
   window._showExplore = _showExplore;
 
@@ -10459,6 +10462,9 @@
     var ws = document.getElementById('iset-workspace');
     if (ex) ex.style.display = 'none';
     if (ws) ws.style.display = '';
+    // An investigation is now open → lift its header actions (Back / + Study / Edit /
+    // Shortcuts / Run) up into the center window's tab-strip menu bar.
+    if (window.VivCenterTabs && window.VivCenterTabs.syncPromoted) window.VivCenterTabs.syncPromoted();
   }
   window._showWorkspace = _showWorkspace;
 

@@ -86,8 +86,58 @@
 
   function stripEl() { return document.getElementById('viv-center-tabs'); }
 
+  // ── Promote a center PAGE's header actions up into the tab strip (right-aligned),
+  // so the strip reads as that window's menu bar — the move the Study dock makes when
+  // it promotes its actions into its titlebar. Today the Investigation page opts in
+  // (Back / + Study / Edit / Shortcuts / Run). The buttons are always moved HOME
+  // before any strip re-render, so strip.innerHTML='' never destroys them.
+  function invActionEls() {
+    var bar = document.querySelector('.inv-header-bar');
+    if (!bar) return null;
+    // back / nav may currently sit in the promoted strip slot OR in the bar — find
+    // them wherever they are (getElementById / a global class query), never only
+    // under the bar, or demote would lose them to the slot removal.
+    var back = document.getElementById('ws-back');
+    var nav = document.querySelector('.inv-header-nav');
+    if (!back || !nav) return null;
+    return { bar: bar, back: back, nav: nav, title: document.getElementById('ws-title') };
+  }
+  function demoteActions() {
+    var slot = document.getElementById('viv-center-actions');
+    if (!slot) return;
+    var E = invActionEls();
+    if (E) {
+      // return to the bar in its native order: Back first, the nav cluster last.
+      if (E.title) E.bar.insertBefore(E.back, E.title); else E.bar.insertBefore(E.back, E.bar.firstChild);
+      E.bar.appendChild(E.nav);
+    }
+    if (slot.parentNode) slot.parentNode.removeChild(slot);
+  }
+  function invPromotable() {
+    if (state.active !== 'investigations') return false;
+    // Only while an investigation WORKSPACE is actually open (its detail is shown).
+    // Not merely when _currentIset is set — that stays set on the browse list, where
+    // the per-investigation actions don't apply and must return to the in-page bar.
+    var ws = document.getElementById('iset-workspace');
+    return !!(ws && ws.offsetParent !== null);
+  }
+  function promoteInv() {
+    var E = invActionEls(); if (!E) return;
+    var strip = stripEl(); if (!strip) return;
+    var slot = document.createElement('div');
+    slot.id = 'viv-center-actions';
+    slot.className = 'viv-center-actions';
+    slot.appendChild(E.back);
+    slot.appendChild(E.nav);
+    strip.appendChild(slot);
+  }
+  // Public: re-sync promotion WITHOUT a full strip re-render (e.g. when an
+  // investigation opens/closes); render() splits this around its innerHTML wipe.
+  function syncPromoted() { demoteActions(); if (invPromotable()) promoteInv(); }
+
   function render() {
     var strip = stripEl(); if (!strip) return;
+    demoteActions();   // return any promoted buttons HOME before the strip is wiped
     var ids = allIds();
     var empty = ids.length === 0;
     document.body.classList.toggle('viv-center-empty', empty);
@@ -129,6 +179,7 @@
       else tab.addEventListener('pointerdown', function (ev) { startTabDrag(ev, id, tab); });
       strip.appendChild(tab);
     });
+    if (invPromotable()) promoteInv();   // lift the active page's actions into the strip
   }
 
   function showActiveOnly() {
@@ -373,6 +424,7 @@
   global.VivCenterTabs = {
     add: add, activate: activate, close: close, onSwitch: onSwitch, render: render,
     setPerspective: setPerspective, perspective: function () { return curPerspective; },
+    syncPromoted: syncPromoted,   // re-sync promoted actions when an investigation opens/closes
     has: function (id) { return state.tabs.indexOf(id) >= 0; },
     tabs: function () { return state.tabs.slice(); },
     active: function () { return state.active; },
