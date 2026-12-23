@@ -20,6 +20,23 @@
 <link rel="stylesheet" href="assets/search-palette.css{% if asset_version %}?v={{ asset_version }}{% endif %}">
 <!-- Apply the saved light/dark theme before first paint (no flash of light). -->
 <script>(function(){try{var t=localStorage.getItem('viv.theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<!-- One-time layout-state reset. The modular-workspace redesign changed the shape of
+     the persisted layout (per-perspective center tabs, side-dock order, rail customize
+     + perspective view-sets). Browsers carrying state from an earlier build override
+     the new defaults (stale center tabs blank a perspective; hidden-by-default views
+     reappear). Bump VIV_LAYOUT_SCHEMA to clear ONLY the layout keys once, before any
+     layout module reads localStorage; the theme + other prefs are untouched. -->
+<script>(function(){try{
+  var SCHEMA='2026-12-22-modular-1';
+  if(localStorage.getItem('viv.layout.schema')===SCHEMA)return;
+  // Clear LAYOUT state only (center tabs, dock order/stack sizes, rail customize +
+  // placement, perspective view-sets, and each panel's open/dock/size) — not content
+  // or prefs (theme, last-selected study, search queries, API model lists).
+  var kill=/^viv\.(center|dock|stack|perspective|panels)\b|^viv\.rail\.(customize|placement)\b|^viv\.(ai|code|registry|studies|cycle|graph|study)\.(dock|open|collapsed|userset|mode|reset|h|w)\b/;
+  var rm=[]; for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i); if(k&&kill.test(k))rm.push(k);}
+  for(var j=0;j<rm.length;j++)localStorage.removeItem(rm[j]);
+  localStorage.setItem('viv.layout.schema',SCHEMA);
+}catch(e){}})();</script>
 <!-- item 41: when this tab was spawned via ?workspace=/?build= (workspace-picker.js's
      openWs()), the first paint would otherwise render the WRONG (default) workspace for
      the ~seconds session.js's bootstrapSpawn() takes to bind + reload. Stamp the boot
