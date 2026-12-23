@@ -276,6 +276,14 @@ h1.study-title .study-name>.ie-pencil{right:4px;top:6px}
 .dock-embedded.dock-titlebar-up #study-ie-btn,
 .dock-embedded.dock-titlebar-up #study-export-btn,
 .dock-embedded.dock-titlebar-up #study-run-header{ display:none!important; }
+/* Promoted (titlebar-up): the real Shortcuts ▾ button lives in the host menu bar and
+   proxy-clicks the hidden #study-export-btn here, whose menu is anchored to the now-
+   collapsed .study-export-wrap — so it opened detached, floating in the content ~50px
+   below the button. Pin it to the top-right of the embed instead (just under the menu
+   bar, right where the promoted button sits), so it reads as that button's dropdown. */
+.dock-embedded.dock-titlebar-up #study-export-menu{
+  position:fixed!important; top:8px!important; right:10px!important; margin-top:0!important;
+}
 /* Title shows IN FULL at rest (wraps), a bit tighter than the old huge block. */
 h1.study-title{font-size:1.35em;line-height:1.26;font-weight:700}
 .study-question-headline{margin:3px 0 0 0;padding-right:40px}

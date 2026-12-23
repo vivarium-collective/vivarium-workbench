@@ -441,6 +441,13 @@
   // active center tab (adding it if new). Never re-enters _switchPage.
   function onSwitch(id) {
     if (!isPageSurface(id)) return;
+    // If this page surface currently lives OUTSIDE the center — the user dragged its
+    // tab out to a side dock — activating its page (e.g. opening an investigation while
+    // the Investigation view is docked right) must NOT resurrect a center tab for it:
+    // its content already shows in the dock, and re-adding it spawned a duplicate center
+    // tab and promoted its actions into the center menu bar. ctlFor(id) is its live dock
+    // controller; isCenterPanel(id) is false for a side dock (true only for the center).
+    if (state.tabs.indexOf(id) < 0 && ctlFor(id) && !isCenterPanel(id)) return;
     if (state.tabs.indexOf(id) < 0) state.tabs.push(id);
     state.active = id; save(); render();
   }

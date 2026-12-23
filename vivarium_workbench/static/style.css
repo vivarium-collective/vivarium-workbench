@@ -3215,6 +3215,10 @@ body.pcard-splitting iframe{ pointer-events:none; }
   color: #94a3b8; margin: 0 0 6px;
 }
 .inv-brief-frameworks { margin: 0; padding-left: 18px; }
+/* Clickable study entries in the investigation Overview (replaces "At a glance"). */
+.inv-study-entry { transition: border-color .12s, box-shadow .12s, background .12s; }
+.inv-study-entry:hover { border-color: #c7d2fe !important; background: #f8fafc !important; box-shadow: 0 1px 4px rgba(15,23,42,0.06); }
+.inv-study-entry:focus-visible { outline: 2px solid #6366f1; outline-offset: 1px; }
 .inv-brief-tabs {
   display: flex; flex-wrap: wrap; gap: 1px;
   border-bottom: 1px solid #e2e8f0; margin: 0 0 10px;
