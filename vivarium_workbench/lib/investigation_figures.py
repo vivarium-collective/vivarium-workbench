@@ -414,7 +414,8 @@ _GALLERY_UI_JS = r"""<script>
   window.__figTogStudy=function(btn){var row=btn.closest('.s');if(!row)return;var l=row.nextElementSibling;
     if(l&&l.classList.contains('f-list')){var c=l.classList.toggle('collapsed');btn.textContent=c?'\u25b8':'\u25be';
       btn.setAttribute('aria-expanded',c?'false':'true');}};
-  // ---- Grid vs Reading view (persisted; grid is the default) ----
+  // ---- Grid vs Reading view (persisted; Reading is the default, so figures
+  // show inline — a stored choice still wins) ----
   window.__figSetView=function(v){var g=D.querySelector('.gallery');if(!g)return;
     g.classList.toggle('view-grid',v==='grid');g.classList.toggle('view-list',v==='list');
     D.querySelectorAll('.viewtog .vt').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-view')===v);});
@@ -614,13 +615,13 @@ def figures_gallery_index_html(inv_name: str, groups: list[tuple[str, Optional[s
         body.append("</div></section>")   # .cards, .grp
         nav.append("</div>")               # .f-list
     hdr = (f'<div class="hdr"><h1>{_escape(inv_name)} &mdash; figure gallery</h1>'
-           f'<p>{n_fig} figures across {len(groups)} studies. Browse the thumbnail grid and click any figure '
-           f'to view it large; switch to Reading for a single column, or use the list on the left to jump to a '
+           f'<p>{n_fig} figures across {len(groups)} studies, shown inline in a single column. '
+           f'Switch to Grid for a thumbnail overview, or use the list on the left to jump to a '
            f'study. Each figure has its own &#8595; download.</p>'
            '<div class="toolbar"><div class="viewtog" role="tablist" aria-label="Figure view">'
-           '<button class="vt active" type="button" data-view="grid" onclick="__figSetView(\'grid\')" '
+           '<button class="vt" type="button" data-view="grid" onclick="__figSetView(\'grid\')" '
            'title="Thumbnail grid of every figure">&#9638; Grid</button>'
-           '<button class="vt" type="button" data-view="list" onclick="__figSetView(\'list\')" '
+           '<button class="vt active" type="button" data-view="list" onclick="__figSetView(\'list\')" '
            'title="Single-column reading view">&#9776; Reading</button></div></div></div>')
     # The lightbox: large view of one figure with prev/next, download, PNG and close.
     lightbox = ('<div id="figlb" class="lb" onclick="if(event.target===this)__figLbClose()">'
@@ -647,7 +648,7 @@ def figures_gallery_index_html(inv_name: str, groups: list[tuple[str, Optional[s
             f'title="Collapse or expand the figure list" aria-label="Collapse or expand the figure list">&#10094;</button>'
             f'</div><p class="subline">{n_fig} figures &middot; {len(groups)} studies</p>'
             f'<div class="nav-body">' + "".join(nav) + '</div></nav>'
-            '<main>' + hdr + '<div class="gallery view-grid">' + "".join(body) + '</div></main></div>'
+            '<main>' + hdr + '<div class="gallery view-list">' + "".join(body) + '</div></main></div>'
             + lightbox + _GALLERY_UI_JS + _GALLERY_DL_BTN + _GALLERY_PNG_JS + '</body></html>')
 
 
