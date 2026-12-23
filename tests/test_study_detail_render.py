@@ -93,9 +93,9 @@ def test_overview_text_blocks_are_editable_even_when_fields_empty(tmp_path, inpr
     assert 'data-edit-field="objective"' in html
     # Result — editable even though `result:` is absent.
     assert 'data-edit-field="result"' in html
-    # Header Q headline — the question text span is editable (glyph preserved).
+    # Overview Question block — the question text span is editable.
     assert 'class="study-question-headline-text"' in html
-    assert html.count('data-edit-field="question"') >= 2  # header Q + Background
+    assert html.count('data-edit-field="question"') >= 1  # the one Overview Question block
 
 
 # ---------------------------------------------------------------------------

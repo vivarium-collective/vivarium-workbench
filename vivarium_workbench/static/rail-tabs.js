@@ -30,12 +30,14 @@
     { id: 'resources', group: W, pageSel: '#page-resources', panelSel: null,
       railSel: '#rail-resources', label: 'Resources',
       defaultMode: 'page', allowedModes: ALL },
-    // Catalog is MERGED into the Resources perspective as a second center tab
-    // (secondaryOf) — it keeps a center page + 'Catalog' tab label but is no longer
-    // its own perspective (no rail launcher; excluded from the PERSPECTIVES list).
+    // Catalog is MERGED into other perspectives as a second center tab
+    // (secondaryOf — a single parent id, or a LIST of them). It keeps a center
+    // page + 'Catalog' tab label but is no longer its own perspective (no rail
+    // launcher; excluded from the PERSPECTIVES list). It rides along in both the
+    // Resources and the Process (modules) perspectives.
     { id: 'market', group: W, pageSel: '#page-market', panelSel: null,
       railSel: '.viv-rail-link[data-page="market"]', label: 'Catalog',
-      secondaryOf: 'resources', defaultMode: 'page', allowedModes: ALL },
+      secondaryOf: ['resources', 'modules'], defaultMode: 'page', allowedModes: ALL },
     // The Process perspective's main window is labeled "Composite" (centerLabel).
     { id: 'modules', group: W, pageSel: '#page-modules', panelSel: null,
       railSel: '.viv-rail-link[data-page="modules"]', label: 'Process',

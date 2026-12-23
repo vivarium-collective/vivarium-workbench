@@ -704,6 +704,12 @@
     panels = panels || [];
     for (var i = 0; i < panels.length; i++) {
       var p = panels[i];
+      // A CENTER-docked panel is never its own tab/split/insert target: the center is
+      // one shared tab group reached through the "+ Add tab" center zone, and its tab
+      // band (the .vp-tabs strip) sits right under the center zone — so a per-panel tab
+      // merge here just drew a SECOND "Tab" highlight overlapping "+ Add tab". Skip it;
+      // the center zone is the sole affordance over the tab strip.
+      if (p.side === 'center') continue;
       if (x >= p.left && x <= p.right && y >= p.top && y <= p.bottom) {
         // Title-bar band → tab merge. Checked first so it wins over split/insert;
         // a panel without a positive `tb` has no tab zone and falls through.

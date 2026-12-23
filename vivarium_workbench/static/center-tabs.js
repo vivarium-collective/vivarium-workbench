@@ -390,15 +390,25 @@
 
   // A perspective's default center: a built-in perspective centers its own page;
   // a user-created ("p-…") perspective starts empty (the placeholder).
+  // The declared "secondary" page surfaces merged into perspective `pid` as extra
+  // center tabs. secondaryOf is a parent perspective id, or a LIST of them (e.g.
+  // Catalog is secondaryOf both 'resources' and 'modules' → each opens with its own
+  // page + a Catalog tab).
+  function secondariesFor(pid) {
+    var out = [];
+    var T = (VivRailTabs && VivRailTabs.TABS) || [];
+    T.forEach(function (t) {
+      var sec = t.secondaryOf;
+      var isSec = Array.isArray(sec) ? (sec.indexOf(pid) >= 0) : (sec === pid);
+      if (isSec && isPageSurface(t.id)) out.push(t.id);
+    });
+    return out;
+  }
+
   function defaultCenterFor(pid) {
     if (pid && pid !== 'default' && isPageSurface(pid)) {
       var tabs = [pid];
-      // Fold in any merged "secondary" page surfaces (e.g. Catalog is secondaryOf
-      // 'resources' → Resources opens with a Resources + Catalog tab pair).
-      var T = (VivRailTabs && VivRailTabs.TABS) || [];
-      T.forEach(function (t) {
-        if (t.secondaryOf === pid && isPageSurface(t.id) && tabs.indexOf(t.id) < 0) tabs.push(t.id);
-      });
+      secondariesFor(pid).forEach(function (id) { if (tabs.indexOf(id) < 0) tabs.push(id); });
       return { tabs: tabs, active: pid };
     }
     return { tabs: [], active: null };
@@ -422,6 +432,18 @@
       var ownPage = (curPerspective && curPerspective !== 'default' && isPageSurface(curPerspective))
         ? curPerspective : null;
       if (ownPage && tabs.indexOf(ownPage) < 0) tabs = [];
+      // Fold in any declared secondary pages (e.g. Catalog) missing from a center
+      // saved before the pairing existed — consistent with always re-centering a
+      // built-in perspective's own page on load. Skip one the user docked OUT this
+      // session (a live dock controller outside the center), so we never resurrect
+      // it as a duplicate center tab — the same guard onSwitch() uses.
+      if (ownPage && tabs.length) {
+        secondariesFor(ownPage).forEach(function (id) {
+          if (tabs.indexOf(id) >= 0) return;
+          if (ctlFor(id) && !isCenterPanel(id)) return;
+          tabs.push(id);
+        });
+      }
       if (tabs.length) {
         state = { tabs: tabs, active: tabs.indexOf(raw.active) >= 0 ? raw.active : tabs[0] };
       }
@@ -441,6 +463,13 @@
   // active center tab (adding it if new). Never re-enters _switchPage.
   function onSwitch(id) {
     if (!isPageSurface(id)) return;
+    // If this page surface currently lives OUTSIDE the center — the user dragged its
+    // tab out to a side dock — activating its page (e.g. opening an investigation while
+    // the Investigation view is docked right) must NOT resurrect a center tab for it:
+    // its content already shows in the dock, and re-adding it spawned a duplicate center
+    // tab and promoted its actions into the center menu bar. ctlFor(id) is its live dock
+    // controller; isCenterPanel(id) is false for a side dock (true only for the center).
+    if (state.tabs.indexOf(id) < 0 && ctlFor(id) && !isCenterPanel(id)) return;
     if (state.tabs.indexOf(id) < 0) state.tabs.push(id);
     state.active = id; save(); render();
   }

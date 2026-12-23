@@ -12316,7 +12316,7 @@
     if (ex.objective)   _frame.push(['Objective', ex.objective]);
     if (ex.central_gap) _frame.push(['Central gap', ex.central_gap]);
     if (ex.mandate)     _frame.push(['Mandate', ex.mandate]);
-    var ataglance = Array.isArray(d.at_a_glance) ? d.at_a_glance : [];
+    var _ovMembers = Array.isArray(d.studies) ? d.studies : [];
     var ovParts = [];
     if (whatIsLede)
       ovParts.push('<div class="inv-brief-prose inv-brief-overview-lede"' +
@@ -12333,14 +12333,47 @@
             'color:#64748b;font-weight:600">' + _escInv(p[0]) + '</dt>' +
             '<dd style="margin:3px 0 0">' + _invInline(oneline(p[1])) + '</dd></div>';
         }).join('') + '</dl>');
-    if (ataglance.length)
-      ovParts.push('<div class="inv-brief-ataglance" style="margin-top:16px">' +
-        '<div class="inv-brief-frameworks-label">At a glance</div>' +
-        '<dl style="margin:6px 0 0;display:grid;gap:8px">' + ataglance.map(function(a) {
-          a = a || {};
-          return '<div><dt style="font-weight:600">' + _escInv(a.study || a.slug || '') + '</dt>' +
-            '<dd style="margin:1px 0 0;color:#475569">' + _escInv(a.role || a.summary || '') + '</dd></div>';
-        }).join('') + '</dl></div>');
+    // Studies — one clickable entry per member study (name · question · finding ·
+    // status). Clicking opens it in the Study window via the one canonical synced
+    // path (_openStudyEmbeddedNewTab → StudyPanel.open + _selectStudyInRail), so the
+    // Graph node and the Studies list track the selection too. Replaces the old flat
+    // "At a glance" role list, which was not actionable.
+    if (_ovMembers.length)
+      ovParts.push('<div class="inv-brief-studies" style="margin-top:16px">' +
+        '<div class="inv-brief-frameworks-label">Studies</div>' +
+        '<div class="inv-study-list" style="margin:8px 0 0;display:grid;gap:8px">' +
+        _ovMembers.map(function(s) {
+          s = s || {};
+          var _slug = s.name || '';
+          var _title = s.title || s.name || '';
+          var _q = oneline(s.question || '');
+          var _finds = _asFindings(s.findings);
+          var _fTxt = '';
+          for (var _i = 0; _i < _finds.length; _i++) {
+            var _ft = _finds[_i] && (_finds[_i].statement || _finds[_i].summary);
+            if (_ft) { _fTxt = oneline(_ft); break; }
+          }
+          var _vm = _verdictMeta(s) || (_execState(s) === 'parked' ? _VERDICT_PARKED : _VERDICT_PENDING);
+          var _em = _execMeta(s);
+          function _pill(m) {
+            return '<span style="white-space:nowrap;font-size:11px;font-weight:600;padding:2px 8px;' +
+              'border-radius:999px;color:' + m.color + ';border:1px solid ' + m.color + '33;' +
+              'background:' + m.color + '14">' + _esc(m.icon) + ' ' + _esc(m.label) + '</span>';
+          }
+          return '<button type="button" class="inv-study-entry" data-study-open="' + _esc(_slug) + '" ' +
+            'title="Open ' + _esc(_title) + ' in Study" ' +
+            'onclick="return window._openStudyEmbeddedNewTab&&(window._openStudyEmbeddedNewTab(\'' + _esc(_slug) + '\'),false)" ' +
+            'style="display:block;width:100%;text-align:left;cursor:pointer;font:inherit;' +
+              'background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px">' +
+            '<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline">' +
+              '<span style="font-weight:600;color:#0f172a">' + _esc(_title) + '</span>' +
+              '<span style="display:inline-flex;gap:6px;flex:none">' + _pill(_em) + _pill(_vm) + '</span></div>' +
+            (_q ? '<div style="margin:4px 0 0;color:#475569;font-size:0.92em">' + _esc(_q) + '</div>' : '') +
+            (_fTxt ? '<div style="margin:4px 0 0;color:#334155;font-size:0.88em">' +
+              '<span style="color:#64748b;font-weight:600">Finds: </span>' + _esc(_fTxt) +
+              (_finds.length > 1 ? ' <span class="muted">(+' + (_finds.length - 1) + ')</span>' : '') + '</div>' : '') +
+          '</button>';
+        }).join('') + '</div></div>');
     if (ovParts.length)
       tabs.push({ id:'overview', label:'Overview', html: ovParts.join('') });
 
@@ -12353,6 +12386,12 @@
       bgParts.push('<div class="inv-brief-prose"' +
         _ieAttrs(d.lead ? 'lead' : 'description', leadProse, 'Background', true) + '>' +
         _renderInvLeadMarkdown(leadProse) + '</div>');
+    else
+      // Render the editable element even when the background intro is empty, so edit
+      // mode has a click target (inline-edit tags it .ie-empty → a "click to add"
+      // box). Without this the whole block was skipped and there was nothing to click.
+      bgParts.push('<div class="inv-brief-prose"' +
+        _ieAttrs('description', '', 'Background', true) + '></div>');
     var _bgMeta = [];
     // Only the text (inner span) is editable, so the <em> label survives a save.
     // Question and Hypothesis are ALWAYS shown, even when empty, with a muted
@@ -12518,11 +12557,6 @@
         return '<button type="button" class="' + _cls +
           '" onclick="_invBriefTab(this,\'' + t.id + '\')">' + _esc(t.label) + _badge + '</button>';
       }).join('')
-        // Collapse control pinned to the RIGHT end of the tab strip — collapse the
-        // Details panel from the TOP without scrolling down to the drag-bar button.
-        + '<button type="button" class="inv-brief-collapse" title="Collapse the investigation details"'
-        + ' aria-label="Collapse the investigation details"'
-        + ' onclick="window._toggleInvOverview&&window._toggleInvOverview()">&#9652;</button>'
         + '</div>');
       H.push('<div class="inv-brief-panels">' + tabs.map(function(t, i) {
         return '<div class="inv-brief-panel" data-panel="' + t.id + '"' + (i === 0 ? '' : ' style="display:none"') + '>' + t.html + '</div>';

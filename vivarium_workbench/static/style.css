@@ -3215,6 +3215,10 @@ body.pcard-splitting iframe{ pointer-events:none; }
   color: #94a3b8; margin: 0 0 6px;
 }
 .inv-brief-frameworks { margin: 0; padding-left: 18px; }
+/* Clickable study entries in the investigation Overview (replaces "At a glance"). */
+.inv-study-entry { transition: border-color .12s, box-shadow .12s, background .12s; }
+.inv-study-entry:hover { border-color: #c7d2fe !important; background: #f8fafc !important; box-shadow: 0 1px 4px rgba(15,23,42,0.06); }
+.inv-study-entry:focus-visible { outline: 2px solid #6366f1; outline-offset: 1px; }
 .inv-brief-tabs {
   display: flex; flex-wrap: wrap; gap: 1px;
   border-bottom: 1px solid #e2e8f0; margin: 0 0 10px;
@@ -3228,14 +3232,6 @@ body.pcard-splitting iframe{ pointer-events:none; }
 }
 .inv-brief-tab:hover { color: #334155; background: #f8fafc; }
 .inv-brief-tab.active { color: #2563eb; border-bottom-color: #2563eb; }
-/* Collapse-from-top control: pinned to the right end of the tab strip so the
-   Details panel can be collapsed without scrolling down to the drag-bar button. */
-.inv-brief-collapse {
-  appearance: none; margin-left: auto; align-self: center;
-  border: 1px solid #e2e8f0; background: #fff; color: #64748b; cursor: pointer;
-  font-size: 10px; line-height: 1; padding: 3px 8px; border-radius: 5px;
-}
-.inv-brief-collapse:hover { background: #e2e8f0; color: #334155; }
 /* Decisions tab — highlighted (amber) to draw attention when decisions are open. */
 .inv-brief-tab-attn { color: #b45309; }
 .inv-brief-tab-attn:hover { color: #92400e; background: #fffbeb; }
@@ -5030,17 +5026,17 @@ details.res-martini[open] > summary { margin-bottom: 5px; }
    stacked) for a tighter, more type-driven bar that matches the page theme; the
    icon inherits currentColor so it tints with the active/inactive text color.
    These override the old act-cluster flex rules on .study-tabs above. */
-.study-tabs { justify-content: flex-start; align-items: stretch; gap: 2px; }
+.study-tabs { justify-content: flex-start; align-items: stretch; gap: 1px; }
 .study-tabs .study-pillar {
-  display: inline-flex; flex-direction: row; align-items: center; gap: 7px;
-  padding: 9px 15px 8px;
-  font-weight: 600; font-size: 0.82rem; letter-spacing: 0.01em;
-  color: #64748b; border-radius: 7px 7px 0 0;
+  display: inline-flex; flex-direction: row; align-items: center; gap: 5px;
+  padding: 6px 9px 5px;
+  font-weight: 600; font-size: 0.8rem; letter-spacing: 0;
+  color: #64748b; border-radius: 6px 6px 0 0;
   transition: color 0.12s ease, background-color 0.12s ease;
 }
 .study-tabs .study-pillar:hover { color: #334155; background: #f8fafc; }
 .study-tabs .study-pillar.active { color: #1e293b; font-weight: 700; }
-.study-pillar .pillar-icon { display: block; color: currentColor; width: 16px; height: 16px; flex-shrink: 0; }
+.study-pillar .pillar-icon { display: block; color: currentColor; width: 14px; height: 14px; flex-shrink: 0; }
 .study-pillar .pillar-label { display: block; line-height: 1; }
 .study-pillar.active .pillar-icon { color: #2563eb; }
 
@@ -6428,8 +6424,6 @@ button:hover > .aig-tb-blabel { color: #3730a3; }
 :root[data-theme="dark"] .inv-brief-frameworks-label{ color:var(--text-muted); }
 :root[data-theme="dark"] .inv-brief-tabs{ border-bottom-color:var(--border); }
 :root[data-theme="dark"] .inv-brief-tab{ color:var(--text-muted); }
-:root[data-theme="dark"] .inv-brief-collapse{ background:var(--panel, #1e293b); border-color:var(--border); color:var(--text-muted); }
-:root[data-theme="dark"] .inv-brief-collapse:hover{ background:var(--border); color:var(--text); }
 :root[data-theme="dark"] .inv-brief-tab:hover{ color:var(--text); background:var(--hover); }
 :root[data-theme="dark"] .inv-brief-tab.active{ color:var(--link); border-bottom-color:var(--link); }
 :root[data-theme="dark"] .inv-brief-prose{ color:var(--text); }

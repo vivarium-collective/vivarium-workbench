@@ -115,7 +115,19 @@ assert.ok(store['viv.center.tabs.default.default'] && store['viv.center.tabs.def
 CT.setPerspective('resources');
 assert.deepStrictEqual(CT.tabs(), ['resources', 'market'], 'a perspective centers its own page (+ merged secondaries) by default');
 assert.strictEqual(CT.perspective(), 'resources');
+// Catalog (market) is a secondary of BOTH Resources and Process (modules), so the
+// Process perspective also opens with its own page + a Catalog tab.
+CT.setPerspective('modules');
+assert.deepStrictEqual(CT.tabs(), ['modules', 'market'], 'Process (modules) also folds in the Catalog secondary');
 CT.setPerspective('default');          // back: its own set is restored
+
+// 6b3) a Process center SAVED before the Catalog pairing existed (just ['modules'])
+//      folds Catalog in on restore — a built-in perspective always carries its
+//      declared secondary pages, consistent with re-centering its own page on load.
+store['viv.center.tabs.default.modules'] = JSON.stringify({ tabs: ['modules'], active: 'modules' });
+CT.setPerspective('modules');
+assert.deepStrictEqual(CT.tabs(), ['modules', 'market'], 'a center saved before the pairing picks up the Catalog secondary');
+CT.setPerspective('default');
 assert.ok(CT.has('market'), 'returning to a perspective restores its center set');
 
 // 6c) self-heal: a stored EMPTY center for a BUILT-IN perspective re-centers its own

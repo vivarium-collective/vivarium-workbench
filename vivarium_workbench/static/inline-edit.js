@@ -69,6 +69,12 @@
     if (!el.getAttribute("data-edit-field")) return;
     el.__ieDecorated = true;
     el.classList.add("ie-editable");
+    // An EMPTY editable field (no authored value yet) collapses to a zero-size box,
+    // so in edit mode there is nothing to click to START adding content. Mark it
+    // (measured BEFORE the ✎ is appended, which would add "✎" text) so the
+    // stylesheet can give it a clickable "click to add" placeholder box. General:
+    // applies to every editable surface (investigation brief, study page, …).
+    if (!((el.textContent || "").trim())) el.classList.add("ie-empty");
     // A corner button needs a real box: an inline element's absolute child
     // anchors to its first line box (→ the ✎ lands mid-text on wrapped spans).
     // Promote truly-inline fields to inline-block so top:4px/right lands at the
@@ -290,6 +296,15 @@
       ".inv-brief .ie-pencil{display:none !important;}",
       "body.ie-edit-on .inv-brief .ie-editable{outline:1px dashed rgba(45,108,223,.35);outline-offset:3px;border-radius:5px;cursor:text;}",
       "body.ie-edit-on .inv-brief .ie-editable:hover{outline-color:rgba(45,108,223,.75);background:rgba(45,108,223,.05);}",
+      // EMPTY editable field in edit mode: without a value it collapses to nothing,
+      // so give it a real click target — a dashed box with a muted "Click to add
+      // <label>" placeholder — on EVERY editable surface, so a never-filled field
+      // (e.g. an investigation's background intro) can still be opened to add content.
+      "body.ie-edit-on .ie-editable.ie-empty{display:block;min-height:1.5em;outline:1px dashed rgba(45,108,223,.35);outline-offset:3px;border-radius:5px;cursor:text;}",
+      "body.ie-edit-on .ie-editable.ie-empty:hover{outline-color:rgba(45,108,223,.75);background:rgba(45,108,223,.05);}",
+      "body.ie-edit-on .ie-editable.ie-empty::after{content:'Click to add ' attr(data-edit-label);color:#94a3b8;font-style:italic;pointer-events:none;}",
+      // While the editor is open the textarea fills the box — drop the placeholder.
+      "body.ie-edit-on .ie-editable.ie-empty.ie-editing::after{content:none;}",
       // When a header hosts the Edit toggle (investigation + study), retire the
       // floating pill — edit lives in the header now, like Feedback stays the pill.
       "body.ie-has-header-btn #ie-mode-toggle{display:none !important;}",

@@ -21,7 +21,7 @@
       var el = null;
       try { el = (tab.pageSel && global.document) ? global.document.querySelector(tab.pageSel) : null; } catch (e) { el = null; }
       surf.register({
-        id: tab.id, el: el, group: 'workspace', label: tab.label,
+        id: tab.id, el: el, group: 'workspace', label: tab.label, centerLabel: tab.centerLabel,
         defaultMode: 'page', allowedModes: tab.allowedModes, launcherSel: tab.railSel
       });
       n++;

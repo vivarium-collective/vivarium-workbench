@@ -455,12 +455,13 @@ def _sample_gallery() -> str:
     ])
 
 
-def test_gallery_defaults_to_grid_with_view_toggle():
+def test_gallery_defaults_to_reading_with_view_toggle():
     html = _sample_gallery()
-    # Grid is the default view, with a Grid/Reading toggle that persists.
-    assert 'class="gallery view-grid"' in html
+    # Reading (single-column, figures inline) is the default view, with a
+    # Grid/Reading toggle that persists.
+    assert 'class="gallery view-list"' in html
     assert "__figSetView('grid')" in html and "__figSetView('list')" in html
-    assert 'class="vt active" type="button" data-view="grid"' in html
+    assert 'class="vt active" type="button" data-view="list"' in html
     # Cards live in a per-study .cards grid container.
     assert html.count('<div class="cards">') == 2
 
