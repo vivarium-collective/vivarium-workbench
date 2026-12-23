@@ -1265,7 +1265,16 @@
     // switch (no keepViews) moves it to pageId.
     var hlPage = (keepViews && window._currentPerspective) ? window._currentPerspective : pageId;
     var link = document.querySelector('.menu-link[data-page="' + hlPage + '"]');
-    if (page) page.classList.add('active');
+    if (page) {
+      page.classList.add('active');
+      // Dual-representation pages (Study, Studies, Graph) that default to a DOCK get
+      // neutralized by viv-surface's placeDock — it strips the `page` class and sets
+      // `hidden` so #page-<id> doesn't show in the page flow. Showing one as a center
+      // TAB makes it the active surface, so restore it to a real, visible page here;
+      // otherwise .page.active never matches and the tab renders blank (0×0).
+      page.classList.add('page');
+      if (page.hidden) page.hidden = false;
+    }
     if (link) link.classList.add('active');
     // Notify dual-representation views (e.g. Study) that the active page changed, so
     // they can move their single shared body into whichever surface is now shown.
