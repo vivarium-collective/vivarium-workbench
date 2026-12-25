@@ -20,7 +20,10 @@ from pathlib import Path
 
 import yaml
 
-from viva_core.recorded_investigation import FORMAT, SLUG, validate_bundle, read_recorded_evidence
+from viva_core.recorded_investigation import FORMAT, SLUG, validate_bundle
+
+# Re-exported for vivarium_workbench.lib.mcp_study (redundant alias = intentional re-export).
+from viva_core.recorded_investigation import read_recorded_evidence as read_recorded_evidence
 
 def _json(value):
     return json.dumps(value, allow_nan=False, separators=(",", ":"))

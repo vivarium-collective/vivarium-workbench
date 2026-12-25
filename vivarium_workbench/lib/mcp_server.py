@@ -1042,7 +1042,6 @@ def tool_orient(ws_root: Path) -> dict[str, Any]:
     every tool with its one-line purpose. Call first if unsure how to proceed — the
     same text is the server's MCP ``instructions``."""
     who = tool_whoami(ws_root)
-    from pathlib import Path
     from viva_core.recorded_investigation import is_recorded_workspace
     from viva_core.connector_capabilities import capability_report
     recorded = is_recorded_workspace(ws_root)

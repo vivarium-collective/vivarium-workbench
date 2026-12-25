@@ -1,6 +1,5 @@
 """Recorded external executions reuse Workbench files, DBs and MCP readers."""
 import copy
-from pathlib import Path
 
 import pytest
 
