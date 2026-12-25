@@ -113,7 +113,10 @@ def import_recorded_workspace(bundle: dict, destination: Path) -> Path:
             slug = spec["name"]
             folder = stage / "studies" / slug
             runs = [r for r in bundle["runs"] if r["study"] == slug]
-            _write_yaml(folder / "study.yaml", {**spec, "recorded_snapshot": True, "investigation": inv})
+            embed = {"name": "Recorded execution explorer", "url": f"/reports/figures/{slug}/recorded-evidence.html",
+                     "description": "Recorded campaign evidence and original execution inspector", "run_id": None}
+            _write_yaml(folder / "study.yaml", {**spec, "recorded_snapshot": True, "investigation": inv,
+                                              "embed_visualizations": [*(spec.get("embed_visualizations") or []), embed]})
             load_spec(folder / "study.yaml")
             conn = cr.connect(folder / "runs.db")
             try:
