@@ -652,6 +652,18 @@ def tool_run_status(ws_root: Path, run_id: str) -> dict[str, Any]:
     return body
 
 
+def _extract_frames(ws_root, run_id, **kwargs):
+    from viva_core.recorded_investigation import RecordedWorkspace, is_recorded_workspace
+    from vivarium_workbench.lib import spatial_frames
+    if is_recorded_workspace(ws_root):
+        import numpy as np
+        result = RecordedWorkspace(ws_root).field_frames(run_id, **kwargs)
+        for item in result["fields"].values():
+            item["grids"] = [np.asarray(grid) for grid in item["grids"]]
+        return result
+    return spatial_frames.extract_field_frames(ws_root, run_id, **kwargs)
+
+
 def tool_fetch_frames(
     ws_root: Path,
     run_id: str,
@@ -678,7 +690,7 @@ def tool_fetch_frames(
 
     if not run_id:
         return {"error": "missing run_id"}
-    ext = spatial_frames.extract_field_frames(
+    ext = _extract_frames(
         ws_root, run_id, field=field, stride=stride, max_frames=max_frames
     )
     fields = ext.get("fields") or {}
@@ -725,7 +737,7 @@ def tool_render_movie(
 
     if not run_id:
         return {"error": "missing run_id"}
-    ext = spatial_frames.extract_field_frames(
+    ext = _extract_frames(
         ws_root, run_id, field=field, max_frames=max_frames
     )
     fields = ext.get("fields") or {}
@@ -762,6 +774,10 @@ def tool_render_movie(
 
 def tool_list_runs(ws_root: Path) -> dict[str, Any]:
     """Recent local runs in this workspace."""
+    from viva_core.recorded_investigation import RecordedWorkspace, is_recorded_workspace
+    if is_recorded_workspace(ws_root):
+        return RecordedWorkspace(ws_root).list_runs()
+
     from vivarium_workbench.lib.explorer_data import list_runs
 
     try:
@@ -788,6 +804,10 @@ def tool_fetch_results(
     subsampled to ``points`` points. Full arrays stay in the run's downloadable
     artifact, never inlined here.
     """
+    from viva_core.recorded_investigation import RecordedWorkspace, is_recorded_workspace
+    if is_recorded_workspace(ws_root):
+        return RecordedWorkspace(ws_root).fetch_results(run_id, max_series, points)
+
     from vivarium_workbench.lib import explorer_data
     from viva_core.workspace_paths import WorkspacePaths
 
@@ -816,7 +836,19 @@ def tool_fetch_results(
     paths = WorkspacePaths.load(ws_root)
     db = paths.pbg / "composite-runs.db"
     run_dir = paths.pbg / "runs" / run_id
-    sources = [p for p in (db, run_dir) if p.exists()]
+    # Study histories live in the owning study's DB, not the scratch DB.
+    from vivarium_workbench.lib.cli_runs import find_run
+    owning_db, meta = find_run(ws_root, run_id)
+    sources = list(dict.fromkeys(p for p in (Path(owning_db) if owning_db else db, run_dir) if p.exists()))
+    if meta and meta.get("manifest_json"):
+        import json
+        try:
+            manifest = json.loads(meta["manifest_json"]) or {}
+        except (TypeError, ValueError):
+            manifest = {}
+        if isinstance(manifest, dict) and manifest.get("read_only"):
+            out["recorded_provenance"] = manifest.get("provenance")
+            out["read_only"] = True
     if not sources:
         return {**out, "observables": [], "note": "no run output on disk"}
     last_note = "no observables found in the run's store"
@@ -976,7 +1008,7 @@ def tool_install_module(ws_root: Path, name: str, *, timeout: float = 600.0) -> 
 
 
 INSTRUCTIONS = """\
-viva-local fronts a local process-bigraph workspace. Everything is tracked in the \
+viva-local fronts a local process-bigraph workspace. Recorded external investigations can be imported with the recorded_investigation CLI. Use investigation_detail and discovery_status to distinguish an archived cycle from live engine state; use list_simulations, fetch_results and fetch_frames to inspect its original runs. Recorded snapshots are not executable. Everything is tracked in the \
 workspace's own files — no internet, no dashboard, no auth. Results come back as \
 STRUCTURED DATA (numeric series, derived verdicts, graded tests); compose your own \
 charts from them rather than expecting rendered HTML.
@@ -1010,8 +1042,14 @@ def tool_orient(ws_root: Path) -> dict[str, Any]:
     every tool with its one-line purpose. Call first if unsure how to proceed — the
     same text is the server's MCP ``instructions``."""
     who = tool_whoami(ws_root)
+    from pathlib import Path
+    from viva_core.recorded_investigation import is_recorded_workspace
+    from viva_core.connector_capabilities import capability_report
+    recorded = is_recorded_workspace(ws_root)
     return {
         "workspace": who.get("workspace"),
+        "recorded_snapshot": recorded,
+        "capabilities": capability_report(backend="local", recorded_root=ws_root, live_workspace=True),
         "playbook": INSTRUCTIONS,
         "tools": {name: desc for name, (_fn, desc) in TOOLS.items()},
     }
@@ -1214,7 +1252,7 @@ def call_tool(ws_root: Path, name: str, params: "dict[str, Any] | None" = None) 
     return fn(Path(ws_root).expanduser().resolve(), **params)
 
 
-def build_mcp(ws_root: Path):
+def build_mcp(ws_root: Path, *, experiment_executor=None):
     """Build the FastMCP server bound to ``ws_root``. Lazy-imports fastmcp so the
     ``mcp`` extra stays optional; raises a clear error if it is missing."""
     ws_root = Path(ws_root).expanduser().resolve()
@@ -1227,10 +1265,32 @@ def build_mcp(ws_root: Path):
 
     mcp = FastMCP("viva-local", instructions=INSTRUCTIONS)
 
+    # Optional extension of viva-core's executor seam. No dynamic imports or
+    # caller-selected executor; a trusted host supplies this at construction.
+    if experiment_executor is None:
+        from viva_core.executor import current, ExecutorUnavailable
+        from viva_core.recorded_investigation import is_recorded_workspace
+        if not is_recorded_workspace(ws_root):
+            try:
+                candidate = current()
+                if callable(getattr(candidate, "execute_experiment_plan", None)):
+                    experiment_executor = candidate
+            except ExecutorUnavailable:
+                pass
+    if experiment_executor is not None:
+        from viva_core.experiment_execution import register_experiment_tool
+        register_experiment_tool(mcp, ws_root, experiment_executor)
+
     @mcp.tool()
     def orient() -> dict:
         """The playbook for driving this workspace: the three workflows (run a composite; studies/investigations; the discovery loop), the discovery honesty rules, and every tool's purpose. Call first if unsure — same text as the server's instructions."""
-        return tool_orient(ws_root)
+        result = tool_orient(ws_root)
+        from viva_core.connector_capabilities import capability_report
+        result["capabilities"] = capability_report(backend="local", recorded_root=ws_root,
+            live_workspace=True, experiment_executor=experiment_executor)
+        if experiment_executor is not None:
+            result["tools"]["execute_experiment_plan"] = "Execute a complete reserved plan with the bound executor."
+        return result
 
     @mcp.tool()
     def help(tool: str = "") -> dict:
@@ -1374,6 +1434,16 @@ def build_mcp(ws_root: Path):
     def fetch_results(run_id: str, max_series: int = 16, points: int = 50, include_viz: bool = False) -> dict:
         """A completed run's emitted observables plus a bounded, downsampled trajectory. Draw figures from the numeric series in a recorded cell; `include_viz=true` additionally embeds the dashboard's Plotly HTML chart (large — a full CDN page with every point, off by default to keep the response small)."""
         return tool_fetch_results(ws_root, run_id, max_series=max_series, points=points, include_viz=include_viz)
+
+    @mcp.tool()
+    def fetch_frames(run_id: str, field: str | None = None, stride: int = 1, max_frames: int = 24) -> dict:
+        """Retrieve captured spatial fields from the original run store, bounded by max_frames."""
+        return tool_fetch_frames(ws_root, run_id, field=field, stride=stride, max_frames=max_frames)
+
+    @mcp.tool()
+    def render_movie(run_id: str, field: str | None = None, fmt: str = "flipbook", fps: int = 4, max_frames: int = 24) -> dict:
+        """Render captured spatial fields (a single frame remains a snapshot, not a movie)."""
+        return tool_render_movie(ws_root, run_id, field=field, fmt=fmt, fps=fps, max_frames=max_frames)
 
     # --- study / investigation / discovery (lib/mcp_study) ---
 

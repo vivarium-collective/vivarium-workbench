@@ -77,7 +77,10 @@ def build_composite_run(ws_root: Path, run_id: str) -> tuple[dict, int]:
     # inline graph) instead of throwing on a 404.
     if run_id.startswith(REMOTE_RUN_PREFIX):
         return {"run_id": run_id, "trajectory": [], "remote": True}, 200
-    db = _db_file(ws_root)
+    from vivarium_workbench.lib.cli_runs import find_run
+
+    db, _meta = find_run(ws_root, run_id)
+    db = Path(db) if db else _db_file(ws_root)
     if not db.is_file():
         return {"error": "no run database"}, 404
     conn = cr.connect(db)
@@ -105,7 +108,10 @@ def build_composite_run_state(
     * HTTP 404 ``{"error": "state not found for run+step"}`` — step not in history.
     * HTTP 200 ``{"run_id": ..., "step": ..., "state": {...}}`` — success.
     """
-    db = _db_file(ws_root)
+    from vivarium_workbench.lib.cli_runs import find_run
+
+    db, _meta = find_run(ws_root, run_id)
+    db = Path(db) if db else _db_file(ws_root)
     if not db.is_file():
         return {"error": "no run database"}, 404
     conn = cr.connect(db)
@@ -211,7 +217,10 @@ def build_composite_run_status(ws_root: Path, run_id: str) -> tuple[dict, int]:
             "simulation_id": st.get("simulation_id", rid),
             "raw_status": st.get("raw_status"),
         }, 200
-    db = _db_file(ws_root)
+    from vivarium_workbench.lib.cli_runs import find_run
+
+    db, _meta = find_run(ws_root, run_id)
+    db = Path(db) if db else _db_file(ws_root)
     if not db.is_file():
         return {"error": "no run database"}, 404
     conn = cr.connect(db)

@@ -234,6 +234,10 @@ def _tests_summary(spec: dict) -> list[dict]:
 def tool_list_studies(ws_root: Path) -> dict[str, Any]:
     """The studies in this workspace, each with its slug, title, question, phase,
     execution status, and derived verdict."""
+    from viva_core.recorded_investigation import RecordedWorkspace, is_recorded_workspace
+    if is_recorded_workspace(ws_root):
+        return RecordedWorkspace(ws_root).list_studies()
+
     from viva_core import study_derivations as sd
 
     studies = []
@@ -317,6 +321,10 @@ def tool_study_detail(ws_root: Path, slug: str) -> dict[str, Any]:
     needed, the authored conclusions prose, and the latest run's environment
     fingerprint. For the assurance layer (rigor/reproducibility/test-sufficiency)
     call ``study_audit``; for the figures call ``study_figures``."""
+    from viva_core.recorded_investigation import RecordedWorkspace, is_recorded_workspace
+    if is_recorded_workspace(ws_root):
+        return RecordedWorkspace(ws_root).study_detail(slug)
+
     spec = _load_study_yaml(ws_root, slug)
     if spec is None:
         return {"error": f"study not found: {slug!r}", "available": _study_slugs(ws_root)}
@@ -356,6 +364,10 @@ def tool_study_results(ws_root: Path, slug: str, *, max_series: int = 16, points
     """A study's results as structured data to visualize: its derived verdict and
     key_metrics, its graded tests, and the recorded run's numeric observable series
     (bounded + downsampled) — the host draws the charts."""
+    from viva_core.recorded_investigation import RecordedWorkspace, is_recorded_workspace
+    if is_recorded_workspace(ws_root):
+        return RecordedWorkspace(ws_root).study_results(slug)
+
     spec = _load_study_yaml(ws_root, slug)
     if spec is None:
         return {"error": f"study not found: {slug!r}", "available": _study_slugs(ws_root)}
@@ -394,6 +406,10 @@ def tool_study_results(ws_root: Path, slug: str, *, max_series: int = 16, points
 def tool_list_investigations(ws_root: Path) -> dict[str, Any]:
     """The investigations in this workspace, each with its question, status, and
     executive verdict."""
+    from viva_core.recorded_investigation import RecordedWorkspace, is_recorded_workspace
+    if is_recorded_workspace(ws_root):
+        return RecordedWorkspace(ws_root).list_investigations()
+
     rows = []
     for slug in _investigation_slugs(ws_root):
         spec = _load_investigation_yaml(ws_root, slug) or {}
@@ -413,6 +429,10 @@ def tool_investigation_detail(ws_root: Path, slug: str) -> dict[str, Any]:
     """One investigation's structured state: question, member studies, the
     acceptance-criteria roll-up, the executive verdict + decisions needed, and the
     machine-checked closure (is the investigation scientifically closed?)."""
+    from viva_core.recorded_investigation import RecordedWorkspace, is_recorded_workspace
+    if is_recorded_workspace(ws_root):
+        return RecordedWorkspace(ws_root).investigation_detail(slug)
+
     from discovery_engine.discover.cycle import load_cycle_inputs
 
     try:
@@ -461,6 +481,8 @@ def tool_run_study(
     ``params`` overrides. Results land in ``studies/<slug>/runs.db`` (the durable
     record). ``wait=True`` runs inline and returns the terminal status; otherwise it
     detaches and returns the run id to poll with ``simulation_status``."""
+    if (_load_study_yaml(ws_root, study) or {}).get("recorded_snapshot"):
+        return {"error": "Recorded snapshot cannot be executed; install a native replay adapter."}
     from vivarium_workbench.lib import cli_runs
 
     body, code = cli_runs.run_study(
@@ -568,6 +590,8 @@ def tool_run_investigation(
     The job's worker lives in this connector session; the composite runs it launches are
     detached and finish regardless, and ``discovery_progress`` reads their durable
     ``runs.db`` even across sessions."""
+    if (_load_investigation_yaml(ws_root, investigation) or {}).get("recorded_snapshot"):
+        return {"error": "Recorded snapshot cannot be executed; install a native replay adapter."}
     from vivarium_workbench.lib import cli_runs
 
     body, code = cli_runs.run_investigation(ws_root, investigation, steps=steps)
@@ -614,6 +638,10 @@ def tool_discovery_status(ws_root: Path, investigation: str) -> dict[str, Any]:
     """A read-only discovery readout for an investigation: the machine-checked
     closure, the recommended next action, the open frontier, and suggestions — the
     engine's "what should happen next", computed from the workspace files."""
+    from viva_core.recorded_investigation import RecordedWorkspace, is_recorded_workspace
+    if is_recorded_workspace(ws_root):
+        return RecordedWorkspace(ws_root).discovery_status(investigation)
+
     try:
         inv_spec, _studies, cyc = _cycle(ws_root, investigation)
     except Exception as e:  # noqa: BLE001
@@ -1037,6 +1065,9 @@ def tool_discovery_next(
     calls :func:`tool_discovery_apply`. ``goal`` is threaded into each request's
     context to steer generation. ``auto``-gated requests are safe to apply;
     ``review``-gated ones are branch points a human should sanction."""
+    from vivarium_workbench.lib.recorded_investigation import read_recorded_evidence
+    if read_recorded_evidence(ws_root, investigation) is not None:
+        return {"error": "Recorded investigation is read-only; import is not a resumable engine state."}
     try:
         inv_spec, _studies, cyc = _cycle(ws_root, investigation)
     except Exception as e:  # noqa: BLE001
@@ -1086,6 +1117,9 @@ def tool_discovery_apply(
     host generated for it. The engine validates the result against its schema and
     applies it through the honesty gates (measured/derived fields are protected; an
     attempt to overwrite one is refused), then writes the investigation/study files."""
+    from vivarium_workbench.lib.recorded_investigation import read_recorded_evidence
+    if read_recorded_evidence(ws_root, investigation) is not None:
+        return {"error": "Recorded investigation is read-only; import is not a resumable engine state."}
     import dataclasses as dc
 
     from discovery_engine.phases.generation import (
