@@ -13,7 +13,6 @@ import argparse
 import gzip
 import hashlib
 import json
-import math
 import shutil
 import tempfile
 import time
@@ -21,67 +20,14 @@ from pathlib import Path
 
 import yaml
 
-FORMAT = "viva-recorded-investigation/v1"
-SLUG = "recorded_evidence.json"
-
-
-def _slug(value):
-    import re
-    if not isinstance(value, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", value):
-        raise ValueError(f"Invalid identifier: {value!r}")
-    return value
-
+from viva_core.recorded_investigation import FORMAT, SLUG, validate_bundle, read_recorded_evidence
 
 def _json(value):
     return json.dumps(value, allow_nan=False, separators=(",", ":"))
 
-
-def read_recorded_evidence(ws_root, investigation):
-    """Return the recorded evidence, not a recomputed engine closure."""
-    from viva_core.workspace_paths import WorkspacePaths
-    d = WorkspacePaths.load(Path(ws_root)).investigations / _slug(investigation)
-    p = d / SLUG
-    if not p.is_file():
-        return None
-    value = json.loads(p.read_text(encoding="utf-8"))
-    if value.get("format") != FORMAT or value.get("investigation") != investigation:
-        raise ValueError("Invalid recorded evidence")
-    return value
-
-
 def _write_yaml(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
-
-
-def validate_bundle(bundle):
-    """Reject ambiguous ownership, duplicates, nonfinite values and bad clocks."""
-    if bundle.get("format") != FORMAT:
-        raise ValueError("Unsupported recorded-investigation format")
-    inv = _slug(bundle["investigation"]["name"])
-    names = [_slug(study["name"]) for study in bundle["studies"]]
-    if len(set(names)) != len(names) or set(names) != set(bundle["investigation"]["members"]):
-        raise ValueError("Study membership must be unique and exhaustive")
-    ids = set()
-    for r in bundle["runs"]:
-        rid = _slug(r["run_id"])
-        if rid in ids or r["study"] not in names:
-            raise ValueError("Duplicate run ID or unknown study")
-        ids.add(rid)
-        steps = [row["step"] for row in r["samples"]]
-        if (not steps or not all(type(t) is int and t >= 0 for t in steps)
-                or steps != sorted(set(steps))):
-            raise ValueError("Run samples must have unique ordered integer steps")
-        times = [row["time"] for row in r["samples"]]
-        if not all(isinstance(t, (int, float)) and math.isfinite(t) for t in times) or times != sorted(times):
-            raise ValueError("Run sample times must be finite and ordered")
-        if not all(isinstance(row["state"], dict) for row in r["samples"]):
-            raise ValueError("Run sample state must be a mapping")
-        if r["provenance"].get("authority") not in {"simulated", "measured"}:
-            raise ValueError("Explicit evidence authority required")
-    # Fail before writing any files, including NaN in metadata and arrays.
-    _json(bundle)
-    return inv
 
 
 def import_recorded_workspace(bundle: dict, destination: Path) -> Path:

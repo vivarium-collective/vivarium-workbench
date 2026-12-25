@@ -652,6 +652,18 @@ def tool_run_status(ws_root: Path, run_id: str) -> dict[str, Any]:
     return body
 
 
+def _extract_frames(ws_root, run_id, **kwargs):
+    from viva_core.recorded_investigation import RecordedWorkspace, is_recorded_workspace
+    from vivarium_workbench.lib import spatial_frames
+    if is_recorded_workspace(ws_root):
+        import numpy as np
+        result = RecordedWorkspace(ws_root).field_frames(run_id, **kwargs)
+        for item in result["fields"].values():
+            item["grids"] = [np.asarray(grid) for grid in item["grids"]]
+        return result
+    return spatial_frames.extract_field_frames(ws_root, run_id, **kwargs)
+
+
 def tool_fetch_frames(
     ws_root: Path,
     run_id: str,
@@ -678,7 +690,7 @@ def tool_fetch_frames(
 
     if not run_id:
         return {"error": "missing run_id"}
-    ext = spatial_frames.extract_field_frames(
+    ext = _extract_frames(
         ws_root, run_id, field=field, stride=stride, max_frames=max_frames
     )
     fields = ext.get("fields") or {}
@@ -725,7 +737,7 @@ def tool_render_movie(
 
     if not run_id:
         return {"error": "missing run_id"}
-    ext = spatial_frames.extract_field_frames(
+    ext = _extract_frames(
         ws_root, run_id, field=field, max_frames=max_frames
     )
     fields = ext.get("fields") or {}
@@ -762,6 +774,10 @@ def tool_render_movie(
 
 def tool_list_runs(ws_root: Path) -> dict[str, Any]:
     """Recent local runs in this workspace."""
+    from viva_core.recorded_investigation import RecordedWorkspace, is_recorded_workspace
+    if is_recorded_workspace(ws_root):
+        return RecordedWorkspace(ws_root).list_runs()
+
     from vivarium_workbench.lib.explorer_data import list_runs
 
     try:
@@ -788,6 +804,10 @@ def tool_fetch_results(
     subsampled to ``points`` points. Full arrays stay in the run's downloadable
     artifact, never inlined here.
     """
+    from viva_core.recorded_investigation import RecordedWorkspace, is_recorded_workspace
+    if is_recorded_workspace(ws_root):
+        return RecordedWorkspace(ws_root).fetch_results(run_id, max_series, points)
+
     from vivarium_workbench.lib import explorer_data
     from viva_core.workspace_paths import WorkspacePaths
 
@@ -1023,11 +1043,13 @@ def tool_orient(ws_root: Path) -> dict[str, Any]:
     same text is the server's MCP ``instructions``."""
     who = tool_whoami(ws_root)
     from pathlib import Path
-    recorded = (Path(ws_root) / "recorded-import.json").is_file()
+    from viva_core.recorded_investigation import is_recorded_workspace
+    from viva_core.connector_capabilities import capability_report
+    recorded = is_recorded_workspace(ws_root)
     return {
         "workspace": who.get("workspace"),
         "recorded_snapshot": recorded,
-        "capabilities": {"recorded_readback": True, "live_discovery_resume": not recorded},
+        "capabilities": capability_report(backend="local", recorded_root=ws_root, live_workspace=True),
         "playbook": INSTRUCTIONS,
         "tools": {name: desc for name, (_fn, desc) in TOOLS.items()},
     }
@@ -1230,7 +1252,7 @@ def call_tool(ws_root: Path, name: str, params: "dict[str, Any] | None" = None) 
     return fn(Path(ws_root).expanduser().resolve(), **params)
 
 
-def build_mcp(ws_root: Path):
+def build_mcp(ws_root: Path, *, experiment_executor=None):
     """Build the FastMCP server bound to ``ws_root``. Lazy-imports fastmcp so the
     ``mcp`` extra stays optional; raises a clear error if it is missing."""
     ws_root = Path(ws_root).expanduser().resolve()
@@ -1243,10 +1265,32 @@ def build_mcp(ws_root: Path):
 
     mcp = FastMCP("viva-local", instructions=INSTRUCTIONS)
 
+    # Optional extension of viva-core's executor seam. No dynamic imports or
+    # caller-selected executor; a trusted host supplies this at construction.
+    if experiment_executor is None:
+        from viva_core.executor import current, ExecutorUnavailable
+        from viva_core.recorded_investigation import is_recorded_workspace
+        if not is_recorded_workspace(ws_root):
+            try:
+                candidate = current()
+                if callable(getattr(candidate, "execute_experiment_plan", None)):
+                    experiment_executor = candidate
+            except ExecutorUnavailable:
+                pass
+    if experiment_executor is not None:
+        from viva_core.experiment_execution import register_experiment_tool
+        register_experiment_tool(mcp, ws_root, experiment_executor)
+
     @mcp.tool()
     def orient() -> dict:
         """The playbook for driving this workspace: the three workflows (run a composite; studies/investigations; the discovery loop), the discovery honesty rules, and every tool's purpose. Call first if unsure — same text as the server's instructions."""
-        return tool_orient(ws_root)
+        result = tool_orient(ws_root)
+        from viva_core.connector_capabilities import capability_report
+        result["capabilities"] = capability_report(backend="local", recorded_root=ws_root,
+            live_workspace=True, experiment_executor=experiment_executor)
+        if experiment_executor is not None:
+            result["tools"]["execute_experiment_plan"] = "Execute a complete reserved plan with the bound executor."
+        return result
 
     @mcp.tool()
     def help(tool: str = "") -> dict:

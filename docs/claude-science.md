@@ -206,3 +206,7 @@ vivarium-workbench-publish --workspace native-workspace --out site --relative
 Call `orient` to detect `recorded_snapshot`. Then `list_investigations` → `investigation_detail` → `study_results` → `fetch_results(run_id)` / `fetch_frames(run_id, field)`. `discovery_status` exposes **recorded** evidence, not a fresh engine closure. Imported runs are not runnable or resumable through the native adapter yet; do not use a synthetic rerun as evidence. A one-frame field result is a snapshot, not a trajectory. The original binary snapshots may be retained externally; previews are explicitly labeled.
 
 For a remote MCP App, viva-mcp can opt into an operator-approved public recorded workspace. See its README; no private/live workspace should be exposed by that public provider.
+
+### Native experiment-plan extension
+
+The archived read paths now delegate to `viva_core.recorded_investigation` (also used by viva-mcp); the Workbench remains the importer/publisher. The normal live MCP connector still uses the local executor. An explicitly trusted host may bind an executor with the optional `execute_experiment_plan(workspace, planned)` method (via `viva_core.executor` or `build_mcp(..., experiment_executor=...)`). Only that live connector advertises and registers the plan tool; archived snapshots never run. The canonical Discovery Engine planner version is required. The model-specific provider owns native compilation, readout, and artifact durability, and is not loaded from MCP request data.

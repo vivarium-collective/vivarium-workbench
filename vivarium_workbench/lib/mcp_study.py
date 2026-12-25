@@ -234,6 +234,10 @@ def _tests_summary(spec: dict) -> list[dict]:
 def tool_list_studies(ws_root: Path) -> dict[str, Any]:
     """The studies in this workspace, each with its slug, title, question, phase,
     execution status, and derived verdict."""
+    from viva_core.recorded_investigation import RecordedWorkspace, is_recorded_workspace
+    if is_recorded_workspace(ws_root):
+        return RecordedWorkspace(ws_root).list_studies()
+
     from viva_core import study_derivations as sd
 
     studies = []
@@ -317,21 +321,13 @@ def tool_study_detail(ws_root: Path, slug: str) -> dict[str, Any]:
     needed, the authored conclusions prose, and the latest run's environment
     fingerprint. For the assurance layer (rigor/reproducibility/test-sufficiency)
     call ``study_audit``; for the figures call ``study_figures``."""
+    from viva_core.recorded_investigation import RecordedWorkspace, is_recorded_workspace
+    if is_recorded_workspace(ws_root):
+        return RecordedWorkspace(ws_root).study_detail(slug)
+
     spec = _load_study_yaml(ws_root, slug)
     if spec is None:
         return {"error": f"study not found: {slug!r}", "available": _study_slugs(ws_root)}
-    if spec.get("recorded_snapshot"):
-        from vivarium_workbench.lib.recorded_investigation import read_recorded_evidence
-        from vivarium_workbench.lib.cli_runs import list_study_runs
-        evidence = read_recorded_evidence(ws_root, spec["investigation"])
-        cycle = next((c for c in evidence["cycles"] if c["id"] == spec.get("recorded_evidence_cycle")), None)
-        return {"slug": slug, "title": spec.get("title"), "question": spec.get("question"),
-                "has_runs": True, "read_only": True, "recorded_cycle": cycle,
-                "execution_status": spec.get("execution_status"), "verdict": None,
-                "key_metrics": [], "tests": [], "observables": [], "series": {},
-                "runs": [{"run_id": row["run_id"], "label": row.get("label"), "status": row["status"]}
-                         for row in list_study_runs(ws_root, slug)],
-                "note": "Campaign-level recorded evaluation; fetch_results(run_id) for one trajectory."}
     from viva_core import study_derivations as sd
 
     dv = _safe(sd.run_derived_verdict, spec) or {}
@@ -368,21 +364,13 @@ def tool_study_results(ws_root: Path, slug: str, *, max_series: int = 16, points
     """A study's results as structured data to visualize: its derived verdict and
     key_metrics, its graded tests, and the recorded run's numeric observable series
     (bounded + downsampled) — the host draws the charts."""
+    from viva_core.recorded_investigation import RecordedWorkspace, is_recorded_workspace
+    if is_recorded_workspace(ws_root):
+        return RecordedWorkspace(ws_root).study_results(slug)
+
     spec = _load_study_yaml(ws_root, slug)
     if spec is None:
         return {"error": f"study not found: {slug!r}", "available": _study_slugs(ws_root)}
-    if spec.get("recorded_snapshot"):
-        from vivarium_workbench.lib.recorded_investigation import read_recorded_evidence
-        from vivarium_workbench.lib.cli_runs import list_study_runs
-        evidence = read_recorded_evidence(ws_root, spec["investigation"])
-        cycle = next((c for c in evidence["cycles"] if c["id"] == spec.get("recorded_evidence_cycle")), None)
-        return {"slug": slug, "title": spec.get("title"), "question": spec.get("question"),
-                "has_runs": True, "read_only": True, "recorded_cycle": cycle,
-                "execution_status": spec.get("execution_status"), "verdict": None,
-                "key_metrics": [], "tests": [], "observables": [], "series": {},
-                "runs": [{"run_id": row["run_id"], "label": row.get("label"), "status": row["status"]}
-                         for row in list_study_runs(ws_root, slug)],
-                "note": "Campaign-level recorded evaluation; fetch_results(run_id) for one trajectory."}
     from viva_core import study_derivations as sd
 
     observables: list = []
@@ -418,6 +406,10 @@ def tool_study_results(ws_root: Path, slug: str, *, max_series: int = 16, points
 def tool_list_investigations(ws_root: Path) -> dict[str, Any]:
     """The investigations in this workspace, each with its question, status, and
     executive verdict."""
+    from viva_core.recorded_investigation import RecordedWorkspace, is_recorded_workspace
+    if is_recorded_workspace(ws_root):
+        return RecordedWorkspace(ws_root).list_investigations()
+
     rows = []
     for slug in _investigation_slugs(ws_root):
         spec = _load_investigation_yaml(ws_root, slug) or {}
@@ -437,14 +429,9 @@ def tool_investigation_detail(ws_root: Path, slug: str) -> dict[str, Any]:
     """One investigation's structured state: question, member studies, the
     acceptance-criteria roll-up, the executive verdict + decisions needed, and the
     machine-checked closure (is the investigation scientifically closed?)."""
-    from vivarium_workbench.lib.recorded_investigation import read_recorded_evidence
-    recorded = read_recorded_evidence(ws_root, slug)
-    if recorded is not None:
-        spec = _load_investigation_yaml(ws_root, slug) or {}
-        return {"slug": slug, "title": spec.get("title"), "question": spec.get("question"),
-                "members": spec.get("members", []), "status": spec.get("status"),
-                "recorded_evidence": recorded, "read_only": True,
-                "closure": None, "note": "Recorded cycle evidence, not a live closure projection."}
+    from viva_core.recorded_investigation import RecordedWorkspace, is_recorded_workspace
+    if is_recorded_workspace(ws_root):
+        return RecordedWorkspace(ws_root).investigation_detail(slug)
 
     from discovery_engine.discover.cycle import load_cycle_inputs
 
@@ -651,12 +638,10 @@ def tool_discovery_status(ws_root: Path, investigation: str) -> dict[str, Any]:
     """A read-only discovery readout for an investigation: the machine-checked
     closure, the recommended next action, the open frontier, and suggestions — the
     engine's "what should happen next", computed from the workspace files."""
-    from vivarium_workbench.lib.recorded_investigation import read_recorded_evidence
-    recorded = read_recorded_evidence(ws_root, investigation)
-    if recorded is not None:
-        return {"investigation": investigation, "read_only": True,
-                "recorded_evidence": recorded, "closure": None,
-                "next_action": None, "note": "Archived evidence; not resumable engine state."}
+    from viva_core.recorded_investigation import RecordedWorkspace, is_recorded_workspace
+    if is_recorded_workspace(ws_root):
+        return RecordedWorkspace(ws_root).discovery_status(investigation)
+
     try:
         inv_spec, _studies, cyc = _cycle(ws_root, investigation)
     except Exception as e:  # noqa: BLE001
