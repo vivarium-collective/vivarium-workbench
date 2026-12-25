@@ -15,7 +15,6 @@ import shutil
 import sqlite3
 import subprocess
 import uuid
-import zipfile
 from urllib.parse import parse_qs, urlsplit
 
 import polars as pl

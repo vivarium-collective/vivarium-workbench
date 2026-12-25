@@ -19,7 +19,6 @@ continues without writing ecoli_core.map.json.
 import argparse
 import json
 import os
-import shutil
 import urllib.request
 from pathlib import Path
 
