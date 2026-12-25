@@ -191,3 +191,18 @@ fronts compose-api (hosted compute, Auth0) and is the zero-install online path; 
 names overlap viva-local where the semantics match, so a workflow moves between them with
 little change. Use viva-local for offline, private, or dev work, and as the backup when
 the hosted service is unreachable.
+
+## Recorded native investigations
+
+The engine-neutral recorded-investigation importer lands externally executed results in the ordinary workspace layout, preserving run IDs, sampled times, evidence authority, and execution receipts. It writes one study-owned `runs.db` per study, the original archived discovery evidence, and a conventional report figure for each study.
+
+```bash
+python -m vivarium_workbench.lib.recorded_investigation bundle.json.gz native-workspace
+vwb serve --workspace native-workspace
+vwb mcp --workspace native-workspace
+vivarium-workbench-publish --workspace native-workspace --out site --relative
+```
+
+Call `orient` to detect `recorded_snapshot`. Then `list_investigations` → `investigation_detail` → `study_results` → `fetch_results(run_id)` / `fetch_frames(run_id, field)`. `discovery_status` exposes **recorded** evidence, not a fresh engine closure. Imported runs are not runnable or resumable through the native adapter yet; do not use a synthetic rerun as evidence. A one-frame field result is a snapshot, not a trajectory. The original binary snapshots may be retained externally; previews are explicitly labeled.
+
+For a remote MCP App, viva-mcp can opt into an operator-approved public recorded workspace. See its README; no private/live workspace should be exposed by that public provider.

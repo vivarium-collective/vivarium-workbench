@@ -320,6 +320,18 @@ def tool_study_detail(ws_root: Path, slug: str) -> dict[str, Any]:
     spec = _load_study_yaml(ws_root, slug)
     if spec is None:
         return {"error": f"study not found: {slug!r}", "available": _study_slugs(ws_root)}
+    if spec.get("recorded_snapshot"):
+        from vivarium_workbench.lib.recorded_investigation import read_recorded_evidence
+        from vivarium_workbench.lib.cli_runs import list_study_runs
+        evidence = read_recorded_evidence(ws_root, spec["investigation"])
+        cycle = next((c for c in evidence["cycles"] if c["id"] == spec.get("recorded_evidence_cycle")), None)
+        return {"slug": slug, "title": spec.get("title"), "question": spec.get("question"),
+                "has_runs": True, "read_only": True, "recorded_cycle": cycle,
+                "execution_status": spec.get("execution_status"), "verdict": None,
+                "key_metrics": [], "tests": [], "observables": [], "series": {},
+                "runs": [{"run_id": row["run_id"], "label": row.get("label"), "status": row["status"]}
+                         for row in list_study_runs(ws_root, slug)],
+                "note": "Campaign-level recorded evaluation; fetch_results(run_id) for one trajectory."}
     from viva_core import study_derivations as sd
 
     dv = _safe(sd.run_derived_verdict, spec) or {}
@@ -359,6 +371,18 @@ def tool_study_results(ws_root: Path, slug: str, *, max_series: int = 16, points
     spec = _load_study_yaml(ws_root, slug)
     if spec is None:
         return {"error": f"study not found: {slug!r}", "available": _study_slugs(ws_root)}
+    if spec.get("recorded_snapshot"):
+        from vivarium_workbench.lib.recorded_investigation import read_recorded_evidence
+        from vivarium_workbench.lib.cli_runs import list_study_runs
+        evidence = read_recorded_evidence(ws_root, spec["investigation"])
+        cycle = next((c for c in evidence["cycles"] if c["id"] == spec.get("recorded_evidence_cycle")), None)
+        return {"slug": slug, "title": spec.get("title"), "question": spec.get("question"),
+                "has_runs": True, "read_only": True, "recorded_cycle": cycle,
+                "execution_status": spec.get("execution_status"), "verdict": None,
+                "key_metrics": [], "tests": [], "observables": [], "series": {},
+                "runs": [{"run_id": row["run_id"], "label": row.get("label"), "status": row["status"]}
+                         for row in list_study_runs(ws_root, slug)],
+                "note": "Campaign-level recorded evaluation; fetch_results(run_id) for one trajectory."}
     from viva_core import study_derivations as sd
 
     observables: list = []
@@ -413,6 +437,15 @@ def tool_investigation_detail(ws_root: Path, slug: str) -> dict[str, Any]:
     """One investigation's structured state: question, member studies, the
     acceptance-criteria roll-up, the executive verdict + decisions needed, and the
     machine-checked closure (is the investigation scientifically closed?)."""
+    from vivarium_workbench.lib.recorded_investigation import read_recorded_evidence
+    recorded = read_recorded_evidence(ws_root, slug)
+    if recorded is not None:
+        spec = _load_investigation_yaml(ws_root, slug) or {}
+        return {"slug": slug, "title": spec.get("title"), "question": spec.get("question"),
+                "members": spec.get("members", []), "status": spec.get("status"),
+                "recorded_evidence": recorded, "read_only": True,
+                "closure": None, "note": "Recorded cycle evidence, not a live closure projection."}
+
     from discovery_engine.discover.cycle import load_cycle_inputs
 
     try:
@@ -461,6 +494,8 @@ def tool_run_study(
     ``params`` overrides. Results land in ``studies/<slug>/runs.db`` (the durable
     record). ``wait=True`` runs inline and returns the terminal status; otherwise it
     detaches and returns the run id to poll with ``simulation_status``."""
+    if (_load_study_yaml(ws_root, study) or {}).get("recorded_snapshot"):
+        return {"error": "Recorded snapshot cannot be executed; install a native replay adapter."}
     from vivarium_workbench.lib import cli_runs
 
     body, code = cli_runs.run_study(
@@ -568,6 +603,8 @@ def tool_run_investigation(
     The job's worker lives in this connector session; the composite runs it launches are
     detached and finish regardless, and ``discovery_progress`` reads their durable
     ``runs.db`` even across sessions."""
+    if (_load_investigation_yaml(ws_root, investigation) or {}).get("recorded_snapshot"):
+        return {"error": "Recorded snapshot cannot be executed; install a native replay adapter."}
     from vivarium_workbench.lib import cli_runs
 
     body, code = cli_runs.run_investigation(ws_root, investigation, steps=steps)
@@ -614,6 +651,12 @@ def tool_discovery_status(ws_root: Path, investigation: str) -> dict[str, Any]:
     """A read-only discovery readout for an investigation: the machine-checked
     closure, the recommended next action, the open frontier, and suggestions — the
     engine's "what should happen next", computed from the workspace files."""
+    from vivarium_workbench.lib.recorded_investigation import read_recorded_evidence
+    recorded = read_recorded_evidence(ws_root, investigation)
+    if recorded is not None:
+        return {"investigation": investigation, "read_only": True,
+                "recorded_evidence": recorded, "closure": None,
+                "next_action": None, "note": "Archived evidence; not resumable engine state."}
     try:
         inv_spec, _studies, cyc = _cycle(ws_root, investigation)
     except Exception as e:  # noqa: BLE001
@@ -1037,6 +1080,9 @@ def tool_discovery_next(
     calls :func:`tool_discovery_apply`. ``goal`` is threaded into each request's
     context to steer generation. ``auto``-gated requests are safe to apply;
     ``review``-gated ones are branch points a human should sanction."""
+    from vivarium_workbench.lib.recorded_investigation import read_recorded_evidence
+    if read_recorded_evidence(ws_root, investigation) is not None:
+        return {"error": "Recorded investigation is read-only; import is not a resumable engine state."}
     try:
         inv_spec, _studies, cyc = _cycle(ws_root, investigation)
     except Exception as e:  # noqa: BLE001
@@ -1086,6 +1132,9 @@ def tool_discovery_apply(
     host generated for it. The engine validates the result against its schema and
     applies it through the honesty gates (measured/derived fields are protected; an
     attempt to overwrite one is refused), then writes the investigation/study files."""
+    from vivarium_workbench.lib.recorded_investigation import read_recorded_evidence
+    if read_recorded_evidence(ws_root, investigation) is not None:
+        return {"error": "Recorded investigation is read-only; import is not a resumable engine state."}
     import dataclasses as dc
 
     from discovery_engine.phases.generation import (
