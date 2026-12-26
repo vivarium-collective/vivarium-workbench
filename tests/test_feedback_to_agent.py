@@ -109,6 +109,48 @@ def test_route_feedback_to_agent(inproc_client, tmp_path: Path) -> None:
     assert "**Section:** Overview" in out.read_text(encoding="utf-8")
 
 
+def test_route_accepts_broken_study_card_payload(inproc_client, tmp_path: Path) -> None:
+    """The failed-to-load error card's inline script builds this exact
+    {meta, annotations} shape (study_page._spec_error_card); the endpoint must
+    accept it and write a briefing that names the broken study and carries the
+    structural error as context. Guards the card↔endpoint payload contract."""
+    ws = _ws(tmp_path)
+    c = inproc_client(workspace=ws)
+    r = c.post(
+        "/api/feedback-to-agent",
+        json={
+            "meta": {
+                "study": "mcv-02-annual-divergence",
+                "reviewer": "reviewer",
+                "generated_at": "2026-12-19T10:00:00.000Z",
+                "source": "study-failed-to-load",
+            },
+            "annotations": {
+                "study-failed-to-load": [
+                    {
+                        "region": "Study failed to load",
+                        "section": "study.yaml (failed to load)",
+                        "text": "this study won't open for review",
+                        "quote": "variants[0] ('vendored') must declare 'source' or 'extends'",
+                    }
+                ]
+            },
+        },
+    )
+    assert r.status_code == 200
+    data = r.json()
+    assert data["sent"] is True and data["count"] == 1
+    out = Path(data["path"])
+    assert out.is_file()
+    # The inbox file is named for the broken study…
+    assert "mcv-02-annual-divergence" in out.name
+    text = out.read_text(encoding="utf-8")
+    # …and the briefing carries the note + the structural error as context.
+    assert "**Study:** mcv-02-annual-divergence" in text
+    assert "this study won't open for review" in text
+    assert "> variants[0] ('vendored') must declare 'source' or 'extends'" in text
+
+
 def test_route_feedback_to_agent_empty_is_400(inproc_client, tmp_path: Path) -> None:
     ws = _ws(tmp_path)
     c = inproc_client(workspace=ws)
