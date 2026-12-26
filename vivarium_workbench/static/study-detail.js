@@ -3992,13 +3992,15 @@
   (function _wireStudyNav() {
     var nav = document.getElementById('study-nav');
     if (!nav) return;
-    // When shown EMBEDDED inside the investigation view (in an iframe), the
-    // graph bar owns study navigation (its own ←/⇄/→ drives this iframe), so the
-    // in-header navigator is redundant — hide it. On the STANDALONE study page
-    // (window.parent === window) there is no graph bar, so keep it.
-    var _embedded = false;
-    try { _embedded = window.parent && window.parent !== window; } catch (e) { _embedded = false; }
-    if (_embedded) { nav.style.display = 'none'; return; }
+    // Hide the in-header navigator ONLY in the INLINE investigation porthole
+    // (#ws-study-frame), where the graph bar owns study navigation (its own
+    // ←/⇄/→ drives this iframe). In the dock Study window (#viv-study-frame) and
+    // on the standalone page there is no graph bar, so SHOW it. In the dock window
+    // with the titlebar up, CSS (.dock-embedded.dock-titlebar-up #study-nav) hides
+    // this copy so the promoted titlebar prev/next is the one shown — no double nav.
+    var _frameId = '';
+    try { if (window.frameElement) _frameId = window.frameElement.id || ''; } catch (e) { _frameId = ''; }
+    if (_frameId === 'ws-study-frame') { nav.style.display = 'none'; return; }
     var prevBtn = document.getElementById('study-prev');
     var nextBtn = document.getElementById('study-next');
     var jumpBtn = document.getElementById('study-jump-btn');

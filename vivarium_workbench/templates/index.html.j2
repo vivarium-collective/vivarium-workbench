@@ -2677,7 +2677,18 @@ a.viv-bs-commit:hover { text-decoration: underline; }
          Edit + Shortcuts proxy the study iframe's own controls. #}
       <button class="btn-mini" type="button" id="viv-study-back"
               style="display:none" title="Back to all studies"
-              onclick="window.StudyPanel&&StudyPanel.backToList()">&larr; Back</button>
+              onclick="window.StudyPanel&&StudyPanel.backToList()">&larr; To all studies</button>
+      {# Previous / next study, in the open investigation's order — wired by
+         study-panel.js (_navStudy). Shown only while a study with an investigation
+         is open; sit next to Back on the left (browser-style). #}
+      <button class="btn-mini" type="button" id="viv-study-prev"
+              style="display:none" title="Previous study in this investigation"
+              aria-label="Previous study"
+              onclick="window.StudyPanel&&StudyPanel.navStudy(-1)">&larr; Prev</button>
+      <button class="btn-mini" type="button" id="viv-study-next"
+              style="display:none" title="Next study in this investigation"
+              aria-label="Next study"
+              onclick="window.StudyPanel&&StudyPanel.navStudy(1)">Next &rarr;</button>
       <span class="vp-spacer"></span>
       <button class="btn-mini" type="button" id="viv-study-edit"
               style="display:none" title="Turn on edit mode, then click any field to change it"

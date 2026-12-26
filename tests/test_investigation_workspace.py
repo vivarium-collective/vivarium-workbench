@@ -308,14 +308,17 @@ def test_needs_attention_is_a_detail_tab():
     assert "_naQuietState(summary)" in JS and "All clear" in JS
 
 
-def test_embedded_study_hides_in_iframe_header_nav():
-    """study-detail.js hides the in-header #study-nav when embedded
-    (window.parent !== window); the standalone page keeps it."""
+def test_embedded_study_nav_hidden_only_in_inline_porthole():
+    """study-detail.js hides the in-header #study-nav ONLY in the inline
+    investigation porthole (#ws-study-frame), where the graph bar owns study
+    navigation. The dock Study window and the standalone page keep it, so the
+    prev/next study nav shows there (it is no longer a blanket embedded-hide)."""
     sd = (ROOT / "vivarium_workbench/static/study-detail.js").read_text(encoding="utf-8")
     i = sd.index("function _wireStudyNav")
     body = sd[i: sd.index("\n  function ", i + 1)]
-    assert "window.parent !== window" in body
-    assert "nav.style.display = 'none'" in body
+    assert "ws-study-frame" in body                 # hide only in the inline porthole
+    assert "nav.style.display = 'none'" in body      # it still hides there
+    assert "window.parent !== window" not in body    # no longer a blanket embedded-hide
 
 
 # ── Task 5: consistency router + investigation-workspace render ──────────────

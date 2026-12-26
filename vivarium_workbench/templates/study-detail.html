@@ -39,7 +39,7 @@
        (like the Investigate detail's Back) instead of taking its own band. #}
     <button type="button" id="study-back-embed" class="btn-mini" title="Back to all studies"
             aria-label="Back to all studies"
-            style="display:none; margin-right:auto; align-items:center; gap:4px">&larr; Back</button>
+            style="display:none; margin-right:auto; align-items:center; gap:4px">&larr; To all studies</button>
     <span id="study-axis-markers" data-slug="{{ name }}" style="display:inline-flex; gap:8px; align-items:center; flex-wrap:wrap"></span>
     {# Edit toggle in the header (inline-edit.js, via a capture-phase listener):
        gates edit mode on/off; click any field to change it. Replaces the floating
@@ -80,6 +80,15 @@
   <h1 class="study-title" style="margin:0">
     {% if name_chip %}<span class="study-num-chip" style="font-size:0.5em; font-weight:700; color:#64748b; background:#f1f5f9; padding:3px 9px; border-radius:9999px; vertical-align:middle; margin-right:8px">{{ name_chip }}</span>{% endif %}<span class="study-name" id="study-name" data-slug="{{ name }}" data-study-kind="{{ study.kind }}" title="{{ name }}" data-edit-kind="study" data-edit-field="title" data-edit-value="{{ study.title or '' }}" data-edit-label="Title">{{ display_name }}</span>
   </h1>
+  {# When this study was developed + most recently updated — a compact dated line
+     under the title (Developed = study.yaml `created`; Updated = `updated`, shown
+     only when it differs so an un-edited study doesn't repeat the same date). #}
+  {% if study.created or study.updated %}
+  <div class="study-dates" style="font-size:0.78em; color:#64748b; margin-top:3px; display:flex; gap:12px; flex-wrap:wrap">
+    {% if study.created %}<span title="When this study was first developed">Developed <strong style="font-weight:600">{{ study.created }}</strong></span>{% endif %}
+    {% if study.updated and study.updated != study.created %}<span title="Most recent update to this study">Updated <strong style="font-weight:600">{{ study.updated }}</strong></span>{% endif %}
+  </div>
+  {% endif %}
   {# The research question is no longer promoted into the header. It now lives,
      uncollapsed, as the first block of the Overview panel (see the "Question"
      .ctr-block in #panel-overview) — the header stays to the title + status row. #}
@@ -265,7 +274,8 @@ h1.study-title .study-name>.ie-pencil{right:4px;top:6px}
 .dock-embedded.dock-titlebar-up #study-back-embed,
 .dock-embedded.dock-titlebar-up #study-ie-btn,
 .dock-embedded.dock-titlebar-up #study-export-btn,
-.dock-embedded.dock-titlebar-up #study-run-header{ display:none!important; }
+.dock-embedded.dock-titlebar-up #study-run-header,
+.dock-embedded.dock-titlebar-up #study-nav{ display:none!important; }
 /* Promoted (titlebar-up): the real Shortcuts ▾ button lives in the host menu bar and
    proxy-clicks the hidden #study-export-btn here, whose menu is anchored to the now-
    collapsed .study-export-wrap — so it opened detached, floating in the content ~50px
