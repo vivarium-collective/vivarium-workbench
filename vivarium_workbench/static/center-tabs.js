@@ -131,10 +131,16 @@
       if (!sopen) return null;
       var sback = document.getElementById('viv-study-back');
       if (!sback) return null;
+      // Back + prev/next (shown only when the study has an investigation) on the
+      // left, browser-style; Edit / Shortcuts / Run / Archive right-aligned.
+      var sleft = [sback].concat(
+        ['viv-study-prev', 'viv-study-next']
+          .map(function (id) { return document.getElementById(id); })
+          .filter(function (el2) { return el2 && el2.style.display !== 'none'; }));
       var sright = ['viv-study-edit', 'viv-study-shortcuts', 'viv-study-run', 'viv-study-archive']
         .map(function (id) { return document.getElementById(id); })
         .filter(function (el2) { return el2 && el2.style.display !== 'none'; });
-      return { left: [sback], right: sright };
+      return { left: sleft, right: sright };
     }
     if (pid === 'modules') {
       var page = document.getElementById('page-modules');
@@ -173,7 +179,7 @@
       var tb = document.querySelector('#viv-study-panel .vp-titlebar') || document.getElementById('viv-study-panel');
       if (tb) {
         var sa = tb.querySelector ? (tb.querySelector('.vp-tb-pop') || tb.querySelector('.vp-tb-close')) : null;
-        ['viv-study-back', 'viv-study-edit', 'viv-study-shortcuts', 'viv-study-run', 'viv-study-archive']
+        ['viv-study-back', 'viv-study-prev', 'viv-study-next', 'viv-study-edit', 'viv-study-shortcuts', 'viv-study-run', 'viv-study-archive']
           .forEach(function (id) { var e2 = document.getElementById(id); if (e2) tb.insertBefore(e2, sa); });
       }
     }

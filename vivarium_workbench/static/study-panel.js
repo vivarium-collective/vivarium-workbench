@@ -134,6 +134,7 @@
     var edit = el('viv-study-edit'); if (edit) edit.style.display = (open && !isSnap) ? '' : 'none';
     var sc = el('viv-study-shortcuts'); if (sc) sc.style.display = open ? '' : 'none';
     var run = el('viv-study-run'); if (run) run.style.display = (open && !isSnap) ? '' : 'none';
+    syncNavBtns();   // previous / next study in the open investigation's order
     // Archive/Restore: only when the open study is a member of the current
     // investigation and the backend is live.
     var btn = el('viv-study-archive');
@@ -151,6 +152,69 @@
       btn.title = 'Archive this study (hide it from this investigation\u2019s graph)';
     }
   }
+  // ── Previous / next study navigation (in the open investigation's order) ────
+  // Neighbors come from the OPEN investigation's ordered studies list, cached per
+  // investigation so a click is synchronous. Opening a neighbor reuses the same
+  // embedded-open path as clicking the study in the list / graph.
+  var _navOrder = [];     // ordered study slugs of _navInv
+  var _navInv = null;     // investigation _navOrder was fetched for
+  var _navFetching = false;
+
+  function _currentInvestigation() {
+    try { if (global._wsStudyTabs && global._wsStudyTabs.investigation) return global._wsStudyTabs.investigation; }
+    catch (e) { /* ignore */ }
+    return (global._wsInvestigation || null);
+  }
+
+  function _ensureNavOrder(cb) {
+    var inv = _currentInvestigation();
+    if (!inv) { _navOrder = []; _navInv = null; if (cb) cb(); return; }
+    if (inv === _navInv) { if (cb) cb(); return; }   // cached
+    if (_navFetching) return;
+    _navFetching = true;
+    var base = (global.__BASE_PATH__ || '');
+    fetch(base + '/api/investigation/' + encodeURIComponent(inv), { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        _navFetching = false;
+        var studies = (d && (d.studies || d.members)) || [];
+        _navOrder = studies.map(function (s) {
+          return (typeof s === 'string') ? s : (s && (s.name || s.slug || s.study));
+        }).filter(Boolean);
+        _navInv = inv;
+        if (cb) cb();
+      }, function () { _navFetching = false; if (cb) cb(); });
+  }
+
+  function _navNeighbor(dir) {
+    var i = _navOrder.indexOf(current);
+    if (i < 0) return null;
+    var j = i + dir;
+    return (j >= 0 && j < _navOrder.length) ? _navOrder[j] : null;
+  }
+
+  function _openNeighbor(slug) {
+    if (!slug || slug === current) return;
+    if (typeof global._openStudyEmbeddedNewTab === 'function') global._openStudyEmbeddedNewTab(slug);
+    else if (global.StudyPanel && typeof global.StudyPanel.open === 'function') global.StudyPanel.open(slug);
+  }
+
+  function syncNavBtns() {
+    var prev = el('viv-study-prev'), next = el('viv-study-next');
+    if (!prev && !next) return;
+    var show = !!current && !!_currentInvestigation();
+    if (!show) {
+      if (prev) prev.style.display = 'none';
+      if (next) next.style.display = 'none';
+      return;
+    }
+    _ensureNavOrder(function () {
+      var p = _navNeighbor(-1), n = _navNeighbor(1);
+      if (prev) { prev.style.display = ''; prev.disabled = !p; prev.title = p ? ('Previous study: ' + p) : 'No previous study'; }
+      if (next) { next.style.display = ''; next.disabled = !n; next.title = n ? ('Next study: ' + n) : 'No next study'; }
+    });
+  }
+
   // A "soft hide" (used by the phone bottom bar when you switch to another panel)
   // only hides the sheet; it must keep the study loaded + pinned. onClose checks
   // this so a soft hide does not clear `current` / the graph marker. An explicit
@@ -237,7 +301,7 @@
       var pop = tb.querySelector('.vp-tb-pop');
       var close = tb.querySelector('.vp-tb-close');
       var anchor = pop || close || null;
-      ['viv-study-back', 'viv-study-edit', 'viv-study-shortcuts', 'viv-study-run', 'viv-study-archive']
+      ['viv-study-back', 'viv-study-prev', 'viv-study-next', 'viv-study-edit', 'viv-study-shortcuts', 'viv-study-run', 'viv-study-archive']
         .forEach(function (id) {
           var b = el(id);
           if (b) { b.style.cssText = compact + ';display:none'; tb.insertBefore(b, anchor); }
@@ -352,6 +416,11 @@
       expand: function () { if (ctl) ctl.expand(); },
       isOpen: function () { return !!(ctl && ctl.isOpen()); },
       current: function () { return current; },
+      // Open the previous (dir -1) / next (dir +1) study in the open
+      // investigation's order, reusing the embedded-open path.
+      navStudy: function (dir) {
+        _ensureNavOrder(function () { _openNeighbor(_navNeighbor(dir)); });
+      },
       // Refresh the header Archive/Restore button for the open study. Called by
       // walkthrough.js whenever the investigation's archive state changes.
       syncArchiveBtn: function () { syncArchiveBtn(); },
