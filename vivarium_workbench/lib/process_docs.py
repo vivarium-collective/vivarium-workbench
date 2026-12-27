@@ -103,15 +103,14 @@ def _contract_for_class(cls: Any) -> dict | None:
         return None
     # Forward the FULL contract to the loom's `_contract` shape. The Inspector
     # renders per-port semantics (contract.inputs[port]/outputs[port]),
-    # assumptions and references, and uses `status` for draft detection — so a
-    # ProcessContract that declares them must have them carried through, not
-    # dropped. `config` is forwarded too (the Contract type carries it). Keys the
-    # contract omits default to empty on both sides (contract.ts `blankContract`).
+    # assumptions and references — so a ProcessContract that declares them must
+    # have them carried through, not dropped. `config` is forwarded too (the
+    # Contract type carries it). Keys the contract omits default to empty on both
+    # sides (contract.ts `blankContract`).
     math = list(c.get("math", []))
     return {
         "summary": c["summary"],
         "description": c.get("description") or c["summary"],
-        "status": c.get("status", ""),
         "math": math,
         # Pre-rendered MathML, one per equation (server-side, '' where it couldn't
         # render). The Model view inserts these so heavy LaTeX (\frac, \sum, …)
