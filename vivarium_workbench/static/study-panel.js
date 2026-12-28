@@ -172,18 +172,30 @@
     if (inv === _navInv) { if (cb) cb(); return; }   // cached
     if (_navFetching) return;
     _navFetching = true;
+    function _apply(d) {
+      _navFetching = false;
+      var studies = (d && (d.studies || d.members)) || [];
+      _navOrder = studies.map(function (s) {
+        return (typeof s === 'string') ? s : (s && (s.name || s.slug || s.study));
+      }).filter(Boolean);
+      _navInv = inv;
+      if (cb) cb();
+    }
+    function _fail() { _navFetching = false; if (cb) cb(); }
+    // Resolve through the data-source so the neighbor list loads in BOTH modes:
+    // local (GET /api/investigation/<id>) AND snapshot, where the published static
+    // bundle serves it only at /api/investigation/<id>.json. A raw fetch of the
+    // un-suffixed path 404s on a published site, which left prev/next dead there.
+    try {
+      if (global.DS && typeof global.DS.loadInvestigation === 'function') {
+        global.DS.loadInvestigation(inv).then(_apply, _fail);
+        return;
+      }
+    } catch (e) { /* DS unavailable — fall through to the raw fetch */ }
     var base = (global.__BASE_PATH__ || '');
     fetch(base + '/api/investigation/' + encodeURIComponent(inv), { headers: { Accept: 'application/json' } })
       .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) {
-        _navFetching = false;
-        var studies = (d && (d.studies || d.members)) || [];
-        _navOrder = studies.map(function (s) {
-          return (typeof s === 'string') ? s : (s && (s.name || s.slug || s.study));
-        }).filter(Boolean);
-        _navInv = inv;
-        if (cb) cb();
-      }, function () { _navFetching = false; if (cb) cb(); });
+      .then(_apply, _fail);
   }
 
   function _navNeighbor(dir) {
