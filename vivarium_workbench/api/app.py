@@ -2914,7 +2914,10 @@ def create_app() -> FastAPI:
         ``Composite`` — and rolls up: Phase 1 the per-process contract audit of
         every process the composite instantiates, Phase 2 a wiring/interface
         audit (do processes sharing a store agree on its type + units). Returns
-        ``{status, grade, n_processes, processes:[...], wiring:{status,findings}}``.
+        ``{status, grade, n_processes, processes:[...], wiring:{status,findings},
+        coupling:{status,resolved,shifts}}`` — the ``coupling`` block being the
+        per-store coupling surface (resolved guarantees + advisory shift
+        obligations) from process-bigraph's wire-check kernel.
         Lazy / on-demand (the card's "§ Contract" panel calls it on open), so the
         fast Composites-tab list never pays the per-composite core build. A build
         failure or unknown id degrades to ``{"status":"unavailable","notice":…}``;

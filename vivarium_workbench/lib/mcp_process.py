@@ -325,7 +325,10 @@ def tool_check_composite(ws_root: Path, composite: str, overrides: "dict | None"
     ``Composite`` in the isolated env-worker (so the wiring carries resolved
     port-type schemas), then audits it. Returns ``{ok, status, wiring, issues}`` —
     ``ok`` is false when the composite won't build or a wiring finding is raised, so
-    an agent can catch a bad edge at design time instead of after a long run.
+    an agent can catch a bad edge at design time instead of after a long run. The
+    result also carries a ``coupling`` block — the per-store **coupling** surface
+    (resolved guarantees + shift obligations) from process-bigraph's wire-check
+    kernel; shift obligations are advisory and do not themselves set ``ok``.
     ``composite`` is a composite id (full dotted id or short name) +
     optional parameter ``overrides``."""
     from vivarium_workbench.lib import cli_runs
@@ -365,6 +368,7 @@ def tool_check_composite(ws_root: Path, composite: str, overrides: "dict | None"
         "status": status,
         "n_processes": body.get("n_processes"),
         "wiring": wiring,
+        "coupling": body.get("coupling") if isinstance(body.get("coupling"), dict) else None,
         "issues": issues,
     }
 

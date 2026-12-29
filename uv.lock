@@ -187,7 +187,7 @@ wheels = [
 
 [[package]]
 name = "bigraph-schema"
-version = "1.9.1"
+version = "1.15.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
@@ -196,9 +196,9 @@ dependencies = [
     { name = "pint" },
     { name = "plum-dispatch" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/31/e3/21315d20c3f60c31557bfaf9f918375933322269a9bca2bd6b0237e5258f/bigraph_schema-1.9.1.tar.gz", hash = "sha256:a70e20eb540f644bc5f1c993f3bb77dde162cb1b7915af3fc0befb9e0560281d", size = 188897, upload-time = "2026-12-13T18:08:31.579Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6b/97/216ca936e753242cb613aa2fbff9a2beb63041ccb451ca1e47e195804c04/bigraph_schema-1.15.0.tar.gz", hash = "sha256:0d2e60b37c96327b27c3ecfec64fbb2862353f570988421e9370e9879153442a", size = 232385, upload-time = "2026-12-28T02:41:49.662Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b6/60/76ffb573c8265df4054e239c6a57cbb96fcba02d924196dd27dc60a86cf1/bigraph_schema-1.9.1-py3-none-any.whl", hash = "sha256:a665317b243236093ce950ebd44c30738e9a0224ea107967d6b2b2e9b3776e72", size = 185247, upload-time = "2026-12-13T18:08:30.414Z" },
+    { url = "https://files.pythonhosted.org/packages/e8/af/1628cdf575c2472c72bff41ef64c4619f0a8b672086f91476062f528e744/bigraph_schema-1.15.0-py3-none-any.whl", hash = "sha256:22a7d743bc368683bc61aec1b965d371335d6d01672916f5320971179a73e289", size = 215714, upload-time = "2026-12-28T02:41:48.459Z" },
 ]
 
 [[package]]
@@ -2711,16 +2711,16 @@ wheels = [
 
 [[package]]
 name = "process-bigraph"
-version = "1.11.2"
+version = "1.15.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "bigraph-schema" },
     { name = "pint" },
     { name = "requests" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e8/80/db8b9f06ba2dbb91ee1f83847f48539e7244e0037ff81ee25b33a5609da1/process_bigraph-1.11.2.tar.gz", hash = "sha256:1157bb80699c7cfca772d7145660c6111a7c3869e5eac752cef89a02e603d431", size = 264101, upload-time = "2026-11-24T05:15:52.169Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/56/73/6e9e9c62d82721e77e7832d2446d4a2de246961fc3d1c505580e2154c9d4/process_bigraph-1.15.0.tar.gz", hash = "sha256:dba04ae82cb437022ea98579800f112340898d9b7299a492e6f069f335af184a", size = 308108, upload-time = "2026-12-29T20:49:43.93Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/de/d2/b9774e37ddae62a7f450061a7bf867e822401d2889d387faf74b16efa828/process_bigraph-1.11.2-py3-none-any.whl", hash = "sha256:e1e1cfe9e91d0ead1cf585d30efa6747e2c3917901415bc5dcd8eb75ba7b4865", size = 280195, upload-time = "2026-11-24T05:15:50.407Z" },
+    { url = "https://files.pythonhosted.org/packages/1c/44/8bf499275398015ace6cd53bdcd7708369eec963eae471f796021b0246e1/process_bigraph-1.15.0-py3-none-any.whl", hash = "sha256:a41078cae92ff21b8148370e045adb40f4288d69af1bbdc9b0082982d29e6626", size = 312423, upload-time = "2026-12-29T20:49:42.303Z" },
 ]
 
 [[package]]
@@ -4183,7 +4183,7 @@ plugins = [
 
 [package.metadata]
 requires-dist = [
-    { name = "bigraph-schema", specifier = ">=1.9.1" },
+    { name = "bigraph-schema", specifier = ">=1.15.0" },
     { name = "compose-api-client", specifier = ">=0.7.133" },
     { name = "compose-api-client", extras = ["auth"], marker = "extra == 'compose-api-signin'", specifier = ">=0.7.100" },
     { name = "fastapi", specifier = ">=0.110" },
@@ -4204,7 +4204,7 @@ requires-dist = [
     { name = "numpy", marker = "extra == 'viz'" },
     { name = "playwright", specifier = ">=1.40" },
     { name = "polars", marker = "extra == 'test'" },
-    { name = "process-bigraph", specifier = ">=1.11.0" },
+    { name = "process-bigraph", specifier = ">=1.15.0" },
     { name = "psutil", specifier = ">=5.9" },
     { name = "pyarrow", marker = "extra == 'test'" },
     { name = "pydantic", specifier = ">=2" },

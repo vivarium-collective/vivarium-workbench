@@ -1352,7 +1352,13 @@ def _composite_contract_audit(params: dict) -> dict:
         except Exception as e:  # noqa: BLE001
             return _done({"status": "unavailable", "notice": f"composite build failed: {e}"})
 
-    return _done(audit_composite(core, comp))
+    audit = dict(audit_composite(core, comp) or {})
+    # Additive coupling surface: per-store resolved guarantees + shift obligations
+    # from process-bigraph's wire-check kernel (release-gated; degrades to
+    # {"status": "unavailable"} on an old pb or a non-built composite).
+    from vivarium_workbench.lib.composite_coupling import coupling_report
+    audit["coupling"] = coupling_report(comp)
+    return _done(audit)
 
 
 def _resolve_inner_composite_state(params: dict) -> dict:
