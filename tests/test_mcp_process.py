@@ -192,6 +192,23 @@ def test_check_composite_type_checks_a_composites_wiring(ws: Path):
     assert out["issues"] == []
 
 
+def test_check_composite_surfaces_the_coupling_block(ws: Path):
+    # The per-store coupling surface rides along on the composite audit, through
+    # the env-worker, into the MCP tool's result (release-gated: a pb with the
+    # wire-check kernel reports "available"; an old one degrades, never raises).
+    out = mcp_process.tool_check_composite(ws, "lotka-volterra")
+    coupling = out["coupling"]
+    assert isinstance(coupling, dict)
+    assert coupling["status"] in ("available", "unavailable")
+    if coupling["status"] == "available":
+        assert isinstance(coupling["resolved"], list)
+        assert isinstance(coupling["shifts"], list)
+        # resolved guarantees carry the structural-trust tag + a store key
+        for r in coupling["resolved"]:
+            assert r["trust"] == "structural"
+            assert isinstance(r["store"], str)
+
+
 def test_check_composite_unknown_is_a_structured_error(ws: Path):
     out = mcp_process.tool_check_composite(ws, "no-such-composite")
     assert out["ok"] is False

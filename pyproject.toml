@@ -53,7 +53,9 @@ dependencies = [
     # 1.11.0 adds TimeSeriesPlot's `run_labels` input port (pb #276), which
     # build_viz_composite wires to deliver per-run labels to cross-run
     # visualizations (#1474 / #1534) — below this floor those labels are dropped.
-    "process-bigraph>=1.11.0",
+    # >=1.15.0: ships the coupling-contract API (process_bigraph.wire_check:
+    # find_resolved_couplings / find_wire_shifts) the composite audit surfaces.
+    "process-bigraph>=1.15.0",
     # SQLiteEmitter (and ParquetEmitter) were extracted from process-bigraph at
     # 1.4.17 into the focused emitters library; pb's `process_bigraph.emitter`
     # only re-exports SQLiteEmitter when the emitters lib is installed. The
@@ -92,7 +94,9 @@ dependencies = [
     # the prior version-split. The [test] extra below uses a bare `zarr`, so
     # >=3.1.6 keeps the runtime + test specifiers aligned (a floor, not a cap).
     "zarr>=3.1.6",
-    "bigraph-schema>=1.9.1",
+    # >=1.15.0: the coupling kernel (bigraph_schema.coupling) behind the
+    # composite audit's coupling surface.
+    "bigraph-schema>=1.15.0",
     # The lean, reusable domain + MCP connector core being extracted out of this
     # package (docs/viva-core-extraction-plan.md). The workbench's own lib/ modules
     # are migrating into viva_core; the ones already there are kept here only as
