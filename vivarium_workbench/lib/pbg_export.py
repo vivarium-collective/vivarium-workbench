@@ -282,18 +282,38 @@ def export_composite_pbg(
     return out_path
 
 
+def _is_structured_array(o: object) -> bool:
+    return getattr(getattr(o, "dtype", None), "names", None) is not None
+
+
+def _is_quantity(o: object) -> bool:
+    try:
+        import pint
+    except ImportError:  # pint is bigraph-schema's dependency; without it nothing here is a Quantity
+        return False
+    return isinstance(o, pint.Quantity)
+
+
 def _document_value(o: object) -> object:
     """A document value JSON has no type for, as the value a runner rebuilds it from.
 
     A numpy array becomes its nested list (bigraph-schema realizes an ``array``
-    with ``np.array`` of it) and a numpy scalar its Python scalar. Anything else
-    is refused: writing its ``str`` would export a document that no longer runs
-    (an array's repr is not an array).
+    with ``np.array`` of it), a numpy scalar its Python scalar, and a structured
+    array or a pint Quantity its tagged form (bigraph-schema's JSON codec). Anything
+    else is refused: writing its ``str`` would export a document that no longer
+    runs (an array's repr is not an array).
     """
     if isinstance(o, Path):
         return str(o)
+    if _is_structured_array(o) or _is_quantity(o):
+        # bigraph-schema's own JSON codec writes a structured array's field names, dtypes and rows, and a pint
+        # Quantity's magnitude and units; bigraph_json_hook reads both back on the runner. A Quantity must not reach
+        # the ``tolist`` path below, which pint forwards to its magnitude.
+        from bigraph_schema.json_codec import BigraphJSONEncoder
+
+        return BigraphJSONEncoder().default(o)
     tolist = getattr(o, "tolist", None)
-    if callable(tolist) and getattr(getattr(o, "dtype", None), "names", None) is None:
+    if callable(tolist):
         return tolist()
     raise TypeError(f"cannot export a {type(o).__module__}.{type(o).__qualname__} value into a composite document")
 
