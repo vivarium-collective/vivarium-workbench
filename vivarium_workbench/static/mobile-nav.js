@@ -15,6 +15,23 @@
 (function () {
   "use strict";
 
+  // The drawer is a single body class; the menu button (set during build) mirrors
+  // it for a11y. Hoisted to module scope so VivMobileNav.open/close/toggle — used by
+  // the bottom bar's "More" to make the drawer the one overflow surface — drive the
+  // same state, and tolerate being called before/without build() (no button yet).
+  var menuBtn = null;
+  function isOpen() {
+    return !!(document.body && document.body.classList.contains("viv-mobile-rail-open"));
+  }
+  function setOpen(open) {
+    if (!document.body) return;
+    document.body.classList.toggle("viv-mobile-rail-open", open);
+    if (menuBtn) {
+      menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      menuBtn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    }
+  }
+
   function build() {
     var main = document.querySelector(".viv-main");
     if (!main || document.querySelector(".viv-mobile-topbar")) return;
@@ -36,6 +53,7 @@
     bar.appendChild(btn);
     bar.appendChild(title);
     main.insertBefore(bar, main.firstChild);
+    menuBtn = btn;   // module-level setOpen now mirrors a11y onto this button
 
     // --- Backdrop ---
     var backdrop = document.createElement("div");
@@ -43,11 +61,6 @@
     backdrop.setAttribute("aria-hidden", "true");
     document.body.appendChild(backdrop);
 
-    function setOpen(open) {
-      document.body.classList.toggle("viv-mobile-rail-open", open);
-      btn.setAttribute("aria-expanded", open ? "true" : "false");
-      btn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
-    }
     function close() { setOpen(false); }
 
     btn.addEventListener("click", function () {
@@ -84,6 +97,13 @@
       setTimeout(syncTitle, 0);
     });
   }
+
+  // Public API: let another control (the bottom bar's "More") drive the drawer.
+  window.VivMobileNav = {
+    open: function () { setOpen(true); },
+    close: function () { setOpen(false); },
+    toggle: function () { setOpen(!isOpen()); },
+  };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", build);

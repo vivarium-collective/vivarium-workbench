@@ -21,9 +21,14 @@
 (function (global) {
   'use strict';
 
-  var VivRailTabs = global.VivRailTabs;
-  if (!VivRailTabs && typeof require !== 'undefined') {
-    try { VivRailTabs = require('./rail-tabs.js'); } catch (e) { /* browser */ }
+  // Resolve the registry LAZILY (at call time), so this module is independent of
+  // script load order — rail-tabs.js may be included after it in the template.
+  function railTabs() {
+    var rt = global.VivRailTabs;
+    if (!rt && typeof require !== 'undefined') {
+      try { rt = require('./rail-tabs.js'); } catch (e) { /* browser */ }
+    }
+    return rt;
   }
 
   // Bottom-bar inline preference (the approved default: Studies · Graph · Catalog ·
@@ -40,7 +45,7 @@
     study: function (c) { return !!c.studyOpen; },
   };
 
-  function tabs() { return (VivRailTabs && VivRailTabs.TABS) || []; }
+  function tabs() { var rt = railTabs(); return (rt && rt.TABS) || []; }
 
   // Every "place": a tab with a center page (kind 'page') or a dock panel (kind
   // 'view'). Search (no page, no panel) is excluded. One entry per id.

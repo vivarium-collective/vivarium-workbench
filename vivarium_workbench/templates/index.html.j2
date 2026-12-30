@@ -3316,8 +3316,9 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
      #investigation-dag-fs; registers via VivSurface like the other panels). -->
 <script src="assets/graph-panel.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* graph panel unavailable */"></script>
 <script src="assets/mobile-nav.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* mobile-nav unavailable */"></script>
-<!-- mobile-panels.js: phone-only bottom bar that launches + switches the dockable
-     panels (Studies/Chat/Code/Graph). Loads AFTER the panels it drives. -->
+<!-- mobile-panels.js: the phone's PRIMARY bottom tab bar over the flat destination
+     manifest (mobile-destinations.js, loaded with rail-tabs.js below — it reads
+     VivMobileDestinations lazily, so order is fine). Inert on desktop. -->
 <script src="assets/mobile-panels.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* mobile panel switcher unavailable */"></script>
 <script src="assets/search-palette.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* global search unavailable */"></script>
 <script src="assets/github-login.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* github-login unavailable */"></script>
@@ -3356,6 +3357,9 @@ Nothing on <code id="pr-base-display-2">main</code> changes until someone presse
      load before it); rail-tabs is the registry, rail-placement the per-tab store. -->
 <script src="assets/viv-surface.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* viv surface unavailable */"></script>
 <script src="assets/rail-tabs.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* rail tabs unavailable */"></script>
+<!-- mobile-destinations.js: the PURE flat phone-navigation manifest (pages + views,
+     de-duplicated) derived from the rail-tabs registry; mobile-panels.js renders it. -->
+<script src="assets/mobile-destinations.js{% if asset_version %}?v={{ asset_version }}{% endif %}" onerror="/* mobile destinations unavailable */"></script>
 <!-- center-tabs.js: the central main window as a TAB GROUP over page-mode views,
      with the empty-center Vivarium placeholder. Loads after rail-tabs.js (reads
      the registry for labels + allowed modes). -->
