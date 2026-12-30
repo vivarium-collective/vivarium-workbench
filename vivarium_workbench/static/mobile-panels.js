@@ -139,19 +139,39 @@
     else openOnly(dest.id);
   }
 
-  // Icon: a view's from its panel; a page's cloned from its rail launcher so the two
-  // match (one source of truth), with a generic fallback.
   var GENERIC_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9 H20.5"/></svg>';
   var MORE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18.5" cy="12" r="1.8"/></svg>';
 
+  // Built-in icons for destinations with NO rail launcher to clone: Catalog
+  // (market) is merged into other perspectives as a center tab and has no rail
+  // link of its own, so it would otherwise fall through to the generic glyph.
+  var ICONS = {
+    market: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7.5" height="7.5" rx="1.3"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.3"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.3"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.3"/></svg>',
+  };
+
+  // The icon from a destination's RAIL LAUNCHER (its registry railSel), so the bar
+  // matches the drawer exactly — this also covers views whose dock panel happened
+  // to register without an icon (e.g. graph/chat), since their rail toggle has one.
+  function railIconOf(id) {
+    var rt = window.VivRailTabs;
+    var t = rt && typeof rt.get === "function" ? rt.get(id) : null;
+    var sel = t && t.railSel;
+    var elc = sel ? document.querySelector(sel + " .viv-rail-link-icon") : null;
+    if (!elc) elc = document.querySelector("#rail-" + id + " .viv-rail-link-icon");
+    return (elc && elc.innerHTML) || "";
+  }
+
+  // Icon for a bar/destination button: the rail launcher's glyph first (menu
+  // parity + covers icon-less panels), then the dock panel's own icon, then a
+  // built-in icon for a launcher-less surface, then a generic fallback.
   function destIcon(dest) {
+    var rail = railIconOf(dest.id);
+    if (rail && rail.indexOf("<svg") >= 0) return rail;
     if (dest.kind === "view") {
       var p = panelByKey(dest.id);
-      return (p && p.icon) || GENERIC_ICON;
+      if (p && p.icon) return p.icon;
     }
-    var link = document.querySelector('.viv-rail-link[data-page="' + dest.id + '"] .viv-rail-link-icon') ||
-               document.querySelector('#rail-' + dest.id + ' .viv-rail-link-icon');
-    return (link && link.innerHTML) || GENERIC_ICON;
+    return ICONS[dest.id] || GENERIC_ICON;
   }
 
   function btnHTML(key, label, icon) {
@@ -246,7 +266,8 @@
   // Test seams (pure logic; underscore = internal).
   window.VivMobilePanels = {
     _availableViews: availableViews, _openOnly: openOnly, _closeAll: closeAll,
-    _activate: activate, _context: context, CAP: CAP, refresh: refresh,
+    _activate: activate, _context: context, _destIcon: destIcon, _ICONS: ICONS,
+    CAP: CAP, refresh: refresh,
   };
 
   if (document.readyState === "loading") {
