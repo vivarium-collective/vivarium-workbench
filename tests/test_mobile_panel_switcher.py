@@ -1,9 +1,10 @@
-"""On a phone the dockable panels can't tile — each opens as a full-screen sheet.
-mobile-panels.js adds one bottom bar that launches AND switches them (one panel at
-a time). Panels are DISCOVERED at runtime from VivPanelDock.panels() (registration
-order, each panel's own icon), shown only when relevant (rail launcher visible or
-the panel open), and the sheet shrinks to sit above the bar. These pin that
-contract; the behavioral detail is exercised in tests/js/test_mobile_panels_*.js.
+"""On a phone the desktop IA (perspectives / views / dock) can't tile — every
+place is a full-screen sheet. mobile-panels.js is the PRIMARY bottom tab bar over
+the flat destination manifest (mobile-destinations.js): a curated set of places
+(pages + views), one at a time, with "More" opening the hamburger drawer (the one
+overflow surface). View availability is still discovered from VivPanelDock.panels()
+(launcher rendered or open). These pin that contract; the behavioral detail is
+exercised in tests/js/test_mobile_{destinations,panels_*,nav_api}.js.
 """
 from pathlib import Path
 
@@ -35,15 +36,15 @@ def test_switcher_discovers_panels_from_the_dock_registry():
         assert stale not in js, f"mobile-panels.js still hardcodes {stale}"
 
 
-def test_mobile_tabs_reuse_each_panels_own_icon_from_the_registry():
-    """The bar mirrors the dock: panels appear in registration order and each tab
-    reuses the panel's OWN icon (VivPanelDock.panels() carries `icon`), so a panel
-    reads identically on the rail and the bar without a copied SVG map. Order and
-    icon behavior are exercised in tests/js/test_mobile_panels_discovery.js."""
+def test_mobile_tabs_reuse_rail_and_panel_icons_not_a_copied_svg_map():
+    """Every bar destination shows a REAL icon, sourced at runtime from its rail
+    launcher (railIconOf → the drawer glyph, so the bar matches the menu and covers
+    views whose dock panel registered without an icon) then the panel's own `.icon`,
+    not a hand-copied SVG map. Behavior: tests/js/test_mobile_panels_icons.js."""
     js = (STATIC / "mobile-panels.js").read_text()
-    # Icons come from the discovered panel entry, not a local copy of the rail SVGs.
-    assert ".icon" in js
-    # No hand-copied rail-icon signatures remain in the mobile script.
+    assert "railIconOf" in js          # clone the rail launcher's glyph (menu parity)
+    assert ".icon" in js               # then the discovered panel's own icon
+    # No wholesale copy of the rail SVGs lives in the mobile script.
     for sig in (
         'd="M11.5 11h5M11.5 14.5h5M11.5 18h3.5"',
         'd="M9.5 5.5h11M9.5 11.9h11M9.5 18.6h11"',
@@ -65,8 +66,12 @@ def test_relevance_tracks_launcher_visibility_and_open_state():
 def test_one_panel_at_a_time_and_a_way_back_to_content():
     js = (STATIC / "mobile-panels.js").read_text()
     assert "function openOnly" in js and "function closeAll" in js
-    # Content button carries the empty key; tapping it (or the open panel) closes all.
-    assert 'btnHTML("", "Content"' in js
+    # No "Content" button anymore: the bar shows real destinations. Tapping the
+    # foreground VIEW toggles back to the content beneath (closeAll), and the
+    # overflow "More" opens the hamburger drawer rather than a second sheet.
+    assert 'btnHTML("", "Content"' not in js
+    assert "closeAll()" in js
+    assert "openDrawer" in js
 
 
 def test_the_bar_is_phone_only_and_sheets_leave_room_for_it():

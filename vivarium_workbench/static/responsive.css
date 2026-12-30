@@ -25,7 +25,6 @@
 .viv-mobile-topbar,
 .viv-mobile-backdrop,
 .viv-mobile-panelbar { display: none; }
-.viv-mobile-morelist { display: none; }
 
 @media (max-width: 640px) {
 
@@ -154,6 +153,23 @@
   .viv-rail.viv-rail-collapsed .viv-rail-investigations-group-header { justify-content: flex-start !important; }
   /* The right-edge drag-resize handle is meaningless for a mobile drawer. */
   .viv-rail-resize-handle { display: none; }
+
+  /* ---- Flat drawer: one list of places, no desktop perspective/view machinery -- *
+   * On a phone there are only destinations; the bottom bar is the primary nav and
+   * the drawer is the single overflow / switch surface (the bar's "More" opens it).
+   * Strip the desktop-only chrome so the drawer reads as ONE flat, scannable list
+   * with each surface appearing exactly once. */
+  /* Group headings (PERSPECTIVES / VIEWS / EXTENSIONS) and the "＋ new perspective"
+     button they carry are desktop concepts — hide the whole head row. */
+  .viv-rail .viv-rail-group-head { display: none !important; }
+  /* De-duplicate: the six workspace surfaces are re-listed under VIEWS as
+     ".viv-rail-view-ex" launchers. Drop those so each surface shows once (as its
+     perspective link); the real dockable views (Studies/Graph/Chat/…) stay. */
+  .viv-rail .viv-rail-view-ex { display: none !important; }
+  /* No per-perspective delete and no rail-customize on a phone (power-user tools). */
+  .viv-rail .viv-rail-perspective-del,
+  .viv-rail #viv-rail-customize-trigger,
+  .viv-rail #viv-rail-customize-reset { display: none !important; }
 
   /* Dim the page behind the open drawer; tap it to dismiss (mobile-nav.js). */
   .viv-mobile-backdrop {
@@ -355,50 +371,8 @@
     background: rgba(96, 165, 250, 0.16);
   }
 
-  /* "More" overflow list: panels beyond the inline cap, a sheet just above the bar. */
-  .viv-mobile-morelist {
-    position: fixed;
-    right: 8px;
-    bottom: calc(56px + env(safe-area-inset-bottom) + 8px);
-    z-index: 660;
-    min-width: 170px;
-    max-height: 60vh;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    padding: 4px;
-    background: var(--panel, #fff);
-    border: 1px solid #e5e7eb;
-    border-radius: 12px;
-    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
-  }
-  .viv-mobile-morelist[hidden] { display: none; }
-  .vpm-item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 44px;
-    padding: 6px 12px;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    color: #374151;
-    font: 600 14px/1 inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-  .vpm-item .vpb-ico, .vpm-item .vpb-ico svg { display: inline-flex; width: 22px; height: 22px; }
-  .vpm-item:active { background: #f3f4f6; }
-  .vpm-item.active {
-    color: var(--accent, #2563eb);
-    background: var(--accent-soft, rgba(37, 99, 235, 0.1));
-  }
-  :root[data-theme="dark"] .viv-mobile-morelist {
-    background: var(--card, #1f2937);
-    border-color: var(--border, #374151);
-  }
-  :root[data-theme="dark"] .vpm-item { color: var(--text, #e5e7eb); }
-  :root[data-theme="dark"] .vpm-item.active { color: var(--accent, #60a5fa); background: rgba(96, 165, 250, 0.16); }
+  /* (The bottom bar's "More" opens the hamburger drawer — the single overflow
+     surface — so the former separate "More" overflow sheet is gone.) */
 
   /* When the bar is present, keep page content from hiding behind it. */
   body.viv-has-panelbar .viv-content {

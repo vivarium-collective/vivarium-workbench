@@ -717,6 +717,9 @@ def render_workspace_report(ws_root: Path | None = None, *, today: str | None = 
         "rail-customize.js", "rail-tabs.js", "rail-overflow.js",
         "rail-placement.js", "rail-placement-ui.js",
         "viv-surface.js", "rail-surface-bootstrap.js",
+        # Phone navigation: the manifest + bottom bar + drawer are one coupled set
+        # (mobile-panels.js hard-depends on mobile-destinations.js); bust together.
+        "mobile-destinations.js", "mobile-panels.js", "mobile-nav.js",
     ))
     asset_version = (
         _mtime("walkthrough.js") + "_" + _mtime("style.css") + "_" + str(_chat_stamp)
