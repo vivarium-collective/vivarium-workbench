@@ -143,8 +143,11 @@ The code is not shipped. `GET /registry/entries` and `GET /registry/environments
    shown as it gives it: a **409** (`refused`) carrying its message and each violation, whether it answered 400 or 422
    (a document it will not take) or 409 (a lock pixi cannot solve, or an environment already failed for this set of
    entries). A **429** (it builds at most two new environments at a time) reads as `rate limited`. The first run of a new combination needs
-   a signed-in caller ([Signing in](#signing-in); an anonymous one is a **401** that says so) and waits for the build;
-   later runs reuse it. The preflight answers `reason: inferred`, with the entry, its level, and whether the
+   a signed-in caller ([Signing in](#signing-in); an anonymous one is a **401** that says so). If it combines nothing
+   (one entry, with the engines that entry requires), the run waits for the build and later runs reuse it. If it
+   combines two or more separate entries, compose-api refuses it with a **409** (`refused`, with compose-api's message)
+   until an environment administrator approves the new environment by making it the default; the image is built
+   meanwhile, and you launch the run again once it is approved. The preflight answers `reason: inferred`, with the entry, its level, and whether the
    workbench's calls are signed in (`signed_in`).
 5. No registry entry has the repository: the same as 4, with no entry. compose-api admits a document by its classes,
    each under its own registry entry, not by the repository it came from. So a workspace that composes other entries'
@@ -689,7 +692,9 @@ As compose-api's maintainer described it on 2026-10-29 (biosimulations/compose-a
    `environment=` (see "Which environment runs the workspace"). So a workspace whose own classes should run needs
    one reviewed `manifest.yaml` entry for them and nothing else, and compose-api runs them only when that entry is at
    level `tested` or higher (the header of compose-api's `registry/manifest.yaml`). A workspace that only composes
-   registered classes needs no entry.
+   registered classes needs no entry. A composite that combines two or more separate entries, with no ready
+   environment covering them, also waits for an administrator's approval (step 4 of
+   [Which environment runs the workspace](#which-environment-runs-the-workspace)).
 
 ## A published study's re-run (a link; the page sends nothing)
 
