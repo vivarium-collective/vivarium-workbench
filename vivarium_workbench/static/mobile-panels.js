@@ -1,61 +1,57 @@
-/* mobile-panels.js — phone "panel switcher" bar for the vivarium-workbench SPA.
+/* mobile-panels.js — phone bottom-bar CONTROLLER for the vivarium-workbench SPA.
  *
- * On a phone the dockable side panels (Studies / Cycle / Registry / Chat / Code /
- * Graph — all built on VivPanelDock) cannot tile: there's no room to dock/split, so
- * each opens as a full-screen sheet OVER the content (responsive.css). Before this,
- * that meant any open panel (Studies especially) covered everything with no unified
- * way to see what panels exist, switch between them, or get back to the page — and
- * their launchers were scattered (Studies / Cycle / Registry / Chat / Code in the
- * rail, Graph a contextual toolbar button that's easy to miss).
+ * On a phone the desktop IA (Perspectives / Views / center tabs / dock geometry)
+ * collapses: nothing can tile, every panel is a full-screen sheet, so those four
+ * concepts only overload navigation. We model the phone as a FLAT set of "places"
+ * (VivMobileDestinations — pages + views, one entry per surface) and give it one
+ * primary control: a single bottom tab bar.
  *
- * This injects a single phone-only bottom bar that is BOTH the launcher and the
- * switcher — one consistent control, every panel one tap away. Panels and their
- * icons are discovered from VivPanelDock.panels() (desktop rail order):
+ *     [ Studies ] [ Graph ] [ Catalog ] [ Chat ] [ More ]
  *
- *     [ ▣ Content ] [ Studies ] [ Cycle ] [ Registry ] [ Chat ] [ Code ] [ Graph ]
+ *   - Destinations relevant to where you are, in priority order; ≤CAP inline, the
+ *     rest behind "More" — which opens the hamburger DRAWER (the single overflow /
+ *     switch surface, not a second sheet).
+ *   - Tapping a PAGE destination navigates (window._switchPage) and closes any open
+ *     view sheet so the page shows. Tapping a VIEW opens it as the sheet (one at a
+ *     time); tapping the foreground view again returns to the content beneath.
+ *   - The active destination is highlighted (an open view wins over the base page).
  *
- *   - Only panels RELEVANT to the current page are shown (Chat/Code are live-only
- *     and vanish in the read-only snapshot; Graph/Study, which have no rail launcher, only while open).
- *   - Core + "More": at most CAP panels sit inline; the rest collapse into a
- *     "More" button that opens a small list sheet above the bar.
- *   - Tapping a panel opens it as the sheet and closes any other — one panel at a
- *     time on a phone — and highlights it.
- *   - Tapping "Content" (or the active panel again) closes all and returns to the
- *     page. The sheet shrinks to sit ABOVE this bar, so the bar always stays
- *     reachable (responsive.css reserves the space).
- *
- * responsive.css owns every pixel; this file is purely the toggle + relevance
- * logic and is completely inert on desktop (the bar is display:none above 640px).
- * No framework / build step. Ships to the published read-only bundle like every
- * other static asset (publish copies all of static/).
+ * responsive.css owns every pixel; this file is the toggle + relevance logic and is
+ * inert on desktop (the bar is display:none above 640px). No framework / build step.
+ * Ships to the published read-only bundle like every other static asset.
  */
 (function () {
   "use strict";
 
   var BAR_ID = "viv-mobile-panelbar";
 
-  function el(id) { return document.getElementById(id); }
+  // Phone bar capacity: CAP destinations + More = CAP+1 slots; at 56px min width
+  // each that fits a 360px screen with no scrolling.
+  var CAP = 4;
 
-  // "Rendered" = present, not [hidden], and laying out boxes. An off-canvas rail
-  // (translateX) still has client rects, so this stays stable whether the drawer
-  // is open or closed; a display:none launcher (snapshot) reports zero rects.
+  function el(id) { return document.getElementById(id); }
+  function D() { return window.VivMobileDestinations; }
+
+  // "Rendered" = present, not [hidden], laying out boxes. An off-canvas rail
+  // (translateX) still has client rects; a display:none launcher reports none.
   function rendered(node) {
-    return !!(node && !node.hidden && node.getClientRects().length);
+    return !!(node && !node.hidden && node.getClientRects && node.getClientRects().length);
   }
 
-  // Panels are DISCOVERED at runtime from VivPanelDock.panels() (registration
-  // order, fresh wrapper objects per call -> compare by key, never identity). If
-  // the dock (or its panels() accessor) is absent — old bundle / not loaded yet —
-  // there is nothing to list and the bar stays inert.
-  function discover() {
+  // Dock panels discovered at runtime (registration order; fresh wrappers per call
+  // — compare by key, never identity). Absent dock ⇒ nothing to list.
+  function panels() {
     var d = window.VivPanelDock;
     if (!d || typeof d.panels !== "function") return [];
     try { return d.panels() || []; } catch (e) { return []; }
   }
+  function panelByKey(key) {
+    var ps = panels();
+    for (var i = 0; i < ps.length; i++) if (ps[i].key === key) return ps[i];
+    return null;
+  }
 
-  // A study is "pinned" once opened: window.StudyPanel reports the loaded study via
-  // current() until it is explicitly closed. A pinned study stays on the bar even
-  // when its sheet is hidden, so the user can tap back into it (E2).
+  // A study is "pinned" once opened: StudyPanel.current() until explicitly closed.
   function studyPinned() {
     try {
       var sp = window.StudyPanel;
@@ -63,30 +59,54 @@
     } catch (e) { return false; }
   }
 
-  // Relevant = its rail launcher is rendered (live-only / wrong-page panels have a
-  // hidden or absent launcher), OR it is currently open (launcher-less panels such
-  // as Graph / Study show while open so they can be switched away from), OR — for
-  // the launcher-less Study panel — a study is pinned (opened and not yet closed),
-  // so it persists on the bar after you navigate off it.
-  function relevant(all) {
-    return (all || []).filter(function (p) {
-      return rendered(p.launcher) || p.isOpen() || (p.key === "study" && studyPinned());
-    });
+  // VIEW destinations that can actually be shown now: launcher rendered (live rail;
+  // a live-only tool's launcher is feature-hidden in the read-only snapshot), OR the
+  // panel is already open, OR — for the launcher-less Study panel — a study is pinned
+  // (opened, not yet closed) so it persists on the bar after you navigate off it.
+  function availableViews() {
+    return panels().filter(function (p) {
+      return rendered(p.launcher) || (p.isOpen && p.isOpen()) ||
+             (p.key === "study" && studyPinned());
+    }).map(function (p) { return p.key; });
   }
 
-  // Open exactly one panel (closing any other); key "" closes all. Iterate ALL
-  // panels — not just the relevant ones — so a panel left open by a previous page
-  // is always tidied up to the single-panel-at-a-time invariant. setOpen is only
-  // called when the state differs (some panels' setters are toggles).
+  // The single dock view currently open (phone shows one sheet at a time).
+  function openViewKey() {
+    var ps = panels();
+    for (var i = 0; i < ps.length; i++) if (ps[i].isOpen && ps[i].isOpen()) return ps[i].key;
+    return "";
+  }
+
+  function currentPage() {
+    if (window._currentPerspective) return window._currentPerspective;
+    var link = document.querySelector && document.querySelector('.menu-link.active[data-page]');
+    return (link && link.getAttribute && link.getAttribute('data-page')) || "";
+  }
+
+  function investigationOpen() {
+    if (window._currentIset) return true;
+    return rendered(el('investigation-detail-view'));
+  }
+
+  // The on-screen context the pure manifest filters/orders against.
+  function context() {
+    return {
+      availableViews: availableViews(),
+      currentPage: currentPage(),
+      investigationOpen: investigationOpen(),
+      studyOpen: studyPinned(),
+      openViewKey: openViewKey(),
+    };
+  }
+
+  // Open exactly one dock view (closing any other); "" closes all. Iterate ALL
+  // panels so a view left open by a previous page is tidied to the one-sheet
+  // invariant. Hiding the Study panel to switch away uses StudyPanel.hideSoft()
+  // (keeps the pin) instead of setOpen(false) (which fires onClose + forgets it).
   function openOnly(key) {
-    discover().forEach(function (p) {
+    panels().forEach(function (p) {
       var want = p.key === key;
       if (p.isOpen() === want) return;
-      // Hiding the Study panel to switch away must NOT forget which study is open:
-      // its generic setOpen(false) fires the panel's onClose (clears the loaded
-      // study + graph marker). StudyPanel.hideSoft() hides the sheet while keeping
-      // the study pinned, so it stays on the bar and taps back to the SAME study.
-      // The explicit × on the sheet still fully closes (and unpins) it.
       if (!want && p.key === "study" && window.StudyPanel &&
           typeof window.StudyPanel.hideSoft === "function") {
         window.StudyPanel.hideSoft();
@@ -97,38 +117,41 @@
   }
   function closeAll() { openOnly(""); }
 
-  // Only the phone-only "return to the page" glyph is bespoke; every panel's icon
-  // comes from the panel itself (p.icon), so new dock panels need no change here.
-  var CONTENT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9 H20.5"/></svg>';
+  function openDrawer() {
+    if (window.VivMobileNav && typeof window.VivMobileNav.open === "function") {
+      window.VivMobileNav.open();
+    } else if (document.body) {
+      document.body.classList.add("viv-mobile-rail-open");   // mobile-nav owns the rest
+    }
+  }
 
-  // Phone bar capacity: Content + 4 panels + More = 6 slots; at 56px min width each
-  // (~354px with gaps) that fits a 375px (and 360px) screen with no scrolling.
-  var CAP = 4;
+  // Show a destination full-screen. PAGE: close any view sheet, then navigate.
+  // VIEW: open its sheet (one at a time); tapping the foreground view returns to
+  // the content beneath.
+  function activate(dest) {
+    if (!dest) return;
+    if (dest.kind === "page") {
+      closeAll();
+      if (typeof window._switchPage === "function") window._switchPage(dest.id);
+      return;
+    }
+    if (openViewKey() === dest.id) closeAll();
+    else openOnly(dest.id);
+  }
+
+  // Icon: a view's from its panel; a page's cloned from its rail launcher so the two
+  // match (one source of truth), with a generic fallback.
+  var GENERIC_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9 H20.5"/></svg>';
   var MORE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18.5" cy="12" r="1.8"/></svg>';
-  var MORE_ID = "viv-mobile-morelist";
 
-  // Pure splitter. "Content" is not part of `relevant`, so it never counts vs cap.
-  function barModel(relevantList, activeKey, cap) {
-    var list = relevantList || [];
-    var inline = list.slice(0, cap);
-    var more = list.slice(cap);
-    var moreActive = more.some(function (p) { return p.key === activeKey; });
-    return { inline: inline, more: more, moreActive: moreActive };
-  }
-
-  function moreList() { return el(MORE_ID); }
-  function setMoreOpen(open) {
-    var l = moreList();
-    if (l) l.hidden = !open;
-    var bar = el(BAR_ID);
-    var mb = bar && bar.querySelector ? bar.querySelector('.vpb-btn[data-key="__more__"]') : null;
-    if (mb) mb.setAttribute("aria-expanded", open ? "true" : "false");
-  }
-  function hideMore() { setMoreOpen(false); }
-  // A More-sheet item: open just that panel and dismiss the sheet.
-  function pickMore(key) {
-    openOnly(key);
-    hideMore();
+  function destIcon(dest) {
+    if (dest.kind === "view") {
+      var p = panelByKey(dest.id);
+      return (p && p.icon) || GENERIC_ICON;
+    }
+    var link = document.querySelector('.viv-rail-link[data-page="' + dest.id + '"] .viv-rail-link-icon') ||
+               document.querySelector('#rail-' + dest.id + ' .viv-rail-link-icon');
+    return (link && link.innerHTML) || GENERIC_ICON;
   }
 
   function btnHTML(key, label, icon) {
@@ -143,10 +166,11 @@
   function refresh() {
     var bar = el(BAR_ID);
     if (!bar) return;
-    var all = discover();
-    var avail = relevant(all);
-    // Nothing relevant → no bar at all (don't reserve space for an empty switcher).
-    if (!avail.length) {
+    var dd = D();
+    var ctx = dd ? context() : null;
+    var rel = dd ? dd.relevantDestinations(ctx) : [];
+    // Nothing relevant (no manifest / no destinations) → no bar.
+    if (!rel.length) {
       bar.hidden = true;
       document.body.classList.remove("viv-has-panelbar");
       bar._sig = "";
@@ -154,35 +178,17 @@
     }
     bar.hidden = false;
     document.body.classList.add("viv-has-panelbar");
-    // Rebuild buttons only when the available set changes, so a layout event
+    var activeKey = dd.activeId(ctx);
+    var model = dd.barModel(rel, activeKey, CAP);
+    // Rebuild buttons only when the destination set changes, so a layout event
     // (fired on every open/close) doesn't clobber the DOM mid-interaction.
-    var activeKey = "";
-    all.forEach(function (p) { if (p.isOpen()) activeKey = p.key; });
-    var model = barModel(avail, activeKey, CAP);
-    var sig = avail.map(function (p) { return p.key; }).join(",");
+    var sig = rel.map(function (d) { return d.id; }).join(",");
     if (bar._sig !== sig) {
       bar._sig = sig;
-      var html = btnHTML("", "Content", CONTENT_ICON);
-      model.inline.forEach(function (p) { html += btnHTML(p.key, p.label, p.icon); });
+      var html = "";
+      model.inline.forEach(function (d) { html += btnHTML(d.id, d.label, destIcon(d)); });
       if (model.more.length) html += btnHTML("__more__", "More", MORE_ICON);
       bar.innerHTML = html;
-      hideMore();
-      var list = moreList();
-      if (list) {
-        var lh = "";
-        model.more.forEach(function (p) {
-          lh += '<button type="button" class="vpm-item" data-key="' + p.key + '">' +
-            '<span class="vpb-ico" aria-hidden="true">' + (p.icon || "") + "</span>" +
-            '<span class="vpm-lab">' + p.label + "</span></button>";
-        });
-        list.innerHTML = lh;
-      }
-    }
-    var ml = moreList();
-    if (ml) {
-      Array.prototype.forEach.call(ml.querySelectorAll(".vpm-item"), function (b) {
-        b.classList.toggle("active", b.getAttribute("data-key") === activeKey);
-      });
     }
     Array.prototype.forEach.call(bar.querySelectorAll(".vpb-btn"), function (b) {
       var k = b.getAttribute("data-key");
@@ -192,8 +198,7 @@
     });
   }
 
-  // Coalesce the many refresh triggers (layout events + rail mutations) into one
-  // per frame.
+  // Coalesce the many refresh triggers (layout events + rail mutations) into one/frame.
   var pending = false;
   function scheduleRefresh() {
     if (pending) return;
@@ -208,57 +213,24 @@
     var bar = document.createElement("nav");
     bar.id = BAR_ID;
     bar.className = "viv-mobile-panelbar";
-    bar.setAttribute("aria-label", "Panels");
+    bar.setAttribute("aria-label", "Navigation");
     bar.hidden = true;
     document.body.appendChild(bar);
-
-    var list = document.createElement("div");
-    list.id = MORE_ID;
-    list.className = "viv-mobile-morelist";
-    list.setAttribute("aria-label", "More panels");
-    list.hidden = true;
-    document.body.appendChild(list);
-    list.addEventListener("click", function (e) {
-      var b = e.target.closest ? e.target.closest(".vpm-item") : null;
-      if (!b) return;
-      pickMore(b.getAttribute("data-key"));
-      scheduleRefresh();
-    });
 
     bar.addEventListener("click", function (e) {
       var b = e.target.closest ? e.target.closest(".vpb-btn") : null;
       if (!b) return;
       var key = b.getAttribute("data-key");
-      if (key === "__more__") {
-        setMoreOpen(list.hidden);
-        return;
-      }
-      hideMore();
-      if (!key) {
-        closeAll();
-      } else {
-        var p = discover().filter(function (x) { return x.key === key; })[0];
-        // Tapping the already-open panel toggles back to the content.
-        if (p && p.isOpen()) closeAll(); else openOnly(key);
-      }
+      if (key === "__more__") { openDrawer(); return; }
+      var dd = D();
+      var dest = dd ? dd.destinations().filter(function (x) { return x.id === key; })[0] : null;
+      if (dest) activate(dest);
       scheduleRefresh();
-    });
-
-    // Dismiss the More sheet on an outside tap or Escape.
-    document.addEventListener("click", function (e) {
-      if (list.hidden) return;
-      var t = e.target;
-      var inside = t && t.closest && (t.closest("#" + MORE_ID) || t.closest('.vpb-btn[data-key="__more__"]'));
-      if (!inside) hideMore();
-    });
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape" && !list.hidden) hideMore();
     });
 
     refresh();
 
-    // Re-evaluate on navigation, on any panel open/close, and as the rail renders
-    // its (async) studies list / toggles.
+    // Re-evaluate on navigation, on any panel open/close, and as the rail renders.
     window.addEventListener("hashchange", scheduleRefresh);
     window.addEventListener("viv:panel-layout", scheduleRefresh);
     window.addEventListener("viv:ai-layout", scheduleRefresh);
@@ -271,8 +243,11 @@
     window.setTimeout(refresh, 1200);
   }
 
-  // Test seams (pure logic; underscore = internal, like VivPanelDock._onHashChange).
-  window.VivMobilePanels = { _relevant: relevant, _openOnly: openOnly, _barModel: barModel, CAP: CAP, _pickMore: pickMore, refresh: refresh };
+  // Test seams (pure logic; underscore = internal).
+  window.VivMobilePanels = {
+    _availableViews: availableViews, _openOnly: openOnly, _closeAll: closeAll,
+    _activate: activate, _context: context, CAP: CAP, refresh: refresh,
+  };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", build);
