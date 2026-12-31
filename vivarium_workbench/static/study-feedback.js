@@ -751,7 +751,13 @@
   // so the shell hides its duplicate then — and MUST restore it when you return to
   // the investigation, else the pill is gone until a refresh. Reversible: the
   // host-chrome watcher (init) drives this off body.viv-study-open.
+  // True while a cross-origin study embed owns feedback and the shell has hidden
+  // its own duplicate chrome. refreshChrome() reads this so a later count change
+  // (the embed relaying its store) can't re-show the shell's FAB over the embed's
+  // own pill. Single source of truth: whatever setHostChrome was last told.
+  var _hostChromeHidden = false;
   function setHostChrome(hidden) {
+    _hostChromeHidden = !!hidden;
     var TD = topDoc();
     ["fb-review-toggle", "fb-fab", "fb-tray"].forEach(function (id) {
       var el = TD.getElementById(id);
@@ -798,12 +804,15 @@
     var n = totalCount();
     var fab = TD.getElementById("fb-fab");
     if (fab) {
-      fab.style.display = n > 0 ? "flex" : "none"; // appears only when there's feedback
+      // Appears only when there IS feedback — and never while a cross-origin embed
+      // owns the visible pill (else the shell FAB paints over the embed's own pill
+      // and eats the export click: the hub "extra button on top" occlusion bug).
+      fab.style.display = (n > 0 && !_hostChromeHidden) ? "flex" : "none";
       var c = fab.querySelector("#fb-count");
       if (c) c.textContent = n;
     }
     var tray = TD.getElementById("fb-tray");
-    if (tray) {
+    if (tray && !_hostChromeHidden) {
       if (n === 0) tray.hidden = true;
       if (!tray.hidden) renderTray();
     }

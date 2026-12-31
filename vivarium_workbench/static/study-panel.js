@@ -192,9 +192,18 @@
         return;
       }
     } catch (e) { /* DS unavailable — fall through to the raw fetch */ }
+    // No DS on this page (e.g. a published bundle that doesn't ship data-source.js):
+    // try the live un-suffixed path first, then the .json snapshot path the static
+    // bundle serves it at. Without the .json fallback the 404 left _navOrder empty,
+    // so prev/next were permanently disabled on a published hub.
     var base = (global.__BASE_PATH__ || '');
-    fetch(base + '/api/investigation/' + encodeURIComponent(inv), { headers: { Accept: 'application/json' } })
-      .then(function (r) { return r.ok ? r.json() : null; })
+    var url = base + '/api/investigation/' + encodeURIComponent(inv);
+    function _get(u) {
+      return fetch(u, { headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.ok ? r.json() : null; });
+    }
+    _get(url)
+      .then(function (d) { return d != null ? d : _get(url + '.json'); })
       .then(_apply, _fail);
   }
 
