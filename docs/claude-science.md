@@ -1,11 +1,11 @@
-# Vivarium in Claude Science
+# Vivarium over MCP (any client)
 
-How to run and drive Vivarium from a Claude Science chat (or any MCP client, or a
-connected machine), without the dashboard. This is the **MCP / connector** path; for
-driving the running dashboard over its HTTP API instead, see
-[ai-onboarding.md](ai-onboarding.md).
+How to run and drive Vivarium from **any MCP client** — a Claude Science or Claude Code
+session, another connector-capable assistant, or a connected machine — without the
+dashboard. This is the **MCP / connector** path; for driving the running dashboard over
+its HTTP API instead, see [ai-onboarding.md](ai-onboarding.md).
 
-The short version: Claude installs a local Vivarium in its workspace, connects the
+The short version: your agent installs a local Vivarium in its workspace, connects the
 **viva-local** MCP connector, and calls **`orient`** to learn the workflow. Everything
 is tracked in the workspace's own files — no internet, no dashboard, no auth.
 
